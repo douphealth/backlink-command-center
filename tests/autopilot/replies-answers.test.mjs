@@ -132,10 +132,13 @@ test('an AI answer is used only when it passes every check; otherwise the safe t
   const r=await go(stateOf(p),m,{},fake('Hi Jane,\n\n'+good+'\n\nBest,\nAlex'));
   assert.equal(r.ai,1);const body=decode(m.drafts[0]).body;assert.ok(body.includes(ASSET.url),'URL restored exactly');assert.equal((body.match(/^Hi /gm)||[]).length,1,'model greeting trimmed');
   assert.equal(p.history.at(-1).writer,'groq');
-  for(const bad of [`Happy to pay $20 for it: ${ASSET.url}`,`Sure, we can do a link exchange: ${ASSET.url}`,`Thanks [Name], see ${ASSET.url}`,`See ${ASSET.url} and https://evil.example`,'No link here.',`${ASSET.url} `+'word '.repeat(150)]){
+  for(const bad of [`Happy to pay $20 for it: ${ASSET.url}`,`Sure, we can do a link exchange: ${ASSET.url}`,`Thanks [Name], see ${ASSET.url}`,`See ${ASSET.url} and https://evil.example`,`${ASSET.url} `+'word '.repeat(150)]){
     const q=conv(),m2=transport();const r2=await go(stateOf(q),m2,{},fake(bad));
     assert.equal(r2.ai,undefined,bad);assert.equal(q.history.at(-1).writer,'template');assert.ok(Object.keys(r2.template_reasons).length);
   }
+  // Changed 2026-11-28: an answer that only left our page out gets the address added (tidyAnswer) instead of the template.
+  const q=conv(),m3=transport();const r3=await go(stateOf(q),m3,{},fake('Thanks for adding it, much appreciated.'));
+  assert.equal(r3.ai,1);assert.ok(decode(m3.drafts[0]).body.includes(ASSET.url));
 });
 
 test('answer checks: money, terms, promises, placeholders, filler, numbers and URLs',()=>{
