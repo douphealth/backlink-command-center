@@ -20,7 +20,7 @@ import {fileURLToPath} from 'node:url';
 // sundayHours: Sunday never sends, but its free credits can verify inboxes whose Monday window opens within 20 h.
 // Pre-verify runs every cycle, so a few Sunday cycles from 11:00 UTC (EU Monday 07:00 is then 20 h away; the 19:00
 // cycle reaches the US Monday window) spend them.
-export const WAKER={minGapHours:2,maxWaitHours:5.5,recentHours:1.5,keepaliveHours:5,sundayHours:[11,15,19]};
+export const WAKER={minGapHours:2,windowGapMinutes:15,maxWaitHours:5.5,recentHours:1.5,keepaliveHours:5,sundayHours:[11,15,19]};
 
 /** The first Sunday verification slot (UTC) at or after `from` on the same Sunday, or null. */
 export function sundaySlot(from,hours=WAKER.sundayHours){
@@ -37,7 +37,7 @@ export function sundaySlot(from,hours=WAKER.sundayHours){
  * Saturday sending off). On Sundays with inboxes queued, the next Sunday verification slot is used instead of the
  * keep-alive when it comes first.
  */
-export function planWake(summary,now=Date.now(),{minGapHours=WAKER.minGapHours,keepaliveHours=WAKER.keepaliveHours,after=null,sundayHours=WAKER.sundayHours}={}){
+export function planWake(summary,now=Date.now(),{minGapHours=WAKER.minGapHours,windowGapMinutes=WAKER.windowGapMinutes,keepaliveHours=WAKER.keepaliveHours,after=null,sundayHours=WAKER.sundayHours}={}){
   if(!summary?.generated_at)return {wake:false,reason:'no published summary'};
   if(summary.dry_run)return {wake:false,reason:'last cycle was a dry run'};
   const last=Date.parse(summary.generated_at),base=Number.isFinite(last)?last:now;
@@ -49,11 +49,16 @@ export function planWake(summary,now=Date.now(),{minGapHours=WAKER.minGapHours,k
   const window=(sending&&next<keepalive)||retry;
   // `after`: when the waker itself started the previous cycle. Even if that cycle published nothing (it failed),
   // the next one is never started sooner than minGapHours after it, so the chain cannot spin.
-  const started=Date.parse(after||''),notBefore=Number.isFinite(started)?started+minGapHours*36e5:0;
+  // A cycle that published since then is the base instead (its own gap applies), so a waker-started cycle never blocks the next window.
+  const started=Date.parse(after||''),notBefore=Number.isFinite(started)&&!(base>=started)?started+minGapHours*36e5:0;
+  // A send window that opens AFTER the last cycle finished is worth a cycle as soon as it opens: on 2026-11-28 the US Saturday
+  // window ran 17:00-18:00 UTC, 20 minutes after a cycle, and the 2 h gap would have skipped it with 9 verified inboxes waiting.
+  // No spin: a cycle inside the window publishes next_send_at at or before its own time, so the 2 h gap applies again.
+  const gap=window&&!retry&&next>base?Math.min(minGapHours*36e5,windowGapMinutes*6e4):minGapHours*36e5;
   // Sunday: with inboxes queued, the next verification slot replaces the keep-alive when it comes first (gaps unchanged).
-  const sunday=!window&&!retry&&summary.capabilities?.outreach_mode==='send'&&o.ready>0?sundaySlot(Math.max(base+minGapHours*36e5,notBefore,now),sundayHours):null;
+  const sunday=!window&&!retry&&summary.capabilities?.outreach_mode==='send'&&o.ready>0?sundaySlot(Math.max(base+gap,notBefore,now),sundayHours):null;
   const onSunday=sunday!=null&&sunday<keepalive;
-  const at=Math.max(retry?0:window?next:onSunday?sunday:keepalive,base+minGapHours*36e5,notBefore,now);
+  const at=Math.max(retry?0:window?next:onSunday?sunday:keepalive,base+gap,notBefore,now);
   return {wake:true,at:new Date(at).toISOString(),wait_s:Math.max(0,Math.round((at-now)/1000)),
     reason:retry?`${o.ready} pitches queued; the last reply scan failed, retrying`:window?`${o.ready} pitches queued; next send window ${new Date(next).toISOString().slice(0,16)}Z`
       :onSunday?`Sunday verification cycle (${new Date(sunday).toISOString().slice(11,16)}Z): today's free checks prepare Monday's send windows`:`keep-alive: next cycle ${keepaliveHours} h after the last one`};

@@ -41,7 +41,8 @@ test('waker: a chained weekend reaches both Saturday-morning windows and keeps t
   const sunday=inside(cycles,'2026-11-29T10:00','2026-11-29T20:00').filter(c=>/Sunday verification/.test(c.reason)).map(c=>c.at.slice(11));
   assert.ok(sunday.includes('19:00'),`Sunday verification slot 19:00: ${sunday}`);
   assert.ok(inside(cycles,'2026-11-29T11:00','2026-11-29T17:00').length>0,'a Sunday cycle within 20 h of the UK Monday window');
-  for(let i=1;i<cycles.length;i++){const d=(Date.parse(cycles[i].at)-Date.parse(cycles[i-1].at))/H;assert.ok(d>=2-1/60&&d<=5,`${cycles[i].at}: ${d} h after the last cycle`)}
+  // Changed 2026-11-28: a cycle for a window that opens after the last cycle may come 15 min after it; all others keep the 2 h gap.
+  for(let i=1;i<cycles.length;i++){const d=(Date.parse(cycles[i].at)-Date.parse(cycles[i-1].at))/H;assert.ok(d>=(forWindow(cycles[i])?0.25:2)-1/60&&d<=5,`${cycles[i].at}: ${d} h after the last cycle`)}
 });
 
 test('waker: with Saturday sending off, Saturday has only keep-alive cycles',()=>{
@@ -91,4 +92,18 @@ test('"Is a cycle due?": 2-hourly extra cycles on weekdays 07-21 and Saturdays 0
     assert.equal(due('2026-11-28T10:00:00Z',{event:'workflow_dispatch',ago:0.2}),'due=true');
     assert.equal(due('2026-11-28T10:00:00Z',{file:false}),'due=true','no summary yet');
   }finally{rmSync(dir,{recursive:true,force:true})}
+});
+
+test('a send window opening shortly after a cycle gets its own cycle at the opening, without letting the chain spin',async()=>{
+  const {planWake}=await import('../../scripts/autopilot/waker.mjs');
+  const summary={generated_at:'2026-11-28T16:40:51Z',capabilities:{outreach_mode:'send'},outreach:{ready:51,verified_ready:7,next_send_at:'2026-11-28T17:00:00Z',reply_health:'ok'}};
+  const now=Date.parse('2026-11-28T16:51:00Z');
+  assert.equal(planWake(summary,now).at,'2026-11-28T17:00:00.000Z','the US Saturday window (17-18 UTC) is not skipped by the 2 h gap');
+  // A cycle inside the window publishes next_send_at at or before its own time: the 2 h gap applies, so no 15-minute loop.
+  const inWindow={...summary,generated_at:'2026-11-28T17:03:00Z',outreach:{...summary.outreach,next_send_at:'2026-11-28T17:02:30Z'}};
+  assert.equal(planWake(inWindow,Date.parse('2026-11-28T17:05:00Z')).at,'2026-11-28T19:03:00.000Z');
+  // The waker started a cycle that published nothing (crash): never sooner than 2 h after that start.
+  assert.equal(planWake(summary,now,{after:'2026-11-28T16:45:00Z'}).at,'2026-11-28T18:45:00.000Z');
+  // ...but a cycle that did publish since the waker started it does not block the next window.
+  assert.equal(planWake(summary,now,{after:'2026-11-28T16:38:00Z'}).at,'2026-11-28T17:00:00.000Z');
 });
