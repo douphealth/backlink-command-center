@@ -94,7 +94,11 @@ export function tidyAnswer(text,url){
   const known=new Map([].concat(url).filter(Boolean).map(u=>[String(u).replace(/\/+$/,'').toLowerCase(),u]));
   t=t.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,'$1: $2')
     .replace(/https?:\/\/[^\s<>"')\]]+/g,u=>{const clean=u.replace(/[.,;:!?]+$/,''),tail=u.slice(clean.length),k=known.get(clean.replace(/\/+$/,'').toLowerCase());return k?k+tail:u});
-  return t.replace(/\n{3,}/g,'\n\n').trim();
+  t=t.replace(/\n{3,}/g,'\n\n').trim();
+  // An answer about one page that left its address out (seen live, 2026-11-28) gets it on its own line, instead of being
+  // thrown away for the template. Answers that must carry several pages (exchange confirmations) are left to the checks.
+  if(typeof url==='string'&&/^https:\/\//.test(url)&&t&&!/https?:\/\//i.test(t))t+=`\n\n${url}`;
+  return t;
 }
 /** Why an AI-written answer must not be used (the safe template is used instead), or null. */
 export function answerProblem(text,{url,facts}={}){
@@ -329,7 +333,10 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
       done('send');p.awaiting_us=false;state.contacted??={};state.contacted[p.domain]=at;stats.sent++;autoSent++;
     }else{
       // (After a refused automatic send `to` is p.email, so the same message is saved.)
-      try{await mailer.draft(raw)}catch{stats.draft_errors=++draftErrors;if(draftErrors>=2)break;continue} // retried next cycle
+      try{await mailer.draft(raw)}catch(e){stats.draft_errors=++draftErrors;
+        // Published: the reason only, never an address.
+        stats.draft_error=String(e?.message||e).replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi,'[email]').slice(0,120);
+        log(`reply answers: Gmail did not save a draft (${stats.draft_error}); retried next cycle`);if(draftErrors>=2)break;continue} // retried next cycle
       p.history.push({type:'answer',at,message_id:messageId,to,subject,via:'draft',writer:wrote,kind,answers:key});
       // The 3-way offer in this draft is on record only once the owner sends it (reconcileSent, processReplies).
       if(kind==='exchange_offer'){p.exchange_draft={...offer,message_id:messageId,at};stats.exchange_offers_drafted=(stats.exchange_offers_drafted||0)+1}

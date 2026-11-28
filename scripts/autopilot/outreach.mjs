@@ -919,10 +919,14 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
  log(`link checks: ${stats.checked} pages, ${stats.won} new links won, ${stats.lost} lost${stats.unverifiable?`, ${stats.unverifiable} pages did not load (unverifiable this time)`:''}`);return stats;
 }
 /** A second guard at the real SMTP boundary prevents missing-proof sends. */
-export function gmailTransport(env){
+export function gmailTransport(env,{connect}={}){
  if(!env.GMAIL_ADDRESS||!env.GMAIL_APP_PASSWORD)return null;
  const user=env.GMAIL_ADDRESS,pass=env.GMAIL_APP_PASSWORD.replace(/\s+/g,'');let imap=null;
- const getImap=async()=>imap||(imap=await new Imap({user,pass}).open());
+ // The mailbox socket closes itself after 30 s idle (tls timeout). Stages that do no mail work for longer (queue screening
+ // took 35 s on 2026-11-28) left a dead connection behind, and both Gmail Drafts saves of that cycle failed on it:
+ // a connection that has errored or closed is replaced by a fresh login instead of being reused.
+ const dead=c=>!c||!c.w||!!c.w.err||!!c.w.closed||!!c.w.s?.destroyed;
+ const getImap=async()=>{if(imap&&dead(imap)){try{imap.w?.end()}catch{}imap=null}return imap||(imap=await new Imap({user,pass,...(connect?{connect}:{})}).open())};
  const verifiers=new WeakMap();
  return {
   authorizeRecipient:async(p,{state,followup,deadline})=>{
@@ -950,7 +954,9 @@ export function gmailTransport(env){
    if(!usableVerification(p?.verification,to)||p?.email!==normalizeEmail(to)||!samePublisher(p?.evidence?.source,p?.publisher_domain))throw Error('SMTP blocked: verified recipient evidence required');
    return smtpSend({user,pass,from:user,to,raw});
   },
-  draft:async raw=>(await getImap()).appendDraft(raw),imap:{recentHeaders:async(...a)=>(await getImap()).recentHeaders(...a),sentRecipients:async(...a)=>(await getImap()).sentRecipients(...a)},
+  draft:async raw=>{try{return await (await getImap()).appendDraft(raw)}catch(e){
+   // One fresh connection and one retry for a connection-level failure (never for a server's NO/BAD answer).
+   if(!/timeout|closed|socket|ECONN|EPIPE/i.test(String(e?.message)))throw e;try{imap?.w?.end()}catch{}imap=null;return (await getImap()).appendDraft(raw)}},imap:{recentHeaders:async(...a)=>(await getImap()).recentHeaders(...a),sentRecipients:async(...a)=>(await getImap()).sentRecipients(...a)},
   check:async()=>{try{await getImap();await imap.close();imap=null;return {status:'connected'}}catch{return {status:'rejected',error:'Gmail login or connection failed; outgoing mail blocked'}}},
   // Drop a stalled mailbox connection so the next call opens a fresh one.
   reset:async()=>{try{await imap?.close()}catch{}imap=null},
