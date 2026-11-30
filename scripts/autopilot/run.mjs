@@ -363,7 +363,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   await stage('second_look',vaultOk,()=>recontact({state,fetchImpl,deadline:deadline-8*60e3,max:cfg.secondLook,log}),privateWhy,{until:deadline-7*60e3});
   // Runs even with no fresh asset searches: brand-mention searches have their own schedule. Without a usable DataForSEO login
   // (missing, rejected or out of funds) and without Brave, only the paid sources are skipped (canSpend is false): the free
-  // sources (link neighbourhood, pages we cite, resource-page probes) keep the inflow going.
+  // sources (link neighbourhood, pages we cite, resource-page probes, publisher deep-dive) keep the inflow going.
+  // Gate: the open vault only. Each paid source checks its own credentials and balance inside discoverProspects.
   await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,
     neighborPages:cfg.neighborPages,altSearch:brave,crawl,
     pairPool:linkable,maxQueries:cfg.maxQueries??(state.tuning?.max_queries||TUNING.start),serpDepth:cfg.serpDepth,deadline:deadline-7*60e3,log}),
