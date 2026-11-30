@@ -12,7 +12,7 @@
  *  - A prepared message without a reply after 21 days expires (form_expired) and is never prepared again.
  * Only counts are logged and returned; the message, the form URL and the offer stay in the sealed vault.
  */
-import {fetchPage,hostOf,sameSite,stripTags,normUrl,DAY} from './util.mjs';
+import {fetchPage,hostOf,sameSite,stripTags,normUrl,DAY,contactedFamily} from './util.mjs';
 import {stripComments,blocks,replaceBlocks} from './html-blocks.mjs';
 import {contactForm,QUALIFY_VERSION} from './prospect.mjs';
 import {isSuppressed,jurisdictionHold,normalizeEmail} from './recipient-policy.mjs';
@@ -218,7 +218,7 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
   for(const p of queue){
     if(budget<=0)break;
     if(Date.now()>deadline){stats.deadline=true;break}
-    const last=Date.parse(state.contacted[p.domain]||'');
+    const last=contactedFamily(state,p.domain).last; // the domain, its parent or a subdomain: one publisher
     if(isSuppressed(state,p.email||'',p.domain)){skip('suppressed');continue}
     {const why=ownerHold(state,p);if(why){skip(why);continue}} // a paused site, or a publisher the owner skipped (dashboard)
     if(Number.isFinite(last)&&ms-last<CONTACT_DAYS*DAY){skip('contacted_recently');continue}

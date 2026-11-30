@@ -35,7 +35,7 @@ import {requireRebuild,rebuildHold,rebuildFromMailbox,linkRestoredSends,pruneRes
 import {verifyLedger,mxClassStats} from './recipient-policy.mjs';
 import {buildPartnerIndex,pickPartner,failingSites,trackExchanges,exchangeCounts,exchangeSummary} from './exchange.mjs';
 import {NOW,ageDays,normUrl} from './util.mjs';
-import {applyOwnerActions,pausedSites,ownerInputDigest,ownerHold,markRepliesShown} from './owner-actions.mjs';
+import {applyOwnerActions,pausedSites,ownerInputDigest,ownerHold,markRepliesShown,syncOwnerSkippedEmails} from './owner-actions.mjs';
 /** Exchange states whose publisher stays out of the public list of won links (they show in the vault's Exchanges view only). */
 const EXCHANGE_SHOWN=new Set(['offered','accepted','their_link_live','fulfilled']);
 
@@ -273,6 +273,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     ownerActions={...applyOwnerActions(vaultOk?state:null,env.OWNER_ACTIONS,{sites:SITES,now:()=>new Date(),key:cfg.dataKey}),at:NOW(),input:ownerInputDigest(env.OWNER_ACTIONS)}; // a closed vault rejects them all (vault_closed)
     log(`owner actions: ${ownerActions.applied} applied${ownerActions.unchanged?` (${ownerActions.unchanged} already in effect)`:''}, ${ownerActions.rejected} rejected${ownerActions.rejected_by?` (${Object.entries(ownerActions.rejected_by).map(([k,n])=>`${k} x${n}`).join(', ')})`:''}`);
   }
+  if(vaultOk)syncOwnerSkippedEmails(state); // every cycle: a skipped publisher's address is held on any domain
   const paused=vaultOk?pausedSites(state,{sites:SITES}):null;
   if(paused?.length)log(`paused from the dashboard: ${paused.join(', ')} (nothing is sent for ${paused.length===1?'this site':'these sites'}; replies and opt-outs are still read)`);
   if(vaultOk){const r=resetLinkGapPaging(state);if(r?.targets_reopened)log(`repair: ${r.targets_reopened} competitor link profiles will be mined again with the stricter source filter`)}

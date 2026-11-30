@@ -13,7 +13,8 @@
  *  - decided     the owner settled a reply that waited for them: owner_decided_at/owner_decision, awaiting_us cleared
  *                (needs_owner stays as history).
  *  - skip        the publisher is never contacted again by any path (pitch, follow-up, form, automatic answer) while
- *                state.owner_skipped holds its domain. It suppresses no address: that is what opt-outs do.
+ *                state.owner_skipped holds its domain. Its address is held too, on any domain (state.owner_skipped_emails):
+ *                one person can publish the same address on two blogs. It suppresses nothing: that is what opt-outs do.
  *  - form_sent   the owner pasted a prepared contact-form message: form_ready -> form_submitted, the domain counts as
  *                contacted from now, and the page is checked for a link like after an emailed pitch.
  *  - form_skip   form_ready -> form_skipped (the message was never sent, so a 3-way offer it carried lapses).
@@ -57,7 +58,22 @@ export function ownerHold(state,p){
   if(!p)return '';
   if(p.site&&own(state?.paused_sites,String(p.site).toLowerCase()))return 'site_paused';
   if(p.status==='owner_skipped'||ownerSkippedDomain(state,p.domain))return 'owner_skipped';
+  if(p.email&&own(state?.owner_skipped_emails,emailKey(p.email)))return 'owner_skipped'; // the same person on another domain
   return '';
+}
+const emailKey=e=>String(e||'').trim().toLowerCase();
+/**
+ * Hold the address of every publisher the owner skipped, on any domain (ownerHold reads state.owner_skipped_emails). Run once a
+ * cycle after the owner's actions are applied; returns how many addresses it added.
+ */
+export function syncOwnerSkippedEmails(state){
+  if(!state?.prospects||typeof state.prospects!=='object')return 0;let n=0;
+  for(const p of Object.values(state.prospects)){
+    if(!p||typeof p!=='object'||!p.email||!(p.status==='owner_skipped'||ownerSkippedDomain(state,p.domain)))continue;
+    const e=emailKey(p.email);if(!e||own(state.owner_skipped_emails,e))continue;
+    (state.owner_skipped_emails??={})[e]=typeof p.owner_skipped_at==='string'?p.owner_skipped_at:new Date().toISOString();n++;
+  }
+  return n;
 }
 /** The input as a list of actions, or a rejection reason. Accepts the raw JSON string or an already-parsed array. */
 export function parseOwnerActions(input){

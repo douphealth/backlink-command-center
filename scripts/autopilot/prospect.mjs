@@ -5,7 +5,7 @@
  * 3. Fetch each page, score topical fit and "links out to resources" behaviour,
  *    detect existing links to us, and find the best editorial contact.
  */
-import {fetchPage,pool,tokens,keyPhrase,links,tagText,jsonLd,mainText,stripTags,extractEmails,rankEmail,hostOf,sameSite,rootDomain,normUrl,hashId,ageDays,metaContent,NOW,DAY} from './util.mjs';
+import {fetchPage,pool,tokens,keyPhrase,links,tagText,jsonLd,mainText,stripTags,extractEmails,rankEmail,hostOf,sameSite,rootDomain,normUrl,hashId,ageDays,metaContent,NOW,DAY,wasContacted} from './util.mjs';
 import {blocks,replaceBlocks} from './html-blocks.mjs';
 import {findBrokenLink,assetTerms,outboundCandidates,contentHtml} from './broken.mjs';
 import {extractEditorialCandidates,pageKind,isSuppressed,POLICY_VERSION} from './recipient-policy.mjs';
@@ -146,7 +146,7 @@ export function siteInfoPage(url,title=''){
 }
 
 export function knownDomain(state,site,domain){
-  return !!(state.domains?.[`${site}|${domain}`]||state.suppression?.[domain]||state.contacted?.[domain])||ownerSkipped(state,domain);
+  return !!(state.domains?.[`${site}|${domain}`]||state.suppression?.[domain]||wasContacted(state,domain))||ownerSkipped(state,domain);
 }
 /** The owner skipped this publisher from the dashboard (owner-actions.mjs): it is never found again, for any of our sites (nor a subdomain or its parent). */
 const ownerSkipped=(state,domain)=>ownerSkippedDomain(state,domain);
@@ -430,7 +430,7 @@ export function expireRejections(state,now=Date.now()){
     const at=Date.parse(r.at);if(Number.isFinite(at)&&(now-at)/DAY<=ttl)continue;
     const domain=key.slice(key.indexOf('|')+1),id=state.domains?.[key],p=id?state.prospects?.[id]:null;
     delete state.domain_rejections[key];
-    if(state.contacted?.[domain]||isSuppressed(state,'',domain)||(p&&p.status!=='rejected'))continue;
+    if(wasContacted(state,domain)||isSuppressed(state,'',domain)||(p&&p.status!=='rejected'))continue;
     // The published "prospects evaluated" count is cumulative: the expired key was still evaluated once (run.mjs funnel).
     if(state.domains?.[key]){delete state.domains[key];state.evaluated_expired=(Number(state.evaluated_expired)||0)+1}n++;
   }
@@ -525,7 +525,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   // Paid search results are never thrown away: candidates a previous run could not qualify in time come first.
   // A deep-dive candidate's publisher was evaluated before (a page-level rejection): it stays admissible while that holds.
   const fresh=(state.candidate_queue||[]).filter(c=>ageDays(c.queued_at)<14&&bySite.has(c.site)&&
-    (c.kind==='deepdive'?reopenable(state,c.site,c.domain)&&!state.suppression?.[c.domain]&&!state.contacted?.[c.domain]&&!ownerSkippedDomain(state,c.domain):!knownDomain(state,c.site,c.domain)));
+    (c.kind==='deepdive'?reopenable(state,c.site,c.domain)&&!state.suppression?.[c.domain]&&!wasContacted(state,c.domain)&&!ownerSkippedDomain(state,c.domain):!knownDomain(state,c.site,c.domain)));
   stats.from_queue=fresh.length;state.candidate_queue=[];
   const later=[]; // admitted this cycle but beyond its room: queued for the next one
   state.serp_hosts??={};state.unresolved??={};
@@ -543,7 +543,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     if(isCompetitor(domain)){drop('competitor');return false}
     if(UGC.test(path)){drop('forum_or_ugc');return false}
     if(state.domains?.[`${site.domain}|${domain}`]&&!(reopen&&reopenable(state,site.domain,domain))){drop('already_evaluated');return false}
-    if(state.suppression?.[domain]||state.contacted?.[domain]){drop('contacted_or_suppressed');return false}
+    if(state.suppression?.[domain]||wasContacted(state,domain)){drop('contacted_or_suppressed');return false}
     if(ownerSkipped(state,domain)){drop('owner_skipped');return false}
     if(state.unresolved[domain]){drop('page_unresolvable_recently');return false}
     if(fresh.some(f=>f.domain===domain&&f.site===site.domain)){drop('duplicate_this_run');return false}

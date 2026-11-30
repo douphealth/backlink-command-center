@@ -7,6 +7,24 @@ export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export const ageDays=t=>t?(Date.now()-Date.parse(t))/DAY:Infinity;
 export const rootDomain=host=>String(host||'').toLowerCase().replace(/^www\./,'');
 export const hostOf=url=>{try{return rootDomain(new URL(url).hostname)}catch{return ''}};
+/**
+ * When a publisher was last contacted, from state.contacted: the domain itself, any parent of it and any subdomain of it count,
+ * since blog.example.com and example.com are one publisher (as for opt-outs and owner skips). Sibling subdomains are not joined:
+ * on a hosting platform (jane.substack.com, bob.substack.com) they are different people. {any: a key is set (even with an
+ * unreadable time, as the old `state.contacted[domain]` test read it), last: the newest readable time in ms, or NaN}.
+ */
+export function contactedFamily(state,domain){
+  const c=state?.contacted,out={any:false,last:NaN};if(!c||typeof c!=='object')return out;
+  const d=rootDomain(domain).trim().replace(/\.$/,'');if(!d)return out;
+  const see=k=>{if(!Object.hasOwn(c,k)||!c[k])return;out.any=true;const t=Date.parse(c[k]);if(Number.isFinite(t)&&!(t<=out.last))out.last=t};
+  const parts=d.split('.');for(let i=0;i<parts.length-1;i++)see(parts.slice(i).join('.'));
+  const tail='.'+d;for(const k of Object.keys(c))if(k.endsWith(tail))see(k);
+  return out;
+}
+/** This publisher (see contactedFamily) was ever contacted. */
+export const wasContacted=(state,domain)=>contactedFamily(state,domain).any;
+/** This publisher (see contactedFamily) was contacted less than `days` ago. */
+export const contactedWithin=(state,domain,days)=>{const t=contactedFamily(state,domain).last;return Number.isFinite(t)&&(Date.now()-t)/DAY<days};
 export const sameSite=(host,domain)=>{const h=rootDomain(host);return h===domain||h.endsWith('.'+domain)};
 
 export function normUrl(url,base){

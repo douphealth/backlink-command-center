@@ -8,7 +8,7 @@
  * page then goes through discoverProspects' own admission, qualification, language, site-kind and contact path, like a
  * candidate from any other source, and the same send gate afterwards. Nothing here sends, verifies or spends.
  */
-import {fetchPage,pool,tokens,hostOf,normUrl,hashId,parseRobots,robotsAllows,sitemapEntries,safePublicUrl,ROBOTS_LIMITS,DAY} from './util.mjs';
+import {fetchPage,pool,tokens,hostOf,normUrl,hashId,parseRobots,robotsAllows,sitemapEntries,safePublicUrl,ROBOTS_LIMITS,DAY,wasContacted} from './util.mjs';
 import {isSuppressed} from './recipient-policy.mjs';
 import {ownerSkippedDomain} from './owner-actions.mjs';
 
@@ -63,7 +63,7 @@ export function deepdiveCandidates(state,sites,{now=Date.now(),blocked=()=>false
   const best=new Map();
   for(const key of keys){
     const i=key.indexOf('|'),site=key.slice(0,i),domain=key.slice(i+1);
-    if(!ok.has(site)||!domain||skip.has(domain)||active.has(domain)||publisherLevel.has(domain)||state.contacted?.[domain]||ownerSkippedDomain(state,domain))continue;
+    if(!ok.has(site)||!domain||skip.has(domain)||active.has(domain)||publisherLevel.has(domain)||wasContacted(state,domain)||ownerSkippedDomain(state,domain))continue;
     if(resting(state.deepdive?.[domain],now)||!reopenable(state,site,domain)||blocked(site,domain))continue;
     const id=state.domains?.[key],p=id?state.prospects?.[id]:null,r=state.domain_rejections?.[key];
     const close=Number.isFinite(p?.score)?Math.min(1,p.score/45):CLOSENESS[r?.code]??.5;

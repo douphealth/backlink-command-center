@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,smtpSend,Imap,classifyReply,replyCondition,replyText,isQuestion,optOutSubject,lfIds,baseSubject,decodeWords} from './mail.mjs';
 import {readSent,publisherDomain} from './rebuild.mjs';
 import {followupPitch,reSubject} from './pitch.mjs';
-import {fetchPage,links,hostOf,sameSite,ageDays,NOW,sleep,DAY,pool} from './util.mjs';
+import {fetchPage,links,hostOf,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin} from './util.mjs';
 import {QUALIFY_VERSION} from './prospect.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
 import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate} from './recipient-policy.mjs';
@@ -134,7 +134,7 @@ export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date()})
  const split={sendable_now:0,retry_later:0,held_permanent:0,held_owner:0};let toVerify=0;
  for(const p of ready){
   const q=p.contact_quality,d=q?.status==='held'?q.detail||q.reason||'':'';
-  if(suppressed(state,p.email,p.domain)||(state.contacted?.[p.domain]&&ageDays(state.contacted[p.domain])<90)||PERMANENT_HOLD.test(d))split.held_permanent++;
+  if(suppressed(state,p.email,p.domain)||contactedWithin(state,p.domain,90)||PERMANENT_HOLD.test(d))split.held_permanent++;
   else if(ownerHold(state,p))split.held_owner++;
   else if(isVerified(p))split.sendable_now++;
   else if(d&&(coolingDown(p,now.getTime())||publisherHold(d)&&ageDays(q.checked_at)<3))split.retry_later++;
@@ -446,7 +446,7 @@ export async function screenQueue({state,mailer,max=40,rescreenMax=30,deadline=I
   }
  });
  const retired=Object.values(state.prospects||{}).filter(p=>p.status==='contact_unverifiable'&&(p.screen_v||1)<POLICY_VERSION&&p.page_url&&PARSER_RETIREMENT.has(retiredDetail(p))&&
-   !(p.history||[]).some(h=>h.type==='initial'||h.type==='followup')&&!state.contacted?.[p.domain]&&!suppressed(state,p.email,p.domain))
+   !(p.history||[]).some(h=>h.type==='initial'||h.type==='followup')&&!wasContacted(state,p.domain)&&!suppressed(state,p.email,p.domain))
   .sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,Math.max(0,rescreenMax));
  await pool(retired,4,async p=>{
   if(Date.now()>deadline)return;
@@ -645,7 +645,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
   const initial=(p.history||[]).find(h=>h.type==='initial'&&h.mode!=='draft');if(!initial?.message_id)continue;
   const w=nextSendWindow(p.domain,new Date(Math.max(nowMs,(Date.parse(initial.at)||nowMs)+followupDays*DAY)));if(w)fus.push({p,w:w.getTime()});
  }
- const fresh=all.filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION&&!suppressed(state,p.email,p.domain)&&!ownerHold(state,p)&&!(state.contacted?.[p.domain]&&ageDays(state.contacted[p.domain])<90)&&!emailedWithin(emailed,p.email))
+ const fresh=all.filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION&&!suppressed(state,p.email,p.domain)&&!ownerHold(state,p)&&!contactedWithin(state,p.domain,90)&&!emailedWithin(emailed,p.email))
   .map(p=>({p,w:nextSendWindow(p.domain,t)?.getTime()})).filter(x=>x.w);
  const inH=x=>x.w-nowMs<=horizon; // a proof bought now must not expire before the window
  // Sending capacity per UTC day: cap minus what was already sent (in draft mode: drafted) that day, minus proofs and
@@ -870,8 +870,8 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
   if((perAsset.get(p.asset_url)||0)>=PER_ASSET_DAILY)continue;if(outOfHours(p)){stats.deferred++;continue}
   if(ownerHold(state,p)){stats.owner_held=(stats.owner_held||0)+1;continue} // before any verification credit
-  const last=state.contacted[p.domain];
-  if(suppressed(state,p.email,p.domain)||(last&&ageDays(last)<90)){p.status='skipped_duplicate';stats.skipped++;continue}
+  // One publisher per 90 days: the domain, its parent or any subdomain of it (blog.example.com and example.com are one).
+  if(suppressed(state,p.email,p.domain)||contactedWithin(state,p.domain,90)){p.status='skipped_duplicate';stats.skipped++;continue}
   const site=siteBy.get(p.site);if(!site){p.status='stale_asset';stats.skipped++;continue}
   if(config.blockedAssets?.has(normUrlKey(p.asset_url))){stats.asset_not_indexable=(stats.asset_not_indexable||0)+1;continue} // wait until the page is fixed
   {const t=emailedWithin(emailed,p.email);if(t){sameAddress(p,t);continue}}
