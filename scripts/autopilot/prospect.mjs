@@ -11,6 +11,7 @@ import {extractEditorialCandidates,pageKind,isSuppressed,POLICY_VERSION} from '.
 import {bestPitchAsset} from './assets.mjs';
 import {resolveWrapped} from './serp-unwrap.mjs';
 import {readArticle} from './article.mjs';
+import {deepDive,queueDeepDive,reopenable,DEEPDIVE} from './deepdive.mjs';
 
 export const BLOCKED=/(^|\.)(reddit|quora|youtube|youtu|facebook|instagram|pinterest|tiktok|twitter|x|linkedin|threads|tumblr|amazon|ebay|walmart|etsy|target|bestbuy|aliexpress|temu|wikipedia|wikihow|wiktionary|medium|substack|github|stackexchange|stackoverflow|apple|google|bing|yahoo|msn|microsoft|play\.google|apps\.apple|yelp|tripadvisor|trustpilot|glassdoor|indeed|craigslist|scribd|slideshare|issuu|archive|imdb|britannica|dictionary|merriam-webster|cambridge|fandom|discord|telegram|whatsapp|twitch|vimeo|dailymotion|soundcloud|spotify|goodreads|zillow|webmd|healthline|mayoclinic|clevelandclinic|nytimes|washingtonpost|theguardian|bbc|cnn|forbes|businessinsider|wsj|usatoday|nbcnews|cbsnews|foxnews|reuters|apnews|bloomberg)\.[a-z.]+$/i;
 // Government sites essentially never add outreach links; skip them before spending a fetch.
@@ -76,6 +77,7 @@ export function footprintOf(query,site){
   if(/^linkgap:/.test(query))return 'link_gap';
   if(/^neighbor:/.test(query))return 'neighbor';
   if(/^cited:/.test(query))return 'cited_by_us';
+  if(/^deepdive:/.test(query))return 'deepdive';
   return /^"[^"]+"( OR "[^"]+")? -site:/.test(query)?'mention':'intent';
 }
 /**
@@ -482,7 +484,7 @@ export function citedCandidates(state,sites,crawl,{pitchList=()=>[]}={}){
  * Run discovery for the chosen assets. Mutates `state.prospects` / `state.domains`.
  * Returns counters for the run report.
  */
-export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,pairPool=null,neighborPages=12,altSearch=null,crawl=null,citedPerSite=6,deadline=Infinity,log=()=>{}}){
+export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,pairPool=null,neighborPages=12,altSearch=null,crawl=null,citedPerSite=6,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,deadline=Infinity,log=()=>{}}){
   state.prospects??={};state.domains??={};state.queries??={};
   // Page-level and transient rejections expire, so a recovered server or an improved page can be evaluated again.
   const backfilled=backfillRejections(state),expired=expireRejections(state);
@@ -495,6 +497,10 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   // with_email: new prospects whose address passes the send gate's rules (ready to verify), not merely any address found.
   const stats={queries:0,mention_queries:0,serp_results:0,candidates:0,qualified:0,mentions:0,already_linked:0,rejected:0,with_email:0,held_address:0,contact_form:0,broken_links:0,
     rejections_expired:expired,...(backfilled?{rejections_backfilled:backfilled}:{})};
+  // Per source (counts only, published): candidates, qualified and with_email. with_email above stays the total.
+  const row=()=>({candidates:0,qualified:0,with_email:0});
+  stats.sources={neighbour:row(),cited:row(),deepdive:{publishers:0,sitemaps:0,pages_checked:0,...row()},search:row(),linkgap:row()};
+  const src=kind=>stats.sources[{neighbor:'neighbour',resource:'search',mention:'search'}[kind]||kind||'search']??=row(),dd=stats.sources.deepdive;
   // The watchdog pauses paid searches that keep finding nothing; link gap and the free sources continue.
   const paidSerpPaused=Date.parse(state.paid_serp_paused_until||'')>Date.now();if(paidSerpPaused)stats.paid_serp_paused=true;
   const pitchList=d=>(pairPool||assets).filter(a=>a.site===d);
@@ -507,19 +513,25 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   // Words of every page this site could pitch: a recommended link is worth a fetch only if it shares one of them.
   const termCache=new Map(),siteTerms=(site,asset)=>{const k=site.domain+'|'+(asset?.url||'');if(!termCache.has(k))termCache.set(k,[...new Set([...assetTerms(asset,site),...pitchList(site.domain).flatMap(a=>assetTerms(a,site))])]);return termCache.get(k)};
   // Paid search results are never thrown away: candidates a previous run could not qualify in time come first.
-  const fresh=(state.candidate_queue||[]).filter(c=>ageDays(c.queued_at)<14&&bySite.has(c.site)&&!knownDomain(state,c.site,c.domain));
+  // A deep-dive candidate's publisher was evaluated before (a page-level rejection): it stays admissible while that holds.
+  const fresh=(state.candidate_queue||[]).filter(c=>ageDays(c.queued_at)<14&&bySite.has(c.site)&&
+    (c.kind==='deepdive'?reopenable(state,c.site,c.domain)&&!state.suppression?.[c.domain]&&!state.contacted?.[c.domain]&&!state.owner_skipped?.[c.domain]:!knownDomain(state,c.site,c.domain)));
   stats.from_queue=fresh.length;state.candidate_queue=[];
   state.serp_hosts??={};state.unresolved??={};
   for(const [d,t] of Object.entries(state.unresolved))if(ageDays(t)>30)delete state.unresolved[d];
-  /** Shared admission rules for every discovery source; returns false (and counts why) when a result is dropped. */
-  const admit=(site,domain,path,drop)=>{
+  /**
+   * Shared admission rules for every discovery source; returns false (and counts why) when a result is dropped.
+   * `reopen` (deep-dive only): a publisher already evaluated for this site passes while its verdict is a page-level rejection.
+   */
+  const platform=domain=>BLOCKED.test(domain)||JUNK_HOST.test(domain)||GOVERNMENT.test(domain)||ACADEMIC.test(domain)||ourDomains.some(d=>sameSite(domain,d))||competitors.has(domain);
+  const admit=(site,domain,path,drop,{reopen=false}={})=>{
     if(!domain){drop('no_domain');return false}
     if(BLOCKED.test(domain)||JUNK_HOST.test(domain)){drop('platform_or_giant');return false}
     if(GOVERNMENT.test(domain)||ACADEMIC.test(domain)){drop('gov_or_edu');return false}
     if(ourDomains.some(d=>sameSite(domain,d))){drop('own_site');return false}
     if(competitors.has(domain)){drop('competitor');return false}
     if(UGC.test(path)){drop('forum_or_ugc');return false}
-    if(state.domains?.[`${site.domain}|${domain}`]){drop('already_evaluated');return false}
+    if(state.domains?.[`${site.domain}|${domain}`]&&!(reopen&&reopenable(state,site.domain,domain))){drop('already_evaluated');return false}
     if(state.suppression?.[domain]||state.contacted?.[domain]){drop('contacted_or_suppressed');return false}
     if(state.unresolved[domain]){drop('page_unresolvable_recently');return false}
     if(fresh.some(f=>f.domain===domain&&f.site===site.domain)){drop('duplicate_this_run');return false}
@@ -592,13 +604,24 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
         if(!l.relevance){dropBy('zero_relevance');continue}
         const domain=hostOf(l.url);let path='';try{path=new URL(l.url).pathname}catch{continue}
         if(NOT_A_PAGE.test(path)){dropBy('not_a_page');continue}
-        if(!admit(site,domain,path,dropBy))continue;
+        // Already evaluated with a page-level rejection: another niche editor recommends this publisher, so its sitemap is searched first.
+        if(!admit(site,domain,path,k=>{dropBy(k);if(k==='already_evaluated'&&queueDeepDive(state,site.domain,domain))dd.queued=(dd.queued||0)+1}))continue;
         fresh.push({site:site.domain,domain,url:normUrl(l.url),serp_title:l.anchor,query:`neighbor:${p.domain}`,footprint:'neighbor',kind:'neighbor',rank:null,asset});taken++;
       }
       state.queries[`${site.domain}|neighbor:${p.domain}`]=NOW();
       stats.neighbor_candidates+=fresh.length-before;
     }
     if(stats.neighbor_pages)log(`link neighbourhood (free): ${stats.neighbor_pages} qualified pages mined, ${stats.neighbor_candidates} recommended sites to evaluate`);
+  }
+  // ---- Publisher deep-dive (free): publishers rejected for the page a source happened to find get their sitemap's best page
+  // checked (deepdive.mjs). Bounded per cycle (15 publishers, 60 requests, a quarter of the time left); never sized by a paid lookup. ----
+  if(deepdivePublishers>0&&deepdiveFetches>0&&fresh.length<maxNewPerRun*2&&Date.now()<deadline){
+    const until=Number.isFinite(deadline)?Date.now()+Math.max(0,deadline-Date.now())*0.25:Infinity;
+    const r=await deepDive({state,sites,pitchList,fetchImpl,deadline:until,publishers:Math.min(deepdivePublishers,maxNewPerRun*2-fresh.length),fetches:deepdiveFetches,
+      blocked:(s,d)=>platform(d)||!!state.unresolved[d],pathOk:p=>!UGC.test(p)&&!NOT_A_PAGE.test(p),skip:new Set(fresh.map(f=>f.domain))});
+    Object.assign(dd,r.stats);
+    for(const c of r.candidates){let path='';try{path=new URL(c.url).pathname}catch{continue}
+      if(admit(bySite.get(c.site),c.domain,path,dropBy,{reopen:true}))fresh.push(c)}
   }
   // Searches get at most 40% of the time left, so their results can still be qualified in this run.
   const serpUntil=Number.isFinite(deadline)?Date.now()+Math.max(0,deadline-Date.now())*0.4:Infinity;
@@ -654,7 +677,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       state.domains[`${f.site}|${f.domain}`]=id;noteRejection(state,state.prospects[id]);stats.rejected++;fresh.splice(i,1)}
     else fresh[i].etv=traffic[fresh[i].domain]??null;
   }
-  stats.candidates=fresh.length;
+  stats.candidates=fresh.length;for(const f of fresh)src(f.kind).candidates++;
   const checked=await pool(fresh.slice(0,maxNewPerRun*2),6,async c=>{
     if(Date.now()>deadline)return {deferred:c};
     let url=c.url,res=null;
@@ -664,17 +687,21 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       url=found.url;res=found.page||null;stats.resolved=(stats.resolved||0)+1;(stats.resolved_via??={})[found.via]=(stats.resolved_via[found.via]||0)+1;
     }
     res??=await fetchPage(url,{fetchImpl,timeout:12000,maxBytes:500000});
-    const site=bySite.get(c.site),mention=c.kind==='mention',free=c.kind==='neighbor'||c.kind==='cited';
+    const site=bySite.get(c.site),mention=c.kind==='mention',deep=c.kind==='deepdive',free=c.kind==='neighbor'||c.kind==='cited'||deep;
+    // Deep-dive: the publisher's second-best page is read only when the best one is unreachable or does not qualify.
+    let alt=deep?c.alt||null:null;
+    if(deep){dd.pages_checked++;if((res.status!==200||!res.body)&&alt){url=alt;alt=null;res=await fetchPage(url,{fetchImpl,timeout:12000,maxBytes:500000});dd.pages_checked++}}
     let asset=c.asset,q=null;
     if(res.status===200&&res.body){
       // Free sources carry a placeholder pairing: the page we pitch is chosen for what this page is actually about.
       if(free)asset=pickAfterFetch(c,res,site);
       q=qualifyPage(res.url,res.body,{asset,site,ourDomains,provenLinker:c.kind==='linkgap'});
       // A recommended site's linked page is often its homepage: its own resource page may be the one an editor adds to.
-      if(free&&!q.qualified&&!q.linksToUs&&Date.now()<deadline){
-        const alt=await probeResourcePage(res.url,res.body,{fetchImpl,domain:c.domain,terms:siteTerms(site,asset)}).catch(()=>null);
-        if(alt){const a2=pickAfterFetch(c,alt,site),q2=qualifyPage(alt.url,alt.body,{asset:a2,site,ourDomains});
-          if(q2.qualified||q2.linksToUs){res=alt;url=normUrl(alt.url)||alt.url;asset=a2;q=q2;stats.resource_pages_found=(stats.resource_pages_found||0)+1}}
+      if(free&&!q.qualified&&!q.linksToUs&&Date.now()<deadline&&(!deep||alt)){
+        const second=deep?await fetchPage(alt,{fetchImpl,timeout:12000,maxBytes:500000}).then(r=>{dd.pages_checked++;return r.status===200&&r.body&&sameSite(hostOf(r.url),c.domain)?r:null})
+          :await probeResourcePage(res.url,res.body,{fetchImpl,domain:c.domain,terms:siteTerms(site,asset)}).catch(()=>null);
+        if(second){const a2=pickAfterFetch(c,second,site),q2=qualifyPage(second.url,second.body,{asset:a2,site,ourDomains});
+          if(q2.qualified||q2.linksToUs){res=second;url=normUrl(second.url)||second.url;asset=a2;q=q2;if(!deep)stats.resource_pages_found=(stats.resource_pages_found||0)+1}}
       }
     }
     const id=hashId(`${c.site}|${url}`);
@@ -716,11 +743,14 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     if(!p||p.error||p.deferred)continue;
     if(p.status==='rejected'||p.status==='already_linked'){delete p.excerpt;delete p.fit_excerpt}
     state.prospects[p.id]=p;state.domains[`${p.site}|${p.domain}`]=p.id;
+    // A deep-dive page replaced the publisher's page-level rejection for this site: one prospect per publisher and site, as before.
+    if(p.kind==='deepdive'&&p.status!=='rejected')delete state.domain_rejections?.[`${p.site}|${p.domain}`];
     if(p.status==='already_linked')stats.already_linked++;
     else if(p.status==='rejected'){stats.rejected++;noteRejection(state,p)}
-    else{stats.qualified++;if(p.kind==='mention')stats.mentions++;if(p.status==='ready')stats.with_email++;else if(p.status==='contact_unverifiable')stats.held_address++;else if(p.contact_form)stats.contact_form++;
+    else{stats.qualified++;src(p.kind).qualified++;if(p.kind==='mention')stats.mentions++;if(p.status==='ready'){stats.with_email++;src(p.kind).with_email++}else if(p.status==='contact_unverifiable')stats.held_address++;else if(p.contact_form)stats.contact_form++;
       if(p.broken_link)stats.broken_links++;if(p.list_page)stats.list_pages=(stats.list_pages||0)+1;if(p.cited_by_us)stats.cited_qualified=(stats.cited_qualified||0)+1}
   }
+  if(dd.publishers||dd.candidates)log(`publisher deep-dive (free): ${dd.publishers} publishers already evaluated, ${dd.sitemaps} sitemaps read, ${dd.urls||0} URLs scored, ${dd.candidates} pages to evaluate; ${dd.pages_checked} pages checked, ${dd.qualified} qualified, ${dd.with_email} with a usable email`);
   log(`prospects: ${stats.from_queue} from the saved queue, ${stats.deferred} saved for next run; ${stats.linkgap_calls} competitor link-gap pulls (${stats.linkgap_candidates} candidates); ${stats.cited_candidates} from our own citations; ${stats.neighbor_candidates} from the link neighbourhood; ${stats.queries} queries (${stats.mention_queries} brand-mention)${paidSerpPaused?' [paid searches paused]':''}, ${stats.resolved||0} Google-wrapped results resolved, ${stats.unresolved||0} unresolvable; ${stats.candidates} candidates, ${stats.qualified} qualified (${stats.mentions} unlinked mentions), ${stats.with_email} with a usable email, ${stats.held_address} with only an address the send rules hold, ${stats.broken_links} with a dead link we can replace, ${stats.already_linked} already linking; ${stats.rejections_expired} old rejections expired`);
   return stats;
 }

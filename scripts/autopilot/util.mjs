@@ -58,6 +58,44 @@ export async function fetchPage(url,{timeout=12000,maxBytes=400000,etag,lastModi
   return {url:current,status:0,error:'too_many_redirects'};
 }
 
+/* ---------- robots.txt (RFC 9309) and XML sitemaps ---------- */
+/** Our product token in robots.txt groups (the User-Agent above identifies as LinkForgeAutopilot). */
+export const ROBOTS_AGENT='linkforgeautopilot';
+/**
+ * The rules of the group for our agent (else the '*' group; several matching groups are merged) and every Sitemap line.
+ * Patterns support '*' and a trailing '$'. No rules = everything allowed.
+ */
+export function parseRobots(txt,agent=ROBOTS_AGENT){
+  const groups=[],sitemaps=[];let cur=null,inAgents=false;
+  for(const raw of String(txt||'').split(/\r?\n/)){
+    const m=raw.replace(/#.*/,'').trim().match(/^([a-z-]+)\s*:\s*(.*)$/i);if(!m)continue;
+    const k=m[1].toLowerCase(),v=m[2].trim();
+    if(k==='sitemap'){if(v)sitemaps.push(v);continue}
+    if(k==='user-agent'){if(!inAgents)groups.push(cur={agents:[],rules:[]});cur.agents.push(v.toLowerCase());inAgents=true;continue}
+    inAgents=false;
+    if(cur&&(k==='allow'||k==='disallow')&&v){const end=v.endsWith('$'),body=end?v.slice(0,-1):v;
+      cur.rules.push({allow:k==='allow',len:v.length,re:new RegExp('^'+body.split('*').map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('.*')+(end?'$':''))})}
+  }
+  const mine=groups.filter(g=>g.agents.some(a=>a!=='*'&&agent.startsWith(a)));
+  return {rules:(mine.length?mine:groups.filter(g=>g.agents.includes('*'))).flatMap(g=>g.rules),sitemaps};
+}
+/** May we fetch this URL? The longest matching rule wins; on a tie Allow wins. */
+export function robotsAllows(robots,url){
+  let path;try{const u=new URL(url);path=u.pathname+u.search}catch{return false}
+  let best=null;
+  for(const r of robots?.rules||[])if(r.re.test(path)&&(!best||r.len>best.len||(r.len===best.len&&r.allow)))best=r;
+  return best?best.allow:true;
+}
+/** {index, locs:[{loc,lastmod}]} of a sitemap index or urlset; null when the body is neither. */
+export function sitemapEntries(xml){
+  const s=String(xml||''),index=/<sitemapindex\b/i.test(s);
+  if(!index&&!/<urlset\b/i.test(s))return null;
+  const locs=[...s.matchAll(/<(?:url|sitemap)\b[^>]*>([\s\S]*?)<\/(?:url|sitemap)\s*>/gi)].map(m=>{
+    const loc=(m[1].match(/<loc>\s*([\s\S]*?)\s*<\/loc>/i)||[])[1],lastmod=(m[1].match(/<lastmod>\s*([\s\S]*?)\s*<\/lastmod>/i)||[])[1];
+    return loc?{loc:decodeEntities(loc.replace(/<!\[CDATA\[|\]\]>/g,'').trim()),lastmod:lastmod?.trim()||null}:null}).filter(Boolean);
+  return {index,locs};
+}
+
 /* ---------- HTML parsing (regex-based; robust enough for audit signals) ---------- */
 export function attr(tag,name){
   const m=tag.match(new RegExp('(?:^|\\s)'+name+'\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))','i'));
