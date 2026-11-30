@@ -33,7 +33,10 @@ async function gh(path,{method='GET',body,auth=true}={}){
   catch{const e=Error("Couldn't reach GitHub (connection dropped, or a browser extension is blocking api.github.com). Nothing was changed; please try again.");e.status=0;throw e}
   if(res.status===204)return {};
   const data=await res.json().catch(()=>({}));
-  if(!res.ok){const e=Error(res.headers.get('x-ratelimit-remaining')==='0'?'GitHub rate limit reached — add your control token to lift it.':res.status===401?'GitHub rejected the token (expired or mistyped).':res.status===403||res.status===404?'The token is missing a permission for this repository (needs Actions and Secrets: read & write).':data.message||`GitHub error ${res.status}`);e.status=res.status;throw e}
+  if(!res.ok){const limited=res.headers.get('x-ratelimit-remaining')==='0';
+    const e=Error(limited?'GitHub rate limit reached — add your control token to lift it.':res.status===401?'GitHub rejected the token (expired or mistyped).':res.status===403||res.status===404?'The token is missing a permission for this repository (needs Actions and Secrets: read & write).':data.message||`GitHub error ${res.status}`);
+    // The dashboard backs off until the limit resets instead of asking again (its status comes from the published summary anyway).
+    e.status=res.status;e.rateLimited=limited;e.reset=limited?(Number(res.headers.get('x-ratelimit-reset'))*1000||Date.now()+15*60e3):0;throw e}
   return data;
 }
 

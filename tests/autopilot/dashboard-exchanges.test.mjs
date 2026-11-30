@@ -97,35 +97,29 @@ const summary=(over={})=>({schema:'linkforge-autopilot/1',generated_at:new Date(
   attention:[{level:'action',code:'exchange_owed',message:'2 return links you promised are overdue.',fix:'Open Prospects > Exchanges.'},
     {level:'info',code:'forms_ready',message:'4 contact-form messages are prepared for you to paste.',fix:'Optional.'}],...over});
 
-test('Needs you: overdue return links and contact forms, each with a button to its section; replies keep Gmail',()=>{
+test('the to-do list counts overdue and due return links and contact forms from the summary; acting on them asks for the vault',()=>{
   const t=view.ownerTasks(summary());
   assert.deepEqual({o:t.overdue,w:t.owed,f:t.forms,r:t.replies,total:t.total},{o:2,w:3,f:4,r:0,total:6});
   assert.equal(view.ownerTasks(summary(),{forms:1}).forms,1,'this browser\'s count wins when the vault is open');
   assert.deepEqual([...view.stripCodes(t)].sort(),['exchange_owed','forms_ready']);
-  const html=view.needsYouStrip(summary(),h);
-  assert.match(html,/<div class="ap-need urgent"><b>2<\/b><div><strong>return links you promised are overdue<\/strong><small>The publishers already linked to you\. Prospects &gt; Exchanges shows the exact page and the link to add; 1 more is due within 7 days\.<\/small>/);
-  assert.match(html,/<b>4<\/b><div><strong>contact-form messages to paste<\/strong>/);
-  assert.match(html,/<button class="primary" type="button" data-ap="goto-exchanges">Open Exchanges →<\/button><button class="secondary" type="button" data-ap="goto-forms">Open contact forms →<\/button>/);
-  assert.ok(!html.includes('mail.google.com')&&!html.includes('data-ap="needs-you"'),'no reply buttons without replies');
-  assert.match(html,/Only you can do these: Autopilot never edits your sites or submits a form\./);
-  assert.match(view.needsYouStrip(summary({exchanges:{paused:true}}),h),/New exchange offers pause until they are added\./);
-  // With replies too: Gmail stays the primary action.
-  const both=view.needsYouStrip(summary({funnel:{...summary().funnel,needs_owner:1,awaiting_reply:2}}),h);
-  assert.match(both,/Open Gmail ↗<\/a><button class="secondary" type="button" data-ap="needs-you">Show in Prospects →<\/button><button class="secondary" type="button" data-ap="goto-exchanges">/);
-  assert.match(both,/A reply is the only step between a pitch and a link\./);
-  // Only forms, or nothing at all.
-  const forms=view.needsYouStrip(summary({funnel:{exchanges_offered:0}}),h);
-  assert.match(forms,/<button class="primary" type="button" data-ap="goto-forms">/);assert.ok(!forms.includes('goto-exchanges'));
-  assert.equal(view.needsYouStrip(summary({funnel:{},outreach:{}}),h),'');
-  assert.equal(view.needsYouStrip(summary({funnel:{exchanges_overdue:'x'},outreach:{form_queue:{ready:-2}}}),h),'','junk counts are zero');
+  const m=view.todoItems(summary());
+  assert.deepEqual(m.items.map(x=>`${x.key}=${x.count}`),['links-overdue=2','forms=4','links-due=1'],'overdue first; the exchange alert is not listed twice');
+  assert.equal(m.count,4,'each return link counts, the contact forms count once');
+  assert.equal(m.items[0].title,'2 return links you promised are overdue');assert.equal(m.items[0].tone,'urgent');
+  assert.ok(m.items.every(x=>x.actions.some(a=>a.ap==='unlock')),'every one of them needs the vault');assert.ok(m.needsVault);
+  assert.equal(view.todoItems(summary({funnel:{},outreach:{},attention:[]})).count,0);
+  assert.equal(view.todoItems(summary({funnel:{exchanges_overdue:'x'},outreach:{form_queue:{ready:-2}},attention:[]})).count,0,'junk counts are zero');
+  const html=view.todoPanel(m,h,{vaultOpen:false});
+  assert.match(html,/<form class="td-unlock" data-unlock><label for="td-key">Unlock to see each one and act on it<\/label>/);
+  assert.ok(!view.todoPanel(m,h,{vaultOpen:true}).includes('td-unlock'),'no unlock prompt once the vault is open');
 });
 
-test('engine health leaves out what the strip shows; a due (not yet overdue) return link points to Exchanges',()=>{
+test('engine health leaves out what the to-do list shows; a due (not yet overdue) return link points to Exchanges',()=>{
   const html=view.healthPanel(summary(),h);
-  assert.ok(!html.includes('return links you promised are overdue')&&!html.includes('contact-form messages are prepared'),'shown in the strip instead');
+  assert.ok(!html.includes('return links you promised are overdue')&&!html.includes('contact-form messages are prepared'),'shown in the to-do list instead');
   const due=view.healthPanel(summary({funnel:{exchanges_owed:1,exchanges_overdue:0},outreach:{},attention:[{level:'warn',code:'exchange_due',message:'1 publisher has linked to you.',fix:'Add the link.'}]}),h);
   assert.match(due,/1 publisher has linked to you\.[\s\S]*?<button class="outline-btn ap-fix" type="button" data-ap="goto-exchanges">Open Exchanges →<\/button>/);
-  // When the strip does not show the forms (none left in this browser), the note stays in the health list.
+  // When the to-do list has no forms (none left in this browser), the note stays in the health list.
   assert.ok(view.healthPanel(summary(),h,view.ownerTasks(summary(),{forms:0})).includes('contact-form messages are prepared'));
 });
 
@@ -153,7 +147,7 @@ test('settings: the new fields default to 3-way exchanges on, Saturday mornings 
   assert.equal(view.settingValue(F.LINK_EXCHANGE,{LINK_EXCHANGE:'paid'},null),'abc','an unknown value falls back to the default');
 });
 
-test('the whole page: strip and funnel from public counts, Exchanges and Contact forms only with the vault open',async()=>{
+test('the whole page: to-do and funnel from public counts, Exchanges and Contact forms only with the vault open',async()=>{
   const KEY='dashboard-exchange-test-key-123';
   const prospects=Object.fromEntries([xp('late','their_link_live',{their_link_at:ago(9),owed_by:ago(2)}),xp('due','their_link_live',{their_link_at:ago(2),owed_by:ago(-5)}),xp('done','fulfilled',{fulfilled_at:ago(1)}),
     fp('f1',ago(1)),fp('f2',ago(2))].map(p=>[p.id,p]));
@@ -165,22 +159,29 @@ test('the whole page: strip and funnel from public counts, Exchanges and Contact
     throw Error('unexpected fetch '+url);
   };
   const pane=(html,k)=>{const i=html.indexOf(`data-ap-pane="${k}"`);assert.ok(i>0,k);const j=html.indexOf('data-ap-pane=',i+20);return html.slice(i,j<0?undefined:j)};
-  // Locked: the strip and the funnel come from public counts; the Prospects tab says what unlocking shows.
+  // Locked: the to-do and the funnel come from public counts; the Prospects tab says what unlocking shows.
   localStorage.removeItem('linkforge-autopilot-key');
   const locked=await view.renderAutopilot(h);
-  assert.match(locked,/<b>Needs you:<\/b> 2 return links overdue · 4 contact forms to paste<\/span>/,'the exchange alert is not counted twice');
-  assert.match(locked,/data-ap-tab="overview" aria-selected="true">Overview<span class="warn">6<\/span>/);
+  assert.match(locked,/<b>Needs you:<\/b> 4 things on your to-do list<\/span>/,'the exchange alert is not counted twice');
+  assert.match(locked,/data-ap-tab="overview" aria-selected="true" tabindex="0">Today<span class="warn">4<\/span>/);
   const ov=pane(locked,'overview');
-  assert.match(ov,/<h3 class="ap-sub">3-way link exchanges<\/h3>/);
+  assert.match(ov,/<h3 class="ap-sub">3-way link exchanges<\/h3>/,'the exchange counts sit in the engine room funnel');
+  assert.match(ov,/<p class="td-title">2 return links you promised are overdue<\/p>/);
   for(const d of ['late.example','due.example','f1.example','gearuptogrow.com/p-'])assert.ok(!locked.includes(d),`nothing from the vault without the key: ${d}`);
-  assert.ok(!EMAIL.test(ov),'the overview is built from counts only');
+  assert.ok(!EMAIL.test(ov),'Today is built from counts only');
   assert.match(pane(locked,'prospects'),/<b>Unlock to see:<\/b> 3 return links to add \(2 overdue\) and 4 contact-form messages to paste, with the exact pages and text\./);
   assert.ok(!locked.includes('id="ap-exchanges"')&&!locked.includes('id="ap-forms"'));
-  // Unlocked, with one message marked as pasted in this browser: the strip counts what is left here.
+  // Unlocked, with one message marked as pasted in this browser: the to-do lists what is left here, one by one.
   localStorage.setItem('linkforge-autopilot-key',KEY);
   localStorage.setItem('linkforge-forms-pasted',JSON.stringify({f2:'2026-11-27T10:00:00Z',gone:'2026-11-01T00:00:00Z'}));
   const open=await view.renderAutopilot(h);
-  assert.match(open,/<b>Needs you:<\/b> 2 return links overdue · 1 contact form to paste<\/span>/);
+  assert.match(open,/<b>Needs you:<\/b> 3 things on your to-do list<\/span>/);
+  const today=pane(open,'overview');
+  const order=['Add your return link for late.example','1 contact-form message to paste','Add your return link for due.example'].map(t=>today.indexOf(t));
+  assert.ok(order.every(i=>i>0)&&order[0]<order[1]&&order[1]<order[2],'overdue first, then the forms, then the link that is still due');
+  assert.match(today,/data-act="link_placed" data-id="late">I placed it<\/button>/);assert.match(today,/data-act="form_sent" data-id="f1">Mark sent<\/button>/);
+  assert.ok(!today.includes('data-id="f2"'),'a message marked as pasted here is not listed');
+  for(const t of copyTargets(today))assert.ok(ids(today).includes(t),`copy target ${t} exists`);
   assert.deepEqual(JSON.parse(localStorage.getItem('linkforge-forms-pasted')),{f2:'2026-11-27T10:00:00Z'},'marks for messages no longer waiting are dropped');
   const pr=pane(open,'prospects');
   assert.ok(pr.indexOf('id="ap-private"')<pr.indexOf('id="ap-exchanges"')&&pr.indexOf('id="ap-exchanges"')<pr.indexOf('id="ap-forms"'));
