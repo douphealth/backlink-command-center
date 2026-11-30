@@ -20,6 +20,13 @@ on:
         description: 'AI writer endpoint override (testing a preview deployment only)'
         type: string
         default: ''
+      # Remote control from the dashboard (scripts/autopilot/owner-actions.mjs). Public in the Actions UI, so it carries only
+      # opaque prospect ids and our own site domains: [{"id":"<prospect id>","a":"decided|skip|form_sent|form_skip|link_placed"},
+      # {"site":"<our domain>","a":"pause_site|resume_site"}], at most 50 items. Applied right after the vault opens.
+      owner_actions:
+        description: 'Owner actions from the dashboard (JSON array, at most 50; ids and our own domains only)'
+        type: string
+        default: ''
 # Least privilege: nothing by default; each job asks only for what it uses.
 permissions:
   contents: read
@@ -48,6 +55,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
           MIN_HOURS: ${{ vars.AUTOPILOT_MIN_HOURS || '5' }}
+          OWNER_ACTIONS: ${{ inputs.owner_actions }}
         run: |
           node -e "
           const fs=require('fs');let last=0,s={};
@@ -57,9 +65,11 @@ jobs:
           // Saturdays 07-18 UTC too (Saturday-morning windows: EU 08-12, US 14-18 UTC), unless the last cycle reports Saturday sending off.
           const saturday=day===6&&s.sender?.saturday!==false,busy=weekday&&h>=7&&h<21||saturday&&h>=7&&h<18;
           const hours=(Date.now()-last)/36e5;
+          // Owner actions from the dashboard are always applied: such a run is always due (only the count is logged; the input is public anyway).
+          let owner=0;try{const a=JSON.parse(process.env.OWNER_ACTIONS||'[]');owner=Array.isArray(a)?a.length:0}catch{}
           // A started run (dashboard, send-window waker) still never follows another cycle by under 10 minutes: that is a duplicate that queued behind it.
-          const due=process.env.DRY_RUN==='1'||(process.env.EVENT!=='schedule'?hours*60>=10:hours>=Number(process.env.MIN_HOURS)||(busy&&hours>=2));
-          console.log('Last cycle '+hours.toFixed(1)+' h ago; due: '+due);
+          const due=process.env.DRY_RUN==='1'||(process.env.EVENT!=='schedule'&&owner>0)||(process.env.EVENT!=='schedule'?hours*60>=10:hours>=Number(process.env.MIN_HOURS)||(busy&&hours>=2));
+          console.log('Last cycle '+hours.toFixed(1)+' h ago'+(owner?'; owner actions: '+owner:'')+'; due: '+due);
           fs.appendFileSync(process.env.GITHUB_OUTPUT,'due='+due+String.fromCharCode(10))"
       - uses: actions/setup-node@v4
         if: steps.due.outputs.due == 'true'
@@ -79,6 +89,8 @@ jobs:
         if: steps.due.outputs.due == 'true'
         env:
           AUTOPILOT_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          # Passed through the environment, never written into the script (no injection); run.mjs applies them after the vault opens.
+          OWNER_ACTIONS: ${{ inputs.owner_actions }}
           LINKFORGE_DATA_KEY: ${{ secrets.LINKFORGE_DATA_KEY }}
           LINKFORGE_VAULT_RESET_AT: ${{ secrets.LINKFORGE_VAULT_RESET_AT || vars.LINKFORGE_VAULT_RESET_AT }}
           LINKFORGE_SETTINGS: ${{ secrets.LINKFORGE_SETTINGS }}

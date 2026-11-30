@@ -24,6 +24,7 @@ import {isSuppressed,usableVerification,normalizeEmail} from './recipient-policy
 import {SITES} from '../../functions/_lib/sites.js';
 import {STALE_DAYS} from './exchange.mjs';
 import {DAY} from './util.mjs';
+import {ownerHold} from './owner-actions.mjs';
 
 const EMAIL=/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
 const iso=ms=>new Date(ms).toISOString();
@@ -291,13 +292,14 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
       // text (a price, a date, a count) is something the owner should read first.
       const digits=/\d/.test(String(reply.excerpt||'').replace(/https?:\/\/\S+/g,' '));
       // A 3-way confirmation passes the same gates: only the link back we offered ourselves no longer counts as a condition.
-      why=sendStopped?(sendWhy||'sending_stopped'):conditional?'needs_owner':kind==='question'||kind==='exchange_question'||reply.question?'question':!theirId?'no_thread_id'
+      // A paused site, or a publisher the owner skipped on the dashboard, gets a draft only (and no verification credit).
+      why=sendStopped?(sendWhy||'sending_stopped'):ownerHold(state,p)||(conditional?'needs_owner':kind==='question'||kind==='exchange_question'||reply.question?'question':!theirId?'no_thread_id'
         :to!==normalizeEmail(String(p.email||'').toLowerCase())?'different_address':p.duplicate_sent?'duplicate_guard':!name?'no_sender_name'
         :autoSent>=maxAutoSends?'cycle_limit':(p.history||[]).some(h=>h.type==='answer'&&h.via==='send')?'one_automatic_answer'
         :!['positive','exchange'].includes(kind)||reply.sentiment!=='positive'||reread!=='positive'?'not_positive':digits?'contains_numbers'
         // A 3-way confirmation goes out by itself only for a plain yes, or one that names the site we offered: never for one that
         // says where the link back should come from or attaches a "but", "prefer", "only", "must" or "as long as" (any doubt: a draft).
-        :kind==='exchange'&&!exchangeAutoOk(reply.excerpt,offer)?'exchange_conditions':null;
+        :kind==='exchange'&&!exchangeAutoOk(reply.excerpt,offer)?'exchange_conditions':null);
       if(!why){
         let proof;try{proof=await mailer.authorizeRecipient(p,{state,followup:true,deadline})}catch{proof={ok:false,reason:'verification_error'}}
         if(applyProof(state,p,proof,{followup:true})&&p.email===to&&usableVerification(p.recipient_proof?.verification,p.email)&&!isSuppressed(state,p.email,p.domain)){

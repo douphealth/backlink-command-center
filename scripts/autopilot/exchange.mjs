@@ -228,10 +228,11 @@ export async function trackExchanges({state,index=null,cfg={},fetchImpl=fetch,no
     }
     if(x.status==='their_link_live')owed.push(p);
   }
-  // Overdue first, then the least recently checked (never checked first), then the earliest due.
-  const late=x=>Date.parse(x.owed_by)<t?0:1,str=v=>String(v||'');
-  owed.sort((p,q)=>late(p.exchange)-late(q.exchange)||str(p.exchange.return_checked_at).localeCompare(str(q.exchange.return_checked_at))||str(p.exchange.owed_by).localeCompare(str(q.exchange.owed_by)));
-  const fulfil=(x,how)=>{x.status='fulfilled';x.fulfilled_at=iso;x.verified_by=how;stats.fulfilled++};
+  // The owner said the return link is placed (dashboard, owner-actions.mjs verify_now) first, then overdue, then the least
+  // recently checked (never checked first), then the earliest due.
+  const late=x=>Date.parse(x.owed_by)<t?0:1,str=v=>String(v||''),asked=x=>x.verify_now?0:1;
+  owed.sort((p,q)=>asked(p.exchange)-asked(q.exchange)||late(p.exchange)-late(q.exchange)||str(p.exchange.return_checked_at).localeCompare(str(q.exchange.return_checked_at))||str(p.exchange.owed_by).localeCompare(str(q.exchange.owed_by)));
+  const fulfil=(x,how)=>{x.status='fulfilled';x.fulfilled_at=iso;x.verified_by=how;delete x.verify_now;stats.fulfilled++};
   // One link to B's domain on a page fulfils one obligation: when two of B's exchanges point at the same page, each needs a link
   // to its own article. Any link in the page's content counts (social, shop and wordpress.com hosts, share- paths included).
   const onPage=new Map();
@@ -244,7 +245,7 @@ export async function trackExchanges({state,index=null,cfg={},fetchImpl=fetch,no
     // Placed on another page of C: that page is where the link now is (and what the page caps count from here on).
     if(at){if(normUrl(at.url)!==normUrl(x.partner_page)){x.offered_page=x.partner_page;x.partner_page=at.url;delete x.over_cap}fulfil(x,'crawl');continue}
     if(stats.fetched>=maxFetches||Date.now()>deadline)continue;
-    stats.fetched++;x.return_checked_at=iso;
+    stats.fetched++;x.return_checked_at=iso;delete x.verify_now; // checked as the owner asked
     const res=await fetchPage(x.partner_page,{fetchImpl,timeout:12000,maxBytes:2_000_000});
     if(res.status!==200)continue;
     const found=links(contentHtml(res.body||''),res.url||x.partner_page).filter(l=>related(hostOf(l.url),b));

@@ -11,6 +11,7 @@ import {checkDead} from './broken.mjs';
 import {normUrl as normUrlKey} from './util.mjs';
 import {formQueue} from './forms.mjs';
 import {publisherFootprint} from './exchange.mjs';
+import {ownerHold} from './owner-actions.mjs';
 export const PER_ASSET_DAILY=2;
 // Recipient regions: [TLD pattern, weekday window as UTC hours [from,to), UTC offset in hours]. The offset decides the
 // recipient's own weekday for the weekday windows.
@@ -127,11 +128,12 @@ export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date()})
   if(!publisherHold(k)&&Date.parse(p.contact_quality.checked_at)<fixedAt)continue;holds[k]=(holds[k]||0)+1}
  // The ready queue split by what can happen next (counts only): sendable now (verified, or free to be verified this cycle),
  // waiting for a publisher-side re-check or a cached answer to expire, or held for good (catch-all, invalid, no MX,
- // suppressed, or the publisher was emailed in the last 90 days).
- const split={sendable_now:0,retry_later:0,held_permanent:0};let toVerify=0;
+ // suppressed, or the publisher was emailed in the last 90 days), or held by the owner (a paused site, a skipped publisher).
+ const split={sendable_now:0,retry_later:0,held_permanent:0,held_owner:0};let toVerify=0;
  for(const p of ready){
   const q=p.contact_quality,d=q?.status==='held'?q.detail||q.reason||'':'';
   if(suppressed(state,p.email,p.domain)||(state.contacted?.[p.domain]&&ageDays(state.contacted[p.domain])<90)||PERMANENT_HOLD.test(d))split.held_permanent++;
+  else if(ownerHold(state,p))split.held_owner++;
   else if(isVerified(p))split.sendable_now++;
   else if(d&&(coolingDown(p,now.getTime())||publisherHold(d)&&ageDays(q.checked_at)<3))split.retry_later++;
   else{split.sendable_now++;toVerify++}
@@ -594,7 +596,7 @@ const utcDay=ms=>new Date(ms).toISOString().slice(0,10);
  * are never screened away: Monday's windows come within the horizon later that day.
  */
 export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,cap=Infinity,drafts=false,sentIndex=null,log=()=>{}}){
- const stats={checked:0,verified:0,held:0},extra={followups_checked:0,followups_verified:0,reserved_for_followups:0,capacity_full:0,catch_all_retired:0,screened:0,prescreen_valid:0,prescreen_retired:0};
+ const stats={checked:0,verified:0,held:0},extra={followups_checked:0,followups_verified:0,reserved_for_followups:0,capacity_full:0,catch_all_retired:0,screened:0,prescreen_valid:0,prescreen_retired:0,owner_held:0};
  if(typeof mailer?.authorizeRecipient!=='function')return stats;
  const t=now(),nowMs=t.getTime(),horizon=withinHours*36e5,today=utcDay(nowMs),all=Object.values(state.prospects||{});
  // Catch-all servers accept every address, so no check can ever pass there: such holds leave the queue at once.
@@ -609,11 +611,12 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  // Due follow-ups: the first email went out and the follow-up is due by the time its send window opens.
  const fus=[];if(followups)for(const p of all){
   if(p.status!=='sent'||p.replied_at||p.no_followup||!p.email||(p.qv||1)<QUALIFY_VERSION||suppressed(state,p.email,p.domain))continue;
+  if(ownerHold(state,p)){extra.owner_held++;continue} // a paused site or a publisher the owner skipped gets no credit
   // A follow-up only goes in the same thread: a pitch restored from the Sent folder (no message id) is never followed up.
   const initial=(p.history||[]).find(h=>h.type==='initial'&&h.mode!=='draft');if(!initial?.message_id)continue;
   const w=nextSendWindow(p.domain,new Date(Math.max(nowMs,(Date.parse(initial.at)||nowMs)+followupDays*DAY)));if(w)fus.push({p,w:w.getTime()});
  }
- const fresh=all.filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION&&!suppressed(state,p.email,p.domain)&&!(state.contacted?.[p.domain]&&ageDays(state.contacted[p.domain])<90)&&!emailedWithin(emailed,p.email))
+ const fresh=all.filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION&&!suppressed(state,p.email,p.domain)&&!ownerHold(state,p)&&!(state.contacted?.[p.domain]&&ageDays(state.contacted[p.domain])<90)&&!emailedWithin(emailed,p.email))
   .map(p=>({p,w:nextSendWindow(p.domain,t)?.getTime()})).filter(x=>x.w);
  const inH=x=>x.w-nowMs<=horizon; // a proof bought now must not expire before the window
  // Sending capacity per UTC day: cap minus what was already sent (in draft mode: drafted) that day, minus proofs and
@@ -729,7 +732,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  // Each site's pitches are signed with that site's sender name (SENDER_NAMES), else SENDER_NAME.
  const senderFor=p=>config.senderNames?.[String(p.site||'').toLowerCase()]||config.senderName;
  const deliver=async(p,pitch,type,{inReplyTo,senderName=config.senderName}={})=>{
-  if(suppressed(state,p.email,p.domain)||(requiresProof&&!usableVerification(p.recipient_proof?.verification,p.email))){const e=Error('Recipient verification no longer valid');e.stage='precheck';throw e}
+  if(suppressed(state,p.email,p.domain)||ownerHold(state,p)||(requiresProof&&!usableVerification(p.recipient_proof?.verification,p.email))){const e=Error('Recipient verification no longer valid');e.stage='precheck';throw e}
   const messageId=newMessageId(config.fromAddress.split('@')[1]),{subject,body}=pitch;
   // List-Unsubscribe marks mail as bulk: off unless the owner turns it on (LIST_UNSUBSCRIBE_HEADER=on). The body's closing
   // sentence (pitch.mjs OPT_OUT) is the opt-out either way.
@@ -774,6 +777,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
   if(p.status!=='sent'||p.replied_at||p.no_followup||(p.qv||1)<QUALIFY_VERSION||suppressed(state,p.email,p.domain))continue;
   const initial=p.history.find(h=>h.type==='initial'&&h.mode!=='draft');if(!initial||ageDays(initial.at)<config.followupDays)continue;
+  if(ownerHold(state,p)){stats.owner_held=(stats.owner_held||0)+1;continue} // paused site, or a publisher the owner skipped (dashboard)
   // A follow-up goes in the same thread. A pitch restored from the Sent folder has no message id to reply to.
   if(!initial.message_id){p.no_followup=true;p.no_followup_reason='Original email not on record, so it cannot be followed up in the same thread';stats.followups_unthreaded=(stats.followups_unthreaded||0)+1;continue}
   if(outOfHours(p)){stats.deferred++;continue}
@@ -836,6 +840,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  for(const p of ready){
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
   if((perAsset.get(p.asset_url)||0)>=PER_ASSET_DAILY)continue;if(outOfHours(p)){stats.deferred++;continue}
+  if(ownerHold(state,p)){stats.owner_held=(stats.owner_held||0)+1;continue} // before any verification credit
   const last=state.contacted[p.domain];
   if(suppressed(state,p.email,p.domain)||(last&&ageDays(last)<90)){p.status='skipped_duplicate';stats.skipped++;continue}
   const site=siteBy.get(p.site);if(!site){p.status='stale_asset';stats.skipped++;continue}

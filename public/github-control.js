@@ -52,6 +52,35 @@ export async function run(){
   if(!s?.enabled)await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/enable`,{method:'PUT'});
   await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,{method:'POST',body:{ref:'main'}});
 }
+/**
+ * Remote control: start a cycle that first applies the owner's actions (scripts/autopilot/owner-actions.mjs).
+ * `list`: up to 50 of {id:<prospect id>,a:'decided'|'skip'|'form_sent'|'form_skip'|'link_placed'} or
+ * {site:<one of our domains>,a:'pause_site'|'resume_site'}. The input is public in the Actions UI, so only those two
+ * fields are sent: opaque prospect ids and our own domains, never an address, a publisher or a name.
+ * Actions are idempotent, so sending a list again (say the run was cancelled while it waited) is safe.
+ * Resolves to {count, at}: the cycle that applied them publishes summary.owner_actions with a later `at`.
+ */
+export const OWNER_ACTIONS=new Set(['decided','skip','form_sent','form_skip','link_placed']),SITE_ACTIONS=new Set(['pause_site','resume_site']);
+export function ownerActionList(list){
+  if(!Array.isArray(list)||!list.length)throw Error('Nothing to send: choose at least one action.');
+  const out=[],seen=new Set();
+  for(const x of list){
+    const a=String(x?.a||'');let item;
+    if(OWNER_ACTIONS.has(a)&&/^[a-z0-9_-]{1,40}$/i.test(String(x?.id??'')))item={id:String(x.id),a};
+    else if(SITE_ACTIONS.has(a)&&/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(String(x?.site??'')))item={site:String(x.site),a};
+    else throw Error('One of the actions is not one Autopilot knows; nothing was sent.');
+    const k=JSON.stringify(item);if(!seen.has(k)){seen.add(k);out.push(item)}
+  }
+  if(out.length>50)throw Error('At most 50 actions at a time; nothing was sent.');
+  return out;
+}
+export async function ownerActions(list){
+  const items=ownerActionList(list),at=new Date().toISOString();
+  const s=await status().catch(()=>null);
+  if(!s?.enabled)await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/enable`,{method:'PUT'});
+  await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,{method:'POST',body:{ref:'main',inputs:{owner_actions:JSON.stringify(items)}}});
+  return {count:items.length,at};
+}
 /** Stops the schedule and cancels anything queued or running. */
 export async function stop(){
   await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/disable`,{method:'PUT'});

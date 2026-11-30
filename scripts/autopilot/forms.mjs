@@ -20,6 +20,7 @@ import {assetStats,linkLikelihood} from './learn.mjs';
 import {assetFacts,isListPage} from './pitch.mjs';
 import * as copy from './pitch.mjs';
 import {publisherFootprint} from './exchange.mjs';
+import {ownerHold} from './owner-actions.mjs';
 
 export const FORM_EXPIRE_DAYS=21,FORM_CHECK_VERSION=1,FORM_WORDS=[60,100];
 const CONTACT_DAYS=90,RECHECK_DAYS=3,MAX_TRIES=3,SCAN_MAX_AGE=25*60e3;
@@ -218,6 +219,7 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
     if(Date.now()>deadline){stats.deadline=true;break}
     const last=Date.parse(state.contacted[p.domain]||'');
     if(isSuppressed(state,p.email||'',p.domain)){skip('suppressed');continue}
+    {const why=ownerHold(state,p);if(why){skip(why);continue}} // a paused site, or a publisher the owner skipped (dashboard)
     if(Number.isFinite(last)&&ms-last<CONTACT_DAYS*DAY){skip('contacted_recently');continue}
     if(emailRoute.has(p.domain)){skip('email_route_queued');continue}
     if(!config.allowDach&&jurisdictionHold({domain:p.domain,source:p.contact_form})){skip('jurisdiction_consent_required');continue}
