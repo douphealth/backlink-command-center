@@ -107,3 +107,18 @@ test('a send window opening shortly after a cycle gets its own cycle at the open
   // ...but a cycle that did publish since the waker started it does not block the next window.
   assert.equal(planWake(summary,now,{after:'2026-11-28T16:38:00Z'}).at,'2026-11-28T17:00:00.000Z');
 });
+
+test('the recheck agrees with the plan, so a waker chain cannot re-dispatch itself in a loop (2026-11-30 incident)',async()=>{
+  const {planWake,shouldStillWake}=await import('../../scripts/autopilot/waker.mjs');
+  // The incident: last cycle 02:03, the window opened at 03:00. The plan said "now"; the old 1.5 h recheck said "too soon".
+  const s={generated_at:'2026-11-30T02:03:00Z',capabilities:{outreach_mode:'send'},outreach:{ready:53,verified_ready:0,next_send_at:'2026-11-30T03:00:00Z',reply_health:'ok'}};
+  const at=Date.parse('2026-11-30T03:00:19Z');
+  assert.equal(planWake(s,at).wait_s,0);assert.equal(shouldStillWake(s,at),true,'the 03:00 window cycle starts');
+  // Property: whenever the plan says "now", the recheck says go; whenever the recheck says no, the plan is in the future.
+  for(const g of ['2026-11-30T01:00:00Z','2026-11-30T02:50:00Z','2026-11-30T03:05:00Z'])
+    for(const n of ['2026-11-30T02:40:00Z','2026-11-30T03:00:00Z','2026-11-30T03:20:00Z','2026-11-30T05:10:00Z'])
+      for(const next of ['2026-11-30T03:00:00Z','2026-11-30T03:04:00Z','2026-12-01T07:00:00Z']){
+        const x={...s,generated_at:g,outreach:{...s.outreach,next_send_at:next}},t=Date.parse(n);if(t<Date.parse(g))continue;
+        const p=planWake(x,t);assert.equal(shouldStillWake(x,t),p.wait_s<=60,`${g} ${n} ${next}`);
+      }
+});

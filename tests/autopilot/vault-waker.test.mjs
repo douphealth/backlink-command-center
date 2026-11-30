@@ -108,6 +108,7 @@ test('waker workflow: a transient dispatch error is retried, a stopped Autopilot
     // A cycle ran meanwhile: none is started, the successor plans from the newest results.
     r=h.run(start,{WAKE:'true',WAKER_AFTER:'2026-11-29T08:00:00Z'},{ap_fail:0,wk_fail:0,recheck:1});
     assert.ok(!gh(r).some(c=>c.includes('autopilot.yml --ref')));assert.deepEqual(gh(r).filter(c=>c.includes('waker')),['gh workflow run autopilot-waker.yml --ref main -f after=']);
+    assert.ok(r.calls.includes('sleep 300'),'no immediate hand-over when no cycle was started (2026-11-30: 174 runs in 33 min)');
     // Hand-over before the job's time limit: no cycle, and the successor keeps this run's spacing.
     r=h.run(start,{WAKE:'handover',WAKER_AFTER:'2026-11-29T08:00:00Z'},{ap_fail:0,wk_fail:0});
     assert.deepEqual(gh(r),['gh workflow run autopilot-waker.yml --ref main -f after=2026-11-29T08:00:00Z']);
