@@ -1,7 +1,7 @@
 {
  "schema": "linkforge-autopilot/1",
- "generated_at": "2026-11-29T21:02:04.326Z",
- "duration_s": 110,
+ "generated_at": "2026-11-30T02:03:08.209Z",
+ "duration_s": 53,
  "dry_run": false,
  "schedule": "Hourly check starts a cycle when the last one is 5+ hours old (about 4 a day); sends only in recipients' business hours",
  "capabilities": {
@@ -31,7 +31,7 @@
    "key": true,
    "enabled": true,
    "daily_limit": 25,
-   "used_today": 15,
+   "used_today": 0,
    "balance": {
     "provider": "verifalia",
     "free_credits": 10,
@@ -42,18 +42,6 @@
    "hunter_daily_limit": 0,
    "hunter_used_today": 0,
    "ledger": [
-    {
-     "date": "2026-11-16",
-     "checks": 0,
-     "credits": 0,
-     "valid": 0,
-     "invalid": 0,
-     "catch_all": 0,
-     "unknown": 0,
-     "hunter_checks": 0,
-     "screen_only": 0,
-     "emails_sent": 3
-    },
     {
      "date": "2026-11-18",
      "checks": 0,
@@ -163,7 +151,7 @@
      "emails_sent": 1
     }
    ],
-   "credits_per_email": 0.9,
+   "credits_per_email": 1.16,
    "by_mx_class": {
     "google": {
      "n": 37,
@@ -203,7 +191,7 @@
    }
   },
   "asset_baselines": 1,
-  "vault_bytes": 1784602,
+  "vault_bytes": 1779090,
   "vault_format": "v2-gzip",
   "rebuild_required": false
  },
@@ -314,10 +302,10 @@
   },
   "crawl": {
    "ok": true,
-   "ms": 21933,
+   "ms": 17075,
    "result": {
     "sites": 21,
-    "pages": 2809
+    "pages": 2533
    }
   },
   "demand": {
@@ -339,9 +327,9 @@
   "rank": {
    "ok": true,
    "result": {
-    "ranked": 555,
-    "internal_suggestions": 619,
-    "pitchable": 98
+    "ranked": 550,
+    "internal_suggestions": 595,
+    "pitchable": 80
    }
   },
   "requalify": {
@@ -356,9 +344,9 @@
   },
   "second_look": {
    "ok": true,
-   "ms": 2187,
+   "ms": 6494,
    "result": {
-    "checked": 1,
+    "checked": 4,
     "found": 0,
     "unreachable": 0,
     "waiting": 0
@@ -366,39 +354,37 @@
   },
   "prospects": {
    "ok": true,
-   "ms": 21024,
+   "ms": 14136,
    "result": {
     "queries": 0,
     "mention_queries": 0,
     "serp_results": 0,
-    "candidates": 27,
-    "qualified": 6,
+    "candidates": 8,
+    "qualified": 2,
     "mentions": 0,
     "already_linked": 0,
-    "rejected": 21,
-    "with_email": 1,
-    "held_address": 1,
+    "rejected": 6,
+    "with_email": 0,
+    "held_address": 0,
     "contact_form": 0,
     "broken_links": 0,
     "rejections_expired": 0,
     "from_queue": 0,
     "linkgap_calls": 0,
     "linkgap_candidates": 0,
-    "cited_candidates": 7,
+    "cited_candidates": 3,
     "filtered": {
-     "already_evaluated": 54,
-     "gov_or_edu": 3,
-     "competitor": 2,
-     "platform_or_giant": 5,
+     "already_evaluated": 60,
+     "gov_or_edu": 7,
+     "competitor": 4,
+     "platform_or_giant": 8,
      "forum_or_ugc": 2,
-     "zero_relevance": 60
+     "zero_relevance": 40
     },
     "neighbor_pages": 12,
-    "neighbor_candidates": 20,
-    "bylines": 1,
+    "neighbor_candidates": 5,
     "deferred": 0,
-    "cited_qualified": 4,
-    "list_pages": 1
+    "cited_qualified": 2
    }
   },
   "bing_submit": {
@@ -415,9 +401,9 @@
   },
   "replies": {
    "ok": true,
-   "ms": 1578,
+   "ms": 2407,
    "result": {
-    "scanned": 5,
+    "scanned": 8,
     "replies": 0,
     "positive": 0,
     "negative": 0,
@@ -427,7 +413,7 @@
   },
   "sent_check": {
    "ok": true,
-   "ms": 1365,
+   "ms": 1669,
    "result": {
     "restored": 0,
     "duplicates": 0
@@ -435,15 +421,15 @@
   },
   "screen": {
    "ok": true,
-   "ms": 5529,
+   "ms": 2,
    "result": {
-    "screened": 1,
-    "kept": 1,
+    "screened": 0,
+    "kept": 0,
     "held": 0,
     "retired": 0,
     "address_updated": 0,
-    "rescreened": 5,
-    "recovered": 1
+    "rescreened": 0,
+    "recovered": 0
    }
   },
   "reply_drafts": {
@@ -458,52 +444,53 @@
   },
   "forms": {
    "ok": true,
-   "ms": 3,
+   "ms": 1898,
    "result": {
-    "prepared": 0,
+    "prepared": 5,
     "expired": 0,
-    "skipped": 0,
-    "daily_limit_reached": true
+    "skipped": 13,
+    "skipped_by": {
+     "no_form": 12,
+     "sales_form": 1
+    },
+    "pages_checked": 7,
+    "repaired": 5,
+    "exchange_offers": 4
    }
   },
   "outreach": {
    "ok": true,
-   "ms": 43568,
+   "ms": 32,
    "result": {
     "followups": 0,
-    "sent": 1,
+    "sent": 0,
     "drafted": 0,
     "skipped": 0,
     "deferred": 59,
     "cap": 12,
-    "verification_held": 0,
-    "attempted": 1
+    "verification_held": 0
    },
    "writer": {
     "claude": 0,
-    "free_ai": 1,
-    "template_fallbacks": 0,
-    "ai_provider": "cloudflare",
-    "ai_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    "free_ai": 0,
+    "template_fallbacks": 0
    }
   },
   "preverify": {
    "ok": true,
-   "ms": 4651,
+   "ms": 8,
    "result": {
-    "checked": 1,
-    "verified": 1,
+    "checked": 0,
+    "verified": 0,
     "held": 0,
-    "followups_checked": 1,
-    "followups_verified": 1,
     "capacity_full": 44
    }
   },
   "link_checks": {
    "ok": true,
-   "ms": 4970,
+   "ms": 6783,
    "result": {
-    "checked": 3,
+    "checked": 7,
     "won": 0,
     "lost": 0,
     "unverifiable": 0
@@ -511,7 +498,7 @@
   },
   "exchanges": {
    "ok": true,
-   "ms": 2,
+   "ms": 3,
    "result": {
     "their_link_live": 0,
     "fulfilled": 0,
@@ -525,10 +512,10 @@
  },
  "totals": {
   "sites": 21,
-  "pages_crawled": 2809,
-  "urls_discovered": 8218,
-  "promotable": 555,
-  "internal_suggestions": 619,
+  "pages_crawled": 2533,
+  "urls_discovered": 7717,
+  "promotable": 550,
+  "internal_suggestions": 595,
   "promoting_now": 46
  },
  "spend": {
@@ -554,7 +541,7 @@
    "mx_dns_unverified": 1
   },
   "form_queue": {
-   "ready": 10,
+   "ready": 15,
    "prepared_today": 5,
    "expired": 0
   },
@@ -685,7 +672,7 @@
      0.01,
      0.125
     ],
-    "exposure_days": 34
+    "exposure_days": 35
    },
    "2026-W45": {
     "sent": 8,
@@ -732,19 +719,19 @@
     "exposure_days": 6
    }
   },
-  "sent_today": 1,
+  "sent_today": 0,
   "cap_today": 12,
   "next_send_at": "2026-11-30T03:00:00.000Z",
   "sending_now": false,
   "reply_health": "ok"
  },
  "funnel": {
-  "prospects_evaluated": 7258,
-  "qualified": 986,
+  "prospects_evaluated": 7266,
+  "qualified": 988,
   "ready": 53,
   "broken_link_ready": 3,
-  "contact_form_only": 167,
-  "no_contact": 359,
+  "contact_form_only": 162,
+  "no_contact": 361,
   "contacted": 113,
   "replied": 5,
   "positive": 1,
@@ -754,7 +741,7 @@
   "bounced": 5,
   "needs_owner": 2,
   "awaiting_reply": 4,
-  "exchanges_offered": 15,
+  "exchanges_offered": 19,
   "exchanges_accepted": 0,
   "exchanges_owed": 0,
   "exchanges_overdue": 0,
@@ -1426,6 +1413,39 @@
    "cycles": 5,
    "in_window_cycles": 0,
    "cap": 12
+  },
+  {
+   "date": "2026-11-30",
+   "prospects_evaluated": 7266,
+   "qualified": 988,
+   "ready": 53,
+   "broken_link_ready": 3,
+   "contact_form_only": 162,
+   "no_contact": 361,
+   "contacted": 113,
+   "replied": 5,
+   "positive": 1,
+   "won": 0,
+   "existing_links": 6,
+   "declined": 1,
+   "bounced": 5,
+   "needs_owner": 2,
+   "awaiting_reply": 4,
+   "exchanges_offered": 19,
+   "exchanges_accepted": 0,
+   "exchanges_owed": 0,
+   "exchanges_overdue": 0,
+   "exchanges_fulfilled": 0,
+   "spend_usd": 0,
+   "first_pitches": 0,
+   "followups": 0,
+   "sent": 0,
+   "verifier_used": 0,
+   "new_with_email": 0,
+   "ready_sendable": 45,
+   "cycles": 1,
+   "in_window_cycles": 0,
+   "cap": 12
   }
  ],
  "learning": {
@@ -1497,15 +1517,15 @@
     "rate": 0.231
    },
    {
-    "footprint": "cited_by_us",
-    "queries": 14,
-    "ready": 2,
-    "rate": 0.176
-   },
-   {
     "footprint": "inurl_links",
     "queries": 9,
     "ready": 1,
+    "rate": 0.167
+   },
+   {
+    "footprint": "cited_by_us",
+    "queries": 15,
+    "ready": 2,
     "rate": 0.167
    },
    {
@@ -1570,9 +1590,9 @@
    },
    {
     "footprint": "neighbor",
-    "queries": 340,
+    "queries": 352,
     "ready": 10,
-    "rate": 0.032
+    "rate": 0.031
    }
   ],
   "assets": [
@@ -2225,11 +2245,11 @@
  "sites": [
   {
    "domain": "gearuptofit.com",
-   "pages": 300,
-   "discovered": 525,
-   "sitemaps": 6,
-   "eligible": 28,
-   "top": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/"
+   "pages": 24,
+   "discovered": 24,
+   "sitemaps": 5,
+   "eligible": 23,
+   "top": "https://gearuptofit.com/shoe-finder/methodology/"
   },
   {
    "domain": "plantastichaven.com",
@@ -2461,60 +2481,6 @@
    "promoting": false
   },
   {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
-   "title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
-   "h1": "How Body Fat Is Calculated: 6 Methods & Free Calculator",
-   "description": "Explore various body fat percentage methods to achieve a healthier lifestyle. Get motivated to improve your fitness today with expert advice!",
-   "type": "interactive_tool",
-   "promotion": 66,
-   "linkability": 100,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 1772,
-   "interactive": true,
-   "modified": "2026-11-28T08:05:19+00:00",
-   "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
-    "3 data tables",
-    "Cites 4 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (1 inbound)"
-   ],
-   "pitchable": true,
-   "prospects": 0,
-   "internal_link_suggestions": 5,
-   "promoting": true
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/fitness-and-health-calculators/body-mass-index-calculation-tool/",
-   "title": "Free BMI Calculator 2025: Discover Your Health Risks Today | GearUpToFit",
-   "h1": "BMI Calculator: Accurate Body Mass Index & Health Tool",
-   "description": "Understanding Your BMI is essential for managing health risks. Use our BMI Calculator for personalized insights and achieve a balanced lifestyle!",
-   "type": "interactive_tool",
-   "promotion": 65,
-   "linkability": 98,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 1804,
-   "interactive": true,
-   "modified": "2026-11-28T08:05:14+00:00",
-   "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
-    "1 data table",
-    "Cites 15 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (1 inbound)"
-   ],
-   "pitchable": true,
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": true
-  },
-  {
    "site": "plantastichaven.com",
    "url": "https://plantastichaven.com/yellow-house-plants/",
    "title": "Yellow House Plants: 10 Golden Indoor Plants and Their Light",
@@ -2577,60 +2543,6 @@
   },
   {
    "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/running/creatine-for-runners/",
-   "title": "Creatine for Runners: Benefits, Weight Gain & 2026 Guide - Gear Up to Fit",
-   "h1": "Creatine for Runners: Benefits, Weight Gain & 2026 Guide",
-   "description": "Creatine for Runners: Benefits, Weight Gain & 2026 Guide - Gear Up to Fit: practical running guidance with key considerations, buyer signals, safety notes, an",
-   "type": "practical_guide",
-   "promotion": 62,
-   "linkability": 93,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 2,
-   "words": 2280,
-   "interactive": true,
-   "modified": "2026-11-28T08:07:21+00:00",
-   "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (2,280 words)",
-    "4 data tables",
-    "Cites 4 authoritative sources",
-    "Recently updated"
-   ],
-   "pitchable": true,
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": true
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/running/heart-rate-zone-calculator/",
-   "title": "Heart Rate Zone Calculator: Karvonen, LTHR | Gear Up to Fit",
-   "h1": "Heart Rate Zone Calculator: Karvonen HRR, LTHR & 5-Zone Training",
-   "description": "Calculate your exact 5-zone, 3-zone, and 7-zone running heart rate zones using Karvonen Heart Rate Reserve (HRR), Joe Friel LTHR, and Tanaka Max HR formulas.",
-   "type": "interactive_tool",
-   "promotion": 61,
-   "linkability": 99,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 6,
-   "words": 5016,
-   "interactive": true,
-   "modified": "2026-11-28T08:07:02+00:00",
-   "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (5,016 words)",
-    "3 data tables",
-    "Cites 6 authoritative sources",
-    "Recently updated"
-   ],
-   "pitchable": true,
-   "prospects": 0,
-   "internal_link_suggestions": 5,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
    "url": "https://gearuptofit.com/shoe-finder/methodology/",
    "title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
    "h1": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
@@ -2655,7 +2567,7 @@
    "pitchable": true,
    "prospects": 20,
    "internal_link_suggestions": 5,
-   "promoting": false
+   "promoting": true
   },
   {
    "site": "micegoneguide.com",
@@ -2844,59 +2756,6 @@
    ],
    "pitchable": true,
    "prospects": 9,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/fitness/sample-weekly-meal-plan-for-vegetarian-athletes/",
-   "title": "7-Day Vegetarian Meal Guide for Peak Performance and Energy | GearUpToFit",
-   "h1": "Vegetarian Athlete Meal Plan: 7-Day High-Protein Guide (2026)",
-   "description": "Explore high-protein vegetarian meals tailored for athletes. Fuel your journey with balanced nutrition and see the difference in your performance!",
-   "type": "practical_guide",
-   "promotion": 56,
-   "linkability": 90,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 3,
-   "words": 2507,
-   "interactive": true,
-   "modified": "2026-11-28T08:01:24+00:00",
-   "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (2,507 words)",
-    "3 data tables",
-    "Cites 4 authoritative sources",
-    "Recently updated"
-   ],
-   "pitchable": true,
-   "prospects": 0,
-   "internal_link_suggestions": 5,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/fitness/fascia-release-methods/",
-   "title": "Fascia Release Methods: Tools, Techniques & When They Help | GearUpToFit",
-   "h1": "7 Best Fascia Release Methods for Pain & Mobility (2026)",
-   "description": "Practical fascia release methods: foam rollers, balls, stretching and manual techniques, what the evidence supports, and when mobility work actually helps.",
-   "type": "methodology",
-   "promotion": 56,
-   "linkability": 83,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 1912,
-   "interactive": false,
-   "modified": "2026-11-28T08:00:39+00:00",
-   "reasons": [
-    "Original method/data — citation-worthy",
-    "2 data tables",
-    "Recently updated",
-    "Under-linked internally (1 inbound)"
-   ],
-   "pitchable": true,
-   "prospects": 0,
    "internal_link_suggestions": 0,
    "promoting": false
   },
@@ -3296,7 +3155,7 @@
     "Recently updated"
    ],
    "pitchable": true,
-   "prospects": 23,
+   "prospects": 24,
    "internal_link_suggestions": 1,
    "promoting": false
   },
@@ -3320,7 +3179,7 @@
     "Recently updated"
    ],
    "pitchable": true,
-   "prospects": 7,
+   "prospects": 8,
    "internal_link_suggestions": 5,
    "promoting": true
   },
@@ -3352,61 +3211,6 @@
   },
   {
    "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/weight-loss/how-to-lose-weight-in-2-weeks/",
-   "title": "Prevent Crash Diets and Achieve Lasting Weight Loss Strategies | GearUpToFit",
-   "h1": "How to Lose Weight in 2 Weeks: 14-Day Safe Fat Loss Plan",
-   "description": "Say goodbye to crash diets! Embrace healthy weight management and lose weight in 2 weeks with our proven strategies.",
-   "type": "practical_guide",
-   "promotion": 55,
-   "linkability": 81,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 2782,
-   "interactive": false,
-   "modified": "2026-11-28T08:01:21+00:00",
-   "reasons": [
-    "In-depth (2,782 words)",
-    "4 data tables",
-    "Cites 10 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (1 inbound)"
-   ],
-   "pitchable": true,
-   "prospects": 0,
-   "internal_link_suggestions": 5,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/review/polar-pacer-pro-gps-watch/",
-   "title": "Polar Pacer Pro Review 2026: Specs, Value & Alternatives | GearUpToFit",
-   "h1": "Polar Pacer Pro Review 2026: GPS, Battery & Hill Splitter",
-   "description": "Is the Polar Pacer Pro still worth buying? Verified specs, battery, navigation, training features, limitations and 2026 alternatives—without invented testing claims.",
-   "type": "comparison",
-   "promotion": 55,
-   "linkability": 80,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 3297,
-   "interactive": false,
-   "modified": "2026-11-28T07:48:34+00:00",
-   "reasons": [
-    "In-depth (3,297 words)",
-    "3 data tables",
-    "Cites 6 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (1 inbound)"
-   ],
-   "pitchable": false,
-   "not_pitched_because": "review, comparison or sales page",
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
    "url": "https://gearuptofit.com/shoe-finder/",
    "title": "Free Running Shoe Finder Quiz: Match Shoes to Your Feet | RunMatch AI",
    "h1": "Running Shoe Finder Quiz: Find the Right Running Shoes for Your Feet, Mileage, Terrain and Budget",
@@ -3416,7 +3220,7 @@
    "linkability": 77,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 299,
+   "internal_inlinks": 20,
    "words": 999,
    "interactive": true,
    "modified": null,
@@ -3428,7 +3232,7 @@
    "pitchable": true,
    "prospects": 10,
    "internal_link_suggestions": 0,
-   "promoting": false
+   "promoting": true
   },
   {
    "site": "affiliatemarketingforsuccess.com",
@@ -3458,60 +3262,6 @@
    "promoting": false
   },
   {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/review/resistance-bands-vs-free-weights/",
-   "title": "Resistance Bands vs. Free Weights: Which Builds More Muscle? | GearUpToFit",
-   "h1": "Resistance Bands vs. Free Weights: The Scientific Comparison",
-   "description": "Comparing resistance bands vs free weights? Learn the science of variable resistance, progressive overload, and muscle hypertrophy.",
-   "type": "comparison",
-   "promotion": 54,
-   "linkability": 79,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 2086,
-   "interactive": false,
-   "modified": "2026-11-28T08:06:24+00:00",
-   "reasons": [
-    "In-depth (2,086 words)",
-    "1 data table",
-    "Recently updated",
-    "Under-linked internally (1 inbound)"
-   ],
-   "pitchable": false,
-   "not_pitched_because": "review, comparison or sales page",
-   "prospects": 6,
-   "internal_link_suggestions": 1,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
-   "title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
-   "h1": "How Many Hours Should I Fast for Weight Loss? 2026 Guide",
-   "description": "Find the optimal fasting duration for weight loss and gain insights into how fasting improves your metabolic health effectively.",
-   "type": "practical_guide",
-   "promotion": 54,
-   "linkability": 79,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 2,
-   "words": 4162,
-   "interactive": false,
-   "modified": "2026-11-28T07:57:27+00:00",
-   "reasons": [
-    "In-depth (4,162 words)",
-    "15 data tables",
-    "Cites 8 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (2 inbound)"
-   ],
-   "pitchable": true,
-   "prospects": 0,
-   "internal_link_suggestions": 5,
-   "promoting": false
-  },
-  {
    "site": "affiliatemarketingforsuccess.com",
    "url": "https://affiliatemarketingforsuccess.com/ai/surfer-seo-alternatives/",
    "title": "Best Surfer SEO Alternatives for Content Optimization, Topi…",
@@ -3533,7 +3283,7 @@
    ],
    "pitchable": false,
    "not_pitched_because": "review, comparison or sales page",
-   "prospects": 7,
+   "prospects": 6,
    "internal_link_suggestions": 4,
    "promoting": false
   },
@@ -3612,60 +3362,6 @@
    "promoting": false
   },
   {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/nutrition/how-to-control-emotional-eating-and-stop-cravings/",
-   "title": "Self-Help Hacks to Conquer Emotional Eating & Stop Cravings | GearUpToFit",
-   "h1": "How to Control Emotional Eating & Stop Cravings (2026 Guide)",
-   "description": "Self-help for emotional eaters is possible! Learn to identify triggers and develop healthy eating habits for lasting change.",
-   "type": "practical_guide",
-   "promotion": 53,
-   "linkability": 77,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 3037,
-   "interactive": false,
-   "modified": "2026-11-28T08:05:10+00:00",
-   "reasons": [
-    "In-depth (3,037 words)",
-    "1 data table",
-    "Cites 6 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (1 inbound)"
-   ],
-   "pitchable": true,
-   "prospects": 7,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/nutrition/trail-running-nutrition-guide/",
-   "title": "Trail Running Nutrition Guide: Fueling, Gels and Gut Training | GearUpToFit",
-   "h1": "Trail Running Nutrition Guide: 2026 Fueling & Gut Training",
-   "description": "How to fuel trail runs and races: gels vs real food vs drink mix, homemade fuel options, and how to train your gut for long days on the trail.",
-   "type": "practical_guide",
-   "promotion": 53,
-   "linkability": 77,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 1965,
-   "interactive": false,
-   "modified": "2026-11-28T08:01:52+00:00",
-   "reasons": [
-    "1 data table",
-    "Cites 10 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (1 inbound)",
-    "Health/YMYL topic — pitch only to expert publishers"
-   ],
-   "pitchable": true,
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
    "site": "frenchyfab.com",
    "url": "https://frenchyfab.com/french-bulldog-care-guide/",
    "title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
@@ -3718,62 +3414,6 @@
    "prospects": 4,
    "internal_link_suggestions": 0,
    "promoting": true
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/fitness-and-health-calculators/sleep-efficiency-calculator/",
-   "title": "Create a Consistent Sleep Schedule to Improve Sleep Habits Naturally | GearUpToFit",
-   "h1": "Sleep Efficiency Calculator | Measure Sleep Quality (2026)",
-   "description": "Understand sleep patterns with our calculator and tips on improving sleep efficiency for a restful slumber and better quality of life.",
-   "type": "interactive_tool",
-   "promotion": 52,
-   "linkability": 97,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 2527,
-   "interactive": true,
-   "modified": "2026-11-28T07:46:41+00:00",
-   "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (2,527 words)",
-    "Cites 4 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (1 inbound)",
-    "One of 30 templated sibling pages — promote the hub first"
-   ],
-   "pitchable": true,
-   "prospects": 1,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/fitness-and-health-calculators/fat-burning-heart-rate-calculator/",
-   "title": "Unlock Fat Oxidation Exercise for Effective Fat Loss Tips | GearUpToFit",
-   "h1": "Fat Burning Heart Rate Calculator | Zone 2 Fat Loss Guide",
-   "description": "Find your Fat Oxidation Exercise zone to optimize fat burning during cardio. Use heart rate formulas and monitors for best results.",
-   "type": "interactive_tool",
-   "promotion": 52,
-   "linkability": 96,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 2,
-   "words": 2888,
-   "interactive": true,
-   "modified": "2026-11-28T07:52:35+00:00",
-   "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (2,888 words)",
-    "2 data tables",
-    "Cites 6 authoritative sources",
-    "Recently updated",
-    "One of 30 templated sibling pages — promote the hub first"
-   ],
-   "pitchable": true,
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": false
   },
   {
    "site": "gearuptogrow.com",
@@ -3831,33 +3471,6 @@
    "pitchable": true,
    "prospects": 8,
    "internal_link_suggestions": 1,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/fitness/video-workout/the-best-abs-workout/",
-   "title": "Secret Core Strength Exercises That Burn Fat Fast and Build Power | GearUpToFit",
-   "h1": "Best Abs Workout 2026: Science-Backed Core Circuits",
-   "description": "Explore our comprehensive lower abs workout! Strengthen and tone your core with effective exercises for a healthier lifestyle.",
-   "type": "general_article",
-   "promotion": 52,
-   "linkability": 75,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 3114,
-   "interactive": false,
-   "modified": "2026-11-28T07:46:56+00:00",
-   "reasons": [
-    "In-depth (3,114 words)",
-    "1 data table",
-    "Cites 4 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (1 inbound)"
-   ],
-   "pitchable": true,
-   "prospects": 0,
-   "internal_link_suggestions": 0,
    "promoting": false
   },
   {
@@ -4028,7 +3641,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 3,
+   "prospects": 4,
    "internal_link_suggestions": 0,
    "promoting": false
   },
@@ -4090,90 +3703,6 @@
    "prospects": 34,
    "internal_link_suggestions": 1,
    "promoting": true
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/fitness-and-health-calculators/calculate-bmi-bmr-and-whr-now/",
-   "title": "BMI, BMR, WHR & TDEE Calculator: The Only Health-Metrics Tool You Actually Need | GearUpToFit",
-   "h1": "BMI, BMR, TDEE & WHR Health Calculator | 2026 Tool",
-   "description": "Track health metrics with our free BMI, BMR, WHR and TDEE calculator. Get instant results for body composition and daily energy expenditure.",
-   "type": "interactive_tool",
-   "promotion": 50,
-   "linkability": 100,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 35,
-   "words": 2982,
-   "interactive": true,
-   "modified": "2026-11-28T08:05:21+00:00",
-   "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (2,982 words)",
-    "6 data tables",
-    "Cites 4 authoritative sources",
-    "Recently updated",
-    "One of 30 templated sibling pages — promote the hub first"
-   ],
-   "pitchable": true,
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/fitness-and-health-calculators/bmi-vs-bmr/",
-   "title": "Calculate BMI &amp; BMR Quickly: Boost Your Fitness in 2025 | GearUpToFit",
-   "h1": "BMI vs BMR: Differences, Calculations & Weight Loss Guide",
-   "description": "Explore weight management strategies in 2025 with BMI and BMR insights for a healthier lifestyle!",
-   "type": "comparison",
-   "promotion": 50,
-   "linkability": 94,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 2903,
-   "interactive": true,
-   "modified": "2026-11-28T07:45:59+00:00",
-   "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (2,903 words)",
-    "2 data tables",
-    "Cites 5 authoritative sources",
-    "Recently updated",
-    "One of 30 templated sibling pages — promote the hub first"
-   ],
-   "pitchable": true,
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/fitness-and-health-calculators/basal-metabolic-rate-calculation-tool/",
-   "title": "BMR Calculator 2026: Free Basal Metabolic Rate Tool | GearUpToFit",
-   "h1": "BMR Calculator 2026: Basal Metabolic Rate Tool",
-   "description": "Free BMR calculator using the validated Mifflin-St Jeor formula. Get your Basal Metabolic Rate instantly and learn what it means for fat loss and muscle gain.",
-   "type": "interactive_tool",
-   "promotion": 50,
-   "linkability": 93,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 2005,
-   "interactive": true,
-   "modified": "2026-11-28T07:58:09+00:00",
-   "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (2,005 words)",
-    "1 data table",
-    "Recently updated",
-    "Under-linked internally (1 inbound)",
-    "One of 30 templated sibling pages — promote the hub first"
-   ],
-   "pitchable": true,
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": false
   },
   {
    "site": "plantastichaven.com",
@@ -4267,142 +3796,6 @@
   },
   {
    "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/health/supplements/ranking-the-best-supplements-that-gain-weight/",
-   "title": "Top Weight Gain Supplements in 2025 for Muscle Mass | GearUpToFit",
-   "h1": "10 Best Weight Gain Supplements 2026: Expert Rankings",
-   "description": "Explore nutrition tips for gaining weight effectively. Combine the best weight gain supplements with a balanced diet for optimal muscle growth.",
-   "type": "general_article",
-   "promotion": 50,
-   "linkability": 72,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 2,
-   "words": 4620,
-   "interactive": false,
-   "modified": "2026-11-28T07:59:20+00:00",
-   "reasons": [
-    "In-depth (4,620 words)",
-    "15 data tables",
-    "Recently updated",
-    "Under-linked internally (2 inbound)"
-   ],
-   "pitchable": false,
-   "not_pitched_because": "not distinctive enough to earn a link",
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/fitness/video-workout/10-min-abs-workout-for-beginners/",
-   "title": "10-Min Abs Workout for Beginners: Quick Core Exercises | GearUpToFit",
-   "h1": "10-Min Abs Workout for Beginners: Quick Core Exercises",
-   "description": "A beginner-friendly 10-minute abs workout with simple core exercises, form cues, modifications, and progression tips.",
-   "type": "general_article",
-   "promotion": 50,
-   "linkability": 72,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 2,
-   "words": 3919,
-   "interactive": false,
-   "modified": "2026-11-28T07:57:16+00:00",
-   "reasons": [
-    "In-depth (3,919 words)",
-    "5 data tables",
-    "Cites 6 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (2 inbound)"
-   ],
-   "pitchable": false,
-   "not_pitched_because": "not distinctive enough to earn a link",
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/health/stay-ahead-of-the-game-hydration-tips/",
-   "title": "Hydration Tips for Athletes in 2025: Proven Strategies to Stay Fueled | GearUpToFit",
-   "h1": "Hydration Tips for Peak Performance & Faster Recovery",
-   "description": "Recognize signs of dehydration and prioritize hydration for weightlifting performance. Stay hydrated to boost recovery and enhance workouts!",
-   "type": "general_article",
-   "promotion": 50,
-   "linkability": 72,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 3731,
-   "interactive": false,
-   "modified": "2026-11-28T07:57:09+00:00",
-   "reasons": [
-    "In-depth (3,731 words)",
-    "Cites 12 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (1 inbound)"
-   ],
-   "pitchable": false,
-   "not_pitched_because": "not distinctive enough to earn a link",
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/health/ranking-the-best-cough-drops/",
-   "title": "Top 10 Best Cough Drops for Fast Relief in 2025 | GearUpToFit",
-   "h1": "10 Best Cough Drops 2026: Expert Sore Throat Relief Guide",
-   "description": "Cough Drops: Soothe your sore throat and find relief with the best cough drops of 2025. Explore top picks for effective comfort.",
-   "type": "commercial",
-   "promotion": 50,
-   "linkability": 72,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 4004,
-   "interactive": false,
-   "modified": "2026-11-28T07:55:00+00:00",
-   "reasons": [
-    "In-depth (4,004 words)",
-    "2 data tables",
-    "Cites 7 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (1 inbound)"
-   ],
-   "pitchable": false,
-   "not_pitched_because": "review, comparison or sales page",
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/health/how-to-speed-up-metabolism-after-60/",
-   "title": "Natural Metabolism Supplements for Seniors Over 60: Boost Your Energy Safely | GearUpToFit",
-   "h1": "How to Speed Up Metabolism After 60: 5 Science-Backed Tips",
-   "description": "Focus on exercise for older adults to elevate your metabolism. Discover age-appropriate workouts that enhance your vitality after 60!",
-   "type": "practical_guide",
-   "promotion": 50,
-   "linkability": 71,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 2,
-   "words": 1929,
-   "interactive": false,
-   "modified": "2026-11-28T07:59:43+00:00",
-   "reasons": [
-    "2 data tables",
-    "Recently updated",
-    "Under-linked internally (2 inbound)"
-   ],
-   "pitchable": false,
-   "not_pitched_because": "not distinctive enough to earn a link",
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
    "url": "https://gearuptofit.com/watch-match/",
    "title": "Fitness Watch Match — Find the Right Watch for Your Training",
    "h1": "Fitness Watch Match — Find the Right Watch for Your Training",
@@ -4412,7 +3805,7 @@
    "linkability": 67,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 297,
+   "internal_inlinks": 18,
    "words": 1406,
    "interactive": false,
    "modified": "2026-10-04T18:13:49.000Z",
@@ -4424,7 +3817,7 @@
    "pitchable": true,
    "prospects": 11,
    "internal_link_suggestions": 0,
-   "promoting": false
+   "promoting": true
   },
   {
    "site": "imagealchemy.app",
@@ -4563,6 +3956,673 @@
    "prospects": 0,
    "internal_link_suggestions": 5,
    "promoting": false
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "url": "https://affiliatemarketingforsuccess.com/affiliate-marketing/",
+   "title": "Affiliate Marketing Guide: Start, Grow & Earn in 2026",
+   "h1": "Affiliate Marketing: The Complete 2026 Growth System",
+   "description": "Learn affiliate marketing with a practical 2026 system for niches, content, SEO, programs, disclosures, measurement, trust, and sustainable growth.",
+   "type": "commercial",
+   "promotion": 49,
+   "linkability": 65,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 113,
+   "words": 2093,
+   "interactive": false,
+   "modified": "2026-09-08T21:00:00+00:00",
+   "reasons": [
+    "In-depth (2,093 words)",
+    "1 data table",
+    "Recently updated",
+    "Flagship asset"
+   ],
+   "flagship": true,
+   "pitchable": true,
+   "prospects": 4,
+   "internal_link_suggestions": 0,
+   "promoting": true
+  },
+  {
+   "site": "stainsolver.shop",
+   "url": "https://stainsolver.shop/guides/",
+   "title": "Stain removal guides | Stain Solver",
+   "h1": "Stain removal guides by fabric.",
+   "description": "Care-aware guides for common spills on cotton, denim, sofas, carpet, wool, silk and more. Browse by stain and material.",
+   "type": "general_article",
+   "promotion": 49,
+   "linkability": 65,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 67,
+   "words": 761,
+   "interactive": true,
+   "modified": "2026-11-18",
+   "reasons": [
+    "Has an interactive tool/quiz — earns links naturally",
+    "Recently updated",
+    "Flagship asset"
+   ],
+   "flagship": true,
+   "pitchable": true,
+   "prospects": 0,
+   "internal_link_suggestions": 0,
+   "promoting": true
+  },
+  {
+   "site": "plantastichaven.com",
+   "url": "https://plantastichaven.com/philodendron-propagation-methods-guide/",
+   "title": "Philodendron Propagation Methods: Water, Soil, and Air Layering",
+   "h1": "Philodendron Propagation Tips: Nodes, Water vs Soil, Rooting Time, and Common Mistakes",
+   "description": "Compare philodendron propagation methods, including water rooting, soil propagation, and air layering, so you can choose the best method for faster success.",
+   "type": "methodology",
+   "promotion": 48,
+   "linkability": 85,
+   "demand": 29,
+   "metrics": {
+    "source": "dataforseo",
+    "url": "https://plantastichaven.com/philodendron-propagation-methods-guide/",
+    "etv": 1.3218440059572458,
+    "keywords": 15,
+    "striking": 1,
+    "top3": 0
+   },
+   "internal_inlinks": 32,
+   "words": 6306,
+   "interactive": false,
+   "modified": "2026-11-28T07:45:14+00:00",
+   "reasons": [
+    "~1 est. monthly visits from 15 keywords",
+    "Original method/data — citation-worthy",
+    "In-depth (6,306 words)",
+    "17 data tables",
+    "Recently updated",
+    "One of 152 templated sibling pages — promote the hub first"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "one of many templated pages",
+   "prospects": 2,
+   "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "gearuptogrow.com",
+   "url": "https://gearuptogrow.com/learning-development/learn-faster/",
+   "title": "Accelerated Learning: Learn Faster & Retain More",
+   "h1": "Accelerated Learning: Practical Ways to Learn Faster and Retain More",
+   "description": "Unlock accelerated learning with practical methods like active recall & spaced repetition. Learn faster, retain more, and boost your productivity.",
+   "type": "practical_guide",
+   "promotion": 48,
+   "linkability": 75,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 10,
+   "words": 1378,
+   "interactive": false,
+   "modified": "2026-11-25T15:05:43+00:00",
+   "reasons": [
+    "2 data tables",
+    "Cites 6 authoritative sources",
+    "Recently updated"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "too thin to earn a link",
+   "prospects": 1,
+   "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "gearuptogrow.com",
+   "url": "https://gearuptogrow.com/learning-development/rapid-skill-learning/",
+   "title": "Rapid Skill Learning: Master New Abilities Faster",
+   "h1": "Rapid Skill Learning: A Practical System for Learning New Skills Faster",
+   "description": "Unlock rapid skill learning with our 8-step system. Master new abilities faster using neuroscience-backed strategies and practical tips. Start learning today!",
+   "type": "practical_guide",
+   "promotion": 48,
+   "linkability": 75,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 7,
+   "words": 2263,
+   "interactive": false,
+   "modified": "2026-11-25T15:05:40+00:00",
+   "reasons": [
+    "In-depth (2,263 words)",
+    "2 data tables",
+    "Cites 16 authoritative sources",
+    "Recently updated"
+   ],
+   "pitchable": true,
+   "prospects": 6,
+   "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "plantastichaven.com",
+   "url": "https://plantastichaven.com/dripping-water-in-philodendron-plants/",
+   "title": "Philodendron Dripping Water? Guttation (When to Worry)",
+   "h1": "Why Is My Philodendron Dripping Water?",
+   "description": "Water droplets on philodendron leaf tips are guttation — usually normal. How to tell it from overwatering and the 3 root-stress triggers to check.",
+   "type": "general_article",
+   "promotion": 48,
+   "linkability": 72,
+   "demand": 45,
+   "metrics": {
+    "source": "dataforseo",
+    "url": "https://plantastichaven.com/dripping-water-in-philodendron-plants/",
+    "etv": 2.1150360461324453,
+    "keywords": 12,
+    "striking": 7,
+    "top3": 0
+   },
+   "internal_inlinks": 25,
+   "words": 1619,
+   "interactive": false,
+   "modified": "2026-11-27T15:40:15+00:00",
+   "reasons": [
+    "~2 est. monthly visits from 12 keywords",
+    "3 data tables",
+    "Cites 4 authoritative sources",
+    "Recently updated",
+    "One of 152 templated sibling pages — promote the hub first"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "one of many templated pages",
+   "prospects": 0,
+   "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "plantastichaven.com",
+   "url": "https://plantastichaven.com/plant-light-requirements/",
+   "title": "Indoor Plant Light Requirements: Measure Your Room",
+   "h1": "Plant Light Requirements: Measure Your Room and Match Plants to Light",
+   "description": "Indoor plant light is intensity and duration at leaf level, not how bright a room looks. Measure in foot-candles or lux, then match the plant to the spot.",
+   "type": "general_article",
+   "promotion": 48,
+   "linkability": 69,
+   "demand": 48,
+   "metrics": {
+    "source": "dataforseo",
+    "url": "https://plantastichaven.com/plant-light-requirements/",
+    "etv": 13.698975041974336,
+    "keywords": 15,
+    "striking": 1,
+    "top3": 0
+   },
+   "internal_inlinks": 53,
+   "words": 1359,
+   "interactive": false,
+   "modified": "2026-11-28T07:49:34+00:00",
+   "reasons": [
+    "~14 est. monthly visits from 15 keywords",
+    "1 data table",
+    "Cites 4 authoritative sources",
+    "Recently updated",
+    "One of 152 templated sibling pages — promote the hub first"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "one of many templated pages",
+   "prospects": 0,
+   "internal_link_suggestions": 5,
+   "promoting": false
+  },
+  {
+   "site": "gearuptogrow.com",
+   "url": "https://gearuptogrow.com/focus-habit-reset/",
+   "title": "Focus and Habit Reset Guide - Gear Up to Grow",
+   "h1": "Focus and Habit Reset Guide",
+   "description": "A 14-day focus and habit reset: choose one behaviour, lower the starting cost, track completion and review on days 7 and 14 to rebuild momentum.",
+   "type": "practical_guide",
+   "promotion": 48,
+   "linkability": 67,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 2,
+   "words": 905,
+   "interactive": false,
+   "modified": "2026-11-28T07:56:53+00:00",
+   "reasons": [
+    "1 data table",
+    "Recently updated",
+    "Under-linked internally (2 inbound)"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "too thin to earn a link",
+   "prospects": 1,
+   "internal_link_suggestions": 3,
+   "promoting": false
+  },
+  {
+   "site": "buyonce.site",
+   "url": "https://buyonce.site/devices",
+   "title": "Smart device ownership directory — BuyOnce",
+   "h1": "What still works when you stop paying?",
+   "description": "Compare subscription requirements, local storage and ownership costs for 21 devices, with manufacturer links and explicit evidence gaps.",
+   "type": "general_article",
+   "promotion": 48,
+   "linkability": 64,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 27,
+   "words": 3444,
+   "interactive": true,
+   "modified": null,
+   "reasons": [
+    "Has an interactive tool/quiz — earns links naturally",
+    "In-depth (3,444 words)",
+    "Flagship asset"
+   ],
+   "flagship": true,
+   "pitchable": true,
+   "prospects": 0,
+   "internal_link_suggestions": 0,
+   "promoting": true
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "url": "https://affiliatemarketingforsuccess.com/seo/answer-engine-optimization/",
+   "title": "Answer Engine Optimization (AEO): Examples and Publishing Checklist",
+   "h1": "Answer Engine Optimization (AEO): Examples and Publishing Checklist",
+   "description": "Write clearer answers with practical affiliate-publishing examples, evidence checks, schema limits and a step-by-step AEO editing method.",
+   "type": "reference",
+   "promotion": 47,
+   "linkability": 73,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 7,
+   "words": 1116,
+   "interactive": false,
+   "modified": "2026-09-13T08:04:36+00:00",
+   "reasons": [
+    "Recently updated"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "too thin to earn a link",
+   "prospects": 0,
+   "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "url": "https://affiliatemarketingforsuccess.com/tools/script-timer-tool/",
+   "title": "Script Timer: Speaking Time, Pauses & Rehearsal",
+   "h1": "Make your script fit the time—without rushing the message.",
+   "description": "Estimate script duration, include pause markers, check a target time, export paragraph timings, and calibrate speaking pace with a rehearsal stopwatch.",
+   "type": "general_article",
+   "promotion": 47,
+   "linkability": 73,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 4,
+   "words": 728,
+   "interactive": true,
+   "modified": "2026-09-05T13:47:30+00:00",
+   "reasons": [
+    "Has an interactive tool/quiz — earns links naturally",
+    "Recently updated"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "too thin to earn a link",
+   "prospects": 0,
+   "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "plantastichaven.com",
+   "url": "https://plantastichaven.com/why-is-philodendron-turning-yellow/",
+   "title": "Why Is My Philodendron Turning Yellow? [Fix It Now]",
+   "h1": "Why Is My Philodendron Turning Yellow? Causes, Diagnosis, and Fast Fixes",
+   "description": "Yellow philodendron leaves usually come from watering, light, roots or normal aging. Where the yellowing sits on the plant tells you which one to fix.",
+   "type": "general_article",
+   "promotion": 47,
+   "linkability": 71,
+   "demand": 45,
+   "metrics": {
+    "source": "dataforseo",
+    "url": "https://plantastichaven.com/why-is-philodendron-turning-yellow/",
+    "etv": 4.515393121168017,
+    "keywords": 32,
+    "striking": 2,
+    "top3": 0
+   },
+   "internal_inlinks": 154,
+   "words": 1765,
+   "interactive": false,
+   "modified": "2026-11-28T07:47:33+00:00",
+   "reasons": [
+    "~5 est. monthly visits from 32 keywords",
+    "1 data table",
+    "Cites 5 authoritative sources",
+    "Recently updated",
+    "One of 152 templated sibling pages — promote the hub first"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "one of many templated pages",
+   "prospects": 0,
+   "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "openclaw-skillshub.com",
+   "url": "https://openclaw-skillshub.com/articles/openclaw-skills-security/",
+   "title": "OpenClaw Skills Security — Are OpenClaw Skills Safe? (2026 Guide) | ClawSkills",
+   "h1": "OpenClaw Skills Security: Are OpenClaw Skills Safe to Install?",
+   "description": "Are OpenClaw skills safe? Learn how to audit permissions, verify skill safety, and install OpenClaw skills securely. Complete security guide with actionable che",
+   "type": "reference",
+   "promotion": 47,
+   "linkability": 63,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 9,
+   "words": 1201,
+   "interactive": false,
+   "modified": "2026-03-07",
+   "reasons": [
+    "Recently updated",
+    "Flagship asset"
+   ],
+   "flagship": true,
+   "pitchable": true,
+   "prospects": 19,
+   "internal_link_suggestions": 5,
+   "promoting": true
+  },
+  {
+   "site": "plantastichaven.com",
+   "url": "https://plantastichaven.com/spider-plant-family/",
+   "title": "Spider Plant Family: Types, Identification & Care",
+   "h1": "Spider Plant Family: Main Types and Easy Care Basics",
+   "description": "Identify spider plant types, compare green and variegated varieties, and learn how to care for Chlorophytum comosum indoors.",
+   "type": "reference",
+   "promotion": 46,
+   "linkability": 80,
+   "demand": 31,
+   "metrics": {
+    "source": "dataforseo",
+    "url": "https://plantastichaven.com/spider-plant-family/",
+    "etv": 1.2344174650497735,
+    "keywords": 26,
+    "striking": 1,
+    "top3": 0
+   },
+   "internal_inlinks": 30,
+   "words": 3533,
+   "interactive": false,
+   "modified": "2026-11-28T07:46:18+00:00",
+   "reasons": [
+    "~1 est. monthly visits from 26 keywords",
+    "In-depth (3,533 words)",
+    "3 data tables",
+    "Cites 4 authoritative sources",
+    "Recently updated",
+    "One of 152 templated sibling pages — promote the hub first"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "one of many templated pages",
+   "prospects": 4,
+   "internal_link_suggestions": 5,
+   "promoting": false
+  },
+  {
+   "site": "solarpayback.shop",
+   "url": "https://solarpayback.shop/cities/athens",
+   "title": "Athens solar yield & payback | SolarPayback",
+   "h1": "Solar panels in Athens",
+   "description": "Athens produces about 1,573 kWh/kWp/year (PVGIS). Compare monthly output and calculate payback with your own quote.",
+   "type": "general_article",
+   "promotion": 46,
+   "linkability": 71,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 7,
+   "words": 969,
+   "interactive": true,
+   "modified": "2026-11-28T20:17:51.897Z",
+   "reasons": [
+    "Has an interactive tool/quiz — earns links naturally",
+    "1 data table",
+    "Recently updated"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "too thin to earn a link",
+   "prospects": 0,
+   "internal_link_suggestions": 5,
+   "promoting": false
+  },
+  {
+   "site": "solarpayback.shop",
+   "url": "https://solarpayback.shop/cities/thessaloniki",
+   "title": "Thessaloniki solar yield & payback | SolarPayback",
+   "h1": "Solar panels in Thessaloniki",
+   "description": "Thessaloniki produces about 1,462 kWh/kWp/year (PVGIS). Compare monthly output and calculate payback with your own quote.",
+   "type": "general_article",
+   "promotion": 46,
+   "linkability": 71,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 7,
+   "words": 969,
+   "interactive": true,
+   "modified": "2026-11-28T20:17:51.574Z",
+   "reasons": [
+    "Has an interactive tool/quiz — earns links naturally",
+    "1 data table",
+    "Recently updated"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "too thin to earn a link",
+   "prospects": 0,
+   "internal_link_suggestions": 5,
+   "promoting": false
+  },
+  {
+   "site": "plantastichaven.com",
+   "url": "https://plantastichaven.com/spider-plant-leaves-bending/",
+   "title": "Spider Plant Leaves Bending? 7 Causes & Quick Fixes",
+   "h1": "Spider Plant Leaves Bending? 7 Causes & Quick Fixes",
+   "description": "Spider plant leaves bend from light, watering, feeding, pot size or root problems. Seven causes, how to tell them apart, and what to change for each one.",
+   "type": "general_article",
+   "promotion": 46,
+   "linkability": 69,
+   "demand": 44,
+   "metrics": {
+    "source": "dataforseo",
+    "url": "https://plantastichaven.com/spider-plant-leaves-bending/",
+    "etv": 2.4281719401478767,
+    "keywords": 8,
+    "striking": 7,
+    "top3": 0
+   },
+   "internal_inlinks": 18,
+   "words": 1609,
+   "interactive": false,
+   "modified": "2026-11-28T07:46:53+00:00",
+   "reasons": [
+    "~2 est. monthly visits from 8 keywords",
+    "Recently updated",
+    "One of 152 templated sibling pages — promote the hub first"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "one of many templated pages",
+   "prospects": 0,
+   "internal_link_suggestions": 5,
+   "promoting": false
+  },
+  {
+   "site": "plantastichaven.com",
+   "url": "https://plantastichaven.com/choosing-the-perfect-pot-for-your-spider-plant/",
+   "title": "Best Pot for Spider Plants: Size, Drainage & Material",
+   "h1": "Choosing the Perfect Pot for Your Spider Plant: Size, Drainage, Material, and Repotting",
+   "description": "Choose the best pot for a spider plant by drainage, size, and material—plus when to repot and mistakes that raise root-rot risk.",
+   "type": "general_article",
+   "promotion": 46,
+   "linkability": 66,
+   "demand": 49,
+   "metrics": {
+    "source": "dataforseo",
+    "url": "https://plantastichaven.com/choosing-the-perfect-pot-for-your-spider-plant/",
+    "etv": 3.256661942228675,
+    "keywords": 13,
+    "striking": 7,
+    "top3": 0
+   },
+   "internal_inlinks": 19,
+   "words": 2080,
+   "interactive": false,
+   "modified": "2026-11-28T07:45:22+00:00",
+   "reasons": [
+    "~3 est. monthly visits from 13 keywords",
+    "In-depth (2,080 words)",
+    "4 data tables",
+    "Recently updated",
+    "One of 152 templated sibling pages — promote the hub first"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "one of many templated pages",
+   "prospects": 0,
+   "internal_link_suggestions": 5,
+   "promoting": false
+  },
+  {
+   "site": "efficientgptprompts.com",
+   "url": "https://efficientgptprompts.com/dream-journaling-guide/",
+   "title": "Dream Journaling Guide: 40 Prompts to Decode Your Dreams",
+   "h1": "Dream Journaling Guide: 40 Prompts to Decode Your Dreams (2026)",
+   "description": "40 dream journaling prompts with copy-ready examples, practical use cases, common mistakes, and a review note for count accuracy. Updated for 2026.",
+   "type": "practical_guide",
+   "promotion": 46,
+   "linkability": 64,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 2,
+   "words": 2650,
+   "interactive": false,
+   "modified": "2026-11-28T08:21:22+00:00",
+   "reasons": [
+    "In-depth (2,650 words)",
+    "2 data tables",
+    "Recently updated",
+    "Under-linked internally (2 inbound)"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "not distinctive enough to earn a link",
+   "prospects": 0,
+   "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "plantastichaven.com",
+   "url": "https://plantastichaven.com/snake-plant-leaves-curling-causes-and-fixes/",
+   "title": "Snake Plant Leaves Curling: Real Causes and How to Fix Them",
+   "h1": "Snake Plant Leaf Curling: Causes, Diagnosis, and Fixes",
+   "description": "Learn why snake plant leaves curl, how to tell whether the cause is watering, roots, cold, pests, or light stress, and what practical fixes help most.",
+   "type": "practical_guide",
+   "promotion": 45,
+   "linkability": 72,
+   "demand": 38,
+   "metrics": {
+    "source": "dataforseo",
+    "url": "https://plantastichaven.com/snake-plant-leaves-curling-causes-and-fixes/",
+    "etv": 2.405940551776439,
+    "keywords": 35,
+    "striking": 1,
+    "top3": 0
+   },
+   "internal_inlinks": 154,
+   "words": 2727,
+   "interactive": false,
+   "modified": "2026-11-28T07:43:09+00:00",
+   "reasons": [
+    "~2 est. monthly visits from 35 keywords",
+    "In-depth (2,727 words)",
+    "Cites 3 authoritative sources",
+    "Recently updated",
+    "One of 152 templated sibling pages — promote the hub first"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "one of many templated pages",
+   "prospects": 0,
+   "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "gearuptogrow.com",
+   "url": "https://gearuptogrow.com/learning/active-recall/",
+   "title": "Active Recall: How to Study Without Rereading Everything",
+   "h1": "Active Recall: How to Study with Retrieval Practice",
+   "description": "Learn the active recall study method. Discover the science of the testing effect, Feynman technique templates, and step-by-step active testing steps.",
+   "type": "practical_guide",
+   "promotion": 45,
+   "linkability": 70,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 17,
+   "words": 2411,
+   "interactive": false,
+   "modified": "2026-11-28T07:57:09+00:00",
+   "reasons": [
+    "In-depth (2,411 words)",
+    "6 data tables",
+    "Recently updated"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "not distinctive enough to earn a link",
+   "prospects": 12,
+   "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "url": "https://affiliatemarketingforsuccess.com/seo/write-meta-descriptions-that-convert/",
+   "title": "How to Write Meta Descriptions That Convert (2026): CTR Playbook",
+   "h1": "How to Write Meta Descriptions That Convert (2026): The Hook + Data + Constraint CTR Playbook",
+   "description": "A practical Hook + Data + Constraint framework for writing meta descriptions that earn clicks: copy-paste templates, length guidance, and what changes for AI Overviews.",
+   "type": "practical_guide",
+   "promotion": 45,
+   "linkability": 70,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 3,
+   "words": 1128,
+   "interactive": false,
+   "modified": "2026-11-13T07:31:57+00:00",
+   "reasons": [
+    "1 data table",
+    "Recently updated"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "too thin to earn a link",
+   "prospects": 0,
+   "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "url": "https://affiliatemarketingforsuccess.com/make-money-online/optimize-your-sales-funnel/",
+   "title": "Sales Funnel Optimization: How to Find and Fix Bottlenecks",
+   "h1": "Sales Funnel Optimization: 2026 Conversion Guide",
+   "description": "Discover 7 proven sales funnel optimization strategies to increase conversions in 2025. Maximize revenue with actionable tactics tailored for marketers. Try them today!",
+   "type": "practical_guide",
+   "promotion": 45,
+   "linkability": 69,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 4,
+   "words": 2782,
+   "interactive": false,
+   "modified": "2026-11-27T08:03:16+00:00",
+   "reasons": [
+    "In-depth (2,782 words)",
+    "1 data table",
+    "Recently updated"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "not distinctive enough to earn a link",
+   "prospects": 1,
+   "internal_link_suggestions": 0,
+   "promoting": false
   }
  ],
  "internal_links": [
@@ -4627,56 +4687,6 @@
    "from_strength": 0
   },
   {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness/video-workout/the-best-abs-workout/",
-   "from_title": "Secret Core Strength Exercises That Burn Fat Fast and Build Power | GearUpToFit",
-   "to": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
-   "to_title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
-   "anchor": "body fat",
-   "relevance": 4,
-   "from_strength": 52
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness-and-health-calculators/calculate-bmi-bmr-and-whr-now/",
-   "from_title": "BMI, BMR, WHR & TDEE Calculator: The Only Health-Metrics Tool You Actually Need | GearUpToFit",
-   "to": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
-   "to_title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
-   "anchor": "body fat",
-   "relevance": 4,
-   "from_strength": 50
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness-and-health-calculators/bmi-vs-bmr/",
-   "from_title": "Calculate BMI &amp; BMR Quickly: Boost Your Fitness in 2025 | GearUpToFit",
-   "to": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
-   "to_title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
-   "anchor": "body fat",
-   "relevance": 4,
-   "from_strength": 50
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness-and-health-calculators/ideal-body-weight-ibw-calculator/",
-   "from_title": "Ideal Body Weight (IBW) Calculator: 6 Formulas | GearUpToFit",
-   "to": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
-   "to_title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
-   "anchor": "body fat",
-   "relevance": 4,
-   "from_strength": 48
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness-and-health-calculators/fat-loss-protein-calculator/",
-   "from_title": "Protein Calculator for Fat Loss: Find Your Optimal Daily Target | GearUpToFit",
-   "to": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
-   "to_title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
-   "anchor": "body fat",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
    "site": "plantastichaven.com",
    "from": "https://plantastichaven.com/orange-spider-plant/",
    "from_title": "Orange Spider Plant Care: What It Is and How to Grow It Well",
@@ -4728,103 +4738,53 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness-and-health-calculators/fat-burning-heart-rate-calculator/",
-   "from_title": "Unlock Fat Oxidation Exercise for Effective Fat Loss Tips | GearUpToFit",
-   "to": "https://gearuptofit.com/running/heart-rate-zone-calculator/",
-   "to_title": "Heart Rate Zone Calculator: Karvonen, LTHR | Gear Up to Fit",
-   "anchor": "heart rate",
-   "relevance": 8,
-   "from_strength": 52
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/running/heart-rate-training-for-runners/",
-   "from_title": "Unlock the Power of Heart Rate Zones for Better Running Performance | GearUpToFit",
-   "to": "https://gearuptofit.com/running/heart-rate-zone-calculator/",
-   "to_title": "Heart Rate Zone Calculator: Karvonen, LTHR | Gear Up to Fit",
-   "anchor": "heart rate",
-   "relevance": 7,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/review/fitbit-air/",
-   "from_title": "Google Fitbit Air Review 2026: Screenless Tracker, Features and Value | GearUpToFit",
-   "to": "https://gearuptofit.com/running/heart-rate-zone-calculator/",
-   "to_title": "Heart Rate Zone Calculator: Karvonen, LTHR | Gear Up to Fit",
-   "anchor": "heart rate",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/review/airpods-pro-3/",
-   "from_title": "2025 AirPods Pro 3 Sports Review for Athletes: Best Workout Earbuds | GearUpToFit",
-   "to": "https://gearuptofit.com/running/heart-rate-zone-calculator/",
-   "to_title": "Heart Rate Zone Calculator: Karvonen, LTHR | Gear Up to Fit",
-   "anchor": "heart rate",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/running/treadmill-weight-loss-workout/",
-   "from_title": "High-Intensity Treadmill Workout for Rapid Fat Loss Success | GearUpToFit",
-   "to": "https://gearuptofit.com/running/heart-rate-zone-calculator/",
-   "to_title": "Heart Rate Zone Calculator: Karvonen, LTHR | Gear Up to Fit",
-   "anchor": "heart rate",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/review/best-running-shoes-for-overpronation/",
-   "from_title": "Best Running Shoes for Overpronation: Stability Shoe Guide | GearUpToFit",
+   "from": "https://gearuptofit.com/review-methodology/testing-log/",
+   "from_title": "GearUpToFit Testing Log — Verified Field Data for Every Review | GearUpToFit",
    "to": "https://gearuptofit.com/shoe-finder/methodology/",
    "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
    "anchor": "running shoes",
    "relevance": 4,
-   "from_strength": 0
+   "from_strength": 34
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/running/running-for-weight-loss/",
-   "from_title": "Running for Weight Loss: Schedule & Results for Beginners | GearUpToFit",
+   "from": "https://gearuptofit.com/running/",
+   "from_title": "Running Hub: Training Plans, Shoes & Pace Tools | GearUpToFit",
    "to": "https://gearuptofit.com/shoe-finder/methodology/",
    "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
    "anchor": "running shoes",
    "relevance": 4,
-   "from_strength": 0
+   "from_strength": 32
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/review/best-running-shoes-without-a-carbon-plate/",
-   "from_title": "Best Running Shoes Without a Carbon Plate: Fast, Comfortable | GearUpToFit",
+   "from": "https://gearuptofit.com/reviews/",
+   "from_title": "Reviews Hub | Running Shoes, Watches & Fitness Gear | GearUpToFit",
    "to": "https://gearuptofit.com/shoe-finder/methodology/",
    "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
    "anchor": "running shoes",
    "relevance": 4,
-   "from_strength": 0
+   "from_strength": 29
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/running/running-outside-for-beginners/",
-   "from_title": "Running Outside for Beginners: Tips and an 8-Week Plan | GearUpToFit",
+   "from": "https://gearuptofit.com/running-injury-prevention/",
+   "from_title": "Running Injury Prevention: Form, Strength & Recovery Guide | GearUpToFit",
    "to": "https://gearuptofit.com/shoe-finder/methodology/",
    "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
    "anchor": "running shoes",
    "relevance": 4,
-   "from_strength": 0
+   "from_strength": 28
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/review/nike-pegasus-turbo-review/",
-   "from_title": "Nike Pegasus Turbo Review: ZoomX Performance and Durability | GearUpToFit",
+   "from": "https://gearuptofit.com/review-methodology/",
+   "from_title": "Review Methodology | How GearUpToFit Reviews Running Shoes & Fitness GearGear Up to Fit",
    "to": "https://gearuptofit.com/shoe-finder/methodology/",
    "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
    "anchor": "running shoes",
    "relevance": 4,
-   "from_strength": 0
+   "from_strength": 28
   },
   {
    "site": "gearuptogrow.com",
@@ -4977,56 +4937,6 @@
    "from_strength": 0
   },
   {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/nutrition/meal-planning-for-athletes/",
-   "from_title": "7 Proven Secrets to Athlete Meal Planning Success | GearUpToFit",
-   "to": "https://gearuptofit.com/fitness/sample-weekly-meal-plan-for-vegetarian-athletes/",
-   "to_title": "7-Day Vegetarian Meal Guide for Peak Performance and Energy | GearUpToFit",
-   "anchor": "athlete meal",
-   "relevance": 7,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/weight-loss/eating-right-for-an-endomorphic-body-type/",
-   "from_title": "Endomorph Body Type Secrets for Rapid Weight Loss Success | GearUpToFit",
-   "to": "https://gearuptofit.com/fitness/sample-weekly-meal-plan-for-vegetarian-athletes/",
-   "to_title": "7-Day Vegetarian Meal Guide for Peak Performance and Energy | GearUpToFit",
-   "anchor": "meal plan",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/weight-loss/the-best-meal-plan-for-losing-belly-fat/",
-   "from_title": "Proven Meal Plan for Losing Belly Fat and Boosting Metabolism | GearUpToFit",
-   "to": "https://gearuptofit.com/fitness/sample-weekly-meal-plan-for-vegetarian-athletes/",
-   "to_title": "7-Day Vegetarian Meal Guide for Peak Performance and Energy | GearUpToFit",
-   "anchor": "meal plan",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness-and-health-calculators/meal-planning-with-calorie-control/",
-   "from_title": "Healthy Meal Prep with Custom Planning for Fast Weight Loss | GearUpToFit",
-   "to": "https://gearuptofit.com/fitness/sample-weekly-meal-plan-for-vegetarian-athletes/",
-   "to_title": "7-Day Vegetarian Meal Guide for Peak Performance and Energy | GearUpToFit",
-   "anchor": "meal plan",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/nutrition/nutrition-plan-for-half-marathon/",
-   "from_title": "Hydration Tips for Half Marathon: Optimize Your Performance | GearUpToFit",
-   "to": "https://gearuptofit.com/fitness/sample-weekly-meal-plan-for-vegetarian-athletes/",
-   "to_title": "7-Day Vegetarian Meal Guide for Peak Performance and Energy | GearUpToFit",
-   "anchor": "meal plan",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
    "site": "affiliatemarketingforsuccess.com",
    "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/affiliate-marketing-strategies/",
    "from_title": "Affiliate Marketing Strategies (2026): 9 Systems of Affiliate Growth",
@@ -5084,116 +4994,6 @@
    "to_title": "Life Path Calculator Mobile: Discover Your Numerology Guide",
    "anchor": "life path",
    "relevance": 6,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/weight-loss/how-long-to-see-weight-loss-results/",
-   "from_title": "How Long to See Weight Loss Results: A Realistic Timeline | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-to-lose-weight-in-2-weeks/",
-   "to_title": "Prevent Crash Diets and Achieve Lasting Weight Loss Strategies | GearUpToFit",
-   "anchor": "lose weight",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness-and-health-calculators/the-best-tdee-calculator/",
-   "from_title": "Calculate TDEE &amp; Maximize Fat Burn: Proven Methods to Boost Your Metabolic Rate | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-to-lose-weight-in-2-weeks/",
-   "to_title": "Prevent Crash Diets and Achieve Lasting Weight Loss Strategies | GearUpToFit",
-   "anchor": "lose weight",
-   "relevance": 4,
-   "from_strength": 48
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/running/running-for-weight-loss/",
-   "from_title": "Running for Weight Loss: Schedule & Results for Beginners | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-to-lose-weight-in-2-weeks/",
-   "to_title": "Prevent Crash Diets and Achieve Lasting Weight Loss Strategies | GearUpToFit",
-   "anchor": "lose weight",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/weight-loss/eating-right-for-an-endomorphic-body-type/",
-   "from_title": "Endomorph Body Type Secrets for Rapid Weight Loss Success | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-to-lose-weight-in-2-weeks/",
-   "to_title": "Prevent Crash Diets and Achieve Lasting Weight Loss Strategies | GearUpToFit",
-   "anchor": "lose weight",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/weight-loss/the-best-meal-plan-for-losing-belly-fat/",
-   "from_title": "Proven Meal Plan for Losing Belly Fat and Boosting Metabolism | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-to-lose-weight-in-2-weeks/",
-   "to_title": "Prevent Crash Diets and Achieve Lasting Weight Loss Strategies | GearUpToFit",
-   "anchor": "lose weight",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness/maximizing-small-space-workouts/",
-   "from_title": "Small Space Workout Hacks for Maximum Results at Home | GearUpToFit",
-   "to": "https://gearuptofit.com/review/resistance-bands-vs-free-weights/",
-   "to_title": "Resistance Bands vs. Free Weights: Which Builds More Muscle? | GearUpToFit",
-   "anchor": "resistance bands",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/nutrition/36-hour-fasting/",
-   "from_title": "36-Hour Fasting: Benefits, Risks & Safety Guide | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
-   "to_title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
-   "anchor": "many hours should",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness-and-health-calculators/the-best-tdee-calculator/",
-   "from_title": "Calculate TDEE &amp; Maximize Fat Burn: Proven Methods to Boost Your Metabolic Rate | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
-   "to_title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
-   "anchor": "many hours should",
-   "relevance": 3,
-   "from_strength": 48
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/weight-loss/24-hour-fast/",
-   "from_title": "Breaking News: Effective Fast Meal Plans for Rapid Fat Loss! | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
-   "to_title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
-   "anchor": "many hours should",
-   "relevance": 3,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/review/best-dumbbells-for-home-workouts/",
-   "from_title": "Top Dumbbell Sets for Home Fitness in 2025: Our Expert Guide | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
-   "to_title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
-   "anchor": "many hours should",
-   "relevance": 3,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/weight-loss/lose-20-pounds-in-a-month-diet-plan-free/",
-   "from_title": "How to Lose Weight Fast in 30 Days Without Crash Dieting | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
-   "to_title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
-   "anchor": "many hours should",
-   "relevance": 3,
    "from_strength": 0
   },
   {
@@ -6565,15 +6365,275 @@
    "anchor": "openclaw skill",
    "relevance": 4,
    "from_strength": 47
+  },
+  {
+   "site": "openclaw-skillshub.com",
+   "from": "https://openclaw-skillshub.com/skills/search-research/knowledge-graph/",
+   "from_title": "Knowledge Graph OpenClaw Skill: Install & Requirements | ClawSkills",
+   "to": "https://openclaw-skillshub.com/skills/notes-pkm/logseq-bridge/",
+   "to_title": "Logseq Bridge OpenClaw Skill: Install & Requirements | ClawSkills",
+   "anchor": "openclaw skill",
+   "relevance": 4,
+   "from_strength": 43
+  },
+  {
+   "site": "openclaw-skillshub.com",
+   "from": "https://openclaw-skillshub.com/skills/browser-automation/pdf-generator/",
+   "from_title": "PDF Generator OpenClaw Skill: Install & Requirements | ClawSkills",
+   "to": "https://openclaw-skillshub.com/skills/notes-pkm/logseq-bridge/",
+   "to_title": "Logseq Bridge OpenClaw Skill: Install & Requirements | ClawSkills",
+   "anchor": "openclaw skill",
+   "relevance": 4,
+   "from_strength": 43
+  },
+  {
+   "site": "openclaw-skillshub.com",
+   "from": "https://openclaw-skillshub.com/skills/search-research/deep-research/",
+   "from_title": "Deep Research OpenClaw Skill: Install & Requirements | ClawSkills",
+   "to": "https://openclaw-skillshub.com/skills/notes-pkm/logseq-bridge/",
+   "to_title": "Logseq Bridge OpenClaw Skill: Install & Requirements | ClawSkills",
+   "anchor": "openclaw skill",
+   "relevance": 4,
+   "from_strength": 42
+  },
+  {
+   "site": "openclaw-skillshub.com",
+   "from": "https://openclaw-skillshub.com/skills/ai-llms/llm-router/",
+   "from_title": "LLM Router OpenClaw Skill: Install & Requirements | ClawSkills",
+   "to": "https://openclaw-skillshub.com/skills/notes-pkm/logseq-bridge/",
+   "to_title": "Logseq Bridge OpenClaw Skill: Install & Requirements | ClawSkills",
+   "anchor": "openclaw skill",
+   "relevance": 4,
+   "from_strength": 40
+  },
+  {
+   "site": "openclaw-skillshub.com",
+   "from": "https://openclaw-skillshub.com/articles/openclaw-skills-security/",
+   "from_title": "OpenClaw Skills Security — Are OpenClaw Skills Safe? (2026 Guide) | ClawSkills",
+   "to": "https://openclaw-skillshub.com/skills/devops-cloud/data-pipeline/",
+   "to_title": "Data Pipeline OpenClaw Skill: Install & Requirements | ClawSkills",
+   "anchor": "openclaw skill",
+   "relevance": 5,
+   "from_strength": 47
+  },
+  {
+   "site": "openclaw-skillshub.com",
+   "from": "https://openclaw-skillshub.com/skills/browser-automation/pdf-generator/",
+   "from_title": "PDF Generator OpenClaw Skill: Install & Requirements | ClawSkills",
+   "to": "https://openclaw-skillshub.com/skills/devops-cloud/data-pipeline/",
+   "to_title": "Data Pipeline OpenClaw Skill: Install & Requirements | ClawSkills",
+   "anchor": "openclaw skill",
+   "relevance": 5,
+   "from_strength": 43
+  },
+  {
+   "site": "openclaw-skillshub.com",
+   "from": "https://openclaw-skillshub.com/tutorials/openclaw-skill-security-checklist/",
+   "from_title": "OpenClaw Skill Security: What to Check Before Installing | ClawSkills",
+   "to": "https://openclaw-skillshub.com/skills/devops-cloud/data-pipeline/",
+   "to_title": "Data Pipeline OpenClaw Skill: Install & Requirements | ClawSkills",
+   "anchor": "openclaw skill",
+   "relevance": 5,
+   "from_strength": 39
+  },
+  {
+   "site": "openclaw-skillshub.com",
+   "from": "https://openclaw-skillshub.com/articles/",
+   "from_title": "OpenClaw Guides: Install, Security & Comparisons — ClawSkills",
+   "to": "https://openclaw-skillshub.com/skills/devops-cloud/data-pipeline/",
+   "to_title": "Data Pipeline OpenClaw Skill: Install & Requirements | ClawSkills",
+   "anchor": "openclaw skill",
+   "relevance": 5,
+   "from_strength": 39
+  },
+  {
+   "site": "openclaw-skillshub.com",
+   "from": "https://openclaw-skillshub.com/articles/openclaw-vs-nanoclaw/",
+   "from_title": "OpenClaw vs NanoClaw (2026) — Security-Focused Agent Comparison | ClawSkills",
+   "to": "https://openclaw-skillshub.com/skills/devops-cloud/data-pipeline/",
+   "to_title": "Data Pipeline OpenClaw Skill: Install & Requirements | ClawSkills",
+   "anchor": "openclaw skill",
+   "relevance": 5,
+   "from_strength": 0
+  },
+  {
+   "site": "imagealchemy.app",
+   "from": "https://imagealchemy.app/glossary/webp",
+   "from_title": "What Is WebP? Google's Web Image Format Explained",
+   "to": "https://imagealchemy.app/glossary/lossless-compression",
+   "to_title": "What Is Lossless Compression? (vs Lossy, Explained)",
+   "anchor": "lossless compression",
+   "relevance": 4,
+   "from_strength": 26
+  },
+  {
+   "site": "solarpayback.shop",
+   "from": "https://solarpayback.shop/cities/athens",
+   "from_title": "Athens solar yield & payback | SolarPayback",
+   "to": "https://solarpayback.shop/countries/poland",
+   "to_title": "Solar panels in Poland: city yield guide | SolarPayback",
+   "anchor": "solar panels",
+   "relevance": 4,
+   "from_strength": 46
+  },
+  {
+   "site": "solarpayback.shop",
+   "from": "https://solarpayback.shop/cities/thessaloniki",
+   "from_title": "Thessaloniki solar yield & payback | SolarPayback",
+   "to": "https://solarpayback.shop/countries/poland",
+   "to_title": "Solar panels in Poland: city yield guide | SolarPayback",
+   "anchor": "solar panels",
+   "relevance": 4,
+   "from_strength": 46
+  },
+  {
+   "site": "solarpayback.shop",
+   "from": "https://solarpayback.shop/countries/cyprus",
+   "from_title": "Solar panels in Cyprus: city yield guide | SolarPayback",
+   "to": "https://solarpayback.shop/countries/poland",
+   "to_title": "Solar panels in Poland: city yield guide | SolarPayback",
+   "anchor": "solar panels",
+   "relevance": 4,
+   "from_strength": 40
+  },
+  {
+   "site": "solarpayback.shop",
+   "from": "https://solarpayback.shop/cities/madrid",
+   "from_title": "Madrid solar yield & payback | SolarPayback",
+   "to": "https://solarpayback.shop/countries/poland",
+   "to_title": "Solar panels in Poland: city yield guide | SolarPayback",
+   "anchor": "solar panels",
+   "relevance": 4,
+   "from_strength": 34
+  },
+  {
+   "site": "solarpayback.shop",
+   "from": "https://solarpayback.shop/cities/seville",
+   "from_title": "Seville solar yield & payback | SolarPayback",
+   "to": "https://solarpayback.shop/countries/poland",
+   "to_title": "Solar panels in Poland: city yield guide | SolarPayback",
+   "anchor": "solar panels",
+   "relevance": 4,
+   "from_strength": 34
+  },
+  {
+   "site": "solarpayback.shop",
+   "from": "https://solarpayback.shop/cities/athens",
+   "from_title": "Athens solar yield & payback | SolarPayback",
+   "to": "https://solarpayback.shop/countries/cyprus",
+   "to_title": "Solar panels in Cyprus: city yield guide | SolarPayback",
+   "anchor": "solar panels",
+   "relevance": 4,
+   "from_strength": 46
+  },
+  {
+   "site": "solarpayback.shop",
+   "from": "https://solarpayback.shop/cities/thessaloniki",
+   "from_title": "Thessaloniki solar yield & payback | SolarPayback",
+   "to": "https://solarpayback.shop/countries/cyprus",
+   "to_title": "Solar panels in Cyprus: city yield guide | SolarPayback",
+   "anchor": "solar panels",
+   "relevance": 4,
+   "from_strength": 46
+  },
+  {
+   "site": "solarpayback.shop",
+   "from": "https://solarpayback.shop/countries/poland",
+   "from_title": "Solar panels in Poland: city yield guide | SolarPayback",
+   "to": "https://solarpayback.shop/countries/cyprus",
+   "to_title": "Solar panels in Cyprus: city yield guide | SolarPayback",
+   "anchor": "solar panels",
+   "relevance": 4,
+   "from_strength": 40
+  },
+  {
+   "site": "solarpayback.shop",
+   "from": "https://solarpayback.shop/cities/madrid",
+   "from_title": "Madrid solar yield & payback | SolarPayback",
+   "to": "https://solarpayback.shop/countries/cyprus",
+   "to_title": "Solar panels in Cyprus: city yield guide | SolarPayback",
+   "anchor": "solar panels",
+   "relevance": 4,
+   "from_strength": 34
+  },
+  {
+   "site": "solarpayback.shop",
+   "from": "https://solarpayback.shop/cities/seville",
+   "from_title": "Seville solar yield & payback | SolarPayback",
+   "to": "https://solarpayback.shop/countries/cyprus",
+   "to_title": "Solar panels in Cyprus: city yield guide | SolarPayback",
+   "anchor": "solar panels",
+   "relevance": 4,
+   "from_strength": 34
+  },
+  {
+   "site": "signalroom.store",
+   "from": "https://signalroom.store/status/linode",
+   "from_title": "Is Linode (Akamai Cloud) down? Live status & outage history | Signalroom",
+   "to": "https://signalroom.store/status/grafana",
+   "to_title": "Is Grafana Cloud down? Live status & outage history | Signalroom",
+   "anchor": "cloud down",
+   "relevance": 4,
+   "from_strength": 27
+  },
+  {
+   "site": "signalroom.store",
+   "from": "https://signalroom.store/status/hashicorp",
+   "from_title": "Is HashiCorp Cloud down? Live status & outage history | Signalroom",
+   "to": "https://signalroom.store/status/grafana",
+   "to_title": "Is Grafana Cloud down? Live status & outage history | Signalroom",
+   "anchor": "cloud down",
+   "relevance": 4,
+   "from_strength": 26
+  },
+  {
+   "site": "signalroom.store",
+   "from": "https://signalroom.store/status/cockroachdb",
+   "from_title": "Is CockroachDB Cloud down? Live status & outage history | Signalroom",
+   "to": "https://signalroom.store/status/grafana",
+   "to_title": "Is Grafana Cloud down? Live status & outage history | Signalroom",
+   "anchor": "cloud down",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/astrology-and-dream-interpretation/",
+   "from_title": "Astrology Dream Interpretation: 2026 Guide | Mystical Digits",
+   "to": "https://mysticaldigits.com/astrological-birth-chart/",
+   "to_title": "Astrological Birth Chart Guide: Houses, Planets, and Responsible Interpretation | Mystical Digits",
+   "anchor": "birth chart",
+   "relevance": 5,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/astrology-and-spiritual-growth/",
+   "from_title": "Astrology and Spiritual Growth: Reflection Practices, Limits, and Safety | Mystical Digits",
+   "to": "https://mysticaldigits.com/astrological-birth-chart/",
+   "to_title": "Astrological Birth Chart Guide: Houses, Planets, and Responsible Interpretation | Mystical Digits",
+   "anchor": "birth chart",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/natal-astrology-unlocking-your-inner-potential-and-purpose/",
+   "from_title": "Natal Astrology: A 2026 Guide to Personal Potential & Purpose",
+   "to": "https://mysticaldigits.com/astrological-birth-chart/",
+   "to_title": "Astrological Birth Chart Guide: Houses, Planets, and Responsible Interpretation | Mystical Digits",
+   "anchor": "birth chart",
+   "relevance": 4,
+   "from_strength": 0
   }
  ],
  "indexation": {
   "sites": [
    {
     "site": "gearuptofit.com",
-    "checked": 300,
-    "healthy": 295,
-    "problems": 5,
+    "checked": 24,
+    "healthy": 21,
+    "problems": 3,
     "critical": 0,
     "review": 0,
     "not_found": 0,
@@ -6584,7 +6644,7 @@
     "unreachable": 0,
     "bot_blocked": 0,
     "missing_canonical": 0,
-    "thin": 5
+    "thin": 3
    },
    {
     "site": "plantastichaven.com",
@@ -7198,53 +7258,33 @@
    },
    {
     "site": "gearuptofit.com",
-    "url": "https://gearuptofit.com/nutrition/vegan-diet-for-fitness",
+    "url": "https://gearuptofit.com/running-shoe-decision-guide",
     "issue": "thin",
     "label": "Thin page (under 300 words, no tool)",
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "words": 108
+    "words": 248
    },
    {
     "site": "gearuptofit.com",
-    "url": "https://gearuptofit.com/review/apple-watch-vs-garmin",
+    "url": "https://gearuptofit.com/strength-training-hub",
     "issue": "thin",
     "label": "Thin page (under 300 words, no tool)",
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "words": 61
+    "words": 230
    },
    {
     "site": "gearuptofit.com",
-    "url": "https://gearuptofit.com/review/garmin-tactix-delta-solar",
+    "url": "https://gearuptofit.com/tools",
     "issue": "thin",
     "label": "Thin page (under 300 words, no tool)",
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "words": 80
-   },
-   {
-    "site": "gearuptofit.com",
-    "url": "https://gearuptofit.com/review/nordictrack-treadmill-the-ultimate-buying-guide",
-    "issue": "thin",
-    "label": "Thin page (under 300 words, no tool)",
-    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
-    "severity": 8,
-    "status": 200,
-    "words": 86
-   },
-   {
-    "site": "gearuptofit.com",
-    "url": "https://gearuptofit.com/review/puma-deviate-elite-4",
-    "issue": "thin",
-    "label": "Thin page (under 300 words, no tool)",
-    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
-    "severity": 8,
-    "status": 200,
-    "words": 42
+    "words": 173
    },
    {
     "site": "imagealchemy.app",
@@ -7447,10 +7487,10 @@
     "words": 245
    }
   ],
-  "total_issues": 71,
+  "total_issues": 69,
   "blocking": 1,
   "review": 1,
-  "thin": 69,
+  "thin": 67,
   "note": "Covers the sitemap URLs crawled this cycle (up to 300 per site, newest first); up to 12 examples are listed per site and problem."
  },
  "search_performance": null,
@@ -7458,7 +7498,7 @@
  "bing": null,
  "tuning": {
   "max_queries": 20,
-  "updated_at": "2026-11-29T21:01:02.501Z"
+  "updated_at": "2026-11-30T02:02:55.122Z"
  },
  "wins": [
   {
@@ -7529,53 +7569,53 @@
   }
  ],
  "log": [
-  "21:00:15 connection dataforseo: connected",
-  "21:00:15 connection gmail: connected",
-  "21:00:16 crawl gearuptofit.com: 300/525 urls, fetched 0, 304 0, reused 300",
-  "21:00:19 crawl plantastichaven.com: 155/155 urls, fetched 2, 304 0, reused 153",
-  "21:00:20 crawl gearuptogrow.com: 103/103 urls, fetched 0, 304 0, reused 103",
-  "21:00:21 crawl affiliatemarketingforsuccess.com: 113/113 urls, fetched 0, 304 0, reused 113",
-  "21:00:21 crawl micegoneguide.com: 41/41 urls, fetched 0, 304 0, reused 41",
-  "21:00:21 crawl efficientgptprompts.com: 300/487 urls, fetched 1, 304 0, reused 299",
-  "21:00:21 crawl openclaw-skillshub.com: 97/97 urls, fetched 0, 304 0, reused 97",
-  "21:00:22 crawl imagealchemy.app: 28/28 urls, fetched 0, 304 0, reused 28",
-  "21:00:23 crawl mysticaldigits.com: 300/468 urls, fetched 5, 304 0, reused 295",
-  "21:00:23 crawl signalroom.store: 142/142 urls, fetched 0, 304 0, reused 142",
-  "21:00:23 crawl stainsolver.shop: 67/67 urls, fetched 0, 304 0, reused 67",
-  "21:00:24 crawl checkthetag.shop: 125/125 urls, fetched 0, 304 0, reused 125",
-  "21:00:24 crawl frenchyfab.com: 153/153 urls, fetched 0, 304 0, reused 153",
-  "21:00:24 crawl solarpayback.shop: 44/44 urls, fetched 0, 304 0, reused 44",
-  "21:00:24 crawl borderwise.online: 300/574 urls, fetched 0, 304 0, reused 300",
-  "21:00:24 crawl stopthat.shop: 84/84 urls, fetched 0, 304 0, reused 84",
-  "21:00:24 crawl buyonce.site: 27/27 urls, fetched 0, 304 0, reused 27",
-  "21:00:25 crawl cabinvolt.shop: 48/48 urls, fetched 0, 304 0, reused 48",
-  "21:00:25 crawl bordercover.shop: 71/71 urls, fetched 0, 304 0, reused 71",
-  "21:00:25 crawl fixorrefund.shop: 11/11 urls, fetched 0, 304 0, reused 11",
-  "21:00:37 crawl tenderatlas.shop: 300/4855 urls, fetched 78, 304 0, reused 222",
-  "21:00:38 - index_monitor: skipped (Search Console not connected (GSC_SERVICE_ACCOUNT_JSON))",
-  "21:00:38 - search_performance: skipped (Search Console not connected)",
-  "21:00:39 pitch policy: 98 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
-  "21:00:39 indexation: 1 sitemap URLs cannot be indexed, 1 need a look, 69 are thin (71 in all)",
-  "21:00:41 second look: 1 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
-  "21:00:41 our own citations (free): 7 pages our articles link to, for 2 sites with no email sent yet",
-  "21:00:44 link neighbourhood (free): 12 qualified pages mined, 20 recommended sites to evaluate",
-  "21:01:02 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 7 from our own citations; 20 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 27 candidates, 6 qualified (0 unlinked mentions), 1 with a usable email, 1 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
-  "21:01:02 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
-  "21:01:02 self-tuning: next cycle runs up to 20 searches",
-  "21:01:02 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
-  "21:01:04 replies: 5 scanned, 0 replies, 0 failures, 0 delays; ok",
-  "21:01:05 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
-  "21:01:11 queue screening (free, nothing sent): 1 checked, 1 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address; 5 retired prospects re-screened under the improved address rules, 1 back in the queue",
-  "21:01:11 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
-  "21:01:11 forms: 0 contact-form messages prepared for you to paste (never submitted automatically)",
-  "21:01:54 outreach: 1 sent, 0 follow-ups, 0 drafts, 0 held for verification",
-  "21:01:54 pitch writer: 1 written by AI (cloudflare: @cf/meta/llama-3.3-70b-instruct-fp8-fast), 0 from the template",
-  "21:01:59 pre-verify (nothing sent): 1 top inboxes checked (1 due follow-ups first), 1 verified, 0 held, 44 skipped (the day's sends are already covered)",
-  "21:02:04 link checks: 3 pages, 0 new links won, 0 lost",
-  "21:02:04 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined"
+  "02:02:16 connection dataforseo: connected",
+  "02:02:16 connection gmail: connected",
+  "02:02:19 crawl plantastichaven.com: 155/155 urls, fetched 1, 304 0, reused 154",
+  "02:02:20 crawl gearuptogrow.com: 103/103 urls, fetched 0, 304 0, reused 103",
+  "02:02:23 crawl frenchyfab.com: 153/153 urls, fetched 0, 304 0, reused 153",
+  "02:02:24 crawl mysticaldigits.com: 300/468 urls, fetched 0, 304 0, reused 300",
+  "02:02:24 crawl micegoneguide.com: 41/41 urls, fetched 0, 304 0, reused 41",
+  "02:02:25 crawl openclaw-skillshub.com: 97/97 urls, fetched 0, 304 0, reused 97",
+  "02:02:26 crawl imagealchemy.app: 28/28 urls, fetched 0, 304 0, reused 28",
+  "02:02:27 crawl tenderatlas.shop: 300/4855 urls, fetched 0, 304 0, reused 300",
+  "02:02:28 crawl signalroom.store: 142/142 urls, fetched 0, 304 0, reused 142",
+  "02:02:29 crawl stainsolver.shop: 67/67 urls, fetched 0, 304 0, reused 67",
+  "02:02:29 crawl affiliatemarketingforsuccess.com: 113/113 urls, fetched 0, 304 0, reused 113",
+  "02:02:30 crawl borderwise.online: 300/574 urls, fetched 0, 304 0, reused 300",
+  "02:02:30 crawl checkthetag.shop: 125/125 urls, fetched 0, 304 0, reused 125",
+  "02:02:31 crawl solarpayback.shop: 44/44 urls, fetched 0, 304 0, reused 44",
+  "02:02:31 crawl stopthat.shop: 84/84 urls, fetched 0, 304 0, reused 84",
+  "02:02:32 crawl buyonce.site: 27/27 urls, fetched 0, 304 0, reused 27",
+  "02:02:32 crawl cabinvolt.shop: 48/48 urls, fetched 0, 304 0, reused 48",
+  "02:02:32 crawl bordercover.shop: 71/71 urls, fetched 0, 304 0, reused 71",
+  "02:02:32 crawl gearuptofit.com: 24/24 urls, fetched 21, 304 0, reused 3",
+  "02:02:32 crawl efficientgptprompts.com: 300/487 urls, fetched 0, 304 0, reused 300",
+  "02:02:33 crawl fixorrefund.shop: 11/11 urls, fetched 0, 304 0, reused 11",
+  "02:02:33 - index_monitor: skipped (Search Console not connected (GSC_SERVICE_ACCOUNT_JSON))",
+  "02:02:33 - search_performance: skipped (Search Console not connected)",
+  "02:02:34 pitch policy: 80 of 550 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
+  "02:02:34 indexation: 1 sitemap URLs cannot be indexed, 1 need a look, 67 are thin (69 in all)",
+  "02:02:40 second look: 4 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
+  "02:02:41 our own citations (free): 3 pages our articles link to, for 1 sites with no email sent yet",
+  "02:02:43 link neighbourhood (free): 12 qualified pages mined, 5 recommended sites to evaluate",
+  "02:02:55 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 3 from our own citations; 5 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 8 candidates, 2 qualified (0 unlinked mentions), 0 with a usable email, 0 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
+  "02:02:55 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
+  "02:02:55 self-tuning: next cycle runs up to 20 searches",
+  "02:02:55 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
+  "02:02:57 replies: 8 scanned, 0 replies, 0 failures, 0 delays; ok",
+  "02:02:59 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
+  "02:02:59 queue screening (free, nothing sent): 0 checked, 0 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
+  "02:02:59 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
+  "02:03:01 forms: 5 contact-form messages prepared for you to paste (never submitted automatically), 4 with a 3-way exchange offer; 13 skipped (no_form x12, sales_form x1)",
+  "02:03:01 outreach: 0 sent, 0 follow-ups, 0 drafts, 0 held for verification",
+  "02:03:01 pre-verify (nothing sent): 0 top inboxes checked, 0 verified, 0 held, 44 skipped (the day's sends are already covered)",
+  "02:03:08 link checks: 7 pages, 0 new links won, 0 lost",
+  "02:03:08 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined",
+  "02:03:08 vault: 102 rejected prospects older than 7 days removed (their domains stay deduplicated)"
  ],
  "exchanges": {
-  "by_partner_site_count": 7,
+  "by_partner_site_count": 8,
   "paused": false
  },
  "attention": [
@@ -7618,14 +7658,13 @@
   {
    "level": "info",
    "code": "forms_ready",
-   "message": "10 contact-form messages are prepared for you to paste (these publishers publish no email address).",
+   "message": "15 contact-form messages are prepared for you to paste (these publishers publish no email address).",
    "fix": "Optional: unlock the vault on the dashboard, where each message shows the publisher's contact-form link and the text to paste. Autopilot never submits a form itself."
   }
  ],
  "watchdog": {
-  "quiet": true,
-  "reason": "weekend",
+  "quiet": false,
   "vault_open": true,
-  "send_attempted": true
+  "send_attempted": false
  }
 }
