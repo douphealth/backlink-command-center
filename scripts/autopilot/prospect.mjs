@@ -11,6 +11,7 @@ import {extractEditorialCandidates,pageKind,isSuppressed,POLICY_VERSION} from '.
 import {bestPitchAsset} from './assets.mjs';
 import {resolveWrapped} from './serp-unwrap.mjs';
 import {readArticle} from './article.mjs';
+import {hnCandidates,hnSettle} from './hn.mjs';
 
 export const BLOCKED=/(^|\.)(reddit|quora|youtube|youtu|facebook|instagram|pinterest|tiktok|twitter|x|linkedin|threads|tumblr|amazon|ebay|walmart|etsy|target|bestbuy|aliexpress|temu|wikipedia|wikihow|wiktionary|medium|substack|github|stackexchange|stackoverflow|apple|google|bing|yahoo|msn|microsoft|play\.google|apps\.apple|yelp|tripadvisor|trustpilot|glassdoor|indeed|craigslist|scribd|slideshare|issuu|archive|imdb|britannica|dictionary|merriam-webster|cambridge|fandom|discord|telegram|whatsapp|twitch|vimeo|dailymotion|soundcloud|spotify|goodreads|zillow|webmd|healthline|mayoclinic|clevelandclinic|nytimes|washingtonpost|theguardian|bbc|cnn|forbes|businessinsider|wsj|usatoday|nbcnews|cbsnews|foxnews|reuters|apnews|bloomberg)\.[a-z.]+$/i;
 // Government sites essentially never add outreach links; skip them before spending a fetch.
@@ -482,7 +483,7 @@ export function citedCandidates(state,sites,crawl,{pitchList=()=>[]}={}){
  * Run discovery for the chosen assets. Mutates `state.prospects` / `state.domains`.
  * Returns counters for the run report.
  */
-export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,pairPool=null,neighborPages=12,altSearch=null,crawl=null,citedPerSite=6,deadline=Infinity,log=()=>{}}){
+export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,pairPool=null,neighborPages=12,hnQueries=8,altSearch=null,crawl=null,citedPerSite=6,deadline=Infinity,log=()=>{}}){
   state.prospects??={};state.domains??={};state.queries??={};
   // Page-level and transient rejections expire, so a recovered server or an improved page can be evaluated again.
   const backfilled=backfillRejections(state),expired=expireRejections(state);
@@ -599,6 +600,11 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       stats.neighbor_candidates+=fresh.length-before;
     }
     if(stats.neighbor_pages)log(`link neighbourhood (free): ${stats.neighbor_pages} qualified pages mined, ${stats.neighbor_candidates} recommended sites to evaluate`);
+  }
+  // ---- Hacker News search (free, Algolia's public API, no key; see hn.mjs): stories about what each site's pitchable pages cover. ----
+  if(hnQueries>0&&fresh.length<maxNewPerRun*2&&Date.now()<deadline){
+    const hn=await hnCandidates({state,sites,assets:pairPool||assets,fetchImpl,admit:(s,d,p)=>admit(s,d,p,dropBy),queued:fresh,maxQueries:hnQueries,maxCandidates:maxNewPerRun*2-fresh.length,deadline});
+    fresh.push(...hn.candidates);(stats.sources??={}).hn=hn.stats;
   }
   // Searches get at most 40% of the time left, so their results can still be qualified in this run.
   const serpUntil=Number.isFinite(deadline)?Date.now()+Math.max(0,deadline-Date.now())*0.4:Infinity;
@@ -721,6 +727,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     else{stats.qualified++;if(p.kind==='mention')stats.mentions++;if(p.status==='ready')stats.with_email++;else if(p.status==='contact_unverifiable')stats.held_address++;else if(p.contact_form)stats.contact_form++;
       if(p.broken_link)stats.broken_links++;if(p.list_page)stats.list_pages=(stats.list_pages||0)+1;if(p.cited_by_us)stats.cited_qualified=(stats.cited_qualified||0)+1}
   }
+  hnSettle(stats,checked,log);
   log(`prospects: ${stats.from_queue} from the saved queue, ${stats.deferred} saved for next run; ${stats.linkgap_calls} competitor link-gap pulls (${stats.linkgap_candidates} candidates); ${stats.cited_candidates} from our own citations; ${stats.neighbor_candidates} from the link neighbourhood; ${stats.queries} queries (${stats.mention_queries} brand-mention)${paidSerpPaused?' [paid searches paused]':''}, ${stats.resolved||0} Google-wrapped results resolved, ${stats.unresolved||0} unresolvable; ${stats.candidates} candidates, ${stats.qualified} qualified (${stats.mentions} unlinked mentions), ${stats.with_email} with a usable email, ${stats.held_address} with only an address the send rules hold, ${stats.broken_links} with a dead link we can replace, ${stats.already_linked} already linking; ${stats.rejections_expired} old rejections expired`);
   return stats;
 }
