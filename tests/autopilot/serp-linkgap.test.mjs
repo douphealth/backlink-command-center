@@ -182,8 +182,11 @@ test('waker: next send window when pitches wait, a 5 h keep-alive otherwise, cyc
   assert.equal(planWake({...base,dry_run:true},now).wake,false);
   assert.equal(planWake(base,Date.parse('2026-11-25T19:21:00Z')).wait_s,0,'an overdue cycle starts at once');
   assert.equal(shouldStillWake(base,Date.parse('2026-11-25T13:00:00Z')),true);
-  assert.equal(shouldStillWake({...base,generated_at:'2026-11-25T12:30:00Z'},Date.parse('2026-11-25T13:00:00Z')),false,'a cycle ran meanwhile');
-  assert.equal(shouldStillWake({...base,capabilities:{outreach_mode:'off'}},Date.parse('2026-11-25T13:00:00Z')),true,'research cycles keep running with outreach off');
+  // Changed 2026-11-30: the recheck re-plans from the newest results. A cycle that ran inside the window meanwhile skips this one;
+  // one that ran before the window opened does not (the window still needs its cycle).
+  assert.equal(shouldStillWake({...base,generated_at:'2026-11-25T12:59:00Z',outreach:{...base.outreach,next_send_at:'2026-11-25T12:58:30Z'}},Date.parse('2026-11-25T13:00:00Z')),false,'a cycle ran meanwhile, inside the window');
+  assert.equal(shouldStillWake({...base,generated_at:'2026-11-25T12:30:00Z'},Date.parse('2026-11-25T13:00:00Z')),true,'the window opened after that cycle');
+  assert.equal(shouldStillWake({...base,capabilities:{outreach_mode:'off'}},Date.parse('2026-11-25T13:57:00Z')),true,'research cycles keep running with outreach off (keep-alive)');
 });
 test('indie-blog contact pages count as the publisher\'s own contact pages; other pages do not',async()=>{
   const {CONTACT_PAGE}=await import('../../scripts/autopilot/recipient-policy.mjs');

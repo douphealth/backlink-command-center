@@ -105,6 +105,10 @@ jobs:
                 echo "::warning::Could not start an Autopilot cycle after 3 tries; the next waker tries again in about 2 h"
                 STARTED="$NOW"
               fi
+            else
+              # No cycle needed yet (one ran meanwhile). Never hand over at once: a plan/recheck disagreement must not spin.
+              echo "No cycle started; the successor re-plans in 5 minutes"
+              sleep 300
             fi
           fi
           # Keep the chain alive: this run's own successor plans the cycle after this one.

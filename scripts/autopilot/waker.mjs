@@ -69,17 +69,23 @@ export function isFresh(summary,after){
   const a=Date.parse(after||''),g=Date.parse(summary?.generated_at||'');
   return Number.isFinite(a)&&Number.isFinite(g)&&g>a;
 }
-/** After waiting: skip if another cycle already ran meanwhile (e.g. the backup schedule fired). */
-export function shouldStillWake(summary,now=Date.now(),{recentHours=WAKER.recentHours}={}){
+/**
+ * After waiting: start the cycle only if the plan, made again from the newest published results, still says "now".
+ * A cycle that ran meanwhile (the backup schedule fired) moves the plan into the future, so it is skipped.
+ * The plan and this check must agree: on 2026-11-30 the plan said "window open, wake now" while an older 1.5 h rule here
+ * said "too soon", and the chain re-dispatched itself 174 times in 33 minutes.
+ */
+export function shouldStillWake(summary,now=Date.now(),{after=null,toleranceS=60}={}){
   if(!summary?.generated_at||summary.dry_run)return false;
-  return now-Date.parse(summary.generated_at)>=recentHours*36e5;
+  const p=planWake(summary,now,{after});
+  return !!p.wake&&p.wait_s<=toleranceS;
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
   let summary=null;try{summary=JSON.parse(readFileSync(resolve(root,'public/data/autopilot.json'),'utf8'))}catch{}
   if(process.argv[2]==='recheck'){
-    const go=shouldStillWake(summary);console.error(go?'Starting a send-window cycle':'Skipped: a cycle ran meanwhile or sending is off');process.exit(go?0:1);
+    const go=shouldStillWake(summary,Date.now(),{after:process.env.WAKER_AFTER||null});console.error(go?'Starting a send-window cycle':'Skipped: a cycle ran meanwhile or sending is off');process.exit(go?0:1);
   }
   if(process.argv[2]==='fresh')process.exit(isFresh(summary,process.argv[3])?0:1);
   const p=planWake(summary,Date.now(),{after:process.env.WAKER_AFTER||null});
