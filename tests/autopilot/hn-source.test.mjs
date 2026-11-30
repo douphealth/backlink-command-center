@@ -7,14 +7,14 @@ const DAY=86400e3,NOW=Date.parse('2026-11-30T12:00:00Z'),ago=d=>new Date(NOW-d*D
 const json=(o,status=200)=>new Response(JSON.stringify(o),{status,headers:{'content-type':'application/json; charset=utf-8'}});
 const html=b=>new Response(b,{headers:{'content-type':'text/html; charset=utf-8'}});
 const mk=i=>({domain:`s${i}.com`,topic:`topic${i} widgets`,assets:[],competitors:[]});
-const assetOf=i=>({site:`s${i}.com`,url:`https://s${i}.com/planner/`,title:`Gadget${i} Planner`,h1:`Gadget${i} Planner`,type:'interactive_tool',terms:[`alpha${i} beta`,'single']});
+const assetOf=i=>({site:`s${i}.com`,url:`https://s${i}.com/planner/`,title:`Gadget${i} Planner`,h1:`Gadget${i} Planner`,type:'interactive_tool',terms:[`alpha${i} beta`,'planner']});
 const hnUrl=u=>{try{return new URL(u).hostname==='hn.algolia.com'}catch{return false}};
 
 test('HN searches are plain words built from the site topic and each pitchable page, never search operators',()=>{
   assert.equal(plainQuery('intitle:resources "houseplant care" -site:x.com'),'houseplant care');
   assert.equal(plainQuery('Free Browser Image Compression Tools'),'browser image compression');
   assert.equal(plainQuery('AI prompt engineering tools'),'ai prompt engineering','short but meaningful words like "ai" are kept');
-  assert.equal(plainQuery('one two three four five six'),'one two three four','at most four words');
+  assert.equal(plainQuery('red green blue cyan teal pink'),'red green blue cyan','at most four words');
   assert.equal(plainQuery('the 2026 best'),'','nothing searchable is left');
   const site={domain:'gearuptogrow.com',topic:'study skills spaced repetition'};
   const lead={site:site.domain,url:'https://gearuptogrow.com/learning/spaced-repetition/',title:'Spaced Repetition: The Complete Guide | GearUpToGrow',terms:['spaced repetition','forgetting curve','retrieval practice','study skills','anki']};
@@ -114,7 +114,8 @@ test('at most 40 candidates per cycle, shared fairly across searches, and never 
   const {f,calls}=fakeHn(pages);
   const r=await hnCandidates({state:{},sites:ids.map(mk),assets:ids.map(assetOf),fetchImpl:f,now:()=>NOW,maxQueries:20,maxCandidates:500});
   assert.equal(calls.length,8,'never more than 8 searches a cycle');
-  assert.equal(r.candidates.length,40);assert.equal(r.stats.filtered.over_cycle_cap,360);
+  // The next 80 usable stories are queued for the next cycle (discovery saves them), the rest are counted as over the cap.
+  assert.equal(r.candidates.length,40);assert.equal(r.overflow.length,80);assert.equal(r.stats.queued,80);assert.equal(r.stats.filtered.over_cycle_cap,280);
   const per=new Map();for(const c of r.candidates)per.set(c.site,(per.get(c.site)||0)+1);
   assert.deepEqual([...per.values()],[5,5,5,5,5,5,5,5],'each search contributes its best results');
   const small=await hnCandidates({state:{},sites:ids.map(mk),assets:ids.map(assetOf),fetchImpl:fakeHn(pages).f,now:()=>NOW,maxCandidates:7});

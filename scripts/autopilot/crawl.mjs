@@ -3,7 +3,7 @@
  * incremental fetching (skip fresh pages, conditional GET), and on-page feature
  * extraction used for linkability scoring and internal-link planning.
  */
-import {fetchPage,pool,normUrl,sameSite,rootDomain,mainText,tagText,metaContent,links,jsonLd,topTerms,ageDays,NOW,attr,sleep} from './util.mjs';
+import {fetchPage,pool,normUrl,sameSite,rootDomain,mainText,tagText,metaContent,links,jsonLd,topTerms,ageDays,NOW,attr,sleep,sitemapEntries} from './util.mjs';
 import {evaluatePublicPage} from '../refresh-public-intelligence.mjs';
 import {outboundCandidates,contentHtml} from './broken.mjs';
 
@@ -20,13 +20,8 @@ const serverHint=res=>String(res.headers?.get?.('x-outage-guard')||res.headers?.
 export function crawlable(url,domain){
   try{const u=new URL(url);return /^https?:$/.test(u.protocol)&&sameSite(u.hostname,domain)&&u.pathname!=='/'&&!SKIP_PATH.test(u.pathname)&&!u.search}catch{return false}
 }
-function locs(xml){
-  return [...xml.matchAll(/<(?:url|sitemap)\b[^>]*>([\s\S]*?)<\/(?:url|sitemap)>/gi)].map(m=>{
-    const loc=(m[1].match(/<loc>\s*([\s\S]*?)\s*<\/loc>/i)||[])[1];
-    const lastmod=(m[1].match(/<lastmod>\s*([\s\S]*?)\s*<\/lastmod>/i)||[])[1];
-    return loc?{loc:loc.replace(/&amp;/g,'&').replace(/<!\[CDATA\[|\]\]>/g,'').trim(),lastmod:lastmod||null}:null;
-  }).filter(Boolean);
-}
+/** Sitemap entries, with the shared linear parser (a lazy regex over an unclosed <loc> backtracks for minutes, beyond any deadline). */
+const locs=xml=>sitemapEntries(xml)?.locs||[];
 /** Discover up to `limit` content URLs with lastmod, newest first. */
 export async function discoverSite(site,{fetchImpl,limit=300,maxSitemaps=30,retryMs=1500}={}){
   const domain=site.domain,queue=[],seenMaps=new Set(),urls=new Map(),sources=[],failed=[];

@@ -162,7 +162,8 @@ export function pickPartner(p,targetSite,{index,state={},cfg={},now=new Date(),f
   const tally=exchangeTally(state,now);
   if(!siteCap||!pageCap||tally.overdue>=EXCHANGE_PAUSE_AT)return null;
   const foot=publisherFootprint(state,b,{except:p});if(foot.running)return null;
-  const down=new Set([...(failing||index.failing||[])].map(rootDomain)),want=context(p);
+  // A site the owner paused from the dashboard (being sold or rebuilt, say) is never promised as C.
+  const down=new Set([...(failing||index.failing||[]),...Object.keys(state.paused_sites||{})].map(rootDomain)),want=context(p);
   let best=null;
   for(const [site,list] of index.sites){
     const load=tally.site.get(site)||0;
@@ -245,9 +246,11 @@ export async function trackExchanges({state,index=null,cfg={},fetchImpl=fetch,no
     // Placed on another page of C: that page is where the link now is (and what the page caps count from here on).
     if(at){if(normUrl(at.url)!==normUrl(x.partner_page)){x.offered_page=x.partner_page;x.partner_page=at.url;delete x.over_cap}fulfil(x,'crawl');continue}
     if(stats.fetched>=maxFetches||Date.now()>deadline)continue;
-    stats.fetched++;x.return_checked_at=iso;delete x.verify_now; // checked as the owner asked
+    stats.fetched++;x.return_checked_at=iso;
     const res=await fetchPage(x.partner_page,{fetchImpl,timeout:12000,maxBytes:2_000_000});
+    // The check the owner asked for ("I placed it") counts only once the page was read; a failed fetch keeps it first in line.
     if(res.status!==200)continue;
+    if(x.verify_now){delete x.verify_now;x.verify_checked_at=iso}
     const found=links(contentHtml(res.body||''),res.url||x.partner_page).filter(l=>related(hostOf(l.url),b));
     if(found.some(l=>sameArticle(l.url,x.their_url))||unique&&found.length)fulfil(x,'fetch');
   }

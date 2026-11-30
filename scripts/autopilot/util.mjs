@@ -59,40 +59,95 @@ export async function fetchPage(url,{timeout=12000,maxBytes=400000,etag,lastModi
 }
 
 /* ---------- robots.txt (RFC 9309) and XML sitemaps ---------- */
+// Both parse text the publisher controls, synchronously: no regular expression with nested or adjacent unbounded groups runs
+// on it (a crafted sitemap or rule could otherwise backtrack for minutes, beyond any deadline), and every input is bounded.
 /** Our product token in robots.txt groups (the User-Agent above identifies as LinkForgeAutopilot). */
 export const ROBOTS_AGENT='linkforgeautopilot';
+export const ROBOTS_LIMITS={bytes:512000,rules:1000,ruleLength:512,wildcards:16};
+/** RFC 9309 2.2.2: both sides percent-encoded (non-ASCII as UTF-8 octets) with %xx in one case before they are compared. */
+export function robotsPath(s){
+  let v=String(s||'');
+  try{v=v.replace(/[^\x00-\x7f]+/g,m=>encodeURIComponent(m))}catch{v=v.replace(/[^\x00-\x7f]/g,'')}
+  return v.replace(/%[0-9a-f]{2}/gi,m=>m.toUpperCase());
+}
+/** A rule as literal segments between '*' wildcards (end: a trailing '$'); matched with indexOf, in linear time. */
+function robotsRule(allow,raw){
+  const end=raw.endsWith('$'),body=robotsPath(end?raw.slice(0,-1):raw).replace(/\*{2,}/g,'*');
+  return {allow,len:raw.length,parts:body.split('*'),end};
+}
+/** Does a rule match this (encoded) path? Leftmost match of each literal segment in turn is exact for '*'-only globs. */
+export function robotsMatch(r,path){
+  const parts=r.parts,last=parts.length-1;
+  if(!path.startsWith(parts[0]))return false;
+  let at=parts[0].length;
+  if(!last)return r.end?path.length===at:true;
+  for(let i=1;i<last;i++){const k=path.indexOf(parts[i],at);if(k<0)return false;at=k+parts[i].length}
+  const tail=parts[last];
+  return r.end?path.length-tail.length>=at&&path.endsWith(tail):path.indexOf(tail,at)>=0;
+}
 /**
  * The rules of the group for our agent (else the '*' group; several matching groups are merged) and every Sitemap line.
- * Patterns support '*' and a trailing '$'. No rules = everything allowed.
+ * Patterns support '*' and a trailing '$'. No rules = everything allowed. Bounded: the first 500 KB are read; a Disallow
+ * longer than 512 characters is cut to that prefix (it disallows more, never less) and a longer Allow is ignored; more than
+ * 1,000 rules or a rule with more than 16 wildcards in the group that applies to us reads as "disallow everything".
  */
 export function parseRobots(txt,agent=ROBOTS_AGENT){
-  const groups=[],sitemaps=[];let cur=null,inAgents=false;
-  for(const raw of String(txt||'').split(/\r?\n/)){
-    const m=raw.replace(/#.*/,'').trim().match(/^([a-z-]+)\s*:\s*(.*)$/i);if(!m)continue;
-    const k=m[1].toLowerCase(),v=m[2].trim();
-    if(k==='sitemap'){if(v)sitemaps.push(v);continue}
-    if(k==='user-agent'){if(!inAgents)groups.push(cur={agents:[],rules:[]});cur.agents.push(v.toLowerCase());inAgents=true;continue}
+  const L=ROBOTS_LIMITS,groups=[],sitemaps=[];let cur=null,inAgents=false;
+  for(const raw of String(txt||'').slice(0,L.bytes).split(/\r?\n/)){
+    const line=raw.replace(/#.*/,''),c=line.indexOf(':');if(c<0)continue;
+    const k=line.slice(0,c).trim().toLowerCase(),v=line.slice(c+1).trim();if(!/^[a-z-]+$/.test(k))continue;
+    if(k==='sitemap'){if(v&&sitemaps.length<50)sitemaps.push(v);continue}
+    if(k==='user-agent'){if(!inAgents)groups.push(cur={agents:[],rules:[],over:false});cur.agents.push(v.toLowerCase());inAgents=true;continue}
     inAgents=false;
-    if(cur&&(k==='allow'||k==='disallow')&&v){const end=v.endsWith('$'),body=end?v.slice(0,-1):v;
-      cur.rules.push({allow:k==='allow',len:v.length,re:new RegExp('^'+body.split('*').map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('.*')+(end?'$':''))})}
+    if(!cur||(k!=='allow'&&k!=='disallow')||!v)continue;
+    const allow=k==='allow';
+    if(v.length>L.ruleLength&&allow)continue;
+    const rule=v.length>L.ruleLength?v.slice(0,L.ruleLength):v;
+    if(cur.rules.length>=L.rules||rule.split('*').length-1>L.wildcards){cur.over=true;continue}
+    cur.rules.push(robotsRule(allow,rule));
   }
-  const mine=groups.filter(g=>g.agents.some(a=>a!=='*'&&agent.startsWith(a)));
-  return {rules:(mine.length?mine:groups.filter(g=>g.agents.includes('*'))).flatMap(g=>g.rules),sitemaps};
+  const mine=groups.filter(g=>g.agents.some(a=>a!=='*'&&agent.startsWith(a))),use=mine.length?mine:groups.filter(g=>g.agents.includes('*'));
+  const rules=use.flatMap(g=>g.rules);
+  if(use.some(g=>g.over)||rules.length>L.rules)return {rules:[robotsRule(false,'/')],sitemaps,over:true};
+  return {rules,sitemaps};
 }
 /** May we fetch this URL? The longest matching rule wins; on a tie Allow wins. */
 export function robotsAllows(robots,url){
-  let path;try{const u=new URL(url);path=u.pathname+u.search}catch{return false}
+  let path;try{const u=new URL(url);path=robotsPath(u.pathname+u.search)}catch{return false}
   let best=null;
-  for(const r of robots?.rules||[])if(r.re.test(path)&&(!best||r.len>best.len||(r.len===best.len&&r.allow)))best=r;
+  for(const r of robots?.rules||[])if(robotsMatch(r,path)&&(!best||r.len>best.len||(r.len===best.len&&r.allow)))best=r;
   return best?best.allow:true;
 }
-/** {index, locs:[{loc,lastmod}]} of a sitemap index or urlset; null when the body is neither. */
+/** Text between `open` and the next `close` in s (lower-cased copy `low` for the search), or null. */
+const between=(s,low,open,close)=>{const a=low.indexOf(open);if(a<0)return null;const b=low.indexOf(close,a+open.length);return b<0?null:s.slice(a+open.length,b)};
+export const SITEMAP_BLOCK_MAX=16384;
+/**
+ * {index, locs:[{loc,lastmod}]} of a sitemap index or urlset; null when the body is neither. A linear scan: each <url> or
+ * <sitemap> block up to its own closing tag, read with indexOf; a block longer than 16 KB is skipped and an unclosed one ends
+ * the scan.
+ */
 export function sitemapEntries(xml){
-  const s=String(xml||''),index=/<sitemapindex\b/i.test(s);
+  const s=String(xml||''),low=s.toLowerCase(),index=/<sitemapindex\b/i.test(s);
   if(!index&&!/<urlset\b/i.test(s))return null;
-  const locs=[...s.matchAll(/<(?:url|sitemap)\b[^>]*>([\s\S]*?)<\/(?:url|sitemap)\s*>/gi)].map(m=>{
-    const loc=(m[1].match(/<loc>\s*([\s\S]*?)\s*<\/loc>/i)||[])[1],lastmod=(m[1].match(/<lastmod>\s*([\s\S]*?)\s*<\/lastmod>/i)||[])[1];
-    return loc?{loc:decodeEntities(loc.replace(/<!\[CDATA\[|\]\]>/g,'').trim()),lastmod:lastmod?.trim()||null}:null}).filter(Boolean);
+  const locs=[],name=c=>c===undefined||c==='>'||c==='/'||c===' '||c==='\t'||c==='\n'||c==='\r';
+  // The next opening <url…> or <sitemap…> tag at or after i; each tag's position is searched again only once passed.
+  const next={'<url':-2,'<sitemap':-2};
+  const find=(t,i)=>{let k=next[t];while(k!==-1&&(k<i||!name(low[k+t.length]))){k=low.indexOf(t,Math.max(i,k+1));if(k<0){k=-1;break}}next[t]=k;return k};
+  let i=0;
+  for(;;){
+    const u=find('<url',i),m=find('<sitemap',i);
+    const at=u<0?m:m<0?u:Math.min(u,m);if(at<0)break;
+    const tag=at===u?'url':'sitemap',open=low.indexOf('>',at);if(open<0)break;
+    let close=open,end=-1;
+    for(;;){close=low.indexOf('</'+tag,close+1);if(close<0)break;let j=close+2+tag.length;while(j<low.length&&/\s/.test(low[j])&&j-close<64)j++;if(low[j]==='>'){end=j;break}}
+    if(end<0)break;
+    i=end+1;
+    if(close-open>SITEMAP_BLOCK_MAX)continue;
+    const body=s.slice(open+1,close),lb=body.toLowerCase();
+    const loc=between(body,lb,'<loc>','</loc>'),lastmod=between(body,lb,'<lastmod>','</lastmod>');
+    const v=loc==null?'':decodeEntities(loc.replace(/<!\[CDATA\[|\]\]>/g,'').trim());
+    if(v)locs.push({loc:v,lastmod:lastmod?.trim()||null});
+  }
   return {index,locs};
 }
 

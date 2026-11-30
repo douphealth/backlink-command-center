@@ -175,7 +175,8 @@ test('Connect form: dropdowns show the saved value, then the engine\'s live valu
   const gsc=view.settingsField(F.GSC_SERVICE_ACCOUNT_JSON,{},h);
   assert.match(gsc,/placeholder="\{ &quot;type&quot;: &quot;service_account&quot;, \.\.\. \}"/,'the JSON hint no longer breaks out of its attribute');
   // Sender details follow what the engine reports, not just "a settings secret exists".
-  const label=html=>(html.match(/<b class="ap-(?:ok|need)">([^<]+)<\/b>/)||[])[1]||'';
+  // The badge class is ap-badge-need: .ap-need is the old needs card and drew the badge as a box above the input (UX-15).
+  const label=html=>(html.match(/<b class="ap-(?:ok|badge-need)">([^<]+)<\/b>/)||[])[1]||'';
   const sum=sender=>({capabilities:{outreach_mode:'send'},sender});
   assert.equal(label(view.settingsField(F.SENDER_POSTAL_ADDRESS,{s:sum({postal_address:false}),done:true},h)),'missing while sending');
   assert.equal(label(view.settingsField(F.SENDER_POSTAL_ADDRESS,{s:sum({postal_address:true}),done:true},h)),'✓ saved');

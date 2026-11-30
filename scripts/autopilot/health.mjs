@@ -9,6 +9,7 @@
  * Everything published from here is counts only: no addresses, no prospect names or domains, no reply text.
  */
 import {sendWindowOpen,sendPolicy} from './outreach.mjs';
+import {ownerHold} from './owner-actions.mjs';
 import {EXCHANGE_PAUSE_AT} from './exchange.mjs';
 
 export const TUNING={minQueries:8,maxQueries:40,step:4,start:24};
@@ -49,8 +50,11 @@ export function sendsOn(state,date){
     if(h.mode!=='draft'&&String(h.at||'').startsWith(date)){if(h.type==='initial')first++;else if(h.type==='followup')fu++}
   return {first_pitches:first,followups:fu,sent:first+fu};
 }
-/** True when at least one queued inbox is inside its recipient's business hours right now (a cycle that could have sent). */
-export const inSendWindow=(state,now=new Date())=>Object.values(state.prospects||{}).some(p=>p.status==='ready'&&p.email&&p.domain&&sendWindowOpen(p.domain,now));
+/**
+ * True when at least one queued inbox is inside its recipient's business hours right now (a cycle that could have sent).
+ * An inbox the owner holds (its site paused, its publisher skipped) could not have been emailed, so it never counts.
+ */
+export const inSendWindow=(state,now=new Date())=>Object.values(state.prospects||{}).some(p=>p.status==='ready'&&p.email&&p.domain&&!ownerHold(state,p)&&sendWindowOpen(p.domain,now));
 /**
  * The day's history entry: one per UTC day, overwritten by every cycle that day. `base` holds the funnel and
  * the older fields; the outcome fields are counts only. Cycle counters add up over the day's cycles.
@@ -184,15 +188,15 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     const why=rb?.ok===false?`reading the mailbox failed (${String(rb.error||'unknown error').slice(0,100)})`:rb?.ok===null?`the mailbox could not be read (${String(rb.skipped||'').slice(0,100)})`
       :!rb?'the mailbox was not read this cycle':`the mailbox is still being read${rb.result?.why?` (${String(rb.result.why).replaceAll('_',' ').slice(0,100)})`:''}`;
     add(stuck?'action':'info','mailbox_rebuild_pending',`A new vault was started, so nothing is sent (no pitch, follow-up or automatic answer) until who was emailed and who opted out are restored from Gmail; ${why}${days?`. Pending for ${plural(days,'day','days')}`:''}.`,
-      stuck?'Check the Gmail connection under ⚙ Connect (app password, IMAP on, the Sent Mail and All Mail folders visible to IMAP), then press Save & run now. Sending resumes by itself once the mailbox has been read back; never skip this step, it is what keeps opt-outs and the 90-day rule intact.'
+      stuck?'Check the Gmail connection under ⚙ Settings (app password, IMAP on, the Sent Mail and All Mail folders visible to IMAP), then press Save & run now. Sending resumes by itself once the mailbox has been read back; never skip this step, it is what keeps opt-outs and the 90-day rule intact.'
         :'Handled automatically: sending resumes by itself once the mailbox has been read back.');
   }
   const blocked=stages.outreach?.result?.send_blocked;
   if(blocked){
     const why=({gmail_auth:'login refused',gmail_limit:'sending limit reached'}[blocked]||String(blocked)).replace(EMAIL,'[email]').slice(0,120);
     add('action','gmail_send_blocked',`Gmail refused to send (${why}), so sending stopped for the rest of this cycle.`,
-      /auth|login|password|credential|53[45]/i.test(why)?'Create a new Gmail app password (Google Account → Security → App passwords) and save it under ⚙ Connect, then press Save & run now.'
-      :/limit|quota|rate|too many|daily/i.test(why)?'Gmail\'s sending limit was reached. Sending resumes by itself on a later cycle; if this repeats, lower the daily limit under ⚙ Connect.'
+      /auth|login|password|credential|53[45]/i.test(why)?'Create a new Gmail app password (Google Account → Security → App passwords) and save it under ⚙ Settings, then press Save & run now.'
+      :/limit|quota|rate|too many|daily/i.test(why)?'Gmail\'s sending limit was reached. Sending resumes by itself on a later cycle; if this repeats, lower the daily limit under ⚙ Settings.'
       :'Open the Gmail account and check for a security alert or a sending block, then press Save & run now.');
   }
   // A whole site failing is the most expensive problem there is: Google drops URLs that keep answering 5xx.
@@ -200,28 +204,29 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     'Fix the site itself first (hosting, database or plan limits, firewall). Links are not built to pages that fail, and this is re-checked every cycle.');
   for(const [k,label] of [['dataforseo','DataForSEO'],['gmail','Gmail']])if(c[k]?.status==='rejected')
     add('action',`${k}_rejected`,k==='dataforseo'?'DataForSEO rejected the saved login, so paid searches and link-gap discovery are stopped; the free sources (link neighbourhood, pages we cite, second looks) keep running.'
-      :`${label} rejected the saved login, so that part of the pipeline is stopped.`,`Re-enter the ${label} credentials under ⚙ Connect.`);
+      :`${label} rejected the saved login, so that part of the pipeline is stopped.`,`Re-enter the ${label} credentials under ⚙ Settings.`);
   if(!v.ready)add('action','verifier_off',v.key?'Inbox verification is switched off (daily limit is 0), so no email can ever be sent.':'No inbox verifier is connected, so no email can ever be sent.',
-    v.key?'Set "Mailbox checks per day" to 25 under ⚙ Connect (or leave it blank for 25, the Verifalia free plan\'s daily credits).':'Add a free Verifalia login under ⚙ Connect.');
+    v.key?'Set "Mailbox checks per day" to 25 under ⚙ Settings (or leave it blank for 25, the Verifalia free plan\'s daily credits).':'Add a free Verifalia login under ⚙ Settings.');
   // The verifier's most recent answer is the truth: old hold reasons never override a later successful login.
   const denied=v.balance?v.balance.error||'':(Object.keys(outreach.holds||{}).find(k=>/verifalia_(login_rejected|permission_denied)/.test(k))||'').replace(/^mailbox_verifalia_/,'');
   if(denied==='permission_denied')add('action','verifier_permission',
     `Verifalia accepted the login but the user is not allowed to ${v.balance?.endpoint==='submit_validation'?'submit email verifications':'view the credits balance'} (HTTP 403), so no inbox can be verified.`,
-    'In app.verifalia.com → Users, edit the user saved under ⚙ Connect and allow both "view credits balance" and "submit/retrieve email validations" (or save your main account login instead). A browser app key will not work: it cannot read the balance.');
+    'In app.verifalia.com → Users, edit the user saved under ⚙ Settings and allow both "view credits balance" and "submit/retrieve email validations" (or save your main account login instead). A browser app key will not work: it cannot read the balance.');
   else if(denied==='login_rejected'||stages.preverify?.ok===false&&/login/.test(stages.preverify.error||''))add('action','verifier_rejected',
     'Verifalia rejected the saved login (HTTP 401), so no inbox can be verified or emailed.',
-    'Check, in this order: (1) the account email is confirmed; (2) you saved the Verifalia USERNAME shown in app.verifalia.com → Users (may differ from your sign-up email) and its password, with no extra spaces; (3) two-factor authentication is OFF for that user (create a dedicated API user without 2FA). Then re-save under ⚙ Connect and press Save & run now.');
+    'Check, in this order: (1) the account email is confirmed; (2) you saved the Verifalia USERNAME shown in app.verifalia.com → Users (may differ from your sign-up email) and its password, with no extra spaces; (3) two-factor authentication is OFF for that user (create a dedicated API user without 2FA). Then re-save under ⚙ Settings and press Save & run now.');
   // Proofs last 24 h and no inbox is verified while outreach is off, so this only names proofs bought while sending was on.
   // Under the deliberate OUTREACH_HOLD brake it is a note, not a request to switch sending back on.
   if(held&&outreach.mode==='off'&&(outreach.verified_ready||0)>0)
     add(signals.brake?'info':'action','hold_with_verified',`${outreach.verified_ready} verified inboxes are ready, but outreach is off${signals.brake?' (OUTREACH_HOLD=YES)':''}; their proofs expire within 24 hours.`,
-      signals.brake?'Nothing to do while the brake is on on purpose. To send again, remove the OUTREACH_HOLD repository variable.':'Set the outreach mode to Hands-free under ⚙ Connect, and make sure repository variable OUTREACH_HOLD is not YES.');
+      signals.brake?'Nothing to do while the brake is on on purpose. To send again, remove the OUTREACH_HOLD repository variable.':'Set the outreach mode to Hands-free under ⚙ Settings, and make sure repository variable OUTREACH_HOLD is not YES.');
   const holds=outreach.holds||{},heldCount=Object.values(holds).reduce((a,b)=>a+b,0);
   const topHold=Object.entries(holds).sort((a,b)=>b[1]-a[1])[0]||null;
   // ---- Outcome watchdog: sending that should happen but does not. Never on weekends, deliberate holds, dry runs or a locked vault. ----
   const saturday=signals.saturday??sender?.saturday??sendPolicy().saturday;
   const quiet=!!signals.dry_run||!!signals.hold||mode!=='send'||!isSendDay(now,saturday)||signals.vault?.open===false;
-  const ready=Number(funnel.ready)||0;let stalled=false;
+  // Inboxes the owner holds from the dashboard (a paused site, a skipped publisher) cannot be emailed: they are not "ready" here.
+  const ready=Math.max(0,(Number(funnel.ready)||0)-(Number(outreach.held_owner)||0));let stalled=false;
   if(!quiet&&v.ready&&ready>0){
     const days=sendDays(history,today,saturday).slice(-2),base=days.length===2?history.filter(h=>h.date<days[0].date).at(-1):null;
     const recent=days.length===2&&Date.parse(today)-Date.parse(days[1].date)<=4*DAY; // Friday counts on Monday, older stretches do not
@@ -238,7 +243,7 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
       const reset=String(v.balance?.reset_in||'').replace(/[^0-9:.]/g,'').slice(0,12);
       add('action','sending_stalled',`No new publisher was emailed on the last 2 ${dayWord(days)} with open send windows, although ${ready} prospects are ready (${outreach.verified_ready||0} verified now).${empty?` Verifalia's free credit balance was empty${reset?` (it resets in ${reset})`:''}, so no inbox could be verified.`:topHold?` Most held inboxes wait because ${holdWhy(topHold[0])} (${topHold[1]}).`:''} ${credits}.${skipped}`,
         empty?'Check the Verifalia account (app.verifalia.com → Credits): whether the free plan and its daily credits are still active, and whether another tool or user spends the same free credits (give Autopilot its own sub-user). Autopilot uses only free credits unless VERIFALIA_ALLOW_PAID=YES, which is your decision.'
-          :'Autopilot keeps retrying every cycle. If the outreach stage is skipped, fix that setting under ⚙ Connect; if credits run out before any inbox passes, the queue needs fresher, author-level addresses. To pause sending on purpose, set repository variable OUTREACH_HOLD=YES (this alert then stays quiet).');
+          :'Autopilot keeps retrying every cycle. If the outreach stage is skipped, fix that setting under ⚙ Settings; if credits run out before any inbox passes, the queue needs fresher, author-level addresses. To pause sending on purpose, set repository variable OUTREACH_HOLD=YES (this alert then stays quiet).');
     }
   }
   if(!quiet&&!stalled&&v.ready&&ready>0){
@@ -261,7 +266,8 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
       'Handled automatically; held inboxes are re-checked after 3 days.');
   }
   // Fresh verifiable addresses are the next bottleneck after verification: say so before the queue runs dry.
-  if(signals.vault?.open!==false){
+  // With every site paused from the dashboard, the free sources (deep-dive, HN) stop by design: no inflow is no news then.
+  if(signals.vault?.open!==false&&!signals.paused_all){
     const dl=Array.isArray(signals.discovery)?signals.discovery:[];let zero=0;for(let i=dl.length-1;i>=0&&!(dl[i]?.with_email>0);i--)zero++;
     const pool=Number(outreach.to_verify),limit=Number(v.daily_limit)||0;
     const poolLow=mode==='send'&&!signals.hold&&v.ready&&limit>0&&Number.isFinite(pool)&&pool<2*limit;
@@ -275,7 +281,7 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   if(mode==='send'&&sender&&(!sender.postal_address||!sender.sender_name)){
     const missing=[!sender.sender_name&&'a sender name (SENDER_NAME), so nothing is sent',!sender.postal_address&&'a postal address for the email footer (SENDER_POSTAL_ADDRESS)'].filter(Boolean);
     add(sender.sender_name?'warn':'action','sender_identity_incomplete',`Hands-free sending is on without ${missing.join(' and without ')}.`,
-      'Add it under ⚙ Connect (a P.O. box or mailbox service works for the postal address). Commercial-email rules such as CAN-SPAM expect a postal address in every email; sending is not paused for it.');
+      'Add it under ⚙ Settings (a P.O. box or mailbox service works for the postal address). Commercial-email rules such as CAN-SPAM expect a postal address in every email; sending is not paused for it.');
   }
   // Every cycle while a reply waits (also the one that drafted its answer): a draft is not an answer until the owner sends it.
   const waiting=Number(signals.replies_unanswered??funnel.awaiting_reply)||0,rd=stages.reply_drafts;
@@ -321,7 +327,7 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   if(pr.linkgap_failed&&!pr.linkgap_calls)add('info','linkgap_unavailable','Competitor link-gap mining could not run (DataForSEO Backlinks API refused or failed).',
     'If your DataForSEO plan lacks the Backlinks API, activate it at app.dataforseo.com (it is retried automatically after 7 days).');
   if(capabilities.claude===false&&!capabilities.ai_writer&&(funnel.contacted||0)>=20)add('warn','templates_only',`All ${funnel.contacted} pitches so far were fixed templates (${funnel.replied||0} replies).`,
-    'Add an Anthropic API key, or a free Groq or Gemini API key, under ⚙ Connect so every pitch is written for that exact page and link.');
+    'Add an Anthropic API key, or a free Groq or Gemini API key, under ⚙ Settings so every pitch is written for that exact page and link.');
   if(p?.ok&&p.result?.queries>=8&&!p.result?.candidates&&!p.result?.from_queue)add('warn','discovery_saturated',`${p.result.queries} searches found no site that has not been evaluated already.`,'Handled automatically: search volume is halved and long-tail searches built from each page\'s own phrases take priority.');
   else if(p?.ok&&p.result?.queries>=8&&!p.result?.qualified&&!p.result?.deferred)add('warn','no_qualified',`${p.result.queries} searches produced 0 qualified prospects this cycle.`,'Usually transient; if it repeats, the promoted pages may need stronger topical matches.');
   if(p?.result&&(p.result.failed_queries||0)>Math.max(2,p.result.queries/3))add('warn','dataforseo_errors',`${p.result.failed_queries} DataForSEO searches failed (provider errors); they are retried next cycle.`,'No action unless it persists for a day.');

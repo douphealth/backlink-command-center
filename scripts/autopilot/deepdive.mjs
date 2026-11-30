@@ -10,8 +10,9 @@
  */
 import {fetchPage,pool,tokens,hostOf,normUrl,hashId,parseRobots,robotsAllows,sitemapEntries,DAY} from './util.mjs';
 import {isSuppressed} from './recipient-policy.mjs';
+import {ownerSkippedDomain} from './owner-actions.mjs';
 
-export const DEEPDIVE={publishers:15,fetches:60,sitemaps:3,urls:3000,picks:2,cooldownDays:90,queueDays:30,minScore:2};
+export const DEEPDIVE={publishers:15,fetches:60,sitemaps:3,urls:3000,picks:2,cooldownDays:90,retryDays:7,queueDays:30,minScore:2};
 // How close a page-level rejection came to qualifying, by code (used when the rejected record itself was already pruned).
 const CLOSENESS={weak_match:.8,low_fit:.8,not_mentioned:.7,rare_links:.7,thin:.6,other:.5,http_4xx:.4,own_products_list:.2,store_page:.2};
 // A page that looked hacked, or a URL we would not fetch, says something about the whole site: never dived.
@@ -27,6 +28,8 @@ const RESOURCE_SLUG=/\b(?:resources?|links|tools|toolkit|round-?up|best|list|dir
 // Words too broad to show a slug is about one of our pages (beyond the site's own topic words).
 const GENERIC=new Set('guide guides tips home best free online tool tools calculator help learn page pages site website blog article resources resource list ideas info plant plants care easy simple'.split(' '));
 const iso=t=>new Date(t).toISOString();
+/** A publisher dived recently rests 90 days; one whose robots.txt could not be read for a passing reason (timeout, 429, 5xx) only until retry_at. */
+const resting=(x,now)=>!!x&&(x.retry_at?now<Date.parse(x.retry_at):now-Date.parse(x.at||'')<=DEEPDIVE.cooldownDays*DAY);
 
 /** May a publisher already evaluated for this site get another page? Only while its verdict there is a page-level rejection. */
 export function reopenable(state,site,domain){
@@ -60,8 +63,8 @@ export function deepdiveCandidates(state,sites,{now=Date.now(),blocked=()=>false
   const best=new Map();
   for(const key of keys){
     const i=key.indexOf('|'),site=key.slice(0,i),domain=key.slice(i+1);
-    if(!ok.has(site)||!domain||skip.has(domain)||active.has(domain)||publisherLevel.has(domain)||state.contacted?.[domain]||state.owner_skipped?.[domain])continue;
-    if(within(state.deepdive?.[domain]?.at,DEEPDIVE.cooldownDays)||!reopenable(state,site,domain)||blocked(site,domain))continue;
+    if(!ok.has(site)||!domain||skip.has(domain)||active.has(domain)||publisherLevel.has(domain)||state.contacted?.[domain]||ownerSkippedDomain(state,domain))continue;
+    if(resting(state.deepdive?.[domain],now)||!reopenable(state,site,domain)||blocked(site,domain))continue;
     const id=state.domains?.[key],p=id?state.prospects?.[id]:null,r=state.domain_rejections?.[key];
     const close=Number.isFinite(p?.score)?Math.min(1,p.score/45):CLOSENESS[r?.code]??.5;
     const priority=Number((close+1/(1+(ready.get(site)||0)/4)+(queued.has(key)?.5:0)).toFixed(3));
@@ -72,19 +75,46 @@ export function deepdiveCandidates(state,sites,{now=Date.now(),blocked=()=>false
   return out;
 }
 
+/** Light stemming for slug matching: plurals, -ing, -al, -ed and a final -e ("stains"/"stain", "removal"/"remove"/"removing"). */
+export function stem(w){
+  let x=String(w||'');
+  if(x.length>4&&x.endsWith('ies'))x=x.slice(0,-3)+'y';
+  else if(x.length>4&&/(?:ss|x|z|ch|sh)es$/.test(x))x=x.slice(0,-2);
+  else if(x.length>3&&x.endsWith('s')&&!/(?:ss|us|is|as)$/.test(x))x=x.slice(0,-1);
+  if(x.length>5&&x.endsWith('ing'))x=x.slice(0,-3);else if(x.length>5&&x.endsWith('al'))x=x.slice(0,-2);else if(x.length>4&&x.endsWith('ed'))x=x.slice(0,-2);
+  if(x.length>4&&x.endsWith('e'))x=x.slice(0,-1);
+  return x;
+}
+// Ordinary English words that tagline and how-to titles carry ("Some signals need attention", "Start with the spill",
+// "Know when your roof pays you back"): one of them in a slug says nothing about what the page covers.
+export const COMMON=new Set(['need','know','back','start','read','save','many','much','should','could','would','right','left','find','work','keep','take','give',
+  'look','like','want','come','going','good','great','better','little','big','small','long','short','old','high','low','first','last','next','own','same','other',
+  'another','every','each','some','something','thing','time','year','day','week','way','people','person','life','world','part','place','case','point','fact','hand',
+  'end','here','there','where','while','still','even','ever','never','always','often','really','very','well','only','again','after','before','over','under','around',
+  'through','against','between','onto','upon','within','without','say','said','tell','see','seen','show','try','call','ask','feel','seem','turn','leave','put','run',
+  'mean','let','set','stop','pay','don','cant','won','isnt','arent','dont','doesnt','didnt','youre','were','yours','real','now','today','why','know','think','thought',
+  'done','doing','did','get','gets','had','has','was','been','being','one','ones','lot','lots','kind','sure','okay','yet','soon','less','enough','quite','actually',
+  'simply','also','more','most','into','your','this','that','these','those','what','when','which','who','whom','whose','how','here','start','starting','help','use'].map(stem));
+const GENERIC_STEM=new Set([...GENERIC].map(stem));
+const stems=text=>tokens(text).map(stem);
 /**
- * How well a URL's slug matches what this site could pitch: each topic word 1, each specific word of the best-matching
- * pitchable page 2, a resource-style slug 1. Returns {score, asset} (asset: that page, or null).
+ * How well a URL's slug matches what this site could pitch (light stemming on both sides): each topic word 2 (1 when it is a
+ * generic or common word), each specific word of the best-matching pitchable page 2 (its title words and top terms, never a
+ * generic or common word), a resource-style slug 1. A slug with no topic or specific match scores 0, so a common word or a
+ * resource-style slug alone never makes a URL eligible. Returns {score, asset} (asset: that page, or null).
  */
 export function slugScore(url,site,assets=[]){
   let path='';try{path=decodeURIComponent(new URL(url).pathname).toLowerCase()}catch{return {score:0,asset:null}}
-  const words=new Set(tokens(path.replace(/[-_/.+]/g,' '))),topic=new Set(tokens(site?.topic||''));
+  const words=new Set(stems(path.replace(/[-_/.+]/g,' '))),topic=new Set(stems(site?.topic||''));
+  const weak=w=>GENERIC_STEM.has(w)||COMMON.has(w);
   let asset=null,n=0;
   for(const a of assets){
-    const want=new Set([...tokens(a.h1||a.title||''),...(a.terms||[]).filter(t=>!String(t).includes(' ')).slice(0,15)]);
-    const k=[...want].filter(w=>words.has(w)&&!topic.has(w)&&!GENERIC.has(w)).length;if(k>n){asset=a;n=k}
+    const want=new Set([...stems(a.h1||a.title||''),...stems((a.terms||[]).filter(t=>!String(t).includes(' ')).slice(0,15).join(' '))]);
+    const k=[...want].filter(w=>words.has(w)&&!topic.has(w)&&!weak(w)).length;if(k>n){asset=a;n=k}
   }
-  return {score:[...topic].filter(w=>words.has(w)).length+n*2+(RESOURCE_SLUG.test(path.replace(/[-_/.]/g,' '))?1:0),asset};
+  const strong=[...topic].filter(w=>words.has(w)&&!weak(w)).length,soft=[...topic].filter(w=>words.has(w)&&weak(w)).length;
+  if(!strong&&!n)return {score:0,asset:null};
+  return {score:strong*2+soft+n*2+(RESOURCE_SLUG.test(path.replace(/[-_/.]/g,' '))?1:0),asset};
 }
 
 /**
@@ -101,12 +131,14 @@ export async function deepDive({state,sites,pitchList=()=>[],blocked=()=>false,p
   const list=publishers>0&&fetches>0?deepdiveCandidates(state,sites,{now:now(),blocked,pitchable:d=>pitchList(d).length>0,skip,max:publishers}):[];
   const stats={publishers:0,robots_unreachable:0,robots_skipped:0,moved:0,sitemaps:0,urls:0,fetches:0},candidates=[];
   // Requests are reserved per publisher (robots + sitemaps + pages) and what a publisher did not use is handed back; a worker
-  // that finds the budget held by publishers still in progress waits for it instead of giving up.
+  // that finds the budget held by publishers still in progress waits for it instead of giving up. A publisher started on the
+  // budget's tail that runs out before any page could be scored (say after a sitemap index) is not marked: it is tried again
+  // next cycle instead of resting 90 days.
   let left=fetches,inflight=0;const waiters=[];
   const reserve=async()=>{while(left<3&&inflight>0)await new Promise(r=>waiters.push(r));if(left<3||now()>=deadline)return 0;
     const n=Math.min(1+DEEPDIVE.sitemaps+DEEPDIVE.picks,left);left-=n;inflight++;return n};
   const release=n=>{left+=n;inflight--;waiters.splice(0).forEach(r=>r())};
-  const done=(c,checked,found)=>{state.deepdive[c.domain]={at:iso(now()),checked,found};state.deepdive_queue=(state.deepdive_queue||[]).filter(x=>x.domain!==c.domain)};
+  const done=(c,checked,found,{retryDays=0}={})=>{state.deepdive[c.domain]={at:iso(now()),checked,found,...(retryDays?{retry_at:iso(now()+retryDays*DAY)}:{})};state.deepdive_queue=(state.deepdive_queue||[]).filter(x=>x.domain!==c.domain)};
   await pool(list,concurrency,async c=>{
     // A publisher needs at least robots.txt, one sitemap and one page.
     let budget=await reserve();if(!budget)return;
@@ -115,16 +147,19 @@ export async function deepDive({state,sites,pitchList=()=>[],blocked=()=>false,p
       stats.publishers++;
       const rb=await get(`https://${c.domain}/robots.txt`,'text/plain',200000,6000);if(!rb)return;
       // RFC 9309: a robots.txt that cannot be read (no answer, 429, 5xx, or an unreadable body) means "assume disallowed".
-      if(rb.status===0||rb.status===429||rb.status>=500||(rb.status===200&&!/text|html/i.test(rb.type||''))){stats.robots_unreachable++;return done(c,0,0)}
+      // No answer, 429 and 5xx pass: such a publisher is tried again after 7 days instead of resting 90.
+      if(rb.status===0||rb.status===429||rb.status>=500){stats.robots_unreachable++;return done(c,0,0,{retryDays:DEEPDIVE.retryDays})}
+      if(rb.status===200&&!/text|html/i.test(rb.type||'')){stats.robots_unreachable++;return done(c,0,0)}
       // A domain that now redirects elsewhere is another publisher: its pages are not this one's.
       const host=hostOf(rb.url)||c.domain;if(host!==c.domain){stats.moved=(stats.moved||0)+1;return done(c,0,0)}
       const robots=parseRobots(rb.status===200?rb.body:''),origin=(()=>{try{return new URL(rb.url).origin}catch{return `https://${c.domain}`}})();
       const here=u=>hostOf(u)===host,allowed=u=>{if(robotsAllows(robots,u))return true;stats.robots_skipped++;return false};
       const queue=robots.sitemaps.map(u=>normUrl(u)).filter(u=>u&&here(u)).map(u=>({u}));
       for(const p of ['/sitemap.xml','/sitemap_index.xml','/wp-sitemap.xml','/post-sitemap.xml'])queue.push({u:origin+p,fallback:true});
-      const seen=new Set(),urls=new Map();let read=0,tries=0;
+      const seen=new Set(),urls=new Map();let read=0,tries=0,starved=false;
       // Room is kept for the page fetches: one at least, two once a sitemap was read.
-      while(queue.length&&tries<DEEPDIVE.sitemaps&&urls.size<DEEPDIVE.urls&&budget>=(read?1+DEEPDIVE.picks:2)){
+      while(queue.length&&tries<DEEPDIVE.sitemaps&&urls.size<DEEPDIVE.urls){
+        if(budget<(read?1+DEEPDIVE.picks:2)){starved=!urls.size;break}
         const {u,fallback}=queue.shift();
         if(seen.has(u)||(fallback&&read)||/\.gz$/i.test(u))continue;seen.add(u); // compressed sitemaps are not read
         if(!allowed(u))continue;
@@ -138,6 +173,7 @@ export async function deepDive({state,sites,pitchList=()=>[],blocked=()=>false,p
         for(const x of map.locs){if(urls.size>=DEEPDIVE.urls)break;const v=normUrl(x.loc);let path='';try{path=new URL(v).pathname}catch{continue}
           if(here(v)&&path!=='/'&&!urls.has(v)&&!SKIP_PATH.test(path)&&!NOT_A_PAGE.test(path)&&pathOk(path))urls.set(v,x.lastmod||'')}
       }
+      if(starved){stats.starved=(stats.starved||0)+1;return}
       stats.urls+=urls.size;
       const site=bySite.get(c.site),assets=pitchList(c.site),old=normUrl(c.old_url||'');
       const scored=[...urls].filter(([u])=>u!==old&&hashId(`${c.site}|${u}`)!==c.old_id).map(([u,lastmod])=>({u,lastmod,...slugScore(u,site,assets)}))

@@ -91,33 +91,50 @@ function mockGitHub({wf='active'}={}){
   return {calls,state};
 }
 
-test('ownerActions dispatches autopilot.yml on main with the list as the owner_actions input, enabling the workflow first',async()=>{
-  const gh=mockGitHub({wf:'disabled_manually'});control.token.set('tok');
-  const list=[{id:'k3y5z8q',a:'skip'},{id:'k3y5z8q',a:'skip'},{site:SITES[0].domain,a:'pause_site'},{id:'abc',a:'decided',email:'ed@pub.example',domain:'pub.example'}];
-  const r=await control.ownerActions(list);
+const KEYV='vault-key-for-remote-tests-0123';
+test('ownerActions dispatches autopilot.yml on main with keyed tokens and our domains only, and never switches a stopped Autopilot on',async()=>{
+  const {ownerActionToken,ownerInputDigest}=await import('../../scripts/autopilot/owner-actions.mjs');
+  const gh=mockGitHub();control.token.set('tok');
+  const list=[{id:'k3y5z8q',a:'skip',at:'2026-11-30T10:00:00Z'},{id:'k3y5z8q',a:'skip',at:'2026-11-30T10:00:00Z'},{site:SITES[0].domain,a:'pause_site'},{id:'abc',a:'decided',email:'ed@pub.example',domain:'pub.example'}];
+  const r=await control.ownerActions(list,{key:KEYV});
   assert.equal(r.count,3);assert.ok(Date.parse(r.at)>0);
-  const enable=gh.calls.findIndex(c=>c.path.endsWith('/enable')),dispatch=gh.calls.findIndex(c=>c.path.endsWith('/dispatches'));
-  assert.ok(enable>=0&&dispatch>enable,'enabled before dispatching');assert.equal(gh.state.wf,'active');
-  const d=gh.calls[dispatch];
+  assert.ok(!gh.calls.some(c=>c.path.endsWith('/enable')),'an active workflow is not re-enabled');
+  const d=gh.calls.find(c=>c.path.endsWith('/dispatches'));
   assert.equal(d.method,'POST');assert.equal(d.path,'/repos/douphealth/backlink-command-center/actions/workflows/autopilot.yml/dispatches');assert.equal(d.auth,'Bearer tok');
   assert.equal(d.body.ref,'main');assert.deepEqual(Object.keys(d.body.inputs),['owner_actions']);
-  // Only the id/site and the action are sent (the input is public in the Actions UI), duplicates once.
-  assert.deepEqual(JSON.parse(d.body.inputs.owner_actions),[{id:'k3y5z8q',a:'skip'},{site:SITES[0].domain,a:'pause_site'},{id:'abc',a:'decided'}]);
-  assert.doesNotMatch(d.body.inputs.owner_actions,/@|pub\.example/);
-  // An active workflow is not re-enabled.
-  const again=mockGitHub();await control.ownerActions([{id:'abc',a:'link_placed'}]);assert.ok(!again.calls.some(c=>c.path.endsWith('/enable')));
+  // The input is public (Actions UI, run log): a prospect is a token keyed with the vault key, never its recomputable id (P1, S6).
+  const input=d.body.inputs.owner_actions;
+  assert.deepEqual(JSON.parse(input),[{t:ownerActionToken(KEYV,'k3y5z8q'),a:'skip',at:'2026-11-30T10:00:00.000Z'},{site:SITES[0].domain,a:'pause_site'},{t:ownerActionToken(KEYV,'abc'),a:'decided'}]);
+  assert.doesNotMatch(input,/@|pub\.example|k3y5z8q|"id"/);
+  assert.equal(r.digest,ownerInputDigest(input),'the digest the run publishes for this exact input');
+  // A prospect action without the vault key is refused before anything is sent.
+  const nokey=mockGitHub();await assert.rejects(control.ownerActions([{id:'abc',a:'decided'}]),/Unlock the vault/);assert.equal(nokey.calls.length,0);
+  // Stopped (■ Stop disabled the workflow): nothing is enabled or dispatched; the caller keeps the actions for ▶ Run (S3, P2, UX-1).
+  const stopped=mockGitHub({wf:'disabled_manually'});
+  await assert.rejects(control.ownerActions([{site:SITES[0].domain,a:'pause_site'}],{key:KEYV}),e=>e.stopped===true&&/stopped/.test(e.message));
+  assert.ok(!stopped.calls.some(c=>c.method!=='GET'),'only reads: no PUT /enable, no POST /dispatches');assert.equal(stopped.state.wf,'disabled_manually');
+  // GitHub's state unknown: nothing is dispatched either.
+  globalThis.fetch=async()=>{throw Error('offline')};
+  await assert.rejects(control.ownerActions([{site:SITES[0].domain,a:'pause_site'}],{key:KEYV}),e=>e.unknown===true);
+  // ▶ Run switches the schedule back on and carries the kept actions; a prospect action without the key stays behind.
+  const run=mockGitHub({wf:'disabled_manually'});
+  const rr=await control.run({pending:[{site:SITES[0].domain,a:'pause_site'},{id:'abc',a:'link_placed'}],key:''});
+  const en=run.calls.findIndex(c=>c.path.endsWith('/enable')),dp=run.calls.findIndex(c=>c.path.endsWith('/dispatches'));
+  assert.ok(en>=0&&dp>en);assert.deepEqual(JSON.parse(run.calls[dp].body.inputs.owner_actions),[{site:SITES[0].domain,a:'pause_site'}]);
+  assert.equal(rr.count,1);assert.deepEqual(rr.sent,[{site:SITES[0].domain,a:'pause_site'}]);
+  const plain=mockGitHub();await control.run();assert.deepEqual(plain.calls.find(c=>c.path.endsWith('/dispatches')).body,{ref:'main'},'a plain Run carries no input');
 });
 
 test('ownerActions refuses a bad list before calling GitHub',async()=>{
   const gh=mockGitHub();control.token.set('tok');
   for(const bad of [[],null,'[{"id":"a","a":"skip"}]',[{id:'a',a:'delete'}],[{id:'a b',a:'skip'}],[{site:'https://pub.example/x',a:'pause_site'}],[{site:'pub.example',a:'skip'}],
     Array.from({length:51},(_,i)=>({id:'p'+i,a:'decided'}))])
-    await assert.rejects(control.ownerActions(bad),/Nothing to send|not one Autopilot knows|At most 50/);
+    await assert.rejects(control.ownerActions(bad,{key:KEYV}),/Nothing to send|not one Autopilot knows|At most 50/);
   assert.equal(gh.calls.length,0);
   // GitHub's own refusal comes back as the usual clear message.
   globalThis.fetch=async(url,init={})=>new URL(url).pathname.endsWith('/dispatches')?new Response(JSON.stringify({message:'nope'}),{status:403,headers:{'content-type':'application/json'}})
     :new Response(JSON.stringify({state:'active',workflow_runs:[]}),{status:200,headers:{'content-type':'application/json'}});
-  await assert.rejects(control.ownerActions([{id:'a',a:'skip'}]),/missing a permission/);
+  await assert.rejects(control.ownerActions([{id:'a',a:'skip'}],{key:KEYV}),/missing a permission/);
 });
 
 // ---- run.mjs: applied right after the vault opens, before any stage; public output is counts and our own domains ----
@@ -179,5 +196,27 @@ test('pausing every site counts as a deliberate hold, never a stall',async()=>{
     const one=await runAutopilot({env:{LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'draft',
       OWNER_ACTIONS:JSON.stringify([{site:SITE,a:'resume_site'}])},argv:[],fetchImpl:web,mailer:gmail(),write:false,useCache:false,paths});
     assert.equal(one.summary.paused_sites.length,SITES.length-1);assert.notEqual(one.summary.watchdog.reason,'hold');
+  }finally{await rm(dir,{recursive:true,force:true})}
+});
+
+test('a cycle maps keyed tokens back with the vault key and publishes the input digest, so the dashboard knows its dispatch ran',async()=>{
+  const {ownerActionToken,ownerInputDigest}=await import('../../scripts/autopilot/owner-actions.mjs');
+  const dir=await mkdtemp(join(tmpdir(),'lf-remote-tok-'));
+  try{
+    const paths={vault:join(dir,'vault.json'),summary:join(dir,'autopilot.json'),cache:join(dir,'crawl.json')};
+    const prospects={wait:formProspect('wait',{status:'positive',needs_owner:true,awaiting_us:true,condition:'paid',last_reply_at:iso(Date.now()-3*H)})};
+    await writeFile(paths.vault,JSON.stringify(await sealJson(JSON.stringify({v:1,created_at:iso(Date.now()-30*DAY),prospects,domains:{},suppression:{},contacted:{},queries:{},ledger:[]}),KEY)));
+    const env={LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'draft'};
+    const input=JSON.stringify([{t:ownerActionToken(KEY,'wait'),a:'decided',at:iso(Date.now()-60e3)}]);
+    const c=await runAutopilot({env:{...env,OWNER_ACTIONS:input},argv:[],fetchImpl:web,mailer:gmail(),useCache:false,paths});
+    assert.equal(c.summary.owner_actions.applied,1);assert.equal(c.state.prospects.wait.owner_decision,'dashboard');
+    assert.deepEqual(c.summary.owner_actions.recent.map(r=>r.input),[ownerInputDigest(input)]);assert.equal(c.summary.owner_actions.input,ownerInputDigest(input));
+    // The next cycle (no input) keeps the list; a later dispatch is added to it.
+    const next=await runAutopilot({env,argv:[],fetchImpl:web,mailer:gmail(),useCache:false,paths});
+    assert.deepEqual(next.summary.owner_actions.recent.map(r=>r.input),[ownerInputDigest(input)]);
+    const input2=JSON.stringify([{site:SITE,a:'pause_site',at:iso(Date.now())}]);
+    const third=await runAutopilot({env:{...env,OWNER_ACTIONS:input2},argv:[],fetchImpl:web,mailer:gmail(),useCache:false,paths});
+    assert.deepEqual(third.summary.owner_actions.recent.map(r=>r.input),[ownerInputDigest(input),ownerInputDigest(input2)]);
+    assert.doesNotMatch(readFileSync(paths.summary,'utf8'),new RegExp(ownerActionToken(KEY,'wait')),'the token itself is not republished');
   }finally{await rm(dir,{recursive:true,force:true})}
 });

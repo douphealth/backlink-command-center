@@ -74,7 +74,7 @@ export function restartRampIfIdle(state,days=7){
  const last=lastSendAt(state);if(!last||ageDays(last)>days)state.ramp_started_at=NOW();
 }
 export const sentToday=state=>Object.values(state.prospects||{}).reduce((n,p)=>n+(p.history||[]).filter(h=>['initial','followup'].includes(h.type)&&h.mode!=='draft'&&String(h.at).startsWith(NOW().slice(0,10))).length,0);
-const draftedToday=state=>Object.values(state.prospects||{}).reduce((n,p)=>n+(p.history||[]).filter(h=>h.mode==='draft'&&String(h.at).startsWith(NOW().slice(0,10))).length,0);
+export const draftedToday=state=>Object.values(state.prospects||{}).reduce((n,p)=>n+(p.history||[]).filter(h=>h.mode==='draft'&&String(h.at).startsWith(NOW().slice(0,10))).length,0);
 export const suppressed=isSuppressed;
 /** Wilson 95% interval [low, high] for k successes in n trials (null without trials). */
 export function wilson(k,n,z=1.96){
@@ -118,7 +118,9 @@ export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date()})
  const ready=Object.values(state.prospects||{}).filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=qualifyVersion);
  const cap=mode==='send'?dailyCap(state,limit):limit,sent=sentToday(state);
  const from=sent>=cap?new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1)):now;
- const next=ready.map(p=>nextSendWindow(p.domain,from)).filter(Boolean).sort((a,b)=>a-b)[0]||null;
+ // Only inboxes that may be emailed set the next send time (a paused site's or a skipped publisher's never will be).
+ const free=ready.filter(p=>!ownerHold(state,p));
+ const next=free.map(p=>nextSendWindow(p.domain,from)).filter(Boolean).sort((a,b)=>a-b)[0]||null;
  const isVerified=p=>usableVerification(p.recipient_proof?.verification,p.email)&&!suppressed(state,p.email,p.domain);
  const verified=ready.filter(isVerified);
  // Why queued inboxes are held, by reason only (no addresses): drives the dashboard and self-diagnosis.
@@ -143,8 +145,8 @@ export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date()})
  return {mode,ready:ready.length,verified_ready:verified.length,pending_verification:ready.length-verified.length,holds,
   form_queue:formQueue(state,now), // contact-form messages for the owner (counts only): ready to paste, prepared today, expired
   ...split,to_verify:toVerify,retired_by_reason:retired,...sendStats(state,now.getTime()),
-  sent_today:sent,cap_today:cap,next_send_at:mode==='off'?null:next?.toISOString()||null,
-  sending_now:mode==='send'&&sent<cap&&verified.some(p=>sendWindowOpen(p.domain,now)),reply_health:state.reply_health?.status||'unverified'};
+  sent_today:sent,drafted_today:draftedToday(state),cap_today:cap,next_send_at:mode==='off'?null:next?.toISOString()||null,
+  sending_now:mode==='send'&&sent<cap&&verified.some(p=>!ownerHold(state,p)&&sendWindowOpen(p.domain,now)),reply_health:state.reply_health?.status||'unverified'};
 }
 /** A later message can raise, never lower, how far a conversation got: declined (opt-out) > won/lost > positive > replied. */
 const SETTLED=new Set(['positive','won','lost','declined']);
@@ -800,7 +802,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   let restate=true;
   if(p.exchange?.status==='offered'){const c=bare(p.exchange.partner_site);
    if(!c||!ours.has(c)||c===bare(site.domain)){p.exchange.status='lapsed';p.exchange.lapsed_at=NOW();p.exchange.lapse_reason='partner_gone';stats.exchange_partner_gone=(stats.exchange_partner_gone||0)+1;restate=false}
-   else if(failingSites.has(c))restate=false;
+   else if(failingSites.has(c)||Object.hasOwn(state.paused_sites||{},c))restate=false; // failing now, or paused by the owner
   }
   let pitch=null;try{pitch=await writer.write(p,asset,site,{situation:'followup',senderName,subject,...(restate?{}:{restate:false})})}catch{}
   if(typeof pitch?.body!=='string'||!pitch.body.trim())pitch=followupPitch(p,asset,{senderName,site,subject,restate});

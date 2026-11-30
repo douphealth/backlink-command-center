@@ -76,8 +76,10 @@ test('reopenable and the deep-dive queue only ever concern page-level rejections
 test('slug scoring: topic words, specific words of a pitchable page and resource-style slugs',()=>{
   const s=u=>slugScore(u,site,[snake]).score;
   assert.equal(s('https://pub.org/snake-plant-watering-tips/'),4);assert.equal(slugScore('https://pub.org/snake-plant-watering-tips/',site,[snake]).asset,snake);
-  assert.equal(s('https://pub.org/houseplant-care-resources/'),3);assert.equal(s('https://pub.org/best-houseplant-blogs/'),2);
-  assert.equal(s('https://pub.org/my-trip-to-paris/'),0);assert.ok(s('https://pub.org/houseplant-pests/')<DEEPDIVE.minScore);
+  // Topic words count as much as a page's specific words (2; a generic one such as "care" 1): an on-topic slug is eligible.
+  assert.equal(s('https://pub.org/houseplant-care-resources/'),4);assert.equal(s('https://pub.org/best-houseplant-blogs/'),3);
+  assert.equal(s('https://pub.org/my-trip-to-paris/'),0);assert.equal(s('https://pub.org/houseplant-pests/'),DEEPDIVE.minScore);
+  assert.equal(s('https://pub.org/best-care-resources/'),0,'a generic topic word and a resource slug alone are not a match');
 });
 
 const assetsFor=d=>d===site.domain?[snake]:[];

@@ -47,42 +47,78 @@ export async function status(){
   const [wf,runs]=await Promise.all([read(`/repos/${REPO}/actions/workflows/${WORKFLOW}`),read(`/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?per_page=1`)]);
   const r=runs.workflow_runs?.[0]||null;
   return {enabled:wf.state==='active',state:wf.state,
-    run:r&&{status:r.status,conclusion:r.conclusion,url:r.html_url,started:r.run_started_at||r.created_at,event:r.event,id:r.id},
+    run:r&&{status:r.status,conclusion:r.conclusion,url:r.html_url,started:r.run_started_at||r.created_at,updated:r.updated_at||null,event:r.event,id:r.id},
     running:!!r&&['queued','in_progress','waiting','pending','requested'].includes(r.status)};
 }
-export async function run(){
+/**
+ * ▶ Run: switches the schedule back on (Stop turned it off) and starts a cycle. `pending`: owner actions this device kept
+ * while Autopilot was stopped (or could not send): they travel with this run (see ownerActions). Resolves to {count, digest}.
+ */
+export async function run({pending=null,key=''}={}){
   const s=await status().catch(()=>null);
+  const p=Array.isArray(pending)&&pending.length?await ownerActionPayload(pending,{key,skipLocked:true}):null;
   if(!s?.enabled)await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/enable`,{method:'PUT'});
-  await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,{method:'POST',body:{ref:'main'}});
+  await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,{method:'POST',body:{ref:'main',...(p?.items.length?{inputs:{owner_actions:p.input}}:{})}});
+  return p?.items.length?{count:p.items.length,digest:p.digest,sent:p.sent}:{count:0};
 }
 /**
  * Remote control: start a cycle that first applies the owner's actions (scripts/autopilot/owner-actions.mjs).
- * `list`: up to 50 of {id:<prospect id>,a:'decided'|'skip'|'form_sent'|'form_skip'|'link_placed'} or
- * {site:<one of our domains>,a:'pause_site'|'resume_site'}. The input is public in the Actions UI, so only those two
- * fields are sent: opaque prospect ids and our own domains, never an address, a publisher or a name.
- * Actions are idempotent, so sending a list again (say the run was cancelled while it waited) is safe.
- * Resolves to {count, at}: the cycle that applied them publishes summary.owner_actions with a later `at`.
+ * `list`: up to 50 of {id:<prospect id>,a:'decided'|'skip'|'form_sent'|'form_skip'|'link_placed',at?} or
+ * {site:<one of our domains>,a:'pause_site'|'resume_site',at?} (`at`: when the owner tapped). The input is public in the
+ * Actions UI and the run log, and a prospect id is not opaque (an unsalted hash of our site and the publisher's page, which
+ * anyone can recompute from a backlink list), so a prospect is sent as a token keyed with the vault key (`key`, the
+ * LINKFORGE_DATA_KEY this browser unlocked the vault with): only the run, which holds the same key, maps it back. Our own
+ * domains (public anyway) and the action names go as they are; never an address, a publisher or a name.
+ * Never switches a stopped Autopilot back on: with the schedule stopped (■ Stop), or its state unknown, nothing is dispatched
+ * and the error says so (`stopped` / `unknown`); the actions stay with the caller and go out with the next ▶ Run.
+ * Resolves to {count, at, digest}: the cycle that applies them publishes summary.owner_actions.recent with that digest.
  */
 export const OWNER_ACTIONS=new Set(['decided','skip','form_sent','form_skip','link_placed']),SITE_ACTIONS=new Set(['pause_site','resume_site']);
 export function ownerActionList(list){
   if(!Array.isArray(list)||!list.length)throw Error('Nothing to send: choose at least one action.');
   const out=[],seen=new Set();
   for(const x of list){
-    const a=String(x?.a||'');let item;
-    if(OWNER_ACTIONS.has(a)&&/^[a-z0-9_-]{1,40}$/i.test(String(x?.id??'')))item={id:String(x.id),a};
-    else if(SITE_ACTIONS.has(a)&&/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(String(x?.site??'')))item={site:String(x.site),a};
+    const a=String(x?.a||''),t=Date.parse(typeof x?.at==='string'?x.at:''),when=Number.isFinite(t)?{at:new Date(t).toISOString()}:{};let item;
+    if(OWNER_ACTIONS.has(a)&&/^[a-z0-9_-]{1,40}$/i.test(String(x?.id??'')))item={id:String(x.id),a,...when};
+    else if(SITE_ACTIONS.has(a)&&/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(String(x?.site??'')))item={site:String(x.site),a,...when};
     else throw Error('One of the actions is not one Autopilot knows; nothing was sent.');
     const k=JSON.stringify(item);if(!seen.has(k)){seen.add(k);out.push(item)}
   }
   if(out.length>50)throw Error('At most 50 actions at a time; nothing was sent.');
   return out;
 }
-export async function ownerActions(list){
-  const items=ownerActionList(list),at=new Date().toISOString();
+const hex=buf=>[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+/** The keyed token for a prospect id: HMAC-SHA256(vault key, 'linkforge-owner-action|'+id), first 16 hex (owner-actions.mjs). */
+export async function ownerToken(key,id){
+  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(String(key)),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  return hex(await crypto.subtle.sign('HMAC',k,new TextEncoder().encode('linkforge-owner-action|'+String(id)))).slice(0,16);
+}
+/** The digest a run publishes for the input it applied (owner-actions.mjs ownerInputDigest). */
+export async function inputDigest(input){
+  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode('linkforge-owner-input'),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  return hex(await crypto.subtle.sign('HMAC',k,new TextEncoder().encode(String(input??'').trim()))).slice(0,16);
+}
+/**
+ * The public input for a list: {items, input, digest, sent} (`sent`: the list items that went, in order). A prospect action
+ * needs the vault key; without one it throws, or with `skipLocked` it is left out (it stays with the caller).
+ */
+export async function ownerActionPayload(list,{key='',skipLocked=false}={}){
+  const out=[],sent=[];
+  for(const x of ownerActionList(list)){
+    if(x.site){out.push(x);sent.push(x);continue}
+    if(!key){if(skipLocked)continue;throw Error('Unlock the vault on this device to send a prospect action; nothing was sent.')}
+    out.push({t:await ownerToken(key,x.id),a:x.a,...(x.at?{at:x.at}:{})});sent.push(x);
+  }
+  const input=JSON.stringify(out);
+  return {items:out,input,digest:await inputDigest(input),sent};
+}
+export async function ownerActions(list,{key=''}={}){
+  const p=await ownerActionPayload(list,{key}),at=new Date().toISOString();
   const s=await status().catch(()=>null);
-  if(!s?.enabled)await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/enable`,{method:'PUT'});
-  await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,{method:'POST',body:{ref:'main',inputs:{owner_actions:JSON.stringify(items)}}});
-  return {count:items.length,at};
+  if(!s)throw Object.assign(Error("Couldn't check whether Autopilot is stopped, so nothing was sent. It stays queued here: press Send now in a moment."),{unknown:true});
+  if(!s.enabled)throw Object.assign(Error('Autopilot is stopped, so nothing was sent: your actions are kept here and applied when you press ▶ Run.'),{stopped:true});
+  await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,{method:'POST',body:{ref:'main',inputs:{owner_actions:p.input}}});
+  return {count:p.items.length,at,digest:p.digest};
 }
 /** Stops the schedule and cancels anything queued or running. */
 export async function stop(){

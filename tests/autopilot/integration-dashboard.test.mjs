@@ -39,7 +39,7 @@ test('contact-form messages: only those ready to paste, newest first, with the f
   const all=[fp('old',ago(3)),fp('new',ago(1)),fp('gone',ago(30),'form_expired'),{id:'x',status:'contact_form'}];
   assert.deepEqual(view.formQueueView(all).map(p=>p.id),['new','old']);
   const html=view.formsPanel(all,h);
-  assert.match(html,/2 ready to paste/);assert.ok(html.includes('https://new.example/contact/'));assert.ok(html.includes('Open contact form'));
+  assert.match(html,/2 ready to paste/);assert.ok(html.includes('https://new.example/contact/'));assert.ok(html.includes('Copy message &amp; open form'));
   assert.ok(html.includes('&lt;script&gt;x&lt;/script&gt;')&&!html.includes('<script>'),'message text is escaped');
   assert.ok(html.includes('value="Suggestion for &quot;new&quot;"'),'the subject is ready to copy');
   assert.ok(!html.includes('gone.example'),'an expired message is not offered for pasting');

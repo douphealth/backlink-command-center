@@ -20,11 +20,13 @@ on:
         description: 'AI writer endpoint override (testing a preview deployment only)'
         type: string
         default: ''
-      # Remote control from the dashboard (scripts/autopilot/owner-actions.mjs). Public in the Actions UI, so it carries only
-      # opaque prospect ids and our own site domains: [{"id":"<prospect id>","a":"decided|skip|form_sent|form_skip|link_placed"},
-      # {"site":"<our domain>","a":"pause_site|resume_site"}], at most 50 items. Applied right after the vault opens.
+      # Remote control from the dashboard (scripts/autopilot/owner-actions.mjs). Public in the Actions UI and the run log. A
+      # prospect id is not opaque (an unsalted hash of our site and the publisher's page), so a prospect travels as a token keyed
+      # with LINKFORGE_DATA_KEY that only the run maps back: [{"t":"<16 hex>","a":"decided|skip|form_sent|form_skip|link_placed","at":"<tap time>"},
+      # {"site":"<our domain>","a":"pause_site|resume_site","at":"<tap time>"}], at most 50 items. Applied right after the vault opens.
+      # The dashboard never dispatches this while Autopilot is stopped: ▶ Run carries the actions kept meanwhile.
       owner_actions:
-        description: 'Owner actions from the dashboard (JSON array, at most 50; ids and our own domains only)'
+        description: 'Owner actions from the dashboard (JSON array, at most 50; keyed tokens and our own domains only)'
         type: string
         default: ''
 # Least privilege: nothing by default; each job asks only for what it uses.

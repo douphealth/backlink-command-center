@@ -1,9 +1,14 @@
 /**
  * Owner actions: remote control from the dashboard. The dashboard starts autopilot.yml with the workflow_dispatch input
  * `owner_actions`, a JSON array of at most MAX_OWNER_ACTIONS items:
- *   {id:<prospect id>, a:'decided'|'skip'|'form_sent'|'form_skip'|'link_placed'}  or  {site:<one of our domains>, a:'pause_site'|'resume_site'}
- * run.mjs applies them right after the vault opens, before any stage. The input is public (visible in the Actions UI), so
- * it only ever carries opaque prospect ids and our own site domains; nothing here logs or returns ids or domains.
+ *   {t:<prospect token>, a:'decided'|'skip'|'form_sent'|'form_skip'|'link_placed', at?}  or  {site:<one of our domains>, a:'pause_site'|'resume_site', at?}
+ * run.mjs applies them right after the vault opens, before any stage. The input is public (visible in the Actions UI and the
+ * run log). A prospect id is NOT opaque (an unsalted hash of our site and the publisher's page URL, so anyone can confirm a
+ * guessed page), so the dashboard sends a token instead: HMAC-SHA256(LINKFORGE_DATA_KEY, 'linkforge-owner-action|'+id), the
+ * first 16 hex characters, which only the vault key can map back (ownerActionToken). `{id}` items from an older dashboard are
+ * still read. `at` is when the owner tapped (ISO): an action older than the state it would change is not applied
+ * ('superseded'): a pause or resume older than the site's last applied one, a "decided" older than the publisher's last reply.
+ * Nothing here logs or returns ids, tokens or domains.
  *  - decided     the owner settled a reply that waited for them: owner_decided_at/owner_decision, awaiting_us cleared
  *                (needs_owner stays as history).
  *  - skip        the publisher is never contacted again by any path (pitch, follow-up, form, automatic answer) while
@@ -16,6 +21,7 @@
  *                verification credits; its replies are still read and opt-outs still honoured.
  * Invalid input is counted as rejected, never thrown. Applying the same list twice changes nothing more.
  */
+import {createHmac} from 'node:crypto';
 import {SITES} from '../../functions/_lib/sites.js';
 import {DAY} from './util.mjs';
 
@@ -27,6 +33,21 @@ const KEEP_STATUS=new Set(['won','already_linked']);
 const MAX_INPUT=64*1024;
 const own=(o,k)=>!!o&&typeof o==='object'&&Object.hasOwn(o,k);
 
+/** The token the dashboard sends for a prospect id (see above): keyed with the vault key, so the public input names nobody. */
+export const ownerActionToken=(key,id)=>createHmac('sha256',String(key)).update('linkforge-owner-action|'+String(id)).digest('hex').slice(0,16);
+/** A short digest of the exact input string, published so the dashboard can tell which of its dispatches a cycle applied. */
+export const ownerInputDigest=input=>createHmac('sha256','linkforge-owner-input').update(String(input??'').trim()).digest('hex').slice(0,16);
+/**
+ * Did the owner skip this publisher? Like opt-out suppression: the skipped domain itself and every subdomain of it, and also
+ * the parent domain of a skipped subdomain (skipping blog.example.com holds example.com too: the same publisher).
+ */
+export function ownerSkippedDomain(state,domain){
+  const keys=state?.owner_skipped;if(!keys||typeof keys!=='object')return false;
+  const d=String(domain||'').trim().toLowerCase().replace(/^www\./,'');if(!d)return false;
+  const parts=d.split('.');for(let i=0;i<parts.length-1;i++)if(own(keys,parts.slice(i).join('.')))return true;
+  for(const k of Object.keys(keys))if(k.endsWith('.'+d))return true;
+  return false;
+}
 /**
  * Why this prospect may not be contacted now ('' when it may): its site is paused, or the owner skipped its publisher.
  * Every sending path (pitch, follow-up, pre-verification, form, automatic answer) checks this before anything else.
@@ -34,7 +55,7 @@ const own=(o,k)=>!!o&&typeof o==='object'&&Object.hasOwn(o,k);
 export function ownerHold(state,p){
   if(!p)return '';
   if(p.site&&own(state?.paused_sites,String(p.site).toLowerCase()))return 'site_paused';
-  if(p.status==='owner_skipped'||(p.domain&&own(state?.owner_skipped,String(p.domain).toLowerCase())))return 'owner_skipped';
+  if(p.status==='owner_skipped'||ownerSkippedDomain(state,p.domain))return 'owner_skipped';
   return '';
 }
 /** The input as a list of actions, or a rejection reason. Accepts the raw JSON string or an already-parsed array. */
@@ -51,8 +72,9 @@ const siteSet=sites=>new Set((sites||[]).map(s=>String(typeof s==='string'?s:s?.
 /**
  * Apply the owner's actions to the vault state. Returns counts only: {applied, rejected, unchanged?, rejected_by?, actions?}.
  * `applied` counts valid actions (also those already in effect, counted again in `unchanged`); anything else is `rejected`.
+ * `key`: the vault key, which maps the tokens back to prospect ids.
  */
-export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date()}={}){
+export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key=''}={}){
   const out={applied:0,rejected:0},rejectedBy={},actions={};let unchanged=0;
   const reject=(why,n=1)=>{if(n>0){out.rejected+=n;rejectedBy[why]=(rejectedBy[why]||0)+n}};
   const done=()=>({...out,...(unchanged?{unchanged}:{}),...(out.rejected?{rejected_by:rejectedBy}:{}),...(Object.keys(actions).length?{actions}:{})});
@@ -61,6 +83,14 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date()}={}
   if(!state||typeof state!=='object'){reject('vault_closed',parsed.list.length);return done()}
   const items=parsed.list.slice(0,MAX_OWNER_ACTIONS);reject('too_many',parsed.list.length-items.length);
   const t=typeof now==='function'?now():now,at=new Date(t??Date.now()).toISOString(),ours=siteSet(sites);
+  // When the owner tapped (never later than now: a device clock ahead must not outrank newer actions); else now.
+  const tapped=x=>{const v=Date.parse(typeof x?.at==='string'?x.at:'');return Number.isFinite(v)?new Date(Math.min(v,Date.parse(at))).toISOString():at};
+  let byToken=null;
+  const idOf=x=>{
+    if(typeof x.t==='string'){if(!key||!/^[0-9a-f]{16}$/.test(x.t))return null;
+      byToken??=new Map(Object.keys(state.prospects||{}).map(id=>[ownerActionToken(key,id),id]));return byToken.get(x.t)??null}
+    return typeof x.id==='string'?x.id:null;
+  };
   // Only the last pause/resume per site counts, so a list that pauses and resumes a site ends the same however often it runs.
   const siteOf=x=>String(x?.site??'').trim().toLowerCase(),lastFor=new Map();
   items.forEach((x,i)=>{if(SITE_ACTIONS.has(x?.a)&&ours.has(siteOf(x)))lastFor.set(siteOf(x),i)});
@@ -71,13 +101,20 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date()}={}
     if(SITE_ACTIONS.has(a)){
       const d=siteOf(x);if(typeof x.site!=='string'||!ours.has(d)){reject('unknown_site');return}
       if(lastFor.get(d)!==i){ok(a,false);return} // a later action for the same site decides
-      if(a==='pause_site'){if(own(state.paused_sites,d))return ok(a,false);(state.paused_sites??={})[d]=at;return ok(a,true)}
-      if(!own(state.paused_sites,d))return ok(a,false);delete state.paused_sites[d];return ok(a,true);
+      // Replayed from a device that was offline: a pause or resume tapped before the site's last applied change is stale.
+      const when=x.at?tapped(x):null,last=state.site_actions?.[d]?.at;
+      if(when&&last&&Date.parse(when)<Date.parse(last)){reject('superseded');return}
+      const note=changed=>{if(changed||when&&when!==last)(state.site_actions??={})[d]={a,at:when||at};return ok(a,changed)};
+      if(a==='pause_site'){if(own(state.paused_sites,d))return note(false);(state.paused_sites??={})[d]=at;return note(true)}
+      if(!own(state.paused_sites,d))return note(false);delete state.paused_sites[d];return note(true);
     }
     if(!PROSPECT_ACTIONS.has(a)){reject('unknown_action');return}
-    if(typeof x.id!=='string'||!own(state.prospects,x.id)||!state.prospects[x.id]||typeof state.prospects[x.id]!=='object'){reject('unknown_id');return}
-    const p=state.prospects[x.id];
+    const pid=idOf(x);
+    if(typeof pid!=='string'||!own(state.prospects,pid)||!state.prospects[pid]||typeof state.prospects[pid]!=='object'){reject('unknown_id');return}
+    const p=state.prospects[pid];
     if(a==='decided'){
+      // A reply that arrived after the owner's tap is one they have not settled.
+      if(Date.parse(p.last_reply_at||'')>Date.parse(tapped(x))){reject('superseded');return}
       let changed=false;
       if(!p.owner_decided_at){p.owner_decided_at=at;p.owner_decision='dashboard';changed=true}
       if(p.awaiting_us!==false){p.awaiting_us=false;changed=true}
@@ -88,6 +125,10 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date()}={}
       let changed=false;
       if(!own(state.owner_skipped,d)){(state.owner_skipped??={})[d]=at;changed=true}
       if(p.status!=='owner_skipped'&&!KEEP_STATUS.has(p.status)){p.skipped_from=p.status;p.status='owner_skipped';p.owner_skipped_at=at;changed=true}
+      // This publisher's other prospects (for another of our sites, a subdomain or the parent) are held by ownerHold; a contact-form
+      // message already prepared for one of them also leaves the paste queue, so the dashboard never offers it again.
+      for(const q of Object.values(state.prospects||{}))if(q&&typeof q==='object'&&q!==p&&q.status==='form_ready'&&ownerSkippedDomain(state,q.domain)){
+        q.skipped_from=q.status;q.status='owner_skipped';q.owner_skipped_at=at;changed=true}
       return ok(a,changed);
     }
     if(a==='form_sent'){
@@ -108,9 +149,10 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date()}={}
       return ok(a,true);
     }
     // link_placed: the return link of an accepted (or live) 3-way exchange is in place: check its page first this cycle.
+    // owner_placed_at stays, so the dashboard can tell "checked after you said so, not found" from "not checked yet".
     if(!['their_link_live','accepted'].includes(p.exchange?.status)){reject('not_applicable');return}
     if(p.exchange.verify_now===true)return ok(a,false);
-    p.exchange.verify_now=true;return ok(a,true);
+    p.exchange.verify_now=true;p.exchange.owner_placed_at=tapped(x);return ok(a,true);
   });
   return done();
 }

@@ -13,6 +13,7 @@ import {resolveWrapped} from './serp-unwrap.mjs';
 import {readArticle} from './article.mjs';
 import {deepDive,queueDeepDive,reopenable,DEEPDIVE} from './deepdive.mjs';
 import {hnCandidates,hnSettle} from './hn.mjs';
+import {ownerSkippedDomain} from './owner-actions.mjs';
 
 export const BLOCKED=/(^|\.)(reddit|quora|youtube|youtu|facebook|instagram|pinterest|tiktok|twitter|x|linkedin|threads|tumblr|amazon|ebay|walmart|etsy|target|bestbuy|aliexpress|temu|wikipedia|wikihow|wiktionary|medium|substack|github|stackexchange|stackoverflow|apple|google|bing|yahoo|msn|microsoft|play\.google|apps\.apple|yelp|tripadvisor|trustpilot|glassdoor|indeed|craigslist|scribd|slideshare|issuu|archive|imdb|britannica|dictionary|merriam-webster|cambridge|fandom|discord|telegram|whatsapp|twitch|vimeo|dailymotion|soundcloud|spotify|goodreads|zillow|webmd|healthline|mayoclinic|clevelandclinic|nytimes|washingtonpost|theguardian|bbc|cnn|forbes|businessinsider|wsj|usatoday|nbcnews|cbsnews|foxnews|reuters|apnews|bloomberg)\.[a-z.]+$/i;
 // Government sites essentially never add outreach links; skip them before spending a fetch.
@@ -146,8 +147,8 @@ export function siteInfoPage(url,title=''){
 export function knownDomain(state,site,domain){
   return !!(state.domains?.[`${site}|${domain}`]||state.suppression?.[domain]||state.contacted?.[domain])||ownerSkipped(state,domain);
 }
-/** The owner skipped this publisher from the dashboard (owner-actions.mjs): it is never found again, for any of our sites. */
-const ownerSkipped=(state,domain)=>!!domain&&Object.hasOwn(state.owner_skipped||{},String(domain).toLowerCase());
+/** The owner skipped this publisher from the dashboard (owner-actions.mjs): it is never found again, for any of our sites (nor a subdomain or its parent). */
+const ownerSkipped=(state,domain)=>ownerSkippedDomain(state,domain);
 
 /* ---------- Lists, roundups and the matched section: what an editor would edit ---------- */
 /** "Best X", "top 10", roundups and resource lists: pages whose job is naming outside resources. */
@@ -493,8 +494,11 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   const backfilled=backfillRejections(state),expired=expireRejections(state);
   const ourDomains=sites.map(s=>s.domain),competitors=new Set(sites.flatMap(s=>s.competitors||[]));
   const bySite=new Map(sites.map(s=>[s.domain,s]));
-  // Brand-mention searches go first: editors who already mention us convert best.
-  const mentions=mentionJobs(sites,state).map(m=>({query:m.query,footprint:'mention',kind:'mention',
+  // Brand-mention searches go first: editors who already mention us convert best. Paid lookups (mentions, link gap) skip the
+  // sites the owner paused from the dashboard: a paused site sends nothing, so its prospects would only wait (HN and the
+  // deep-dive skip them too).
+  const live=sites.filter(s=>!Object.hasOwn(state.paused_sites||{},s.domain));
+  const mentions=mentionJobs(live,state).map(m=>({query:m.query,footprint:'mention',kind:'mention',
     asset:{site:m.site.domain,url:`https://${m.site.domain}/`,title:brandOf(m.site),type:'brand'}}));
   const jobs=[...mentions,...pickQueries(assets,sites,state,{perAsset})];
   // with_email: new prospects whose address passes the send gate's rules (ready to verify), not merely any address found.
@@ -518,8 +522,9 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   // Paid search results are never thrown away: candidates a previous run could not qualify in time come first.
   // A deep-dive candidate's publisher was evaluated before (a page-level rejection): it stays admissible while that holds.
   const fresh=(state.candidate_queue||[]).filter(c=>ageDays(c.queued_at)<14&&bySite.has(c.site)&&
-    (c.kind==='deepdive'?reopenable(state,c.site,c.domain)&&!state.suppression?.[c.domain]&&!state.contacted?.[c.domain]&&!state.owner_skipped?.[c.domain]:!knownDomain(state,c.site,c.domain)));
+    (c.kind==='deepdive'?reopenable(state,c.site,c.domain)&&!state.suppression?.[c.domain]&&!state.contacted?.[c.domain]&&!ownerSkippedDomain(state,c.domain):!knownDomain(state,c.site,c.domain)));
   stats.from_queue=fresh.length;state.candidate_queue=[];
+  const later=[]; // admitted this cycle but beyond its room: queued for the next one
   state.serp_hosts??={};state.unresolved??={};
   for(const [d,t] of Object.entries(state.unresolved))if(ageDays(t)>30)delete state.unresolved[d];
   /**
@@ -545,7 +550,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   // ---- Competitor link gap first: one Backlinks call yields up to 200 proven in-niche linkers (≈$0.03). ----
   stats.linkgap_calls=0;stats.linkgap_candidates=0;
   if(typeof dfs.backlinks==='function'&&linkGapCalls>0&&fresh.length<150){
-    for(const job of linkGapTargets(sites,state,{max:linkGapCalls})){
+    for(const job of linkGapTargets(live,state,{max:linkGapCalls})){
       if(Date.now()>=deadline||!dfs.canSpend('backlinks'))break;
       const r=await dfs.backlinks(job.target,{offset:job.offset});
       if(!r){stats.linkgap_failed=(stats.linkgap_failed||0)+1;continue}
@@ -631,8 +636,12 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   // Its own counts (searches, stories, failures) join sources.hn; candidates, qualified and with_email come from the shared tally below.
   // Sites paused from the dashboard spend none of the 8 searches (their search rotation waits for them). ----
   if(hnQueries>0&&fresh.length<maxNewPerRun*2&&Date.now()<deadline){
-    const hn=await hnCandidates({state,sites,assets:(pairPool||assets).filter(a=>!Object.hasOwn(state.paused_sites||{},a.site)),fetchImpl,admit:(s,d,p)=>admit(s,d,p,dropBy),queued:fresh,maxQueries:hnQueries,maxCandidates:maxNewPerRun*2-fresh.length,deadline});
-    fresh.push(...hn.candidates);const {candidates,qualified,with_email,...rest}=hn.stats;Object.assign(src('hn'),rest);
+    // At most half a cycle's new candidates wait in the queue, and none when this cycle already started from a long queue, so
+    // HN's leftovers never crowd out the other sources next cycle.
+    const hn=await hnCandidates({state,sites,assets:(pairPool||assets).filter(a=>!Object.hasOwn(state.paused_sites||{},a.site)),fetchImpl,admit:(s,d,p)=>admit(s,d,p,dropBy),queued:fresh,maxQueries:hnQueries,maxCandidates:maxNewPerRun*2-fresh.length,
+      maxOverflow:stats.from_queue>maxNewPerRun/2?0:Math.floor(maxNewPerRun/2),deadline});
+    // Usable stories beyond the room wait in the queue for the next cycle (after this cycle's own deferrals).
+    fresh.push(...hn.candidates);later.push(...(hn.overflow||[]));const {candidates,qualified,with_email,...rest}=hn.stats;Object.assign(src('hn'),rest);
   }
   // Searches get at most 40% of the time left, so their results can still be qualified in this run.
   const serpUntil=Number.isFinite(deadline)?Date.now()+Math.max(0,deadline-Date.now())*0.4:Infinity;
@@ -688,7 +697,8 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       state.domains[`${f.site}|${f.domain}`]=id;noteRejection(state,state.prospects[id]);stats.rejected++;fresh.splice(i,1)}
     else fresh[i].etv=traffic[fresh[i].domain]??null;
   }
-  stats.candidates=fresh.length;for(const f of fresh)src(f.kind).candidates++;
+  // Per source, a candidate is counted once: in the cycle that first admits it (taken from the saved queue it carries queued_at).
+  stats.candidates=fresh.length;for(const f of [...fresh,...later])if(!f.queued_at)src(f.kind).candidates++;
   const checked=await pool(fresh.slice(0,maxNewPerRun*2),6,async c=>{
     if(Date.now()>deadline)return {deferred:c};
     let url=c.url,res=null;
@@ -747,7 +757,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     return {...rec,...contactFields(contact),qv:QUALIFY_VERSION,status,broken_link:broken,broken_checked_at:NOW()};
   });
   // Anything not qualified this run (time or volume) is queued for the next one.
-  const deferred=[...checked.filter(x=>x?.deferred).map(x=>x.deferred),...fresh.slice(maxNewPerRun*2)];
+  const deferred=[...checked.filter(x=>x?.deferred).map(x=>x.deferred),...fresh.slice(maxNewPerRun*2),...later];
   state.candidate_queue=deferred.slice(0,300).map(c=>({...c,queued_at:c.queued_at||NOW()}));stats.deferred=state.candidate_queue.length;
   for(const p of checked){
     if(p?.unresolved){stats.unresolved=(stats.unresolved||0)+1;continue}

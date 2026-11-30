@@ -91,7 +91,12 @@ test('the to-do list without the vault: one prioritised list from public counts,
   assert.deepEqual(blocked.items.slice(0,2).map(x=>x.key),['alert:gmail_send_blocked','token']);
   const html=view.todoPanel(m,h,{now:NOW});
   assert.match(html,/<form class="td-unlock" data-unlock>/);assert.ok(!EMAIL.test(html),'counts only');
-  assert.match(html,/<a class="primary td-btn" href="https:\/\/mail\.google\.com\/mail\/u\/0\/#inbox" target="_blank" rel="noopener noreferrer">Open Gmail ↗<\/a>/);
+  // Every control has a stable id (the in-place refresh restores focus by id: UX-6).
+  assert.match(html,/<a class="primary td-btn" id="td-decisions-link" href="https:\/\/mail\.google\.com\/mail\/u\/0\/#inbox" target="_blank" rel="noopener noreferrer">Open Gmail ↗<\/a>/);
+  // Locked: the first task comes before the unlock form, so a phone shows it on the first screen (UX-4).
+  assert.ok(html.indexOf('data-key="decisions"')<html.indexOf('td-unlock')&&html.indexOf('td-unlock')<html.indexOf('data-key="replies"'));
+  assert.match(html,/data-key="forms">[\s\S]*?15 optional contact-form messages to paste[\s\S]*?Optional: all of them count as one task in your to-do total\./,'the card explains why the headline counts it once (UX-13)');
+  assert.ok(!/data-key="forms"><div class="td-head"><span class="td-kind">Contact form<\/span><span class="td-count">/.test(html),'no count badge on the optional forms card');
   assert.match(view.todoPanel({items:[],count:0},h,{}),/Nothing needs you today\./);
 });
 
@@ -109,10 +114,12 @@ test('the to-do list with the vault: each reply, return link and contact form by
   const by=Object.fromEntries(m.items.map(x=>[x.key,x]));
   assert.equal(by['decided:fee'].title,'fee.example said yes, with a condition: fee');assert.match(by['decided:fee'].detail,/A fee needs your explicit approval/);
   assert.deepEqual(by['decided:fee'].actions.map(a=>a.href||`${a.a}:${a.id}`),['https://mail.google.com/mail/u/0/#search/ed%40fee.example','decided:fee']);
-  assert.equal(by['decided:ask'].title,'ask.example replied: your answer is drafted');assert.equal(by['decided:ask'].actions[0].href,'https://mail.google.com/mail/u/0/#drafts');
+  // The draft for this publisher, not the whole Drafts folder (UX-10).
+  assert.equal(by['decided:ask'].title,'ask.example replied: your answer is drafted');assert.equal(by['decided:ask'].actions[0].href,'https://mail.google.com/mail/u/0/#search/in%3Adrafts%20jo%40ask.example');
   assert.equal(by['link_placed:late'].tone,'urgent');assert.match(by['link_placed:late'].meta,/^Overdue since Sat, Nov 28 · on plantastichaven\.com/);
   assert.equal(by['link_placed:late'].snippet,'<a href="https://late.example/a/">Their article</a>');
-  assert.deepEqual(by['link_placed:late'].actions.map(a=>a.type+':'+(a.a||a.href||a.part)),['copy:h','link:https://plantastichaven.com/p/','do:link_placed']);
+  // Two taps: copy the HTML and open the page in one, then "I placed it" (UX-3).
+  assert.deepEqual(by['link_placed:late'].actions.map(a=>a.type+':'+(a.a||a.href||a.part)),['copyopen:https://plantastichaven.com/p/','do:link_placed']);
   assert.equal(by.forms.rows.length,3,'the next three messages');assert.equal(by.forms.more,2);assert.equal(by.forms.count,5);
   assert.deepEqual(by.forms.actions[0],{type:'ap',ap:'goto-forms',label:'See all 5'});
   assert.equal(m.count,7,'decision, overdue link, reply, the forms (once), funding, postal address, indexation');
@@ -129,7 +136,7 @@ test('the to-do list with the vault: each reply, return link and contact form by
   assert.equal(q.items.find(x=>x.key==='decided:fee').queued.x.a,'decided');assert.equal(q.count,6);
   const f=q.items.find(x=>x.key==='forms');assert.deepEqual(f.rows.map(r=>r.id),['form3','form4','form5','form1'],'the next unqueued messages, then the queued one');assert.equal(f.count,3);
   const qh=view.todoPanel(q,h,{vaultOpen:true,now:NOW,marks:pending});
-  assert.match(qh,/<li class="td-item td-urgent td-done" data-key="decided:fee">[\s\S]*?Queued: applies on the next run \(about a minute\)/);
+  assert.match(qh,/<li class="td-item td-urgent td-done" data-key="decided:fee">[\s\S]*?Queued: Autopilot applies it in its next run \(usually 5–10 minutes; this card updates by itself\)/);
   assert.ok(!/data-act="decided" data-id="fee"/.test(qh),'no second tap on a queued action');
   assert.match(qh,/data-key="form:form1"[\s\S]*?Marked sent from this device/);
 });
@@ -193,7 +200,9 @@ test('the prospect pipeline: runway at the daily cap, inflow per day, and where 
   assert.match(html,/About 4 days of pitches left at 12 a day/);assert.match(html,/47 ready now; about 4 new ones with a usable address arrive a day \(last 3 days\)\. Inflow is the limit/);
   assert.deepEqual([...html.matchAll(/<strong>([^<]+)<\/strong><span class="tag/g)].map(m=>m[1]),['Link neighbourhood','Second look','Hacker News stories','Search'],'most productive first; odd names dropped');
   assert.match(html,/<strong>Search<\/strong><span class="tag amber">paid · paused<\/span>/,'the DataForSEO balance is empty');
-  assert.match(html,/Last 7 days: 238 found, 34 qualified, <b>15<\/b> with an address the send rules accept\./);
+  // The second look re-checks pages already found: its addresses count, its re-checks are not "found" (F2).
+  assert.match(html,/Last 7 days: 178 new publishers found, 34 qualified, <b>15<\/b> with an address the send rules accept \(4 of them from the second look\)\./);
+  assert.match(html,/<strong>Second look<\/strong>[\s\S]*?60 qualified pages re-checked · 4 usable addresses found/);
   assert.match(html,/<li class="pg-idle">/,'a source that found nothing is dimmed');
   assert.match(view.pipelinePanel(summary(),h,{now:NOW}),/Counts per source appear after the next cycle\. Last cycle: 20 found, 4 qualified, 0 with a usable address\./);
   assert.deepEqual(view.sourceRows({}),null);assert.deepEqual(view.sourceRows({sources7d:[]}),null);
@@ -204,15 +213,21 @@ test('Sites: one row per site with ready, sent, replies, prospects and the page 
   const pub=view.siteRows(summary({paused_sites:['fixorrefund.shop']}));
   assert.deepEqual(pub.map(x=>[x.domain,x.paused,x.sent,x.replies,x.ready]),[['gearuptofit.com',false,7,1,null],['plantastichaven.com',false,0,0,null],['fixorrefund.shop',true,2,0,null]],
     'locked: sent and replies from the public per-page counts (a subdomain counts for its site), ready unknown');
-  assert.deepEqual(pub[0].pitch,{url:'https://gearuptofit.com/body-fat/',title:'Body fat'});assert.equal(pub[1].pitch,null);assert.equal(pub[1].noPitch,true);assert.equal(pub[0].critical,1);
-  const open=view.siteRows(summary(),{prospects:vault(),pending:{'site:plantastichaven.com':{x:{site:'plantastichaven.com',a:'pause_site'},at:iso(NOW)}}});
+  // An older summary knows only the portfolio's top 80 pages: no "nothing to pitch" verdict is drawn from it (UX-8).
+  assert.deepEqual(pub[0].pitch,{url:'https://gearuptofit.com/body-fat/',title:'Body fat'});assert.equal(pub[1].pitch,null);assert.equal(pub[1].noPitch,false);assert.equal(pub[0].critical,1);
+  const told=view.siteRows(summary({sites:[{domain:'gearuptofit.com',eligible:20,pitchable:4,pitch_url:'https://gearuptofit.com/body-fat/'},{domain:'plantastichaven.com',eligible:26,pitchable:3,pitch_url:'https://plantastichaven.com/philodendron/'},{domain:'fixorrefund.shop',eligible:2,pitchable:0,pitch_url:null}]}));
+  assert.deepEqual(told.map(x=>[x.pitch?.url||null,x.noPitch,x.pitchable]),[['https://gearuptofit.com/body-fat/',false,4],['https://plantastichaven.com/philodendron/',false,3],[null,true,0]],'from the engine\'s per-site pitch data');
+  const open=view.siteRows(summary(),{prospects:vault(),pending:{'site:plantastichaven.com':{x:{site:'plantastichaven.com',a:'pause_site'},at:iso(NOW),sent:true}}});
   assert.deepEqual(open.map(x=>[x.ready,x.sent,x.replies,x.prospects]),[[1,2,1,10],[1,0,0,1],[0,0,0,0]],'unlocked: counted from the vault');
-  assert.equal(open[1].paused,true);assert.ok(open[1].queued);
+  // A pause sent from here is "requested" until the published summary lists the site as paused (E2E-1, S4).
+  assert.equal(open[1].paused,false);assert.equal(open[1].requested,'pause_site');assert.ok(open[1].queued);
   const html=view.sitesPanel(pub,h,{vaultOpen:false,s:summary({paused_sites:['fixorrefund.shop']})});
   assert.match(html,/data-ap="do" data-act="pause_site" data-site="gearuptofit\.com" aria-label="Pause outreach for gearuptofit\.com">❚❚ Pause<\/button>/);
   assert.match(html,/<tr class="st-paused"><td data-th="Site"><strong>fixorrefund\.shop<\/strong> <span class="tag amber">Paused<\/span>[\s\S]*?data-act="resume_site" data-site="fixorrefund\.shop"/);
-  assert.match(html,/No page worth pitching/);assert.match(html,/Ready and prospects per site need the unlocked vault/);assert.ok(!EMAIL.test(html));
-  assert.match(view.sitesPanel(open,h,{vaultOpen:true,s:summary()}),/Pausing · next run/);
+  assert.ok(!/No page worth pitching/.test(html));assert.match(view.sitesPanel(told,h,{s:summary()}),/No page worth pitching/);
+  assert.match(html,/Ready and prospects per site need the unlocked vault/);assert.ok(!EMAIL.test(html));
+  const req=view.sitesPanel(open,h,{vaultOpen:true,s:summary()});
+  assert.match(req,/Pause requested · next run/);assert.ok(!/plantastichaven\.com<\/strong> <span class="tag amber">Paused/.test(req));assert.match(req,/^[\s\S]*?3 sites\. A paused/,'not counted as paused yet');
   assert.match(view.sitesPanel([],h,{}),/No sites crawled yet/);
 });
 

@@ -41,7 +41,8 @@ export function planWake(summary,now=Date.now(),{minGapHours=WAKER.minGapHours,w
   if(!summary?.generated_at)return {wake:false,reason:'no published summary'};
   if(summary.dry_run)return {wake:false,reason:'last cycle was a dry run'};
   const last=Date.parse(summary.generated_at),base=Number.isFinite(last)?last:now;
-  const o=summary.outreach||{},next=Date.parse(o.next_send_at||'');
+  // Inboxes the owner holds (a paused site, a skipped publisher) are not pitches waiting for a send window.
+  const o0=summary.outreach||{},o={...o0,ready:Math.max(0,(Number(o0.ready)||0)-(Number(o0.held_owner)||0))},next=Date.parse(o.next_send_at||'');
   const sending=summary.capabilities?.outreach_mode==='send'&&o.ready>0&&(!o.reply_health||o.reply_health==='ok')&&Number.isFinite(next);
   const keepalive=base+keepaliveHours*36e5;
   // The reply scan failed (mailbox timeout): sending was blocked, so try again at the minimum gap.

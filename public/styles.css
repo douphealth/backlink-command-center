@@ -385,3 +385,21 @@ tr.st-paused>td{background:var(--warn-bg)}.st-bad{color:var(--bad)}.st-queued{fo
 .opportunity-card,.opportunity-kpis>div{background:var(--card);border-color:var(--line)}.job-icon,.feed-icon{background:var(--good-bg);color:var(--good)}.job-card,.control-row{border-color:var(--line)}
 .today-side .pg-charts{grid-template-columns:minmax(0,1fr)}
 .mb-17{margin-bottom:17px}.mb-20{margin-bottom:20px}.mt-9{margin-top:9px} /* the CSP forbids inline style attributes */
+/* Dark-mode contrast on the Settings form and the "Add this link" instruction: theme tokens instead of light-mode inks */
+.ap-field{color:var(--ink2)}.ap-connect .ap-buttons .outline-btn{color:var(--ink2)}.ap-ok{color:var(--good)}.ap-addlink p{color:var(--ink2)}.ap-addlink>strong{color:var(--warn)}.ap-late .ap-addlink>strong{color:var(--bad)}
+/* Field badges ("needed", "missing while sending") sit inline next to the label; .ap-need is the old needs card */
+.ap-badge-need{display:inline;color:var(--warn);font-size:10.5px;font-weight:800;margin-left:6px;border:0;padding:0;background:none}
+.ap-alone{color:var(--good)!important;font-weight:700}.ap-form-err{margin:0 0 10px}
+.td-checked{background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);border-radius:8px;padding:7px 10px}
+.hero-next{position:relative;z-index:1;margin:8px 0 0;color:#c1ed91;font-size:13px;font-weight:700}
+/* Phones: the hero is one compact block (facts as chips, one row of buttons), so the first task shows on the first screen */
+@media(max-width:760px){
+  .hero{padding:12px 14px 10px;margin-bottom:10px}.hero-top{gap:10px}.hero-dot{margin-top:6px;width:11px;height:11px;flex-basis:11px}.hero-eyebrow{display:none}
+  .hero h2{font-size:19px;margin:0 0 2px}.hero-sub{font-size:13px;line-height:1.4}
+  .hero-buttons{width:100%;flex-wrap:nowrap;gap:6px}.hero-buttons .ap-run,.hero-buttons .ap-stop,.hero-buttons .hero-settings{flex:1 1 0;min-width:0;padding:8px 6px;font-size:12.5px;min-height:40px;white-space:nowrap}
+  .hero-facts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}.hero-fact{display:flex;align-items:baseline;gap:6px;padding:5px 10px;border-radius:999px;min-width:0}
+  .hero-fact dt{font-size:9.5px;letter-spacing:.4px}.hero-fact dd{margin:0}.hero-fact strong{display:inline;font-size:13.5px}.hero-fact small,.hero-fact .hero-meter{display:none}
+  .hero-gh{margin-top:8px;font-size:12px}.hero-next{margin-top:6px}.hero:after{display:none}
+}
+@media(max-width:760px){.td-quote{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.td-panel .panel-head p{font-size:12.5px}}
+.ap-check.done>span{background:var(--good-bg);color:var(--good)}.ap-check:not(.done)>span{background:var(--bad-bg);color:var(--bad)}

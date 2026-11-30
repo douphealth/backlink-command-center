@@ -66,22 +66,31 @@ test('contact forms: subject and message with copy buttons, the form in a new ta
   const html=view.formsPanel(all,h);
   assert.match(html,/<h2>Contact forms<\/h2><p>2 ready to paste: these publishers publish no email address\. Autopilot never submits a form/);
   assert.ok(html.indexOf('new.example')<html.indexOf('old.example'),'newest first');
-  assert.match(html,/<a target="_blank" rel="noopener noreferrer" href="https:\/\/new\.example\/contact\/">Open contact form ↗<\/a>/);
+  // One tap copies the message and opens their form (a link, so no pop-up blocker); "Mark sent" is the second tap (UX-3).
+  assert.match(html,/<a class="primary ap-mark ap-copy" id="apf-new-open" href="https:\/\/new\.example\/contact\/" target="_blank" rel="noopener noreferrer" data-ap="copyopen" data-copy="apf-new-b">Copy message &amp; open form ↗<\/a>/);
   assert.match(html,/Prepared [\d-]{10} · offers a link from gearuptogrow\.com/);
   const targets=copyTargets(html),present=new Set(ids(html));
-  assert.deepEqual(targets,['apf-0-s','apf-0-b','apf-1-s','apf-1-b']);for(const t of targets)assert.ok(present.has(t),t);
-  assert.ok(html.includes('<input id="apf-0-s" class="ap-form-copy" type="text" readonly value="A resource for &quot;new&quot;">'));
-  assert.match(html,/<textarea id="apf-0-b" class="ap-form-copy" rows="8" readonly>Hi there,\n\nOne link for your readers\.\n\nIf it&#39;s not a fit, just say so and I won&#39;t follow up\.<\/textarea>/);
+  // Ids follow the prospect, not the row number, so focus and copy targets survive a refresh that reorders the list.
+  assert.deepEqual(targets,['apf-new-s','apf-new-b','apf-old-s','apf-old-b']);for(const t of [...targets,...[...html.matchAll(/data-ap="copyopen" data-copy="([^"]+)"/g)].map(x=>x[1])])assert.ok(present.has(t),t);
+  assert.ok(html.includes('<input id="apf-new-s" class="ap-form-copy" type="text" readonly value="A resource for &quot;new&quot;">'));
+  assert.match(html,/<textarea id="apf-new-b" class="ap-form-copy" rows="8" readonly>Hi there,\n\nOne link for your readers\.\n\nIf it&#39;s not a fit, just say so and I won&#39;t follow up\.<\/textarea>/);
   assert.ok(!html.includes('gone.example'),'an expired message is not offered');
   assert.ok(!/<form|type="submit"/.test(html),'copy only: nothing on the page can submit their form');
-  // Marked as pasted in this browser: moved to a collapsed group, with an undo.
-  const marked=view.formsPanel(all,h,{new:'2026-11-27T10:00:00Z'});
+  // With the control token, Mark sent tells Autopilot: there is no browser-only "Mark as pasted" next to it (UX-7).
+  assert.ok(!/Mark as pasted|Hide on this device|data-ap="form-pasted"/.test(html));
+  assert.ok(view.formsPanel(all,h,{new:'2026-11-27T10:00:00Z'}).includes('new.example'),'an old local mark no longer hides a message Autopilot still waits on');
+  // Without a token the only fallback is hiding it on this device: moved to a collapsed group, with an undo.
+  const marked=view.formsPanel(all,h,{new:'2026-11-27T10:00:00Z'},{},{token:false});
   const top=marked.slice(0,marked.indexOf('<details')),closed=marked.slice(marked.indexOf('<details'));
-  assert.match(marked,/2 ready to paste \(1 marked as pasted here\)/);
+  assert.match(marked,/2 ready to paste \(1 hidden on this device\)/);assert.ok(!/data-act="form_sent"/.test(marked));
   assert.ok(top.includes('old.example')&&!top.includes('new.example'));
-  assert.match(closed,/^<details class="ap-closed"><summary>1 marked as pasted in this browser<\/summary>/);assert.match(closed,/data-id="new">Undo: not pasted yet/);
+  assert.match(closed,/^<details class="ap-closed"><summary>1 hidden on this device<\/summary>/);assert.match(closed,/data-id="new">Show again/);
   assert.equal(view.formsLeft(all,{new:'x'}),1);assert.equal(view.formsLeft(all,{}),2);
-  assert.match(view.formsPanel(all,h,{new:'x',old:'y'}),/Every prepared message is marked as pasted in this browser/);
+  assert.match(view.formsPanel(all,h,{new:'x',old:'y'},{},{token:false}),/Every prepared message is hidden on this device/);
+  // A paused site's message, or one to a publisher the owner skipped (or its subdomain), is held, never offered (S8).
+  const held=view.formsPanel([...all,fp('blog',ago(1),{domain:'blog.skip.example'})],h,{},{},{held:{paused:[],skipped:{'skip.example':'2026-11-30'}}});
+  assert.ok(!held.includes('blog.skip.example'));assert.match(held,/2 ready to paste; 1 held for a paused site or a publisher you skipped/);
+  assert.equal(view.formsLeft([...all,fp('p2',ago(1),{site:'paused.example'})],{},{paused:['paused.example']}),2);
   assert.match(view.formsPanel([],h),/No contact-form messages waiting/);
 });
 
@@ -177,7 +186,7 @@ test('the whole page: to-do and funnel from public counts, Exchanges and Contact
   const open=await view.renderAutopilot(h);
   assert.match(open,/<b>Needs you:<\/b> 3 things on your to-do list<\/span>/);
   const today=pane(open,'overview');
-  const order=['Add your return link for late.example','1 contact-form message to paste','Add your return link for due.example'].map(t=>today.indexOf(t));
+  const order=['Add your return link for late.example','1 optional contact-form message to paste','Add your return link for due.example'].map(t=>today.indexOf(t));
   assert.ok(order.every(i=>i>0)&&order[0]<order[1]&&order[1]<order[2],'overdue first, then the forms, then the link that is still due');
   assert.match(today,/data-act="link_placed" data-id="late">I placed it<\/button>/);assert.match(today,/data-act="form_sent" data-id="f1">Mark sent<\/button>/);
   assert.ok(!today.includes('data-id="f2"'),'a message marked as pasted here is not listed');
@@ -188,6 +197,6 @@ test('the whole page: to-do and funnel from public counts, Exchanges and Contact
   assert.match(pr,/<h2>Exchanges<\/h2><p>2 return links to add \(1 overdue\)/,'one is overdue in the vault');
   assert.ok(pr.indexOf('late.example')<pr.indexOf('due.example'),'overdue first');
   assert.match(pr,/<summary>1 fulfilled<\/summary>/);
-  assert.match(pr,/<h2>Contact forms<\/h2><p>2 ready to paste \(1 marked as pasted here\)/);
+  assert.match(pr,/<h2>Contact forms<\/h2><p>2 ready to paste \(1 hidden on this device\)/);
   localStorage.removeItem('linkforge-forms-pasted');localStorage.removeItem('linkforge-autopilot-key');
 });
