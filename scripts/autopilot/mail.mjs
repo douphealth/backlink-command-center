@@ -144,7 +144,7 @@ export function decodeReplyBody(body,encoding='',contentType='',depth=0){
  if(/base64/i.test(encoding)){const b=text.replace(/\s/g,'');text=/^[a-z0-9+/]*={0,2}$/i.test(b)?Buffer.from(b,'base64').toString('utf8'):''}
  else if(/quoted-printable/i.test(encoding))text=Buffer.from(text.replace(/=\r?\n/g,'').replace(/=([0-9a-f]{2})/gi,(_,h)=>String.fromCharCode(parseInt(h,16))),'latin1').toString('utf8');
  // A reply's HTML is the sender's markup: parsed in linear time (html-blocks.mjs), never with lazy rescans of the whole body.
- if(/text\/html/i.test(contentType))text=dropTags(replaceTags(replaceBlocks(replaceBlocks(text,{names:['blockquote'],after:'name',ws:false},''),{names:['script','style'],after:'name',ws:false},''),['br'],'\n').replace(/<\/(?:p|div)>/gi,'\n'),' ').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&');
+ if(/text\/html/i.test(contentType))text=dropTags(replaceTags(replaceBlocks(replaceBlocks(text,{names:['blockquote'],after:'name',ws:false},''),{names:['script','style'],after:'name',ws:false},''),['br'],'\n').replace(/<\/(?:p|div)>/gi,'\n'),' ').replace(/<>/g,' ').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&');
  return text.trim();
 }
 /** [{to, at}] from a Sent-folder header fetch: one entry per recipient address per message. */

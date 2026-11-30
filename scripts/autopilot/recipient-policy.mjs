@@ -9,9 +9,23 @@ import {dropTags} from './util.mjs';
 export const POLICY_VERSION=2;
 const DAY=86400000;
 const HREF=/href=["']([^"']+)["']/gi;
-// Addresses in publisher text. A local part starts where its run of allowed characters starts and is at most 64 long (RFC
-// 5321): without that, a 300 KB run of letters made the regex rescan the run from every one of its characters (quadratic).
-const VISIBLE_EMAIL=/(?<![a-z0-9.!#$%&'*+/=?^_`{|}~-])[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9.-]+\.[a-z]{2,63}/gi,PAGE_EMAIL=/(?<![a-z0-9._%+-])[a-z0-9._%+-]{1,64}@[a-z0-9.-]+\.[a-z]{2,63}/gi;
+// Addresses in publisher text, exactly as /[local]+@[a-z0-9.-]+\.[a-z]{2,63}/gi finds them, in linear time. That regex retried
+// from every character of a run with no '@' after it, so a 300 KB run of letters took minutes (quadratic). A match can only
+// start where a run of local-part characters starts, or exactly where the previous match ended (the regex resumes there even
+// inside a run): starting later in the same run reaches the same '@' and fails or succeeds just the same. So one sticky try at
+// the resume point, then a search that skips the rest of the run, gives the same matches with each character read O(1) times.
+export function emailScanner(cls){
+  const here=new RegExp(`[${cls}]+@[a-z0-9.-]+\\.[a-z]{2,63}`,'iy'),next=new RegExp(`(?<![${cls}])[${cls}]+@[a-z0-9.-]+\\.[a-z]{2,63}`,'gi'),inRun=new RegExp(`^[${cls}]$`,'i');
+  return function*(text){
+    const s=String(text??'');let at=0,m;
+    while(at<s.length){
+      m=null;if(at>0&&inRun.test(s[at-1])){here.lastIndex=at;m=here.exec(s)}
+      if(!m){next.lastIndex=at;m=next.exec(s);if(!m)return}
+      yield m;at=m.index+m[0].length;
+    }
+  };
+}
+const VISIBLE_EMAIL=emailScanner("a-z0-9.!#$%&'*+/=?^_`{|}~-"),PAGE_EMAIL=emailScanner('a-z0-9._%+-');
 const host=s=>String(s||'').toLowerCase().replace(/^www\./,'').replace(/\.$/,'');
 export function samePublisher(url,domain){
   try{const u=new URL(url);return /^https?:$/.test(u.protocol)&&!u.username&&!u.password&&!u.port&&host(u.hostname)===host(domain)}catch{return false}
@@ -129,7 +143,7 @@ export function extractEditorialCandidates(html,url,{domain,author='',source='pa
   // A protected address whose element could not be delimited (broken markup) is still read, with the text around it as context.
   for(const m of marked.matchAll(/data-cfemail\s*=\s*["']([0-9a-f]+)["']/gi)){const e=decodeCloudflare(m[1]);if(e)add(e,plain(marked.slice(Math.max(0,m.index-600),m.index+600)).replace(/\u0001\d+\u0001/g,' '),'cloudflare_published')}
   const visible=text.replace(/\u0001\d+\u0001/g,' ');
-  for(const m of visible.matchAll(VISIBLE_EMAIL))add(m[0],visible.slice(Math.max(0,m.index-180),m.index+m[0].length+180),'visible_text');
+  for(const m of VISIBLE_EMAIL(visible))add(m[0],visible.slice(Math.max(0,m.index-180),m.index+m[0].length+180),'visible_text');
   // Structured data counts only for the publisher's own domain, and never on a page that asks not to be pitched.
   if(!denied(visible))for(const x of structuredEmails(html,domain))add(x.email,x.context,'structured_data',{ownDomain:true});
   return [...found.values()].sort((a,b)=>b.rank-a.rank||a.email.localeCompare(b.email));
@@ -424,7 +438,7 @@ export class RecipientVerifier{
     while(queue.length&&seen.size<6&&this.now()<deadline){
       const url=queue.shift();if(!url||seen.has(url)||!samePublisher(url,p.domain))continue;seen.add(url);
       const page=await this.page(url,p.domain);if(!page)continue;fetched++;
-      for(const m of cleanPublisherHtml(page.body).matchAll(PAGE_EMAIL)){const e=normalizeEmail(m[0].toLowerCase());if(e&&host(e.split('@')[1])===host(p.domain))published.add(e)}
+      for(const m of PAGE_EMAIL(cleanPublisherHtml(page.body))){const e=normalizeEmail(m[0].toLowerCase());if(e&&host(e.split('@')[1])===host(p.domain))published.add(e)}
       const source=pageKind(url);
       for(const c of extractEditorialCandidates(page.body,page.url,{domain:p.domain,author:p.author||'',source,now:this.now()}))if(!candidates.has(c.email)||candidates.get(c.email).rank<c.rank)candidates.set(c.email,c);
       for(const b of blocks(cleanPublisherHtml(page.body),{names:['a'],attr:HREF,ws:false})){
