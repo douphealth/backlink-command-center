@@ -23,7 +23,7 @@ import {pitchable,pitchableAssets,bestPitchAsset} from './assets.mjs';
 import {gscDemand,dfsDemand} from './demand.mjs';
 import {discoverProspects,requalify,recontact,enrichBrokenLinks,freshQueryCount,noteRejection,QUALIFY_VERSION} from './prospect.mjs';
 import {indexationReport} from './indexation.mjs';
-import {autotune,diagnose,TUNING,dailyEntry,recordDiscovery,paidDiscoveryBreaker,replySignals,inSendWindow,watchdogStatus} from './health.mjs';
+import {autotune,diagnose,TUNING,dailyEntry,recordDiscovery,paidDiscoveryBreaker,replySignals,inSendWindow,watchdogStatus,cycleSources,sourcesWindow} from './health.mjs';
 import {gscClient,monitorIndex,indexReport,searchPerformance} from './searchconsole.mjs';
 import {submitToBing} from './bing.mjs';
 import {PitchWriter,aiProviders} from './pitch.mjs';
@@ -451,7 +451,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     ...(state.index_status?{google_indexed:Object.values(state.index_status).filter(x=>x.class==='indexed').length,google_not_indexed:Object.values(state.index_status).filter(x=>x.class!=='indexed').length}:{})};
   // One entry per UTC day, overwritten by each cycle. A cycle that cannot open the vault keeps the day's last real entry.
   if(f&&vaultOk)history.push(dailyEntry(prevToday,dayBase,{state,newWithEmail:found?.with_email||0,readySendable:outreach?.sendable_now??null,cap:sendCap,
-    verifierUsed:state.email_verifier_usage?.[today]||0,inWindow:!cfg.dryRun&&cfg.outreach.mode==='send'&&!hold&&inSendWindow(state,now)}));
+    verifierUsed:state.email_verifier_usage?.[today]||0,inWindow:!cfg.dryRun&&cfg.outreach.mode==='send'&&!hold&&inSendWindow(state,now),sources:cycleSources(stages)}));
   else if(prevToday)history.push(prevToday);
   else if(f)history.push(dayBase);
   const prospectsByAsset=new Map();for(const p of Object.values(state.prospects))if(p.status!=='rejected')prospectsByAsset.set(p.asset_url,(prospectsByAsset.get(p.asset_url)||0)+1);
@@ -499,6 +499,9 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // their time), and which of our sites are paused.
   if(ownerActions||previous.owner_actions)summary.owner_actions=ownerActions||previous.owner_actions;
   summary.paused_sites=paused??(Array.isArray(previous.paused_sites)?previous.paused_sites.filter(d=>SITES.some(s=>s.domain===d)):[]);
+  // Inflow by source over the last 7 days, from the daily history (counts only): which free and paid sources still find
+  // publishers, qualify them and give an address the send rules accept.
+  summary.sources7d=sourcesWindow(history,{now});
   // The vault's size and format are published (numbers only): the sealed file written this cycle, else the one on disk.
   const sealer=write&&!cfg.dryRun&&vaultOk?vaultSealer(state,cfg.dataKey):null,sealed=sealer?await sealer.seal():null;
   Object.assign(summary.capabilities,{vault_bytes:sealed?sealed.bytes:await stat(P.vault).then(s=>s.size,()=>null),vault_format:vaultFormat(sealed?.box||box),rebuild_required:vaultOk&&!!state.rebuild_required});

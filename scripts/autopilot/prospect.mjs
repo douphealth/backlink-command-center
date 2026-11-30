@@ -144,8 +144,10 @@ export function siteInfoPage(url,title=''){
 }
 
 export function knownDomain(state,site,domain){
-  return !!(state.domains?.[`${site}|${domain}`]||state.suppression?.[domain]||state.contacted?.[domain]);
+  return !!(state.domains?.[`${site}|${domain}`]||state.suppression?.[domain]||state.contacted?.[domain])||ownerSkipped(state,domain);
 }
+/** The owner skipped this publisher from the dashboard (owner-actions.mjs): it is never found again, for any of our sites. */
+const ownerSkipped=(state,domain)=>!!domain&&Object.hasOwn(state.owner_skipped||{},String(domain).toLowerCase());
 
 /* ---------- Lists, roundups and the matched section: what an editor would edit ---------- */
 /** "Best X", "top 10", roundups and resource lists: pages whose job is naming outside resources. */
@@ -534,6 +536,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     if(UGC.test(path)){drop('forum_or_ugc');return false}
     if(state.domains?.[`${site.domain}|${domain}`]&&!(reopen&&reopenable(state,site.domain,domain))){drop('already_evaluated');return false}
     if(state.suppression?.[domain]||state.contacted?.[domain]){drop('contacted_or_suppressed');return false}
+    if(ownerSkipped(state,domain)){drop('owner_skipped');return false}
     if(state.unresolved[domain]){drop('page_unresolvable_recently');return false}
     if(fresh.some(f=>f.domain===domain&&f.site===site.domain)){drop('duplicate_this_run');return false}
     return true;
@@ -625,9 +628,10 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       if(admit(bySite.get(c.site),c.domain,path,dropBy,{reopen:true}))fresh.push(c)}
   }
   // ---- Hacker News search (free, Algolia's public API, no key; see hn.mjs): stories about what each site's pitchable pages cover.
-  // Its own counts (searches, stories, failures) join sources.hn; candidates, qualified and with_email come from the shared tally below. ----
+  // Its own counts (searches, stories, failures) join sources.hn; candidates, qualified and with_email come from the shared tally below.
+  // Sites paused from the dashboard spend none of the 8 searches (their search rotation waits for them). ----
   if(hnQueries>0&&fresh.length<maxNewPerRun*2&&Date.now()<deadline){
-    const hn=await hnCandidates({state,sites,assets:pairPool||assets,fetchImpl,admit:(s,d,p)=>admit(s,d,p,dropBy),queued:fresh,maxQueries:hnQueries,maxCandidates:maxNewPerRun*2-fresh.length,deadline});
+    const hn=await hnCandidates({state,sites,assets:(pairPool||assets).filter(a=>!Object.hasOwn(state.paused_sites||{},a.site)),fetchImpl,admit:(s,d,p)=>admit(s,d,p,dropBy),queued:fresh,maxQueries:hnQueries,maxCandidates:maxNewPerRun*2-fresh.length,deadline});
     fresh.push(...hn.candidates);const {candidates,qualified,with_email,...rest}=hn.stats;Object.assign(src('hn'),rest);
   }
   // Searches get at most 40% of the time left, so their results can still be qualified in this run.

@@ -55,11 +55,44 @@ export const inSendWindow=(state,now=new Date())=>Object.values(state.prospects|
  * The day's history entry: one per UTC day, overwritten by every cycle that day. `base` holds the funnel and
  * the older fields; the outcome fields are counts only. Cycle counters add up over the day's cycles.
  */
-export function dailyEntry(prev,base,{state,newWithEmail=0,readySendable=null,inWindow=false,cap=null,verifierUsed=0}={}){
+export function dailyEntry(prev,base,{state,newWithEmail=0,readySendable=null,inWindow=false,cap=null,verifierUsed=0,sources=null}={}){
   const p=prev?.date===base.date?prev:{},s=sendsOn(state||{},base.date);
+  // Per prospect source (counts only), added up over the day's cycles: what each source found, qualified and gave an address.
+  const bySource=p.sources||sources?addSources(p.sources,sources):null;
   return {...base,first_pitches:s.first_pitches,followups:s.followups,sent:s.sent,verifier_used:Number(verifierUsed)||0,
     new_with_email:(Number(p.new_with_email)||0)+(Number(newWithEmail)||0),ready_sendable:readySendable,
-    cycles:(Number(p.cycles)||0)+1,in_window_cycles:(Number(p.in_window_cycles)||0)+(inWindow?1:0),...(Number.isFinite(cap)?{cap}:{})};
+    cycles:(Number(p.cycles)||0)+1,in_window_cycles:(Number(p.in_window_cycles)||0)+(inWindow?1:0),...(Number.isFinite(cap)?{cap}:{}),...(bySource?{sources:bySource}:{})};
+}
+
+// ---- Inflow by source (public, counts only) ----
+/** Every prospect source, in the order the dashboard lists them (any other source discovery reports is added after these). */
+export const SOURCES=['neighbour','cited','deepdive','hn','search','linkgap','second_look'];
+const SOURCE_FIELDS=['candidates','qualified','with_email'];
+const SOURCE_NAME=/^[a-z][a-z_]{0,23}$/;
+/** Add per-source count rows ({name:{candidates,qualified,with_email}}); unknown fields and odd names are dropped. */
+function addSources(...rows){
+  const out={};
+  for(const r of rows)for(const [k,v] of Object.entries(r&&typeof r==='object'?r:{})){
+    if(!SOURCE_NAME.test(k)||!v||typeof v!=='object')continue;
+    const o=out[k]??={candidates:0,qualified:0,with_email:0};for(const f of SOURCE_FIELDS)o[f]+=Math.max(0,Math.floor(Number(v[f])||0));
+  }
+  return out;
+}
+/**
+ * This cycle's counts per source: discovery's result.sources (neighbour, cited, deepdive, hn, search, linkgap, ...) plus the
+ * second look, which re-checks qualified pages that had no address (candidates: pages re-checked; with_email: addresses found).
+ */
+export function cycleSources(stages={}){
+  const sl=stages.second_look?.result;
+  return addSources(stages.prospects?.result?.sources,sl?{second_look:{candidates:sl.checked,qualified:0,with_email:sl.found}}:null);
+}
+/**
+ * Inflow by source over the last `days` UTC days (today included) from the daily history: {name:{candidates,qualified,with_email}}
+ * with a row for every known source, zero when it found nothing. Days before per-source counts were recorded add nothing.
+ */
+export function sourcesWindow(history,{days=7,now=new Date()}={}){
+  const from=isoDay(now.getTime()-(days-1)*DAY);
+  return addSources(Object.fromEntries(SOURCES.map(k=>[k,{}])),...(history||[]).filter(h=>String(h?.date||'')>=from).map(h=>h.sources));
 }
 /**
  * One record per cycle of what discovery found, last 12 cycles (vault only, counts only).
