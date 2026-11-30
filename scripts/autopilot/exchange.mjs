@@ -16,7 +16,6 @@ import {tokens,normUrl,hostOf,rootDomain,sameSite,fetchPage,links,DAY} from './u
 import {pageIssue,utilityPage} from './indexation.mjs';
 import {contentHtml} from './broken.mjs';
 import {isSuppressed} from './recipient-policy.mjs';
-import {ownerHold} from './owner-actions.mjs';
 
 /** New offers pause while this many promised return links are overdue (the owner catches up first). */
 export const EXCHANGE_PAUSE_AT=3;
@@ -106,13 +105,14 @@ export function relevance(c,{head,ctx,pairs}){
  * Exchange load from the vault: per partner page (every open or fulfilled exchange ever), per partner site (offers and
  * obligations active in the last 30 days, plus every link still owed) and the overdue count. An offer drafted as an answer
  * for the owner to send (p.exchange_draft, replies.mjs) holds its page for as long as the draft may still be sent
- * (STALE_DAYS), and its site for 30 days, so the owner sending it late never puts a page over its cap. A draft of a prospect the
- * owner holds (its site paused, its publisher skipped) holds nothing: no exchange is offered for it while it is held.
+ * (STALE_DAYS), and its site for 30 days, so the owner sending it late never puts a page over its cap. That holds while its
+ * prospect is held too (its site paused, its publisher skipped): no new offer is made for a held prospect, but a draft already in
+ * the owner's Gmail can still be sent, and is reused after a resume (R5E-4).
  */
 export function exchangeTally(state,now=Date.now()){
   const t=ms(now),site=new Map(),page=new Map();let overdue=0;
   for(const p of Object.values(state?.prospects||{})){const x=p?.exchange;
-    if(!x||!ACTIVE.has(x.status)){const d=ownerHold(state,p)?null:p?.exchange_draft,u=normUrl(d?.partner_page||''),c=rootDomain(d?.partner_site||'');
+    if(!x||!ACTIVE.has(x.status)){const d=p?.exchange_draft,u=normUrl(d?.partner_page||''),c=rootDomain(d?.partner_site||'');
       const age=t-Date.parse(d?.at);
       if(d&&!(age>=STALE_DAYS*DAY)){if(u)page.set(u,(page.get(u)||0)+1);if(c&&!(age>=30*DAY))site.set(c,(site.get(c)||0)+1)}
       continue}
@@ -143,7 +143,8 @@ export function publisherFootprint(state,domain,{except=null}={}){
     if(x&&['accepted','their_link_live','fulfilled'].includes(x.status)&&q.site)sites.add(rootDomain(q.site));
     if(x&&ACTIVE.has(x.status)&&x.partner_site)sites.add(rootDomain(x.partner_site));
     if(x&&RUNNING.has(x.status))running=true;
-    if(q.exchange_draft&&!(x&&ACTIVE.has(x.status))&&!ownerHold(state,q)){running=true;if(q.exchange_draft.partner_site)sites.add(rootDomain(q.exchange_draft.partner_site))}
+    // A drafted offer the owner can still send, whether or not its prospect is held now (R5E-4).
+    if(q.exchange_draft&&!(x&&ACTIVE.has(x.status))){running=true;if(q.exchange_draft.partner_site)sites.add(rootDomain(q.exchange_draft.partner_site))}
   }
   return {sites,running};
 }

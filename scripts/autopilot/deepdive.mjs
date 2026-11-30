@@ -168,7 +168,8 @@ export async function deepDive({state,sites,pitchList=()=>[],blocked=()=>false,p
   await pool(list,concurrency,async c=>{
     // A publisher needs at least robots.txt, one sitemap and one page.
     let budget=await reserve();if(!budget)return;
-    const get=async(url,accept,maxBytes,timeout)=>{if(budget<=0||now()>=deadline)return null;budget--;stats.fetches++;return fetchPage(url,{fetchImpl,accept,maxBytes,timeout,redirects:3})};
+    // `allow`: robots.txt, checked by fetchPage before every hop (the URL requested and each redirect), once robots.txt is read.
+    const get=async(url,accept,maxBytes,timeout,allow=null)=>{if(budget<=0||now()>=deadline)return null;budget--;stats.fetches++;return fetchPage(url,{fetchImpl,accept,maxBytes,timeout,redirects:3,allow})};
     try{
       stats.publishers++;
       // RFC 9309 2.5: at least 500 KiB of robots.txt is parsed (parseRobots drops a line cut off at the limit).
@@ -182,22 +183,26 @@ export async function deepDive({state,sites,pitchList=()=>[],blocked=()=>false,p
       const robots=parseRobots(rb.status===200?rb.body:''),origin=(()=>{try{return new URL(rb.url).origin}catch{return `https://${c.domain}`}})();
       robotsOf(state).set(c.domain,robots);
       const here=u=>hostOf(u)===host,allowed=u=>{if(robotsAllows(robots,u))return true;stats.robots_skipped++;return false};
-      const queue=robots.sitemaps.map(u=>normUrl(u)).filter(u=>u&&here(u)).map(u=>({u}));
+      // A sitemap is checked against robots.txt as listed (normUrl drops a trailing '/', which a Disallow may name) and as fetched.
+      const queue=robots.sitemaps.map(raw=>({u:normUrl(raw),raw})).filter(x=>x.u&&here(x.u));
       for(const p of ['/sitemap.xml','/sitemap_index.xml','/wp-sitemap.xml','/post-sitemap.xml'])queue.push({u:origin+p,fallback:true});
       const seen=new Set(),urls=new Map();let read=0,tries=0,starved=false,transient=false;
       // Room is kept for the page fetches: one at least, two once a sitemap was read.
       while(queue.length&&tries<DEEPDIVE.sitemaps&&urls.size<DEEPDIVE.urls){
         if(budget<(read?1+DEEPDIVE.picks:2)){starved=!urls.size;break}
-        const {u,fallback}=queue.shift();
+        const {u,raw,fallback}=queue.shift();
         if(seen.has(u)||(fallback&&read)||/\.gz$/i.test(u))continue;seen.add(u); // compressed sitemaps are not read
-        if(!allowed(u))continue;
-        tries++;const res=await get(u,'application/xml,text/xml',1_000_000,10000);if(!res)return;
+        if(raw&&raw!==u&&!allowed(raw)||!allowed(u))continue;
+        tries++;const res=await get(u,'application/xml,text/xml',1_000_000,10000,x=>robotsAllows(robots,x));if(!res)return;
+        // Redirected into a path robots.txt disallows: not requested (R5E-7).
+        if(res.error==='robots_disallowed'){stats.robots_skipped++;continue}
         if(res.status===0||res.status===429||res.status>=500)transient=true; // a passing failure, not the publisher's answer
         const map=res.status===200?sitemapEntries(res.body):null;if(!map)continue;
         read++;stats.sitemaps++;
         if(map.index){
+          const rawLoc=new Map(map.locs.map(x=>[normUrl(x.loc),String(x.loc||'').trim()]));
           const kids=map.locs.map(x=>normUrl(x.loc)).filter(x=>x&&here(x)&&!SKIP_MAP.test(x)&&!seen.has(x)).sort((a,b)=>mapRank(b)-mapRank(a));
-          queue.unshift(...kids.slice(0,20).map(x=>({u:x})));continue;
+          queue.unshift(...kids.slice(0,20).map(x=>({u:x,raw:rawLoc.get(x)})));continue;
         }
         for(const x of map.locs){if(urls.size>=DEEPDIVE.urls)break;const v=normUrl(x.loc),raw=String(x.loc||'').trim();let path='';try{path=new URL(v).pathname}catch{continue}
           // The URL as listed is kept (normUrl drops a trailing '/', which a Disallow may name): it is checked and fetched as is.

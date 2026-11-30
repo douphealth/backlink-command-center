@@ -39,14 +39,16 @@ test('E2E4-1: a paused site and a skipped publisher get the questions-only draft
   assert.deepEqual(r.drafts.map(b=>/separate site I run/.test(b)),[false,false,true],'one offer only: the control prospect');
 });
 
-test('E2E4-1: a held prospect\'s old draft no longer holds the partner page or blocks the publisher',()=>{
+// Review 5 (R5E-4) reversed the second half of E2E4-1: a draft already in the owner's Gmail can still be sent, and is reused after
+// a resume, so it keeps its page and its publisher reserved while its prospect is held (no new offer is made for it either way).
+test('E2E4-1 / R5E-4: a held prospect\'s old draft still holds the partner page and the publisher (it can still be sent)',()=>{
   const p=asker('h',{site:'plantastichaven.com'});p.exchange_draft=offer(p,ago(1));
   const state=base({prospects:{h:p}});
   assert.equal(exchangeTally(state).page.size,1,'while not held, the draft holds its page');
   assert.equal(publisherFootprint(state,'h.example').running,true);
   state.paused_sites={'plantastichaven.com':iso()};
-  assert.equal(exchangeTally(state).page.size,0);assert.equal(exchangeTally(state).site.size,0);
-  assert.equal(publisherFootprint(state,'h.example').running,false);
+  assert.equal(exchangeTally(state).page.size,1);assert.equal(exchangeTally(state).site.size,1);
+  assert.equal(publisherFootprint(state,'h.example').running,true);
 });
 
 test('S9: an earlier answer draft\'s offer is not reused once its partner site is paused; a partner is picked afresh',async()=>{

@@ -497,16 +497,23 @@ export async function reconcileSent({state,imap,days=90,index=null,now=()=>Date.
   const t=Date.parse(m.at),id=String(m.message_id||m.messageId||'');if(Number.isFinite(t)&&(!/<lf-/.test(id)||draftIds.has(id.match(/<lf-[^>]+>/)?.[0])))(ownBy.get(e)||ownBy.set(e,[]).get(e)).push(t)}
  // An exchange offer saved as an answer draft is on record once the owner has sent that draft (its id is in Sent).
  const sentById=new Map();for(const m of sent){const id=String(m?.message_id||m?.messageId||'').match(/<lf-[^>]+>/)?.[0],t=Date.parse(m?.at);if(id&&Number.isFinite(t))sentById.set(id,t)}
- // Mail Autopilot already has on record (a pitch, follow-up or automatic answer in some prospect's history): a Sent-folder
- // message that matches one, by our message id or by address and time (within 15 minutes), is not restored again on a sibling
- // prospect (the same address found for another of our sites), so one email is never counted twice.
- const recorded=[],recordedIds=new Set();
+ // Each Sent-folder message belongs to one prospect, so one email is never counted twice (R5E-2). By our own <lf-...> id: the
+ // prospect whose history holds it (a pitch, follow-up or answer, sent or saved as a draft: a draft the owner sends belongs to
+ // the prospect that drafted it), or the prospect it was restored on earlier in this pass. Mail without an id of ours (sent by
+ // hand, or recorded before ids were) matches a record by address and time (within 15 minutes); a message with its own id that
+ // is on record nowhere is a distinct email, never merged into a sibling's by that window (R5E-5).
+ const lfId=m=>String(m?.message_id||m?.messageId||'').match(/<lf-[^>]+>/)?.[0]||'';
+ const idOwner=new Map(),recorded=[];
  for(const q of Object.values(state.prospects||{}))for(const h of q?.history||[]){
-  if(h?.reconciled||!h?.to||!(['initial','followup'].includes(h.type)?h.mode!=='draft':h.type==='answer'&&h.via==='send'))continue;
-  const e=normalizeEmail(String(h.to).toLowerCase()),t=Date.parse(h.at);if(e&&Number.isFinite(t))recorded.push([e,t,q]);if(h.message_id)recordedIds.add(h.message_id)}
+  const id=String(h?.message_id||'').match(/<lf-[^>]+>/)?.[0]||'';
+  if(id&&['initial','followup','answer'].includes(h.type)&&!idOwner.has(id))idOwner.set(id,q);
+  // A pitch restored here earlier (reconciled) is that prospect's claim on the message, so it counts too.
+  if(!h?.to||!(['initial','followup'].includes(h.type)?h.mode!=='draft':h.type==='answer'&&h.via==='send'))continue;
+  const e=normalizeEmail(String(h.to).toLowerCase()),t=Date.parse(h.at);if(e&&Number.isFinite(t))recorded.push([e,t,q,id])}
  const sentFor=new Map();for(const m of sent){const e=normalizeEmail(m.to);if(e)(sentFor.get(e)||sentFor.set(e,[]).get(e)).push(m)}
- const onRecordElsewhere=(m,p)=>{const id=String(m?.message_id||m?.messageId||'').match(/<lf-[^>]+>/)?.[0],e=normalizeEmail(m.to),t=Date.parse(m.at)||Date.now();
-  return !!id&&recordedIds.has(id)&&!(p.history||[]).some(h=>h.message_id===id)||recorded.some(([re,rt,q])=>q!==p&&re===e&&Math.abs(rt-t)<15*60e3)};
+ const onRecordElsewhere=(m,p)=>{const id=lfId(m),e=normalizeEmail(m.to),t=Date.parse(m.at)||Date.now();
+  if(id&&idOwner.has(id))return idOwner.get(id)!==p;
+  return recorded.some(([re,rt,q,rid])=>q!==p&&re===e&&Math.abs(rt-t)<15*60e3&&!(id&&rid))};
  let answered=0;
  for(const p of Object.values(state.prospects||{})){
   const offerSent=sentById.get(p.exchange_draft?.message_id);
@@ -525,11 +532,16 @@ export async function reconcileSent({state,imap,days=90,index=null,now=()=>Date.
   if(!(p.history||[]).some(h=>h.type==='initial'&&h.mode!=='draft')){
    // Only mail on record nowhere is restored as this prospect's pitch. Mail already recorded on a sibling prospect is that
    // prospect's email: this one is only marked contacted (below), and a ready one never emails the address again.
-   const mine=[...addrs].flatMap(e=>sentFor.get(e)||[]).filter(m=>!onRecordElsewhere(m,p)).map(m=>Date.parse(m.at)||Date.now()).sort((a,b)=>a-b);
+   const when=m=>Date.parse(m.at)||Date.now();
+   const mine=[...addrs].flatMap(e=>sentFor.get(e)||[]).filter(m=>!onRecordElsewhere(m,p)).sort((a,b)=>when(a)-when(b));
    if(mine.length){
-    (p.history??=[]).push({type:'initial',at:new Date(mine[0]).toISOString(),to:normalizeEmail(p.email||'')||[...addrs][0],mode:'send',reconciled:true});
+    const m=mine[0],t=when(m),to=normalizeEmail(p.email||'')||[...addrs][0];
+    const id=lfId(m);
+    (p.history??=[]).push({type:'initial',at:new Date(t).toISOString(),to,mode:'send',reconciled:true,...(id?{message_id:id}:{})});
     if(['ready','drafted','contact_form','no_contact'].includes(p.status))p.status='sent';
-    p.next_link_check??=new Date(mine[0]+5*DAY).toISOString();stats.restored++;
+    p.next_link_check??=new Date(t+5*DAY).toISOString();stats.restored++;
+    // That message is now this prospect's: a sibling for the same address sees it on record elsewhere.
+    if(id)idOwner.set(id,p);recorded.push([normalizeEmail(m.to),t,p,id]);
    }else if(p.status==='ready'){p.status='skipped_duplicate';p.skip_reason='This address was already emailed';stats.already_on_record=(stats.already_on_record||0)+1}
   }
   if(!(Date.parse(state.contacted[p.domain])>=times.at(-1)))state.contacted[p.domain]=last;

@@ -401,11 +401,11 @@ tr.st-paused>td{background:var(--warn-bg)}.st-bad{color:var(--bad)}.st-queued{fo
   .hero-fact dt{font-size:9.5px;letter-spacing:.4px}.hero-fact dd{margin:0}.hero-fact strong{display:inline;font-size:13.5px}.hero-fact small,.hero-fact .hero-meter{display:none}
   .hero-gh{margin-top:8px;font-size:12px}.hero-next{margin-top:6px}.hero:after{display:none}
 }
-/* Phones clamp a quoted reply to 3 lines on the text itself (the quote box keeps its padding, so no line is cut through), and
-   "Show the whole reply" opens it: a fee amount is never out of reach. */
-.td-more{display:none}
-@media(max-width:760px){.td-quote-text{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.td-quote.td-quote-open .td-quote-text{display:block;-webkit-line-clamp:unset;overflow:visible}
-  .td-more{display:inline-block;align-self:flex-start;margin:0 0 2px;padding:4px 0;font-size:12.5px;font-weight:700;color:var(--link);text-decoration:underline;background:none;border:0;min-height:28px}
+/* A quoted reply (all Autopilot stored of it) is clamped on the text itself (the quote box keeps its padding, so no line is cut
+   through): 4 lines, 3 on phones. "Show the whole reply" opens it, and is shown only where the clamp hides something. */
+.td-quote-text{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}.td-quote.td-quote-open .td-quote-text{display:block;-webkit-line-clamp:unset;overflow:visible}
+.td-more{display:inline-block;align-self:flex-start;margin:0 0 2px;padding:4px 0;font-size:12.5px;font-weight:700;color:var(--link);text-decoration:underline;background:none;border:0;min-height:28px}
+@media(max-width:760px){.td-quote-text{-webkit-line-clamp:3}
   .td-panel .panel-head p{font-size:12.5px}}
 .ap-check.done>span{background:var(--good-bg);color:var(--good)}.ap-check:not(.done)>span{background:var(--bad-bg);color:var(--bad)}
 /* Review 4: dark-mode contrast of the Settings token steps and the vault help (theme tokens, not light-mode inks); a queued
@@ -417,3 +417,6 @@ tr.st-paused>td{background:var(--warn-bg)}.st-bad{color:var(--bad)}.st-queued{fo
 .hero-log{display:inline-block;text-decoration:underline;margin-right:14px}
 /* Phones: the prospects table stacks into cards like the Sites table, so status and "Never contact" need no sideways scroll. */
 @media(max-width:760px){.ap-prospects td small{white-space:normal;max-width:none}.ap-prospects tr{border-color:var(--line2)}}
+/* Review 5: the field labels of stacked tables (Prospects, Sites, Exchanges on phones) use the theme's muted ink: 4.5:1 or better
+   on the card in light and dark mode (the fixed #919ba6 above was 2.8:1 on white). */
+.ap-stack td[data-th]::before{color:var(--muted)}

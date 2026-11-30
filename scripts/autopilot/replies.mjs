@@ -224,6 +224,8 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
     :!(state.reply_health?.status==='ok'&&fresh(state.reply_health.checked_at,t()))?'reply_scan_not_current':!fresh(state.sent_reconciled_at,t())?'sent_check_not_current'
     :typeof mailer.send!=='function'||typeof mailer.authorizeRecipient!=='function'?'transport_cannot_verify':null;
   let sendStopped=mode==='send'&&!!sendWhy,draftErrors=0,handled=0,autoSent=0;
+  // Our sites failing right now (config.failingSites, from indexation): never promised as C in an automatic answer.
+  const failing=new Set([...(config.failingSites||[])].map(bareHost));
   for(const p of Object.values(state.prospects||{})){
     if(!p.awaiting_us)continue;
     if(t()>deadline||handled>=maxAnswers)break;
@@ -294,8 +296,12 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
       // text (a price, a date, a count) is something the owner should read first.
       const digits=/\d/.test(String(reply.excerpt||'').replace(/https?:\/\/\S+/g,' '));
       // A 3-way confirmation passes the same gates: only the link back we offered ourselves no longer counts as a condition.
-      // A paused site, or a publisher the owner skipped on the dashboard, gets a draft only (and no verification credit).
-      why=sendStopped?(sendWhy||'sending_stopped'):ownerHold(state,p)||(conditional?'needs_owner':kind==='question'||kind==='exchange_question'||reply.question?'question':!theirId?'no_thread_id'
+      // A paused site, or a publisher the owner skipped on the dashboard, gets a draft only (and no verification credit). So
+      // does an answer whose offer names a partner site C the owner paused, or one failing right now: an automatic email never
+      // commits such a site to a return link (the owner decides in the draft, as for a follow-up that does not restate it).
+      const c=offer?bareHost(offer.partner_site):'';
+      why=sendStopped?(sendWhy||'sending_stopped'):ownerHold(state,p)||(c&&Object.hasOwn(state.paused_sites||{},c)?'partner_paused':c&&failing.has(c)?'partner_failing'
+        :conditional?'needs_owner':kind==='question'||kind==='exchange_question'||reply.question?'question':!theirId?'no_thread_id'
         :to!==normalizeEmail(String(p.email||'').toLowerCase())?'different_address':p.duplicate_sent?'duplicate_guard':!name?'no_sender_name'
         :autoSent>=maxAutoSends?'cycle_limit':(p.history||[]).some(h=>h.type==='answer'&&h.via==='send')?'one_automatic_answer'
         :!['positive','exchange'].includes(kind)||reply.sentiment!=='positive'||reread!=='positive'?'not_positive':digits?'contains_numbers'

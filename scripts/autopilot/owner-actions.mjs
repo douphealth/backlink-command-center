@@ -1,13 +1,14 @@
 /**
  * Owner actions: remote control from the dashboard. The dashboard starts autopilot.yml with the workflow_dispatch input
  * `owner_actions`, a JSON array of at most MAX_OWNER_ACTIONS items:
- *   {t:<prospect token>, a:'decided'|'skip'|'form_sent'|'form_skip'|'link_placed', at?}  or  {site:<one of our domains>, a:'pause_site'|'resume_site', at?}
+ *   {t:<prospect token>, a:'decided'|'skip'|'form_sent'|'form_skip'|'link_placed', at?, seen?}  or  {site:<one of our domains>, a:'pause_site'|'resume_site', at?}
  * run.mjs applies them right after the vault opens, before any stage. The input is public (visible in the Actions UI and the
  * run log). A prospect id is NOT opaque (an unsalted hash of our site and the publisher's page URL, so anyone can confirm a
  * guessed page), so the dashboard sends a token instead: HMAC-SHA256(LINKFORGE_DATA_KEY, 'linkforge-owner-action|'+id), the
  * first 16 hex characters, which only the vault key can map back (ownerActionToken). `{id}` items from an older dashboard are
  * still read. `at` is when the owner tapped (ISO): an action older than the state it would change is not applied
- * ('superseded'): a pause or resume older than the site's last applied one, a "decided" older than the publisher's last reply.
+ * ('superseded'): a pause or resume older than the site's last applied one, a "decided" older than the publisher's last reply
+ * as the dashboard showed it. `seen` (a "decided" only): the generated_at of the published data the dashboard showed.
  * Nothing here logs or returns ids, tokens or domains.
  *  - decided     the owner settled a reply that waited for them: owner_decided_at/owner_decision, awaiting_us cleared
  *                (needs_owner stays as history).
@@ -113,11 +114,14 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
     if(typeof pid!=='string'||!own(state.prospects,pid)||!state.prospects[pid]||typeof state.prospects[pid]!=='object'){reject('unknown_id');return}
     const p=state.prospects[pid];
     if(a==='decided'){
-      // A reply that reached Autopilot after the owner's tap is one they have not seen, so not one they settled: compared with
-      // when Autopilot recorded it (the history's `at`), not when it was written (last_reply_at is the Date header), so a reply
-      // written before the tap but read after it, by the cycle running at the time or a resent dispatch, is not settled unseen.
-      const seen=Math.max(Date.parse(p.last_reply_at||'')||0,...(p.history||[]).filter(h=>h?.type==='reply').map(h=>Date.parse(h.at||'')||0));
-      if(seen>Date.parse(tapped(x))){reject('superseded');return}
+      // A reply that reached the dashboard after the owner's tap is one they have not seen, so not one they settled. A reply
+      // reaches it when the cycle that read it publishes (`shown_at`, markRepliesShown), not when it was read (`at`, mid-cycle)
+      // or written (last_reply_at is the Date header): a reply read by the cycle running when the owner tapped, or written before
+      // the tap and read after it, is not settled unseen (R5E-3). The dashboard also says which published data it showed
+      // (`seen`): a reply published after that was not on the owner's screen, whenever the tap was.
+      const shown=Math.max(Date.parse(p.last_reply_at||'')||0,...(p.history||[]).filter(h=>h?.type==='reply').map(h=>Date.parse(h.shown_at||h.at||'')||0));
+      const ref=Math.min(Date.parse(tapped(x)),Date.parse(typeof x.seen==='string'?x.seen:'')||Infinity);
+      if(shown>ref){reject('superseded');return}
       let changed=false;
       if(!p.owner_decided_at){p.owner_decided_at=at;p.owner_decision='dashboard';changed=true}
       if(p.awaiting_us!==false){p.awaiting_us=false;changed=true}
@@ -158,6 +162,15 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
     p.exchange.verify_now=true;p.exchange.owner_placed_at=tapped(x);return ok(a,true);
   });
   return done();
+}
+/**
+ * Stamp the replies read by this cycle (read at or after `since`, its start) with when they reach the dashboard: `at`, the
+ * generated_at of the summary published with them (run.mjs calls this right before the vault is sealed). "decided" compares the
+ * owner's tap with it. A reply stored before stamps existed keeps its read time (it reached the dashboard long ago).
+ */
+export function markRepliesShown(state,at,{since=''}={}){
+  const from=Date.parse(since)||0;
+  for(const p of Object.values(state?.prospects||{}))for(const h of p?.history||[])if(h?.type==='reply'&&!h.shown_at&&!(Date.parse(h.at||'')<from))h.shown_at=at;
 }
 /** Our paused site domains (public: they are our own sites), only those still in the portfolio. */
 export function pausedSites(state,{sites=SITES}={}){

@@ -43,15 +43,19 @@ async function gh(path,{method='GET',body,auth=true}={}){
   return data;
 }
 
-/** Workflow state + latest run. Works without a token (public repo), with rate limits. */
+/**
+ * Workflow state + latest run. Works without a token (public repo), with rate limits. The newest few runs are read: a run is
+ * `running` while any of them has not finished, not only the newest (a newer run Stop cancelled must not hide an older cycle
+ * that is still sending); `run` is then the live one, else the newest.
+ */
 export async function status(){
   // Read-only on a public repo: fall back to anonymous if the saved token is rejected.
   const read=path=>gh(path).catch(e=>e.status===401?gh(path,{auth:false}):Promise.reject(e));
-  const [wf,runs]=await Promise.all([read(`/repos/${REPO}/actions/workflows/${WORKFLOW}`),read(`/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?per_page=1`)]);
-  const r=runs.workflow_runs?.[0]||null;
+  const [wf,runs]=await Promise.all([read(`/repos/${REPO}/actions/workflows/${WORKFLOW}`),read(`/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?per_page=5`)]);
+  const list=(runs.workflow_runs||[]).filter(Boolean),live=list.find(x=>LIVE_RUN_STATUSES.includes(x.status)),r=live||list[0]||null;
   return {enabled:wf.state==='active',state:wf.state,
     run:r&&{status:r.status,conclusion:r.conclusion,url:r.html_url,started:r.run_started_at||r.created_at,updated:r.updated_at||null,event:r.event,id:r.id},
-    running:!!r&&['queued','in_progress','waiting','pending','requested'].includes(r.status)};
+    running:!!live};
 }
 /**
  * Starts a cycle. Only ▶ Run passes `enable` (the owner's explicit choice): it switches the schedule back on (Stop turned it
@@ -71,8 +75,9 @@ export async function run({pending=null,key='',enable=false}={}){
 }
 /**
  * Remote control: start a cycle that first applies the owner's actions (scripts/autopilot/owner-actions.mjs).
- * `list`: up to 50 of {id:<prospect id>,a:'decided'|'skip'|'form_sent'|'form_skip'|'link_placed',at?} or
- * {site:<one of our domains>,a:'pause_site'|'resume_site',at?} (`at`: when the owner tapped). The input is public in the
+ * `list`: up to 50 of {id:<prospect id>,a:'decided'|'skip'|'form_sent'|'form_skip'|'link_placed',at?,seen?} or
+ * {site:<one of our domains>,a:'pause_site'|'resume_site',at?} (`at`: when the owner tapped; `seen`, a "decided" only: the
+ * generated_at of the published data the dashboard showed, so a reply published after it is never settled). The input is public in the
  * Actions UI and the run log, and a prospect id is not opaque (an unsalted hash of our site and the publisher's page, which
  * anyone can recompute from a backlink list), so a prospect is sent as a token keyed with the vault key (`key`, the
  * LINKFORGE_DATA_KEY this browser unlocked the vault with): only the run, which holds the same key, maps it back. Our own
@@ -87,7 +92,8 @@ export function ownerActionList(list){
   const out=[],seen=new Set();
   for(const x of list){
     const a=String(x?.a||''),t=Date.parse(typeof x?.at==='string'?x.at:''),when=Number.isFinite(t)?{at:new Date(t).toISOString()}:{};let item;
-    if(OWNER_ACTIONS.has(a)&&/^[a-z0-9_-]{1,40}$/i.test(String(x?.id??'')))item={id:String(x.id),a,...when};
+    const v=Date.parse(typeof x?.seen==='string'?x.seen:''),shown=a==='decided'&&Number.isFinite(v)?{seen:new Date(v).toISOString()}:{};
+    if(OWNER_ACTIONS.has(a)&&/^[a-z0-9_-]{1,40}$/i.test(String(x?.id??'')))item={id:String(x.id),a,...when,...shown};
     else if(SITE_ACTIONS.has(a)&&/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(String(x?.site??'')))item={site:String(x.site),a,...when};
     else throw Error('One of the actions is not one Autopilot knows; nothing was sent.');
     const k=JSON.stringify(item);if(!seen.has(k)){seen.add(k);out.push(item)}
@@ -115,7 +121,7 @@ export async function ownerActionPayload(list,{key='',skipLocked=false}={}){
   for(const x of ownerActionList(list)){
     if(x.site){out.push(x);sent.push(x);continue}
     if(!key){if(skipLocked)continue;throw Error('Unlock the vault on this device to send a prospect action; nothing was sent.')}
-    out.push({t:await ownerToken(key,x.id),a:x.a,...(x.at?{at:x.at}:{})});sent.push(x);
+    out.push({t:await ownerToken(key,x.id),a:x.a,...(x.at?{at:x.at}:{}),...(x.seen?{seen:x.seen}:{})});sent.push(x);
   }
   const input=JSON.stringify(out);
   return {items:out,input,digest:await inputDigest(input),sent};
@@ -136,21 +142,33 @@ export const LIVE_RUN_STATUSES=['in_progress','queued','pending','waiting','requ
  * as the running cycle is cancelled. So every live status is listed and cancelled, then once more after `settle` ms (a pending
  * run can turn queued or in_progress while the first cancels take effect). The workflow's "Is a cycle due?" step is the second
  * guard: a run that starts while the workflow is not active does nothing.
+ * A cancel GitHub did not accept (a server error, a dropped connection, a rate limit; 409 means it had already finished) is
+ * remembered: if that run is still live after the second sweep, this throws, so the owner is never told Autopilot stopped
+ * while a cycle may still be sending (R5C-3). Every error thrown after the disable carries `scheduleOff: true`.
  */
 export async function stop({settle=1500}={}){
   await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/disable`,{method:'PUT'});
-  let listed=0,failed=null;
+  let listed=0,failed=null;const refused=new Map();
+  const list=async st=>{try{const runs=await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?status=${st}&per_page=30`);listed++;return runs.workflow_runs||[]}catch(e){failed??=e;return null}};
   const sweep=async()=>{
     for(const st of LIVE_RUN_STATUSES){
-      let runs;try{runs=await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?status=${st}&per_page=30`);listed++}catch(e){failed??=e;continue}
-      for(const r of runs.workflow_runs||[])if(r?.id&&r.status!=='completed')await gh(`/repos/${REPO}/actions/runs/${r.id}/cancel`,{method:'POST'}).catch(()=>{});
+      for(const r of await list(st)||[])if(r?.id&&r.status!=='completed')
+        await gh(`/repos/${REPO}/actions/runs/${r.id}/cancel`,{method:'POST'}).then(()=>refused.delete(r.id),e=>{if(e.status===409)refused.delete(r.id);else refused.set(r.id,e)});
     }
   };
   await sweep();
   if(settle>0)await new Promise(r=>setTimeout(r,settle));
   await sweep();
+  const off=(msg,e)=>Object.assign(Error(msg),{status:e?.status,scheduleOff:true});
   // The schedule is off either way; say so if GitHub never listed the runs to cancel.
-  if(!listed&&failed)throw Object.assign(Error(`Autopilot's schedule is stopped, but GitHub did not list the runs to cancel (${failed.message}). Press Stop again in a moment.`),{status:failed.status});
+  if(!listed&&failed)throw off(`Autopilot's schedule is stopped, but GitHub did not list the runs to cancel (${failed.message}). Press Stop again in a moment.`,failed);
+  if(refused.size){
+    // Is a run whose cancel GitHub refused still live? A listing that fails here cannot say no, so it counts as live.
+    const live=new Set();let unknown=false;
+    for(const st of LIVE_RUN_STATUSES){const runs=await list(st);if(!runs)unknown=true;else for(const r of runs)if(r?.id&&r.status!=='completed')live.add(r.id)}
+    const still=[...refused.keys()].filter(id=>unknown||live.has(id));
+    if(still.length)throw off(`The schedule is stopped, but run #${still.join(', #')} could not be cancelled and may still be sending: press Stop again.`,refused.get(still[0]));
+  }
 }
 /**
  * Check what the saved token can actually do, permission by permission, so the

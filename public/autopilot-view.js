@@ -110,9 +110,13 @@ async function refreshControl({force=false}={}){
 function schedulePoll(){
   clearTimeout(pollTimer);
   const live=ui.control?.running||Date.now()<ui.settleUntil;
-  if(!live||ui.showConnect||!reloadView)return;
+  // An action kept while Autopilot was stopped (or a lost dispatch) goes out by itself once GitHub shows Autopilot on and idle
+  // (autoResend): an open page looks again every minute for it, or once a rate limit has reset (R5C-5).
+  const waiting=!live&&!!control.token.get()&&resendDue(PENDING.get());
+  if(!(live||waiting)||ui.showConnect||!reloadView)return;
+  const ms=waiting?Math.max(60000,(ui.ghWaitUntil||0)-Date.now()):control.token.get()?15000:60000;
   // Any hash that is not another view keeps refreshing (the skip link leaves #main behind).
-  pollTimer=setTimeout(()=>{if(['','#','#autopilot','#main'].includes(location.hash))reloadView()},control.token.get()?15000:60000);
+  pollTimer=setTimeout(()=>{if(['','#','#autopilot','#main'].includes(location.hash))reloadView()},ms);
 }
 
 export async function renderAutopilot(h){
@@ -129,11 +133,14 @@ export async function renderAutopilot(h){
     // A freshly created key keeps retrying until the run that re-seals the vault has deployed.
     if(stale||(!ui.vault&&(!ui.error||ui.pendingVault))){
       const box=await fetchJson('/data/vault.json').catch(()=>null);
-      if(box&&!(stale&&box.sealed_at&&box.sealed_at===ui.vaultSealed)){
-        try{ui.vault=await openVault(box,key);ui.vaultSealed=box.sealed_at||'';ui.pendingVault=false;ui.error=''}
+      // `vaultAt`: the published data the vault on screen belongs to ("Mark handled" says so). It moves on only once that data
+      // is here: opened again, or the same sealed file (nothing in it changed); a failed read leaves it, and is retried.
+      let here=!!box&&stale&&!!box.sealed_at&&box.sealed_at===ui.vaultSealed;
+      if(box&&!here){
+        try{ui.vault=await openVault(box,key);ui.vaultSealed=box.sealed_at||'';ui.pendingVault=false;ui.error='';here=true}
         catch{if(!stale){ui.pendingVault=vaultResetAt.get()>(box.sealed_at||'');if(ui.pendingVault)ui.settleUntil=Math.max(ui.settleUntil,Date.now()+60000);ui.error=ui.pendingVault?'New vault key saved. It unlocks automatically once the next Autopilot run finishes.':'That key does not unlock this vault. Check you pasted the vault key (not the GitHub token), or create a new vault key.'}}
       }
-      if(ui.vault)ui.vaultAt=s.generated_at;
+      if(ui.vault&&here)ui.vaultAt=s.generated_at;
     }
   }
   const now=Date.now(),c=s.capabilities||{},f=s.funnel||{},t=s.totals||{};
@@ -152,7 +159,7 @@ export async function renderAutopilot(h){
   const token=!!control.token.get(),tokenProblem=token&&!!ui.diag&&!ui.diag.unknown&&!control.diagnosisOk(ui.diag);
   const vp=ui.vault?Object.values(ui.vault.prospects||{}):null,pasted=vp&&!token?prunePasted(vp):{};
   const marks=pendingMarks(vp,s,now,ui.control);
-  const stopped=!!ui.control&&!ui.control.error&&ui.control.enabled===false;
+  const stopped=!!ui.control&&!ui.control.error&&ui.control.enabled===false,keptAt=keptState(ui.control,{token,diagOk:control.diagnosisOk(ui.diag)});
   // Contact-form messages for a paused site or a publisher the owner skipped are held, not offered.
   const held={paused:Array.isArray(s.paused_sites)?s.paused_sites:[],skipped:ui.vault?.owner_skipped||null};
   const todo=todoItems(s,{prospects:vp,pending:marks,pasted,now,tokenProblem,held,brave:(s.setup||[]).some(x=>/BRAVE/.test(x.key)&&x.done)});
@@ -206,12 +213,12 @@ export async function renderAutopilot(h){
   const bestPanel=`<div class="ap-gap">${panel('Best URLs to promote','Linkability × real search demand; templated duplicates and thin pages are demoted',best.length?table(['#','URL & why','Score','Internal links','Prospects'],best):empty('No promotable URLs yet','The next crawl will rank your pages.'))}</div>`;
   const internalPanel=`<div class="ap-gap">${panel('Internal link plan','Add these links on your own pages: highest-ROI, zero-cost ranking boost',internal.length?table(['On this page','Add anchor','Linking to'],internal):empty('No internal gaps found','Your best URLs are already well linked.'))}</div>`;
   const winsPanel=`<div class="ap-gap">${panel('Backlinks','Won after outreach, or already linking to you (verified on the live page). Publishers in a 3-way exchange are listed only under Prospects > Exchanges (vault)',wins.length?table(['Publisher','Page','Links to','Status','Found'],wins):empty('No verified backlinks yet','Pitched pages are re-checked every 4 days for 150 days.'))}</div>`;
-  const today=`<div class="today-grid"><div class="today-main">${todoPanel(todo,h,{vaultOpen:!!vp,token,lastActions:s.owner_actions,marks,now,unlockError:ui.error,stopped})}</div>
+  const today=`<div class="today-grid"><div class="today-main">${todoPanel(todo,h,{vaultOpen:!!vp,token,lastActions:s.owner_actions,marks,now,unlockError:ui.error,stopped,keptAt})}</div>
     <div class="today-side">${progressPanel(s,h,{now})}${pipelinePanel(s,h,{now})}</div></div>`+engineRoom(s,h,{tasks:ny,control:ui.control,open:!!ui.open.engine});
   return `<h1 class="sr-only">Autopilot</h1>`+hero+msgs+banner+setup+attention+tabBar+
     pane('overview',today)+
-    pane('prospects',`<div class="ap-gap ap-anchor" id="ap-private">${privatePanel(h,s,ny,marks)}</div>`+(vp?`<div class="ap-gap ap-anchor" id="ap-exchanges">${exchangesPanel(vp,h)}</div><div class="ap-gap ap-anchor" id="ap-forms">${formsPanel(vp,h,pasted,marks,{token,held})}</div>`:'')+winsPanel)+
-    pane('sites',sitesPanel(sites,h,{vaultOpen:!!vp,token,s}))+
+    pane('prospects',`<div class="ap-gap ap-anchor" id="ap-private">${privatePanel(h,s,ny,marks,keptAt)}</div>`+(vp?`<div class="ap-gap ap-anchor" id="ap-exchanges">${exchangesPanel(vp,h)}</div><div class="ap-gap ap-anchor" id="ap-forms">${formsPanel(vp,h,pasted,marks,{token,held,keptAt})}</div>`:'')+winsPanel)+
+    pane('sites',sitesPanel(sites,h,{vaultOpen:!!vp,token,s,keptAt}))+
     pane('pages',bestPanel+internalPanel)+
     pane('index',ixPanel+spPanel+giPanel+bgLine)+
     pane('learning',`<div class="ap-gap">${workingPanel(s,h)}</div>`+learningPanel(h,s));
@@ -239,6 +246,9 @@ const ALERT_TITLE={sender_identity_incomplete:'Add your postal address for the e
 /** Engine texts from before the Settings panel was renamed say "⚙ Connect"; the page has no control by that name. */
 const named=t=>String(t||'').replace(/⚙ Connect\b/g,'⚙ Settings');
 const FUNDING_CODES=new Set(['dataforseo_funds','dataforseo_low','prospect_inflow_low','paid_discovery_dead']);
+/** Run conclusions that are not a failure; any other one (failure, timed_out, startup_failure, action_required...) is. */
+const RUN_OK=new Set(['success','cancelled','skipped','neutral']);
+const RUN_SAID={failure:'It failed',timed_out:'It timed out',startup_failure:'It could not start: the workflow file has an error',action_required:'It waits for approval in GitHub',stale:'GitHub marked it stale'};
 
 /**
  * The status hero, from the published summary alone (correct with no token and while GitHub rate-limits): how long ago the
@@ -251,9 +261,11 @@ export function heroStatus(s,{control=null,now=Date.now(),todo=0,next=null,when=
   const ctl=control&&!control.error?control:null;
   const st=Object.values(s?.stages||{}),failed=st.filter(x=>x?.ok===false).length,ran=st.filter(x=>x?.ok===true).length;
   const faults=(s?.attention||[]).filter(a=>a?.level==='action'&&!OWNER_CODES.has(a.code)&&!FUNDING_CODES.has(a.code)).length,problems=failed+faults;
-  // GitHub's own verdict on the latest run (read anonymously too): a run that started after this summary and failed published
-  // nothing, so the summary is not the latest word. Every run failing looks like a stale summary otherwise (UX4-4).
-  const runAt=Date.parse(ctl?.run?.started||''),failedRun=!!ctl&&!ctl.running&&ctl.enabled!==false&&ctl.run?.conclusion==='failure'&&Number.isFinite(runAt)&&!(runAt<=at);
+  // GitHub's own verdict on the latest run (read anonymously too): a run that started after this summary and did not succeed
+  // (failed, timed out, could not start...) published nothing, so the summary is not the latest word. Every run failing looks
+  // like a stale summary otherwise (UX4-4, R5UI-7). Cancelled and skipped runs are not failures.
+  const runAt=Date.parse(ctl?.run?.started||''),conclusion=ctl?.run?.conclusion||null;
+  const failedRun=!!ctl&&!ctl.running&&ctl.enabled!==false&&!!conclusion&&!RUN_OK.has(conclusion)&&Number.isFinite(runAt)&&!(runAt<=at);
   const [tone,title]=ctl?.running?['run','Running a cycle now']:ctl&&ctl.enabled===false?['off','Stopped']
     :failedRun?[ageH<7?'warn':'bad','The last run failed']
     :ageH>13?['bad',Number.isFinite(ageH)?`No cycle for ${Math.round(ageH)} hours`:'No cycle recorded']
@@ -268,12 +280,13 @@ export function heroStatus(s,{control=null,now=Date.now(),todo=0,next=null,when=
   const facts=[{k:'last',label:'Last cycle',value:Number.isFinite(at)?agoAt(at,now):'never',note:Number.isFinite(at)?when(s.generated_at):'No run published yet',tone:ageH>13?'bad':ageH>7?'warn':''}];
   if(tone==='off')facts.push({k:'next',label:'Sending',value:'Stopped',note:'Nothing is sent until you press ▶ Run',tone:'warn'});
   else if(mode!=='send')facts.push({k:'next',label:'Sending',value:mode==='draft'?'Drafts only':'Off',note:mode==='draft'?'Pitches are written into Gmail Drafts':'Research only: nothing is written or sent'});
-  else if(quiet)facts.push({k:'next',label:'Next sends',value:'After the next cycle',note:failedRun?'The last run failed, so nothing was sent from it':'No cycle has published lately',tone:'warn'});
+  // A run can fail after it sent (its results were not published): only what is known is said (R5UI-6).
+  else if(quiet)facts.push({k:'next',label:'Next sends',value:'After the next cycle',note:failedRun?'The last run failed before publishing; any emails it sent are read back from Gmail\'s Sent folder next cycle':'No cycle has published lately',tone:'warn'});
   else if(o.sending_now&&ageH<1)facts.push({k:'next',label:'Next sends',value:'Now',note:'Sending during this cycle'});
   else if(Number.isFinite(nextSend)&&nextSend>now)facts.push({k:'next',label:'Next sends',value:untilText(nextSend,now),note:`${cap&&sent>=cap?'Today\'s cap is used · ':''}${when(o.next_send_at)}`});
   else facts.push({k:'next',label:'Next sends',value:'Next cycle',note:'In recipients\' business hours'});
   facts.push({k:'sent',label:mode==='draft'?'Drafted today':'Sent today',value:cap?`${sent} / ${cap}`:String(sent),pct:cap?Math.min(100,Math.round(100*sent/cap)):null,note:cap&&sent>=cap?'Daily cap reached':cap?`${cap-sent} more allowed today`:'No daily cap reported'});
-  facts.push(failedRun?{k:'health',label:'Health',value:'Last run failed',note:`It started ${agoAt(runAt,now)}; see the run log`,tone:'bad'}
+  facts.push(failedRun?{k:'health',label:'Health',value:'Last run failed',note:`${RUN_SAID[conclusion]||'It ended: '+String(conclusion).replaceAll('_',' ')} (started ${agoAt(runAt,now)}); see the run log`,tone:'bad'}
     :tone==='bad'?{k:'health',label:'Health',value:'No recent cycle',note:Number.isFinite(at)?`The last one published ${agoAt(at,now)}`:'No run published yet',tone:'bad'}
     :{k:'health',label:'Health',value:problems?`${problems} to fix`:'Healthy',note:failed?`${plural(failed,'stage')} failed last cycle`:faults?'See your to-do list':`${plural(ran,'stage')} ran last cycle`,tone:problems?'warn':''});
   return {tone,title,sub,facts,ctl,failedRun,runLog:failedRun&&httpUrl(ctl.run.url)||''};
@@ -282,7 +295,7 @@ export function heroPanel(s,h,{control=null,now=Date.now(),todo=0,busy='',token=
   const {escapeHTML:e,niceTime}=h,x=heroStatus(s,{control,now,todo,next,when:niceTime}),ctl=x.ctl;
   const fact=f=>`<div class="hero-fact${f.tone?' '+f.tone:''}" data-fact="${f.k}"><dt>${e(f.label)}</dt><dd><strong>${e(f.value)}</strong>${f.pct!=null?`<span class="hero-meter" aria-hidden="true"><i data-w="${f.pct}"></i></span>`:''}<small>${e(f.note)}</small></dd></div>`;
   // GitHub's own view, only when GitHub answered: whether the schedule is on and how the latest run went.
-  const run=ctl?.run,ok={success:'✓ succeeded',failure:'✗ failed',cancelled:'cancelled',skipped:'skipped'}[run?.conclusion]||run?.conclusion||'';
+  const run=ctl?.run,ok={success:'✓ succeeded',failure:'✗ failed',cancelled:'cancelled',skipped:'skipped'}[run?.conclusion]||String(run?.conclusion||'').replaceAll('_',' ');
   const gh=ctl?`<p class="hero-gh"><span>${ctl.enabled?'Schedule on':'Schedule stopped'}</span>${run?`<span>${ctl.running?`Run started ${e(agoAt(run.started,now))}`:`Last run ${e(ok)} ${e(agoAt(run.started,now))}`}${httpUrl(run.url)?` · <a href="${e(run.url)}" target="_blank" rel="noopener noreferrer">${ctl.running?'watch live':'run log'} ↗</a>`:''}</span>`:''}</p>`:'';
   const running=!!ctl?.running;
   return `<section class="hero hero-${x.tone}" aria-labelledby="hero-title"><div class="hero-top"><div class="hero-state"><span class="hero-dot" aria-hidden="true"></span><div><p class="hero-eyebrow">Autopilot status</p><h2 id="hero-title">${e(x.title)}</h2><p class="hero-sub">${e(x.sub)}</p></div></div>
@@ -319,8 +332,8 @@ export const acknowledged=(m,s)=>!!m?.d&&Array.isArray(s?.owner_actions?.recent)
  */
 export const DEPLOY_GRACE=5*60e3,LOST_AFTER=60*60e3,MAX_TRIES=3;
 /**
- * Drop marks a run acknowledged or the data now reflects. A dispatched mark older than `ttl` is dropped too (a run that never
- * happened: the task shows again). A mark that was never dispatched (kept while Autopilot was stopped, a dispatch that failed,
+ * Drop marks a run acknowledged or the data now reflects. A mark dispatched more than `ttl` ago is dropped too (a run that
+ * never happened: the task shows again). A mark that was never dispatched (kept while Autopilot was stopped, a dispatch that failed,
  * or one set back to unsent) is the owner's tap still on its way: it is kept until it is sent or the data shows it, up to
  * `keep` (30 days), so a Pause or a "Never contact" tapped before a weekend Stop still travels with the next run.
  * A mark that was dispatched but that no published run applied is set back to unsent ({lost:true}) once the dispatch
@@ -333,9 +346,10 @@ export function prunePending(marks,{prospects=null,paused=null,summary=null,cont
   const last=Date.parse(control?.run?.updated||control?.run?.started||''),published=Date.parse(summary?.generated_at||'');
   const idle=!!control&&!control.error&&!control.running&&!(last>now-DEPLOY_GRACE);
   for(const [k,m] of Object.entries(marks&&typeof marks==='object'?marks:{})){
-    const at=Date.parse(m?.at||'');
-    if(!m?.x||!Number.isFinite(at)||now-at>(m.sent?ttl:keep)||acknowledged(m,summary)||actionShown(m.x,{byId,paused,since:m.at}))continue;
-    const sentAt=Date.parse(m.sent_at||'')||at;
+    // A dispatched mark expires `ttl` after its dispatch, not after the tap: a kept action sent days after the tap is still
+    // watched for a lost run like any other dispatch (R5C-2).
+    const at=Date.parse(m?.at||''),sentAt=Date.parse(m?.sent_at||'')||at;
+    if(!m?.x||!Number.isFinite(at)||(m.sent?now-sentAt>ttl:now-at>keep)||acknowledged(m,summary)||actionShown(m.x,{byId,paused,since:m.at}))continue;
     if(m.sent&&idle&&(published>sentAt||now-sentAt>LOST_AFTER)){out[k]={...m,sent:false,lost:true};continue}
     out[k]=m;
   }
@@ -355,6 +369,25 @@ const queuedForms=marks=>Object.fromEntries(Object.values(marks||{}).filter(m=>m
  * ▶ Run pressed here. Never while stopped, sending, or a run is queued or running.
  */
 export function resendDue(marks){return Object.values(marks||{}).some(m=>m?.x&&!m.sent&&(m.lost&&(m.tries||0)<MAX_TRIES||m.hold==='stopped'))}
+/**
+ * Where an action kept while Autopilot was stopped (hold 'stopped') stands, from what GitHub says now (R5UI-4): 'stopped',
+ * 'unknown' (GitHub could not be asked), 'running' (sent once the current run ends), 'sending' (autoResend sends it now) or
+ * 'waiting' (nothing sends it by itself: Send now). The page never says "sending now" unless it is.
+ */
+export function keptState(ctl,{token=false,diagOk=false}={}){
+  if(!ctl||ctl.error)return 'unknown';
+  if(ctl.enabled===false)return 'stopped';
+  if(ctl.running)return 'running';
+  return token&&diagOk?'sending':'waiting';
+}
+/** The words for a kept action in each state: the to-do card, the Sites tag and its title, a Prospects or Contact-forms row. */
+const KEPT={
+  stopped:{card:'Kept on this device: applied when you press ▶ Run on this device, or sent from here once Autopilot is on again (Autopilot is stopped)',tag:'on ▶ Run',title:'Autopilot is stopped: kept on this device and applied when you press Run on this device',row:'kept on this device until ▶ Run'},
+  unknown:{card:'Kept on this device: GitHub could not be asked whether Autopilot is on, so it waits here (▶ Run on this device takes it along)',tag:'kept here',title:'GitHub could not be asked whether Autopilot is on: kept on this device',row:'kept on this device (GitHub could not be asked whether Autopilot is on)'},
+  running:{card:'Kept on this device: sent when the current run ends',tag:'after this run',title:'Kept while Autopilot was stopped: sent when the current run ends',row:'sent when the current run ends'},
+  sending:{card:'Kept while Autopilot was stopped: sending it now that Autopilot is on again',tag:'sending…',title:'Kept while Autopilot was stopped: sending it now that Autopilot is on again',row:'sending it now'},
+  waiting:{card:'Kept while Autopilot was stopped: not sent yet (use Send now on the Today tab)',tag:'not sent',title:'Kept while Autopilot was stopped: not sent yet (Send now on the Today tab)',row:'not sent yet'}};
+const keptWords=k=>KEPT[k]||KEPT.stopped;
 function autoResend(marks,{token=false,stopped=false,ctl={}}={}){
   if(resendDue(marks)&&token&&!stopped&&ctl.enabled===true&&!sending&&!ctl.running&&!ctl.error&&control.diagnosisOk(ui.diag)){clearTimeout(flushTimer);flushTimer=setTimeout(flushOwnerActions,0)}
 }
@@ -364,6 +397,12 @@ export const TODO_PRIO={blocker:10,token:15,decision:20,overdue:30,reply:40,form
 const GMAIL_DRAFTS='https://mail.google.com/mail/u/0/#drafts',DFS_BILLING='https://app.dataforseo.com/';
 const gmailSearch=q=>'https://mail.google.com/mail/u/0/#search/'+encodeURIComponent(q);
 const lastReply=p=>[...(p?.history||[])].reverse().find(x=>x?.type==='reply');
+/**
+ * The reply as Autopilot stored it (up to REPLY_KEPT characters, outreach.mjs): all of it is quoted, so a fee or a condition named
+ * late in it is on screen (R5UI-3). `quoteCut`: it is that long, so it may go on in Gmail.
+ */
+const REPLY_KEPT=600;
+const replyQuote=r=>{const t=r?.excerpt?String(r.excerpt).slice(0,REPLY_KEPT):'';return {quote:t,quoteCut:t.length>=REPLY_KEPT}};
 const freshDraft=p=>{const d=p?.reply_draft;return !!d?.at&&d.mode==='draft'&&!(Date.parse(d.at)<Date.parse(p.last_reply_at||''))};
 /**
  * The to-do model: {items, count, needsVault}. Each item: {key, prio, tone, kind, title, meta?, detail?, quote?, snippet?, form?,
@@ -400,14 +439,14 @@ export function todoItems(s,{prospects=null,pending={},pasted={},now=Date.now(),
     for(const p of prospects.filter(needsOwner).sort(byReply)){
       const r=lastReply(p),cond=CONDITION_WORDS[p.condition]||(p.condition?'another condition':'see their reply');
       add({key:'decided:'+p.id,prio:P.decision,tone:'urgent',kind:'decision',title:`${p.domain} said yes, with a condition: ${cond}`,
-        meta:[`For ${p.site}`,p.last_reply_at&&`replied ${agoAt(p.last_reply_at,now)}`].filter(Boolean).join(' · '),quote:r?.excerpt?String(r.excerpt).slice(0,240):'',
+        meta:[`For ${p.site}`,p.last_reply_at&&`replied ${agoAt(p.last_reply_at,now)}`].filter(Boolean).join(' · '),...replyQuote(r),
         detail:p.condition==='paid'?'A fee needs your explicit approval. Autopilot never agrees to terms by itself.':freshDraft(p)?'A draft answer is in Gmail Drafts: edit it to say yes or no, then send.':'Your call: answer in the same Gmail thread.',
         actions:[{type:'link',href:gmailSearch(p.email||p.domain),label:'Open in Gmail'},{type:'do',a:'decided',id:p.id,label:'Mark handled'}]});
     }
     for(const p of prospects.filter(x=>x?.awaiting_us&&!needsOwner(x)).sort(byReply)){
       const r=lastReply(p),drafted=freshDraft(p);
       add({key:'decided:'+p.id,prio:P.reply,tone:'warn',kind:'reply',title:`${p.domain} replied${drafted?': your answer is drafted':''}`,
-        meta:[`For ${p.site}`,p.last_reply_at&&`replied ${agoAt(p.last_reply_at,now)}`].filter(Boolean).join(' · '),quote:r?.excerpt?String(r.excerpt).slice(0,240):'',
+        meta:[`For ${p.site}`,p.last_reply_at&&`replied ${agoAt(p.last_reply_at,now)}`].filter(Boolean).join(' · '),...replyQuote(r),
         detail:drafted?'Autopilot wrote an answer into Gmail Drafts: check it and press Send.':'Answer in the same Gmail thread.',
         // The draft for this publisher, not the whole Drafts folder (in drafts mode it also holds every pitch).
         actions:[drafted?{type:'link',href:gmailSearch('in:drafts '+(p.email||p.domain)),label:'Open the draft'}:{type:'link',href:gmailSearch(p.email||p.domain),label:'Open in Gmail'},{type:'do',a:'decided',id:p.id,label:'Mark handled'}]});
@@ -426,8 +465,9 @@ export function todoItems(s,{prospects=null,pending={},pasted={},now=Date.now(),
         detail:`They linked to ${p.site}. On your page “${x.partner_title||x.partner_page||'on '+x.partner_site}”, link to their article inside the body text, with a natural anchor such as “${anchor}”.`,
         snippet:url?returnLinkHtml(url,anchor):'',
         ...(waiting?{queued:{x:{id:p.id,a:'link_placed'},at:x.owner_placed_at||'',sent:true,checking:true}}:{}),
-        // Two taps: copy the HTML and open the page in one, then "I placed it".
-        actions:[...(url&&page?[{type:'copyopen',part:'h',href:page,label:'Copy HTML & open your page'}]:url?[{type:'copy',part:'h',label:'Copy HTML'}]:page?[{type:'link',href:page,label:'Open your page'}]:[]),{type:'do',a:'link_placed',id:p.id,label:'I placed it'}]});
+        // Two taps: copy the HTML and open the page in one, then "I placed it". Not while the page could not be loaded: the
+        // check the tap asks for is already queued (verify_now) and retried every run, so a tap there would change nothing (R5UI-2).
+        actions:[...(url&&page?[{type:'copyopen',part:'h',href:page,label:'Copy HTML & open your page'}]:url?[{type:'copy',part:'h',label:'Copy HTML'}]:page?[{type:'link',href:page,label:'Open your page'}]:[]),...(tried?[]:[{type:'do',a:'link_placed',id:p.id,label:'I placed it'}])]});
     }
     // Contact forms are one card: the next few messages, each with its own one-tap buttons; the rest are one tap away.
     // Held: a paused site's messages, and any to a publisher the owner said never to contact (they are not offered here).
@@ -465,7 +505,7 @@ const FORMS_NOTE='Optional: all of them count as one task in your to-do total.';
 const KIND_LABEL={decision:'Decision',reply:'Reply',link:'Return link',form:'Contact form',settings:'Settings',funding:'Discovery',alert:'Alert',index:'Indexation'};
 /** A stable element id from an item key (the in-place refresh restores focus by id, so it must not depend on list order). */
 const sid=k=>String(k).replace(/[^a-z0-9_-]/gi,'_');
-export function todoPanel(model,h,{vaultOpen=false,token=false,lastActions=null,marks={},now=Date.now(),unlockError='',stopped=false}={}){
+export function todoPanel(model,h,{vaultOpen=false,token=false,lastActions=null,marks={},now=Date.now(),unlockError='',stopped=false,keptAt=stopped?'stopped':'sending'}={}){
   const {escapeHTML:e,n}=h,{items}=model;
   const btn=(a,x,primary)=>{const cls=primary?'primary':'secondary',id=`td-${sid(x.key)}-${sid(a.a||a.ap||a.type+(a.part||''))}`;
     if(a.type==='link')return `<a class="${cls} td-btn" id="${id}" href="${e(a.href)}" target="_blank" rel="noopener noreferrer">${e(a.label)} ↗</a>`;
@@ -478,20 +518,20 @@ export function todoPanel(model,h,{vaultOpen=false,token=false,lastActions=null,
   const item=x=>{
     const q=x.queued,acts=x.actions,k=sid(x.key);
     const form=x.form?`<details class="td-form" data-keep="tdf-${e(x.key)}"${ui.open['tdf-'+x.key]?' open':''}><summary>Show the message</summary><div class="ap-copyhead"><span>Subject</span><button type="button" class="outline-btn ap-copy" id="tdc-${k}-s" data-ap="copy" data-copy="tdf-${k}-s">Copy subject</button></div><input id="tdf-${k}-s" class="ap-form-copy" type="text" readonly value="${e(x.form.subject)}" aria-label="Subject"><div class="ap-copyhead"><span>Message</span><button type="button" class="outline-btn ap-copy" id="tdc-${k}-b" data-ap="copy" data-copy="tdf-${k}-b">Copy message</button></div><textarea id="tdf-${k}-b" class="ap-form-copy" rows="7" readonly aria-label="Message">${e(x.form.body)}</textarea></details>`:'';
-    const state=q?queuedNote(x.key,q):acts.length?`<div class="td-actions">${acts.map((a,j)=>btn(a,x,j===0)).join('')}</div>`:'';
+    const state=q?queuedNote(x.key,q,keptAt):acts.length?`<div class="td-actions">${acts.map((a,j)=>btn(a,x,j===0)).join('')}</div>`:'';
     // The contact-form card: one compact row per message. "Copy message & open form" is one tap; the details are for reading.
     const rows=x.rows?.length?`<ul class="td-rows">${x.rows.map(r=>{const id=`tdf-${sid(r.key)}`;return `<li class="td-row${r.queued?' td-done':''}" data-key="${e(r.key)}"><div class="td-row-top"><strong>${e(r.domain)}</strong><small>${e(r.meta)}</small></div>
-      ${r.queued?queuedNote(r.key,r.queued):`<details class="td-form" data-keep="${id}"${ui.open[id]?' open':''}><summary>Show the message</summary><div class="ap-copyhead"><span>Subject</span><button type="button" class="outline-btn ap-copy" id="${id}-cs" data-ap="copy" data-copy="${id}-s">Copy subject</button></div><input id="${id}-s" class="ap-form-copy" type="text" readonly value="${e(r.subject)}" aria-label="Subject for ${e(r.domain)}"><div class="ap-copyhead"><span>Message</span><button type="button" class="outline-btn ap-copy" id="${id}-cb" data-ap="copy" data-copy="${id}-b">Copy message</button></div><textarea id="${id}-b" class="ap-form-copy" rows="7" readonly aria-label="Message for ${e(r.domain)}">${e(r.body)}</textarea></details>
+      ${r.queued?queuedNote(r.key,r.queued,keptAt):`<details class="td-form" data-keep="${id}"${ui.open[id]?' open':''}><summary>Show the message</summary><div class="ap-copyhead"><span>Subject</span><button type="button" class="outline-btn ap-copy" id="${id}-cs" data-ap="copy" data-copy="${id}-s">Copy subject</button></div><input id="${id}-s" class="ap-form-copy" type="text" readonly value="${e(r.subject)}" aria-label="Subject for ${e(r.domain)}"><div class="ap-copyhead"><span>Message</span><button type="button" class="outline-btn ap-copy" id="${id}-cb" data-ap="copy" data-copy="${id}-b">Copy message</button></div><textarea id="${id}-b" class="ap-form-copy" rows="7" readonly aria-label="Message for ${e(r.domain)}">${e(r.body)}</textarea></details>
       <div class="td-actions td-actions-sm">${r.url?`<a class="primary td-btn ap-copy" id="${id}-open" href="${e(r.url)}" target="_blank" rel="noopener noreferrer" data-ap="copyopen" data-copy="${id}-b">Copy message &amp; open form ↗</a>`:`<button type="button" class="primary td-btn ap-copy" id="${id}-copy" data-ap="copy" data-copy="${id}-b">Copy message</button>`}<button type="button" class="secondary td-btn" id="${id}-sent" data-ap="do" data-act="form_sent" data-id="${e(r.id)}">Mark sent</button><button type="button" class="secondary td-btn" id="${id}-skip" data-ap="do" data-act="form_skip" data-id="${e(r.id)}">Skip</button></div>`}</li>`}).join('')}</ul>${x.more?`<p class="td-meta">${n(x.more)} more waiting.</p>`:''}`:'';
     return `<li class="td-item td-${x.tone}${q?' td-done':''}" data-key="${e(x.key)}"><div class="td-head"><span class="td-kind">${e(KIND_LABEL[x.kind]||'To do')}</span>${x.count>1&&x.kind!=='form'?`<span class="td-count">${n(x.count)}</span>`:''}</div>
-      <p class="td-title">${e(x.title)}</p>${x.meta?`<p class="td-meta">${e(x.meta)}</p>`:''}${x.quote?`<blockquote class="td-quote${ui.open['q:'+x.key]?' td-quote-open':''}" id="tdqt-${k}"><span class="td-quote-text">“${e(x.quote)}”</span></blockquote>${x.quote.length>110?`<button type="button" class="linklike td-more" data-ap="quote-more" data-key="${e(x.key)}" aria-controls="tdqt-${k}" aria-expanded="${!!ui.open['q:'+x.key]}">${ui.open['q:'+x.key]?'Show less':'Show the whole reply'}</button>`:''}`:''}${x.note&&x.kind==='link'?`<p class="td-detail td-checked">${e(x.note)}</p>`:''}${x.detail?`<p class="td-detail">${e(x.detail)}</p>`:''}${x.note&&x.kind!=='link'?`<p class="td-detail">${e(x.note)}</p>`:''}
+      <p class="td-title">${e(x.title)}</p>${x.meta?`<p class="td-meta">${e(x.meta)}</p>`:''}${x.quote?`<blockquote class="td-quote${ui.open['q:'+x.key]?' td-quote-open':''}" id="tdqt-${k}"><span class="td-quote-text">“${e(x.quote)}${x.quoteCut?'…':''}”</span></blockquote>${x.quote.length>110?`<button type="button" class="linklike td-more" data-ap="quote-more" data-key="${e(x.key)}" data-more="${x.quoteCut?'Show more of the reply':'Show the whole reply'}" aria-controls="tdqt-${k}" aria-expanded="${!!ui.open['q:'+x.key]}">${ui.open['q:'+x.key]?'Show less':x.quoteCut?'Show more of the reply':'Show the whole reply'}</button>`:''}`:''}${x.note&&x.kind==='link'?`<p class="td-detail td-checked">${e(x.note)}</p>`:''}${x.detail?`<p class="td-detail">${e(x.detail)}</p>`:''}${x.note&&x.kind!=='link'?`<p class="td-detail">${e(x.note)}</p>`:''}
       ${x.snippet?`<code class="td-snippet" id="tdh-${k}">${e(x.snippet)}</code>`:''}${form}${rows}${state}</li>`};
   const list=Object.values(marks||{}),unsent=sending?[]:list.filter(m=>!m.sent),kept=unsent.filter(m=>stopped||m.hold==='stopped');
   const failed=unsent.filter(m=>!kept.includes(m)&&(m.tries||0)>=MAX_TRIES),retrying=unsent.filter(m=>!kept.includes(m)&&m.lost&&(m.tries||0)<MAX_TRIES);
   const other=unsent.filter(m=>!kept.includes(m)&&!failed.includes(m)&&!retrying.includes(m));
   const la=lastActions&&typeof lastActions==='object'&&Date.parse(lastActions.at||'')?lastActions:null;
-  const notes=[stopped?`<p class="td-note td-warn"><b>Autopilot is stopped.</b> ${kept.length?`${plural(kept.length,'action')} you tapped ${kept.length===1?'is':'are'} kept on this device until Autopilot runs again: ▶ Run on this device takes ${kept.length===1?'it':'them'} along, and this page sends ${kept.length===1?'it':'them'} by itself once Autopilot is switched on elsewhere.`:'One-tap actions are kept on this device until Autopilot runs again (▶ Run on this device takes them along); nothing starts by itself.'} <button type="button" class="linklike" id="td-run" data-ap="run">▶ Run now</button></p>`
-      :kept.length?`<p class="td-note td-warn">${plural(kept.length,'action')} kept while Autopilot was stopped: sending ${kept.length===1?'it':'them'} now that it is on again. <button type="button" class="linklike" id="td-resend" data-ap="resend">Send now</button></p>`:'',
+  const notes=[stopped?`<p class="td-note td-warn"><b>Autopilot is stopped.</b> ${kept.length?`${plural(kept.length,'action')} you tapped ${kept.length===1?'is':'are'} kept on this device until Autopilot runs again: ▶ Run on this device takes ${kept.length===1?'it':'them'} along, and this page sends ${kept.length===1?'it':'them'} by itself once Autopilot is switched on elsewhere (it checks every minute while it is open).`:'One-tap actions are kept on this device until Autopilot runs again (▶ Run on this device takes them along); nothing starts by itself.'} <button type="button" class="linklike" id="td-run" data-ap="run">▶ Run now</button></p>`
+      :kept.length?`<p class="td-note td-warn">${keptNote(kept.length,keptAt)}</p>`:'',
     retrying.length?`<p class="td-note td-warn">${plural(retrying.length,'action')} did not reach a run (GitHub cancels a run that waits behind another): sending again.</p>`:'',
     failed.length?`<p class="td-note td-warn">${plural(failed.length,'action')} still not applied after ${MAX_TRIES} tries. <button type="button" class="linklike" id="td-resend-f" data-ap="resend">Send again</button></p>`:'',
     other.length?`<p class="td-note td-warn">${plural(other.length,'action')} not sent to Autopilot yet. <button type="button" class="linklike" id="td-resend-o" data-ap="resend">Send now</button></p>`:'',
@@ -504,9 +544,17 @@ export function todoPanel(model,h,{vaultOpen=false,token=false,lastActions=null,
   return `<section class="panel td-panel" aria-labelledby="td-title"><div class="panel-head"><div><h2 id="td-title" tabindex="-1">Your to-do ${model.count?`<span class="td-total">${n(model.count)}</span>`:''}</h2><p>${open?'Most important first. One tap each; Autopilot does the rest.':items.length?'Everything here is on its way to Autopilot.':'All clear.'}</p></div></div><div class="panel-pad td-body">${notes}${body}</div></section>`;
 }
 let sending=false; // a dispatch is on its way (its marks are not "unsent")
-const queuedNote=(key,q)=>{
+/** The to-do note for actions kept while Autopilot was stopped, once GitHub no longer says it is stopped (R5UI-4). */
+function keptNote(n,keptAt){
+  const it=n===1?'it':'them',acts=plural(n,'action');
+  if(keptAt==='unknown')return `${acts} kept on this device while Autopilot was stopped. GitHub could not be asked whether Autopilot is on, so ${n===1?'it waits':'they wait'} here: ▶ Run on this device takes ${it} along.`;
+  if(keptAt==='running')return `${acts} kept while Autopilot was stopped: sent when the current run ends.`;
+  if(keptAt==='waiting')return `${acts} kept while Autopilot was stopped: not sent yet. <button type="button" class="linklike" id="td-resend" data-ap="resend">Send now</button>`;
+  return `${acts} kept while Autopilot was stopped: sending ${it} now that it is on again. <button type="button" class="linklike" id="td-resend" data-ap="resend">Send now</button>`;
+}
+const queuedNote=(key,q,keptAt='stopped')=>{
   const what=q.checking?'Checking: Autopilot looks for your link on that page in its next run (usually within the hour); this card updates by itself'
-    :q.hold==='stopped'?'Kept on this device: applied when you press ▶ Run on this device, or sent from here once Autopilot is on again (Autopilot is stopped)'
+    :q.hold==='stopped'?keptWords(keptAt).card
     :q.sent?'Queued: Autopilot applies it in its next run (usually 5–10 minutes; this card updates by itself)'
     :q.lost?'Not applied yet (GitHub cancelled the waiting run): sending it again…':q.hold==='error'?'Not sent yet: use Send now above':'Queued: sending it to Autopilot…';
   const did=q.x?.a==='form_skip'?'Skipped':q.x?.a==='form_sent'?'Marked sent':q.x?.a==='link_placed'?'Marked placed':q.x?.a==='decided'?'Marked handled':q.x?.a==='skip'?'Never contact':'Sent';
@@ -663,11 +711,11 @@ export function siteRows(s,{prospects=null,pending={}}={}){
     return {domain:d,paused:paused.has(d),queued:q,requested:q?q.x.a:null,ready:v?v.ready:null,sent:v?v.sent:pub.get(d).sent,replies:v?v.replies:pub.get(d).replies,prospects:v?v.prospects:null,
       pitch,noPitch:known&&toInt(m.pitchable)===0,pitchable:known?toInt(m.pitchable):null,eligible:toInt(m?.eligible),critical:crit.get(d)||0}});
 }
-export function sitesPanel(rows,h,{vaultOpen=false,token=false,s=null}={}){
+export function sitesPanel(rows,h,{vaultOpen=false,token=false,s=null,keptAt='stopped'}={}){
   const {escapeHTML:e,n,panel,empty}=h,dash=v=>v==null?'<span class="muted" title="Unlock the vault to see this">—</span>':n(v);
   const pathOf=u=>{try{const p=new URL(u).pathname;return p==='/'?'Homepage':decodeURIComponent(p).replace(/\/$/,'').split('/').pop().replaceAll('-',' ')}catch{return u}};
   const row=x=>{const act=x.paused?'resume_site':'pause_site',q=x.queued;
-    const ctrl=q?`<span class="st-queued" role="status" title="${q.hold==='stopped'?'Autopilot is stopped: kept on this device and applied when you press Run on this device':q.sent?'Applied by the next run':q.lost?'The run that should have applied it was cancelled: sending it again':'Sending it to Autopilot'}">${q.x.a==='pause_site'?'Pause':'Resume'} requested · ${q.hold==='stopped'?'on ▶ Run':q.sent?'next run':q.lost?'resending':'sending…'}</span>`
+    const ctrl=q?`<span class="st-queued" role="status" title="${q.hold==='stopped'?keptWords(keptAt).title:q.sent?'Applied by the next run':q.lost?'The run that should have applied it was cancelled: sending it again':'Sending it to Autopilot'}">${q.x.a==='pause_site'?'Pause':'Resume'} requested · ${q.hold==='stopped'?keptWords(keptAt).tag:q.sent?'next run':q.lost?'resending':'sending…'}</span>`
       :`<button type="button" class="outline-btn st-btn${x.paused?' st-resume':''}" data-ap="do" data-act="${act}" data-site="${e(x.domain)}" aria-label="${x.paused?'Resume':'Pause'} outreach for ${e(x.domain)}">${x.paused?'▶ Resume':'❚❚ Pause'}</button>`;
     return `<tr class="${x.paused?'st-paused':''}"><td data-th="Site"><strong>${e(x.domain)}</strong>${x.paused?' <span class="tag amber">Paused</span>':''}<small>${n(x.eligible)} pages worth promoting${x.critical?` · <b class="st-bad">${n(x.critical)} cannot be indexed</b>`:''}</small></td>
       <td data-th="Ready" class="st-num">${dash(x.ready)}</td><td data-th="Sent" class="st-num">${n(x.sent)}</td><td data-th="Replies" class="st-num">${n(x.replies)}</td><td data-th="Prospects" class="st-num">${dash(x.prospects)}</td>
@@ -1002,9 +1050,9 @@ const PASTED=local('linkforge-forms-pasted',{});
  * With the control token, "Mark sent" and "Skip" tell Autopilot (owner actions form_sent / form_skip). Without one, the only
  * fallback is "Hide on this device", which Autopilot never learns about. Held messages (paused site, skipped publisher) are left out.
  */
-export function formsPanel(all,h,pasted={},marks={},{token=true,held=null}={}){
+export function formsPanel(all,h,pasted={},marks={},{token=true,held=null,keptAt='stopped'}={}){
   const {escapeHTML:e,external,niceTime,panel,table,empty}=h,list=formQueueView(all,held||{}),done=p=>!token&&!!pasted?.[p.id],heldN=formQueueView(all).length-list.length;
-  const tell=p=>{const q=marks?.['form:'+p.id];return q?`<small class="st-queued">${q.x.a==='form_sent'?'Marked sent':'Skipped'}: ${q.hold==='stopped'?'applies when you press ▶ Run on this device':'applies in the next run'}</small>`
+  const tell=p=>{const q=marks?.['form:'+p.id];return q?`<small class="st-queued">${q.x.a==='form_sent'?'Marked sent':'Skipped'}: ${q.hold==='stopped'?keptWords(keptAt).row:'applies in the next run'}</small>`
     :`<span class="ap-formacts"><button class="primary ap-mark" type="button" id="apf-${sid(p.id)}-sent" data-ap="do" data-act="form_sent" data-id="${e(p.id)}">Mark sent</button><button class="outline-btn ap-mark" type="button" id="apf-${sid(p.id)}-skip" data-ap="do" data-act="form_skip" data-id="${e(p.id)}">Skip</button></span>`};
   const row=p=>{const m=p.form_message,id=`apf-${sid(p.id)}`,form=httpUrl(m.form_url),was=done(p);
     return `<tr class="${was?'ap-pasted':''}"><td data-th="Publisher"><strong>${e(p.domain)}</strong><small>${external(p.page_url,(p.title||p.page_url||'').slice(0,80))}</small><small>Prepared ${e(niceTime(m.at))}${p.exchange?.via==='form'&&p.exchange.status==='offered'?` · offers a link from ${e(p.exchange.partner_site)}`:''}</small></td><td data-th="Form">${form?`<a class="primary ap-mark ap-copy" id="${id}-open" href="${e(form)}" target="_blank" rel="noopener noreferrer" data-ap="copyopen" data-copy="${id}-b">Copy message &amp; open form ↗</a>`:'—'}<small>Opens their site in a new tab. Paste, check and send it there yourself.</small>${token?tell(p):`<button class="outline-btn ap-mark" type="button" id="${id}-hide" data-ap="form-pasted" data-id="${e(p.id)}">${was?'Show again':'Hide on this device'}</button>`}</td><td data-th="Subject and message"><div class="ap-copyhead"><span>Subject</span>${copyBtn(id+'-s','Copy subject')}</div><input id="${id}-s" class="ap-form-copy" type="text" readonly value="${e(m.subject)}"><div class="ap-copyhead"><span>Message</span>${copyBtn(id+'-b','Copy message')}</div><textarea id="${id}-b" class="ap-form-copy" rows="8" readonly>${e(m.body)}</textarea></td></tr>`};
@@ -1017,7 +1065,7 @@ export function formsPanel(all,h,pasted={},marks={},{token=true,held=null}={}){
 /** Prepared messages still to paste (the vault is open), for the Needs-you count: not hidden here, not held. */
 export const formsLeft=(all,pasted={},held={})=>formQueueView(all,held||{}).filter(p=>!pasted?.[p.id]).length;
 
-function privatePanel(h,s=null,tasks=ownerTasks(s),marks={}){
+function privatePanel(h,s=null,tasks=ownerTasks(s),marks={},keptAt='stopped'){
   const {escapeHTML:e,external,n,niceTime,statusTag,panel,table,empty}=h;
   const vline=vaultLine(s?.capabilities,h),vaultInfo=vline?`<div class="ap-inset">${vline}</div>`:'';
   if(!ui.vault){
@@ -1030,7 +1078,7 @@ function privatePanel(h,s=null,tasks=ownerTasks(s),marks={}){
   }
   const all=Object.values(ui.vault.prospects||{});
   const rows=prospectView(all,ui.filter).slice(0,200)
-    .map(p=>{const last=(p.history||[]).at(-1);const lastReply=[...(p.history||[])].reverse().find(h=>h.type==='reply');return `<tr><td data-th="Publisher"><strong>${e(p.domain)}</strong><small>${e(p.site)} · fit ${n(p.score)}</small></td><td data-th="Their page">${external(p.page_url,p.title||p.page_url)}<small>${e(p.reason||p.fit_section||p.query||'')}</small>${p.broken_link?`<small class="ap-why">Dead link to replace: “${e(p.broken_link.anchor||p.broken_link.host)}” (${e(p.broken_link.host)}, ${e(String(p.broken_link.reason).replaceAll('_',' '))})</small>`:''}</td><td data-th="Contact">${p.email?e(p.email):p.contact_form?external(p.contact_form,'Contact form'):'—'}${p.contact_quality?`<small>${e(p.contact_quality.status==='verified'?'✓ inbox verified':'held: '+String(p.contact_quality.reason||'').replaceAll('_',' '))}</small>`:''}</td><td data-th="Our asset">${external(p.asset_url,(p.asset_title||'').slice(0,60))}</td><td data-th="Status">${statusTag(p.status)}${replyBadge(p,h)}${lastReply?.excerpt?`<small>“${e(lastReply.excerpt.slice(0,160))}”</small>`:''}<small>${last?e(last.type+' · '+niceTime(last.at)):''}</small>${skipControl(p,marks,h)}</td></tr>`});
+    .map(p=>{const last=(p.history||[]).at(-1);const lastReply=[...(p.history||[])].reverse().find(h=>h.type==='reply');return `<tr><td data-th="Publisher"><strong>${e(p.domain)}</strong><small>${e(p.site)} · fit ${n(p.score)}</small></td><td data-th="Their page">${external(p.page_url,p.title||p.page_url)}<small>${e(p.reason||p.fit_section||p.query||'')}</small>${p.broken_link?`<small class="ap-why">Dead link to replace: “${e(p.broken_link.anchor||p.broken_link.host)}” (${e(p.broken_link.host)}, ${e(String(p.broken_link.reason).replaceAll('_',' '))})</small>`:''}</td><td data-th="Contact">${p.email?e(p.email):p.contact_form?external(p.contact_form,'Contact form'):'—'}${p.contact_quality?`<small>${e(p.contact_quality.status==='verified'?'✓ inbox verified':'held: '+String(p.contact_quality.reason||'').replaceAll('_',' '))}</small>`:''}</td><td data-th="Our asset">${external(p.asset_url,(p.asset_title||'').slice(0,60))}</td><td data-th="Status">${statusTag(p.status)}${replyBadge(p,h)}${lastReply?.excerpt?`<small>“${e(lastReply.excerpt.slice(0,160))}”</small>`:''}<small>${last?e(last.type+' · '+niceTime(last.at)):''}</small>${skipControl(p,marks,h,{keptAt})}</td></tr>`});
   const counts={needs_you:all.filter(waitsForUs).length};for(const p of all)counts[p.status]=(counts[p.status]||0)+1;
   const opts=[...(counts.needs_you||ui.filter==='needs_you'?['needs_you']:[]),'active','all',...STATUS_ORDER.filter(x=>counts[x])].map(x=>`<option value="${x}" ${ui.filter===x?'selected':''}>${x==='needs_you'?'Needs you':x==='active'?'In progress':x==='all'?'All prospects':x.replaceAll('_',' ')} ${counts[x]?`(${counts[x]})`:''}</option>`).join('');
   return panel('Prospects & conversations',`${n(all.length)} publishers tracked · decrypted locally`,
@@ -1039,9 +1087,10 @@ function privatePanel(h,s=null,tasks=ownerTasks(s),marks={}){
 
 /** Statuses a publisher can still be contacted from: "Never contact" (owner action skip) stops every path, follow-ups included. */
 const SKIPPABLE=new Set(['ready','drafted','form_ready','contact_form','no_contact','contact_unverifiable','sent','followed_up']);
-export function skipControl(p,marks,{escapeHTML:e}){
+export function skipControl(p,marks,{escapeHTML:e},{keptAt='stopped'}={}){
   if(!SKIPPABLE.has(p?.status)||!p.id)return '';
-  if(marks?.['skip:'+p.id])return '<small class="st-queued">Never contact: queued for the next run</small>';
+  const q=marks?.['skip:'+p.id];
+  if(q)return `<small class="st-queued">Never contact: ${q.hold==='stopped'?keptWords(keptAt).row:'queued for the next run'}</small>`;
   return `<button type="button" class="outline-btn ap-mark" data-ap="do" data-act="skip" data-id="${e(p.id)}" aria-label="Never contact ${e(p.domain)} again">Never contact</button>`;
 }
 /** This browser's "pasted" marks, kept only for messages still waiting to be pasted. */
@@ -1062,10 +1111,17 @@ function jumpTo(id){
   if(el){ui.jump='';el.scrollIntoView({behavior:'smooth',block:'start'});return}
   ui.jump=id;document.getElementById('ap-private')?.scrollIntoView({behavior:'smooth',block:'start'});document.getElementById('ap-key')?.focus({preventScroll:true});
 }
+/** Run `fn` with the page showing it busy. `fn` may return the message to show instead of `ok` (it knows what really happened),
+ * so the first render after it already says the right thing (R5UI-5). */
 async function act(kind,fn,ok){
   ui.busy=kind;ui.err='';ui.msg='';await reloadView();
-  try{await fn();ui.msg=ok}catch(err){ui.err=err.message}
+  try{const said=await fn();ui.msg=typeof said==='string'&&said?said:ok}catch(err){ui.err=err.message}
   ui.busy='';ui.controlAt=0;ui.ghWaitUntil=0;await reloadView();
+}
+/** "Show the whole reply" only where the clamp actually hides some of it (or it is open): never a button that changes nothing. */
+function fitQuotes(){
+  for(const b of document.querySelectorAll('.td-more')){const t=document.getElementById(b.getAttribute('aria-controls'))?.querySelector('.td-quote-text');if(!t)continue;
+    b.classList.toggle('hidden',b.getAttribute('aria-expanded')!=='true'&&t.scrollHeight<=t.clientHeight+1)}
 }
 /** Say something to screen readers (and show it briefly): the toast stack outside the re-rendered page is a polite live region. */
 function announce(msg){const t=document.getElementById('toasts');if(!t)return;const d=document.createElement('div');d.className='toast';d.textContent=msg;t.append(d);setTimeout(()=>d.remove(),4400)}
@@ -1100,12 +1156,24 @@ async function flushOwnerActions(){
   else ui.err='Not sent to Autopilot: '+err.message;
   await reloadView();
 }
+/**
+ * After ■ Stop: Stop cancels every run that has not finished, the one carrying a dispatched action included, so a dispatched
+ * action no published run has acknowledged is the owner's tap still on its way. It is kept on this device again (hold
+ * 'stopped'), so the next ▶ Run takes it along (R5C-1). Sending it twice is harmless: each action carries its tap time and
+ * the run applies only the newest (owner-actions.mjs).
+ */
+function keepCancelled(){
+  const all=PENDING.get()||{},out={};let n=0;
+  for(const [k,m] of Object.entries(all)){if(m?.sent&&!acknowledged(m,lastSummary)){out[k]={...m,sent:false,lost:false,hold:'stopped'};n++}else out[k]=m}
+  if(n)PENDING.set(out);
+}
 function focusQueued(k){const el=[...document.querySelectorAll('[data-queued]')].find(x=>x.dataset.queued===k);if(el)el.focus({preventScroll:false})}
 export function bindAutopilot(reload){
   reloadView=reload;
   // The CSP forbids inline style attributes; set bar widths through the CSSOM instead.
   const main=document.getElementById('main');
-  if(main)new MutationObserver(()=>{main.querySelectorAll('[data-w]').forEach(el=>{el.style.width=el.dataset.w+'%'});main.querySelectorAll('[data-l]').forEach(el=>{el.style.left=el.dataset.l+'%'})}).observe(main,{childList:true});
+  if(main)new MutationObserver(()=>{main.querySelectorAll('[data-w]').forEach(el=>{el.style.width=el.dataset.w+'%'});main.querySelectorAll('[data-l]').forEach(el=>{el.style.left=el.dataset.l+'%'});fitQuotes()}).observe(main,{childList:true});
+  if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){let t=null;window.addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(fitQuotes,150)})}
   // Folded sections keep their state across the automatic refreshes.
   document.addEventListener('toggle',ev=>{const d=ev.target;if(d?.dataset?.keep)ui.open[d.dataset.keep]=d.open},true);
   // Tabs: arrow keys, Home and End move between sections (WAI-ARIA tabs pattern).
@@ -1133,9 +1201,10 @@ export function bindAutopilot(reload){
       const ok=await copyText(document.getElementById(b.dataset.copy));if(a==='copyopen'){announce(ok?'Copied: paste it on the page that just opened.':'Copy blocked: copy the text by hand.');return}
       b.dataset.label??=b.textContent;b.textContent=ok?'Copied ✓':'Copy blocked: select the text';b.classList.toggle('ap-copied',ok);
       clearTimeout(b._t);b._t=setTimeout(()=>{b.textContent=b.dataset.label;b.classList.remove('ap-copied')},1800);return}
-    // Phones clamp a reply to 3 lines: this shows all of it (a fee amount is never hidden) and keeps that across refreshes.
+    // A long reply is clamped to a few lines: this shows all Autopilot stored of it (the rest of a longer one is in Gmail, a tap
+    // away on the same card) and keeps that across refreshes.
     if(a==='quote-more'){const k='q:'+b.dataset.key,open=!ui.open[k];ui.open[k]=open;document.getElementById(b.getAttribute('aria-controls'))?.classList.toggle('td-quote-open',open);
-      b.setAttribute('aria-expanded',String(open));b.textContent=open?'Show less':'Show the whole reply';return}
+      b.setAttribute('aria-expanded',String(open));b.textContent=open?'Show less':b.dataset.more||'Show the whole reply';return}
     if(a==='goto-todo'){showApTab('overview');const t=document.getElementById('td-title');t?.scrollIntoView({behavior:'smooth',block:'start'});
       (document.querySelector('.td-list .td-btn')||t)?.focus({preventScroll:true});return}
     if(a==='form-pasted'){const marks={...(PASTED.get()||{})},id=b.dataset.id;if(marks[id])delete marks[id];else marks[id]=new Date().toISOString();PASTED.set(marks);return reload()}
@@ -1155,16 +1224,16 @@ export function bindAutopilot(reload){
         store.set(key);vaultResetAt.set(at);ui.vault=null;ui.error='';
         if(stopped)return;
         try{await control.run();ui.settleUntil=Date.now()+600000}
-        catch(err){if(!err?.stopped&&!err?.unknown)throw err;ui.vaultNote=err.message}
+        catch(err){if(!err?.stopped&&!err?.unknown)throw err;return `New vault key saved in this browser and on GitHub. ${err.message} The next run creates the new vault.`}
       },stopped?'New vault key saved in this browser and on GitHub. Autopilot is still stopped: the next run you start with ▶ Run creates the new vault, and it unlocks here automatically afterwards. Use "Copy vault key" to unlock on other devices.'
-        :'New vault key saved in this browser and on GitHub. The run that just started creates the new vault; it unlocks here automatically afterwards. Use "Copy vault key" to unlock on other devices.')
-        .then(()=>{if(ui.vaultNote){ui.msg=`New vault key saved in this browser and on GitHub. ${ui.vaultNote} The next run creates the new vault.`;ui.vaultNote='';return reloadView()}});
+        :'New vault key saved in this browser and on GitHub. The run that just started creates the new vault; it unlocks here automatically afterwards. Use "Copy vault key" to unlock on other devices.');
     }
     if(!control.token.get()){ui.showConnect=true;ui.err=a==='do'?'One-tap actions need your GitHub control token: add it in step 1 below (once on this device).':'Connect the dashboard to GitHub first (one-time token below).';
       await reload();document.querySelector('.ap-connect')?.scrollIntoView({behavior:'smooth',block:'start'});return}
     if(a==='resend'){clearTimeout(flushTimer);return flushOwnerActions()}
     if(a==='do'){
-      const act=b.dataset.act,x=b.dataset.site?{site:b.dataset.site,a:act}:{id:b.dataset.id,a:act};
+      // "Mark handled" says which published data was on screen, so a reply that arrived since is never settled unseen (R5E-3).
+      const act=b.dataset.act,x=b.dataset.site?{site:b.dataset.site,a:act}:{id:b.dataset.id,a:act,...(act==='decided'&&ui.vaultAt?{seen:ui.vaultAt}:{})};
       try{control.ownerActionList([x])}catch(err){ui.err=err.message;return reload()}
       if(act==='skip'&&!confirm('Never contact this publisher again?\n\nAutopilot stops every pitch, follow-up, form message and automatic answer to it, and discovery never brings it back.'))return;
       return queueOwnerAction(x);
@@ -1174,7 +1243,8 @@ export function bindAutopilot(reload){
       const r=await control.run({pending:list.map(m=>m.x),key:store.get(),enable:true});
       if(r.count)settleMarks(list.filter(m=>r.sent.some(x=>pendingKey(x)===pendingKey(m.x))),{digest:r.digest});
       ui.settleUntil=Date.now()+600000},'Autopilot started. This page refreshes on its own while it runs.');
-    if(a==='stop'){if(!confirm('Stop Autopilot? Automatic runs pause until you press Run.'))return;return act('stop',control.stop,'Autopilot stopped. Press Run to start it again.')}
+    if(a==='stop'){if(!confirm('Stop Autopilot? Automatic runs pause until you press Run.'))return;
+      return act('stop',async()=>{try{await control.stop()}catch(err){if(err?.scheduleOff)keepCancelled();throw err}keepCancelled()},'Autopilot stopped. Press Run to start it again.')}
   });
   document.addEventListener('submit',async ev=>{
     if(ev.target.id==='ap-token-form'){ev.preventDefault();const v=document.getElementById('ap-token').value.trim();if(v){control.token.set(v);ui.forceDiag=true;ui.ghWaitUntil=0;ui.controlAt=0}ui.showConnect=true;ui.err='';return reload()}
@@ -1202,7 +1272,7 @@ export function bindAutopilot(reload){
     if(!count)return formErr('Nothing to save: type a new value first. Nothing was saved and no run was started.');
     ui.forceDiag=true;
     // Saving never switches a stopped Autopilot back on (only ▶ Run does): the settings wait for the next run.
-    const stopped=isStopped(),items=`${count} item${count===1?'':'s'}`;let note='';
+    const stopped=isStopped(),items=`${count} item${count===1?'':'s'}`;
     await act('connect',async()=>{
       for(const [f,v] of secrets)await control.setSecret(f.name,f.name==='GMAIL_APP_PASSWORD'?v.replace(/\s+/g,''):v);
       if(alone)await control.setSecret('SENDER_POSTAL_ADDRESS',postal);
@@ -1210,9 +1280,8 @@ export function bindAutopilot(reload){
       ui.showConnect=false;
       if(stopped)return;
       try{await control.run();ui.settleUntil=Date.now()+600000}
-      catch(err){if(!err?.stopped&&!err?.unknown)throw err;note=err.message}
+      catch(err){if(!err?.stopped&&!err?.unknown)throw err;return `Saved ${items}. ${err.message}`}
     },stopped?`Saved ${items}. Autopilot is stopped and stays stopped: press ▶ Run when you want it to use them.`:`Saved ${items} and started Autopilot. Results appear here in about 5 minutes.`);
-    if(note){ui.msg=`Saved ${items}. ${note}`;await reloadView()}
     announce(ui.err||ui.msg); // visible wherever the form was submitted (a phone shows the top message off screen)
   });
   // Both unlock forms (Today's to-do and the Prospects tab) open the same vault.
