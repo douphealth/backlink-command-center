@@ -1,7 +1,7 @@
 {
  "schema": "linkforge-autopilot/1",
- "generated_at": "2026-11-30T13:47:16.374Z",
- "duration_s": 435,
+ "generated_at": "2026-11-30T20:55:46.998Z",
+ "duration_s": 147,
  "dry_run": false,
  "schedule": "Hourly check starts a cycle when the last one is 5+ hours old (about 4 a day); sends only in recipients' business hours",
  "capabilities": {
@@ -31,14 +31,14 @@
    "key": true,
    "enabled": true,
    "daily_limit": 25,
-   "used_today": 8,
+   "used_today": 16,
    "balance": {
     "provider": "verifalia",
-    "free_credits": 17,
-    "reset_in": "10:15:47",
-    "checked_at": "2026-11-30T13:44:12.732Z"
+    "free_credits": 9,
+    "reset_in": "03:05:42",
+    "checked_at": "2026-11-30T20:54:17.375Z"
    },
-   "catch_all_domains_skipped": 79,
+   "catch_all_domains_skipped": 82,
    "hunter_daily_limit": 0,
    "hunter_used_today": 0,
    "ledger": [
@@ -152,27 +152,27 @@
     },
     {
      "date": "2026-11-30",
-     "checks": 8,
-     "credits": 8,
-     "valid": 4,
+     "checks": 16,
+     "credits": 16,
+     "valid": 9,
      "invalid": 0,
-     "catch_all": 3,
+     "catch_all": 6,
      "unknown": 1,
      "hunter_checks": 0,
      "screen_only": 0,
      "emails_sent": 12
     }
    ],
-   "credits_per_email": 1.02,
+   "credits_per_email": 1.2,
    "by_mx_class": {
     "google": {
-     "n": 44,
-     "valid": 24,
-     "catch_all": 6
+     "n": 50,
+     "valid": 27,
+     "catch_all": 9
     },
     "other": {
-     "n": 14,
-     "valid": 2,
+     "n": 15,
+     "valid": 3,
      "catch_all": 0
     },
     "microsoft": {
@@ -181,8 +181,8 @@
      "catch_all": 0
     },
     "forwarder": {
-     "n": 3,
-     "valid": 2,
+     "n": 4,
+     "valid": 3,
      "catch_all": 0
     },
     "zoho": {
@@ -203,7 +203,7 @@
    }
   },
   "asset_baselines": 3,
-  "vault_bytes": 1820694,
+  "vault_bytes": 1814998,
   "vault_format": "v2-gzip",
   "rebuild_required": false
  },
@@ -314,7 +314,7 @@
   },
   "crawl": {
    "ok": true,
-   "ms": 9797,
+   "ms": 19854,
    "result": {
     "sites": 21,
     "pages": 2809
@@ -322,7 +322,7 @@
   },
   "demand": {
    "ok": true,
-   "ms": 2,
+   "ms": 1,
    "result": {
     "gsc_pages": 0,
     "dataforseo_pages": 159
@@ -341,12 +341,12 @@
    "result": {
     "ranked": 555,
     "internal_suggestions": 652,
-    "pitchable": 98
+    "pitchable": 96
    }
   },
   "requalify": {
    "ok": true,
-   "ms": 1,
+   "ms": 2,
    "result": {
     "checked": 0,
     "rejected": 0,
@@ -356,7 +356,7 @@
   },
   "second_look": {
    "ok": true,
-   "ms": 2532,
+   "ms": 5108,
    "result": {
     "checked": 1,
     "found": 0,
@@ -366,19 +366,19 @@
   },
   "prospects": {
    "ok": true,
-   "ms": 18854,
+   "ms": 17294,
    "result": {
     "queries": 0,
     "mention_queries": 0,
     "serp_results": 0,
-    "candidates": 20,
-    "qualified": 4,
+    "candidates": 8,
+    "qualified": 1,
     "mentions": 0,
     "already_linked": 0,
-    "rejected": 16,
+    "rejected": 7,
     "with_email": 0,
     "held_address": 1,
-    "contact_form": 1,
+    "contact_form": 0,
     "broken_links": 0,
     "rejections_expired": 0,
     "from_queue": 0,
@@ -386,15 +386,16 @@
     "linkgap_candidates": 0,
     "cited_candidates": 0,
     "filtered": {
-     "already_evaluated": 66,
-     "gov_or_edu": 13,
-     "competitor": 2,
-     "platform_or_giant": 7,
-     "forum_or_ugc": 2,
-     "zero_relevance": 23
+     "already_evaluated": 62,
+     "gov_or_edu": 3,
+     "competitor": 3,
+     "platform_or_giant": 6,
+     "forum_or_ugc": 3,
+     "zero_relevance": 53,
+     "duplicate_this_run": 2
     },
     "neighbor_pages": 12,
-    "neighbor_candidates": 20,
+    "neighbor_candidates": 8,
     "deferred": 0
    }
   },
@@ -412,20 +413,21 @@
   },
   "replies": {
    "ok": true,
-   "ms": 2242,
+   "ms": 3999,
    "result": {
-    "scanned": 15,
-    "replies": 0,
+    "scanned": 18,
+    "replies": 1,
     "positive": 0,
     "negative": 0,
     "bounces": 0,
     "delays": 0,
-    "unmatched_optouts": 1
+    "unmatched_optouts": 1,
+    "conditional": 1
    }
   },
   "sent_check": {
    "ok": true,
-   "ms": 1108,
+   "ms": 1520,
    "result": {
     "restored": 0,
     "duplicates": 0
@@ -451,12 +453,12 @@
     "drafted": 0,
     "sent": 0,
     "skipped": 0,
-    "owner_needed": 0
+    "owner_needed": 1
    }
   },
   "forms": {
    "ok": true,
-   "ms": 3,
+   "ms": 2,
    "result": {
     "prepared": 0,
     "expired": 0,
@@ -466,48 +468,41 @@
   },
   "outreach": {
    "ok": true,
-   "ms": 397829,
+   "ms": 10,
    "result": {
-    "followups": 6,
-    "sent": 4,
+    "followups": 0,
+    "sent": 0,
     "drafted": 0,
     "skipped": 0,
     "deferred": 0,
     "cap": 12,
-    "verification_held": 5,
-    "attempted": 10,
-    "exchange_offered": 2,
-    "repaired": 2
+    "verification_held": 0
    },
    "writer": {
     "claude": 0,
-    "free_ai": 9,
-    "template_fallbacks": 1,
-    "ai_provider": "cloudflare",
-    "ai_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-    "fallback_reasons": {
-     "exchange_partner_missing": 1
-    }
+    "free_ai": 0,
+    "template_fallbacks": 0
    }
   },
   "preverify": {
    "ok": true,
-   "ms": 14,
+   "ms": 83167,
    "result": {
-    "checked": 0,
-    "verified": 0,
-    "held": 0,
-    "capacity_full": 46
+    "checked": 10,
+    "verified": 5,
+    "held": 5,
+    "followups_checked": 4,
+    "followups_verified": 4
    }
   },
   "link_checks": {
    "ok": true,
-   "ms": 1,
+   "ms": 12870,
    "result": {
-    "checked": 0,
+    "checked": 18,
     "won": 0,
     "lost": 0,
-    "unverifiable": 0
+    "unverifiable": 1
    }
   },
   "exchanges": {
@@ -530,7 +525,7 @@
   "urls_discovered": 8395,
   "promotable": 555,
   "internal_suggestions": 652,
-  "promoting_now": 46
+  "promoting_now": 45
  },
  "spend": {
   "today_usd": 0,
@@ -547,27 +542,27 @@
  },
  "outreach": {
   "mode": "send",
-  "ready": 47,
-  "verified_ready": 0,
-  "pending_verification": 47,
+  "ready": 43,
+  "verified_ready": 1,
+  "pending_verification": 42,
   "holds": {
    "mailbox_unknown": 16,
-   "mailbox_unknown_server": 1
+   "publisher_pages_unreachable": 1
   },
   "form_queue": {
    "ready": 15,
    "prepared_today": 5,
    "expired": 0
   },
-  "sendable_now": 45,
-  "retry_later": 2,
+  "sendable_now": 40,
+  "retry_later": 3,
   "held_permanent": 0,
-  "to_verify": 45,
+  "to_verify": 39,
   "retired_by_reason": {
-   "only_non_editorial_inbox_published": 110,
-   "catch_all_domain": 42,
+   "only_non_editorial_inbox_published": 113,
+   "catch_all_domain": 43,
    "no_email_published": 99,
-   "mailbox_accept_all": 26,
+   "mailbox_accept_all": 29,
    "publisher_pages_unreachable": 1,
    "publisher_mismatch": 6,
    "mx_dns_unverified": 3,
@@ -587,14 +582,14 @@
    },
    "cloudflare": {
     "sent": 20,
-    "replied": 1,
+    "replied": 2,
     "positive": 0,
-    "reply_rate": 0.05,
+    "reply_rate": 0.1,
     "reply_ci95": [
-     0.009,
-     0.236
+     0.028,
+     0.301
     ],
-    "exposure_days": 1
+    "exposure_days": 2
    }
   },
   "by_variant": {
@@ -611,14 +606,14 @@
    },
    "ai:followup": {
     "sent": 8,
-    "replied": 1,
+    "replied": 2,
     "positive": 0,
-    "reply_rate": 0.125,
+    "reply_rate": 0.25,
     "reply_ci95": [
-     0.022,
-     0.471
+     0.071,
+     0.591
     ],
-    "exposure_days": 1
+    "exposure_days": 2
    },
    "ai:link_exchange": {
     "sent": 6,
@@ -629,7 +624,7 @@
      0,
      0.39
     ],
-    "exposure_days": 1
+    "exposure_days": 2
    },
    "template:link_exchange": {
     "sent": 5,
@@ -640,7 +635,7 @@
      0.036,
      0.624
     ],
-    "exposure_days": 1
+    "exposure_days": 2
    },
    "ai:resource_suggestion": {
     "sent": 4,
@@ -651,7 +646,7 @@
      0,
      0.49
     ],
-    "exposure_days": 1
+    "exposure_days": 2
    },
    "ai:alternative_to_linked_resource": {
     "sent": 2,
@@ -662,7 +657,7 @@
      0,
      0.658
     ],
-    "exposure_days": 1
+    "exposure_days": 2
    }
   },
   "by_week": {
@@ -719,7 +714,7 @@
      0,
      0.138
     ],
-    "exposure_days": 13
+    "exposure_days": 14
    },
    "2026-W48": {
     "sent": 41,
@@ -730,16 +725,16 @@
      0.025,
      0.194
     ],
-    "exposure_days": 6
+    "exposure_days": 7
    },
    "2026-W49": {
     "sent": 12,
-    "replied": 0,
+    "replied": 1,
     "positive": 0,
-    "reply_rate": 0,
+    "reply_rate": 0.083,
     "reply_ci95": [
-     0,
-     0.243
+     0.015,
+     0.354
     ],
     "exposure_days": 0
    }
@@ -751,21 +746,21 @@
   "reply_health": "ok"
  },
  "funnel": {
-  "prospects_evaluated": 7371,
-  "qualified": 1009,
-  "ready": 47,
+  "prospects_evaluated": 7390,
+  "qualified": 1013,
+  "ready": 43,
   "broken_link_ready": 3,
   "contact_form_only": 165,
-  "no_contact": 372,
+  "no_contact": 373,
   "contacted": 119,
-  "replied": 6,
+  "replied": 7,
   "positive": 1,
   "won": 0,
   "existing_links": 6,
   "declined": 2,
   "bounced": 5,
-  "needs_owner": 1,
-  "awaiting_reply": 3,
+  "needs_owner": 2,
+  "awaiting_reply": 4,
   "exchanges_offered": 23,
   "exchanges_accepted": 0,
   "exchanges_owed": 0,
@@ -1441,21 +1436,21 @@
   },
   {
    "date": "2026-11-30",
-   "prospects_evaluated": 7371,
-   "qualified": 1009,
-   "ready": 47,
+   "prospects_evaluated": 7390,
+   "qualified": 1013,
+   "ready": 43,
    "broken_link_ready": 3,
    "contact_form_only": 165,
-   "no_contact": 372,
+   "no_contact": 373,
    "contacted": 119,
-   "replied": 6,
+   "replied": 7,
    "positive": 1,
    "won": 0,
    "existing_links": 6,
    "declined": 2,
    "bounced": 5,
-   "needs_owner": 1,
-   "awaiting_reply": 3,
+   "needs_owner": 2,
+   "awaiting_reply": 4,
    "exchanges_offered": 23,
    "exchanges_accepted": 0,
    "exchanges_owed": 0,
@@ -1465,11 +1460,11 @@
    "first_pitches": 6,
    "followups": 6,
    "sent": 12,
-   "verifier_used": 8,
+   "verifier_used": 16,
    "new_with_email": 4,
-   "ready_sendable": 45,
-   "cycles": 7,
-   "in_window_cycles": 6,
+   "ready_sendable": 40,
+   "cycles": 9,
+   "in_window_cycles": 8,
    "cap": 12
   }
  ],
@@ -1482,13 +1477,13 @@
     "rate": 1.826
    },
    {
-    "footprint": "useful_websites",
+    "footprint": "statistics",
     "queries": 4,
-    "ready": 4,
-    "rate": 0.714
+    "ready": 3,
+    "rate": 0.571
    },
    {
-    "footprint": "statistics",
+    "footprint": "useful_websites",
     "queries": 4,
     "ready": 3,
     "rate": 0.571
@@ -1615,9 +1610,9 @@
    },
    {
     "footprint": "neighbor",
-    "queries": 423,
-    "ready": 13,
-    "rate": 0.033
+    "queries": 447,
+    "ready": 11,
+    "rate": 0.027
    }
   ],
   "assets": [
@@ -1627,7 +1622,7 @@
     "replied": 1,
     "positive": 1,
     "won": 0,
-    "rate": 0.162,
+    "rate": 0.17,
     "lift": 1
    },
    {
@@ -1636,7 +1631,7 @@
     "replied": 2,
     "positive": 0,
     "won": 0,
-    "rate": 0.115,
+    "rate": 0.122,
     "lift": 1
    },
    {
@@ -1645,7 +1640,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.097,
+    "rate": 0.105,
     "lift": 1
    },
    {
@@ -1654,7 +1649,16 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.097,
+    "rate": 0.105,
+    "lift": 1
+   },
+   {
+    "url": "https://frenchyfab.com/breeding-french-bulldogs-guide/",
+    "sent": 1,
+    "replied": 1,
+    "positive": 0,
+    "won": 0,
+    "rate": 0.105,
     "lift": 1
    },
    {
@@ -1663,7 +1667,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.091,
+    "rate": 0.099,
     "lift": 1
    },
    {
@@ -1672,7 +1676,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1681,7 +1685,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1690,7 +1694,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1699,7 +1703,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1708,7 +1712,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1717,7 +1721,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1726,7 +1730,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1735,7 +1739,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1744,7 +1748,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1753,7 +1757,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1762,7 +1766,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1771,7 +1775,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1780,7 +1784,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1789,7 +1793,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1798,7 +1802,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1807,7 +1811,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1816,7 +1820,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1825,7 +1829,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1834,7 +1838,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1843,7 +1847,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1852,7 +1856,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1861,7 +1865,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1870,7 +1874,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1879,7 +1883,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1888,7 +1892,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1897,7 +1901,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1906,7 +1910,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1915,7 +1919,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1924,7 +1928,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1933,7 +1937,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1942,7 +1946,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1951,7 +1955,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1960,7 +1964,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1969,7 +1973,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1978,7 +1982,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1987,7 +1991,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -1996,7 +2000,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -2005,16 +2009,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
-    "lift": 1
-   },
-   {
-    "url": "https://frenchyfab.com/breeding-french-bulldogs-guide/",
-    "sent": 1,
-    "replied": 0,
-    "positive": 0,
-    "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -2023,7 +2018,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -2032,7 +2027,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -2041,7 +2036,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -2050,7 +2045,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -2059,7 +2054,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -2068,7 +2063,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -2077,7 +2072,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -2086,7 +2081,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.073,
     "lift": 1
    },
    {
@@ -2095,7 +2090,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2104,7 +2099,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2113,7 +2108,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2122,7 +2117,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2131,7 +2126,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2140,7 +2135,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2149,7 +2144,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2158,7 +2153,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2167,7 +2162,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2176,7 +2171,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2185,7 +2180,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2194,7 +2189,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2203,7 +2198,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2212,7 +2207,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2221,7 +2216,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2230,7 +2225,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.063,
+    "rate": 0.071,
     "lift": 1
    },
    {
@@ -2239,7 +2234,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.061,
+    "rate": 0.069,
     "lift": 1
    },
    {
@@ -2248,7 +2243,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.061,
+    "rate": 0.069,
     "lift": 1
    },
    {
@@ -2257,7 +2252,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.061,
+    "rate": 0.069,
     "lift": 1
    },
    {
@@ -2266,7 +2261,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.061,
+    "rate": 0.069,
     "lift": 1
    },
    {
@@ -2275,7 +2270,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.061,
+    "rate": 0.069,
     "lift": 1
    },
    {
@@ -2284,7 +2279,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.061,
+    "rate": 0.069,
     "lift": 1
    },
    {
@@ -2293,7 +2288,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.061,
+    "rate": 0.069,
     "lift": 1
    },
    {
@@ -2302,7 +2297,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2311,12 +2306,12 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    }
   ],
   "asset_prior": {
-   "pooled_rate": 0.0672,
+   "pooled_rate": 0.0756,
    "strength": 30,
    "min_sends": 10
   }
@@ -2368,7 +2363,7 @@
    "discovered": 153,
    "sitemaps": 5,
    "eligible": 26,
-   "top": "https://frenchyfab.com/french-bulldog-mixes-guide/"
+   "top": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/"
   },
   {
    "domain": "micegoneguide.com",
@@ -2384,7 +2379,7 @@
    "discovered": 487,
    "sitemaps": 6,
    "eligible": 27,
-   "top": "https://promptgrade.efficientgptprompts.com/"
+   "top": "https://efficientgptprompts.com/prompt-engineering-framework-for-llms/"
   },
   {
    "domain": "openclaw-skillshub.com",
@@ -2532,8 +2527,8 @@
    "h1": "Houseplants With Purple Leaves: Best Indoor Picks and Care Tips",
    "description": "Discover the best houseplants with purple leaves, how to choose the right one for your light and space, and how to keep purple foliage from fading.",
    "type": "practical_guide",
-   "promotion": 70,
-   "linkability": 72,
+   "promotion": 71,
+   "linkability": 74,
    "demand": 68,
    "metrics": {
     "source": "dataforseo",
@@ -2546,7 +2541,7 @@
    "internal_inlinks": 17,
    "words": 2133,
    "interactive": false,
-   "modified": "2026-11-28T07:48:51+00:00",
+   "modified": "2026-11-30T20:10:16+00:00",
    "reasons": [
     "~18 est. monthly visits from 25 keywords",
     "In-depth (2,133 words)",
@@ -2620,8 +2615,8 @@
    "h1": "Yellow House Plants: Best Golden and Yellow Indoor Plants",
    "description": "Golden pothos, croton, lemon-lime philodendron and 7 more yellow indoor plants — the exact light each needs to keep its color instead of fading green.",
    "type": "general_article",
-   "promotion": 64,
-   "linkability": 71,
+   "promotion": 65,
+   "linkability": 73,
    "demand": 56,
    "metrics": {
     "source": "dataforseo",
@@ -2634,7 +2629,7 @@
    "internal_inlinks": 16,
    "words": 1440,
    "interactive": false,
-   "modified": "2026-11-28T07:48:31+00:00",
+   "modified": "2026-11-30T20:09:43+00:00",
    "reasons": [
     "~4 est. monthly visits from 26 keywords",
     "3 data tables",
@@ -2865,7 +2860,7 @@
     "Recently updated"
    ],
    "pitchable": true,
-   "prospects": 11,
+   "prospects": 12,
    "internal_link_suggestions": 5,
    "promoting": false
   },
@@ -2972,6 +2967,30 @@
    "prospects": 0,
    "internal_link_suggestions": 5,
    "promoting": false
+  },
+  {
+   "site": "mysticaldigits.com",
+   "url": "https://mysticaldigits.com/discover-your-life-path-with-mobile-numerology-calculator/",
+   "title": "Life Path Calculator Mobile: Discover Your Numerology Guide",
+   "h1": "Life Path Calculator Mobile: Discover Your Numerology Guide",
+   "description": "A grounded guide to life path calculator mobile: discover your numerology guide, with meanings, examples, common mistakes, and reflection-first next steps.",
+   "type": "interactive_tool",
+   "promotion": 56,
+   "linkability": 89,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 7,
+   "words": 1758,
+   "interactive": true,
+   "modified": "2026-11-30T15:20:26+00:00",
+   "reasons": [
+    "Has an interactive tool/quiz — earns links naturally",
+    "Recently updated"
+   ],
+   "pitchable": true,
+   "prospects": 9,
+   "internal_link_suggestions": 5,
+   "promoting": true
   },
   {
    "site": "gearuptofit.com",
@@ -3400,30 +3419,6 @@
    "promoting": false
   },
   {
-   "site": "mysticaldigits.com",
-   "url": "https://mysticaldigits.com/discover-your-life-path-with-mobile-numerology-calculator/",
-   "title": "Life Path Calculator Mobile: Discover Your Numerology Guide",
-   "h1": "Life Path Calculator Mobile: Discover Your Numerology Guide",
-   "description": "A grounded guide to life path calculator mobile: discover your numerology guide, with meanings, examples, common mistakes, and reflection-first next steps.",
-   "type": "interactive_tool",
-   "promotion": 55,
-   "linkability": 88,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 8,
-   "words": 1722,
-   "interactive": true,
-   "modified": "2026-11-08T05:33:11+00:00",
-   "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
-    "Recently updated"
-   ],
-   "pitchable": true,
-   "prospects": 9,
-   "internal_link_suggestions": 5,
-   "promoting": true
-  },
-  {
    "site": "gearuptogrow.com",
    "url": "https://gearuptogrow.com/personal-development/habit-stacking/",
    "title": "Habit Stacking: Examples, Templates & How To Start",
@@ -3463,7 +3458,7 @@
    "internal_inlinks": 1,
    "words": 2782,
    "interactive": false,
-   "modified": "2026-11-28T08:01:21+00:00",
+   "modified": "2026-11-30T15:04:10+00:00",
    "reasons": [
     "In-depth (2,782 words)",
     "4 data tables",
@@ -3531,6 +3526,54 @@
   },
   {
    "site": "affiliatemarketingforsuccess.com",
+   "url": "https://affiliatemarketingforsuccess.com/tools/email-marketing-template-generator/",
+   "title": "Email Marketing Template Generator: HTML & Plain Text",
+   "h1": "Write the email your reader actually needs.",
+   "description": "Create welcome, educational, affiliate recommendation, re-engagement, and follow-up emails. Preview HTML, export plain text, and check missing sending details.",
+   "type": "interactive_tool",
+   "promotion": 54,
+   "linkability": 86,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 4,
+   "words": 677,
+   "interactive": true,
+   "modified": "2026-11-30T20:15:50+00:00",
+   "reasons": [
+    "Has an interactive tool/quiz — earns links naturally",
+    "Recently updated"
+   ],
+   "pitchable": true,
+   "prospects": 11,
+   "internal_link_suggestions": 2,
+   "promoting": false
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "url": "https://affiliatemarketingforsuccess.com/tools/content-idea-generator/",
+   "title": "Content Idea Generator: Evidence-First Content Briefs",
+   "h1": "Don’t just generate a headline. Plan something worth publishing.",
+   "description": "Generate useful content ideas with reader goals, evidence assets, outlines, and next steps. Check title overlap and export a practical content shortlist.",
+   "type": "interactive_tool",
+   "promotion": 54,
+   "linkability": 86,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 8,
+   "words": 693,
+   "interactive": true,
+   "modified": "2026-11-30T20:15:40+00:00",
+   "reasons": [
+    "Has an interactive tool/quiz — earns links naturally",
+    "Recently updated"
+   ],
+   "pitchable": true,
+   "prospects": 14,
+   "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
    "url": "https://affiliatemarketingforsuccess.com/review/writesonic-vs-seowriting-ai/",
    "title": "Writesonic vs SEOWriting.AI (2026): 100-Article Cost & Hallucination Matrix",
    "h1": "Writesonic vs SEOWriting.AI (2026): 100-Article Cost & Hallucination Matrix",
@@ -3540,7 +3583,7 @@
    "linkability": 86,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 4,
+   "internal_inlinks": 6,
    "words": 3661,
    "interactive": true,
    "modified": "2026-11-15T07:33:08+00:00",
@@ -3554,6 +3597,30 @@
    "not_pitched_because": "review, comparison or sales page",
    "prospects": 17,
    "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "url": "https://affiliatemarketingforsuccess.com/tools/commission-calculator/",
+   "title": "Affiliate Commission Calculator: Profit & Recurring Revenue",
+   "h1": "Know what your affiliate funnel could earn—and what it could cost.",
+   "description": "Calculate affiliate commissions, recurring revenue, churn, costs, and profit. Compare scenarios and download a month-by-month forecast.",
+   "type": "interactive_tool",
+   "promotion": 54,
+   "linkability": 85,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 8,
+   "words": 608,
+   "interactive": true,
+   "modified": "2026-11-30T20:15:29+00:00",
+   "reasons": [
+    "Has an interactive tool/quiz — earns links naturally",
+    "Recently updated"
+   ],
+   "pitchable": true,
+   "prospects": 8,
+   "internal_link_suggestions": 2,
    "promoting": false
   },
   {
@@ -3638,76 +3705,57 @@
   },
   {
    "site": "frenchyfab.com",
-   "url": "https://frenchyfab.com/french-bulldog-mixes-guide/",
-   "title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
-   "h1": "French Bulldog Mixes: Health, Temperament, Size, and Buyer Questions",
-   "description": "What French Bulldogs are mixed with, from Frenchtons to Frenchie-Pug and Boston crosses: size, temperament, health risks a mix can still inherit, and breeder checks.",
+   "url": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "h1": "French Bulldog Supplements: What the Evidence Supports and What to Skip",
+   "description": "A French Bulldog supplement guide by need: joints, skin, gut and calm. What the evidence supports, ingredients to avoid, dosing cautions, and when to ask your vet.",
    "type": "practical_guide",
    "promotion": 54,
    "linkability": 79,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 2,
-   "words": 1572,
+   "internal_inlinks": 1,
+   "words": 1441,
    "interactive": false,
-   "modified": "2026-11-27T08:02:56+00:00",
+   "modified": "2026-11-30T20:21:47+00:00",
    "reasons": [
     "1 data table",
-    "Cites 5 authoritative sources",
+    "Cites 6 authoritative sources",
     "Recently updated",
-    "Under-linked internally (2 inbound)"
+    "Under-linked internally (1 inbound)"
    ],
-   "pitchable": true,
-   "prospects": 7,
+   "pitchable": false,
+   "not_pitched_because": "too thin to earn a link",
+   "prospects": 1,
    "internal_link_suggestions": 5,
-   "promoting": true
-  },
-  {
-   "site": "affiliatemarketingforsuccess.com",
-   "url": "https://affiliatemarketingforsuccess.com/tools/email-marketing-template-generator/",
-   "title": "Email Marketing Template Generator: HTML & Plain Text",
-   "h1": "Write the email your reader actually needs.",
-   "description": "Create welcome, educational, affiliate recommendation, re-engagement, and follow-up emails. Preview HTML, export plain text, and check missing sending details.",
-   "type": "interactive_tool",
-   "promotion": 53,
-   "linkability": 84,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 4,
-   "words": 677,
-   "interactive": true,
-   "modified": "2026-09-05T13:47:24+00:00",
-   "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
-    "Recently updated"
-   ],
-   "pitchable": true,
-   "prospects": 11,
-   "internal_link_suggestions": 2,
    "promoting": false
   },
   {
-   "site": "affiliatemarketingforsuccess.com",
-   "url": "https://affiliatemarketingforsuccess.com/tools/content-idea-generator/",
-   "title": "Content Idea Generator: Evidence-First Content Briefs",
-   "h1": "Don’t just generate a headline. Plan something worth publishing.",
-   "description": "Generate useful content ideas with reader goals, evidence assets, outlines, and next steps. Check title overlap and export a practical content shortlist.",
-   "type": "interactive_tool",
-   "promotion": 53,
-   "linkability": 84,
+   "site": "frenchyfab.com",
+   "url": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
+   "title": "Best Brushes for French Bulldogs: Shiny Coats",
+   "h1": "Best Brushes for French Bulldogs: Shiny Coats",
+   "description": "Brushes for French Bulldogs a hassle? Discover essential grooming tools for a healthy coat. Proven solution for shedding! See how today!",
+   "type": "general_article",
+   "promotion": 54,
+   "linkability": 78,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 8,
-   "words": 692,
+   "internal_inlinks": 2,
+   "words": 4188,
    "interactive": true,
-   "modified": "2026-09-05T13:47:17+00:00",
+   "modified": "2026-11-28T08:03:13+00:00",
    "reasons": [
     "Has an interactive tool/quiz — earns links naturally",
-    "Recently updated"
+    "In-depth (4,188 words)",
+    "20 data tables",
+    "Recently updated",
+    "Under-linked internally (2 inbound)"
    ],
-   "pitchable": true,
-   "prospects": 14,
-   "internal_link_suggestions": 0,
+   "pitchable": false,
+   "not_pitched_because": "review, comparison or sales page",
+   "prospects": 2,
+   "internal_link_suggestions": 5,
    "promoting": false
   },
   {
@@ -3765,33 +3813,6 @@
    "promoting": false
   },
   {
-   "site": "frenchyfab.com",
-   "url": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "h1": "French Bulldog Care Guide: Daily Health, Feeding, Grooming, Training, Safety, and Comfort",
-   "description": "French Bulldog care guide covering daily routines, feeding, grooming, training, heat safety, breathing red flags, and when to call your vet.",
-   "type": "practical_guide",
-   "promotion": 53,
-   "linkability": 73,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 18,
-   "words": 3392,
-   "interactive": false,
-   "modified": "2026-11-28T08:03:59+00:00",
-   "reasons": [
-    "In-depth (3,392 words)",
-    "8 data tables",
-    "Recently updated",
-    "Flagship asset"
-   ],
-   "flagship": true,
-   "pitchable": true,
-   "prospects": 4,
-   "internal_link_suggestions": 5,
-   "promoting": true
-  },
-  {
    "site": "signalroom.store",
    "url": "https://signalroom.store/monitor",
    "title": "Signalroom — Real-Time 99-Service Infrastructure Status & Dependency Watchlist",
@@ -3830,16 +3851,16 @@
    "demand": null,
    "metrics": null,
    "internal_inlinks": 1,
-   "words": 2527,
+   "words": 2530,
    "interactive": true,
-   "modified": "2026-11-28T07:46:41+00:00",
+   "modified": "2026-11-30T15:03:08+00:00",
    "reasons": [
     "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (2,527 words)",
+    "In-depth (2,530 words)",
     "Cites 4 authoritative sources",
     "Recently updated",
     "Under-linked internally (1 inbound)",
-    "One of 30 templated sibling pages — promote the hub first"
+    "One of 28 templated sibling pages — promote the hub first"
    ],
    "pitchable": true,
    "prospects": 1,
@@ -3858,16 +3879,16 @@
    "demand": null,
    "metrics": null,
    "internal_inlinks": 2,
-   "words": 2888,
+   "words": 2890,
    "interactive": true,
-   "modified": "2026-11-28T07:52:35+00:00",
+   "modified": "2026-11-30T15:03:22+00:00",
    "reasons": [
     "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (2,888 words)",
+    "In-depth (2,890 words)",
     "2 data tables",
     "Cites 6 authoritative sources",
     "Recently updated",
-    "One of 30 templated sibling pages — promote the hub first"
+    "One of 28 templated sibling pages — promote the hub first"
    ],
    "pitchable": true,
    "prospects": 0,
@@ -3910,26 +3931,29 @@
   },
   {
    "site": "affiliatemarketingforsuccess.com",
-   "url": "https://affiliatemarketingforsuccess.com/tools/commission-calculator/",
-   "title": "Affiliate Commission Calculator: Profit & Recurring Revenue",
-   "h1": "Know what your affiliate funnel could earn—and what it could cost.",
-   "description": "Calculate affiliate commissions, recurring revenue, churn, costs, and profit. Compare scenarios and download a month-by-month forecast.",
-   "type": "interactive_tool",
+   "url": "https://affiliatemarketingforsuccess.com/review/copy-ai-vs-katteb/",
+   "title": "Copy.ai vs Katteb 2026: Which AI Tool Dominates SEO?",
+   "h1": "Copy.ai vs Katteb (2026): Which AI Writer Wins for SEO?",
+   "description": "Comparing Copy.ai vs Katteb? Analyze features, strengths, and weaknesses side-by-side to determine the best fit for your copywriting tasks. Make an informed choice.",
+   "type": "comparison",
    "promotion": 52,
-   "linkability": 83,
+   "linkability": 82,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 7,
-   "words": 609,
-   "interactive": true,
-   "modified": "2026-09-05T13:47:04+00:00",
+   "internal_inlinks": 3,
+   "words": 3534,
+   "interactive": false,
+   "modified": "2026-11-30T20:16:13+00:00",
    "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
+    "In-depth (3,534 words)",
+    "1 data table",
+    "Cites 6 authoritative sources",
     "Recently updated"
    ],
-   "pitchable": true,
-   "prospects": 8,
-   "internal_link_suggestions": 1,
+   "pitchable": false,
+   "not_pitched_because": "review, comparison or sales page",
+   "prospects": 2,
+   "internal_link_suggestions": 0,
    "promoting": false
   },
   {
@@ -3958,6 +3982,32 @@
    "prospects": 0,
    "internal_link_suggestions": 0,
    "promoting": false
+  },
+  {
+   "site": "efficientgptprompts.com",
+   "url": "https://efficientgptprompts.com/prompt-engineering-framework-for-llms/",
+   "title": "Prompt Engineering Framework for LLMs: Test, Grade, Deploy",
+   "h1": "The Enterprise LLM Prompt Engineering Framework",
+   "description": "A prompt engineering framework for LLMs: how to test, grade and deploy prompts in production workflows, with scoring rubrics and QA gates.",
+   "type": "reference",
+   "promotion": 52,
+   "linkability": 71,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 5,
+   "words": 1216,
+   "interactive": false,
+   "modified": "2026-11-30T20:28:08+00:00",
+   "reasons": [
+    "2 data tables",
+    "Recently updated",
+    "Flagship asset"
+   ],
+   "flagship": true,
+   "pitchable": true,
+   "prospects": 34,
+   "internal_link_suggestions": 1,
+   "promoting": true
   },
   {
    "site": "openclaw-skillshub.com",
@@ -4070,33 +4120,6 @@
    "promoting": false
   },
   {
-   "site": "affiliatemarketingforsuccess.com",
-   "url": "https://affiliatemarketingforsuccess.com/review/copy-ai-vs-katteb/",
-   "title": "Copy.ai vs Katteb 2026: Which AI Tool Dominates SEO?",
-   "h1": "Copy.ai vs Katteb (2026): Which AI Writer Wins for SEO?",
-   "description": "Comparing Copy.ai vs Katteb? Analyze features, strengths, and weaknesses side-by-side to determine the best fit for your copywriting tasks. Make an informed choice.",
-   "type": "comparison",
-   "promotion": 51,
-   "linkability": 80,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 3,
-   "words": 3541,
-   "interactive": false,
-   "modified": "2026-09-13T19:07:43+00:00",
-   "reasons": [
-    "In-depth (3,541 words)",
-    "1 data table",
-    "Cites 6 authoritative sources",
-    "Recently updated"
-   ],
-   "pitchable": false,
-   "not_pitched_because": "review, comparison or sales page",
-   "prospects": 2,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
    "site": "gearuptogrow.com",
    "url": "https://gearuptogrow.com/learning/spaced-repetition/",
    "title": "Spaced Repetition: A Simple Review Schedule That Works",
@@ -4149,7 +4172,7 @@
     "striking": 0,
     "top3": 0
    },
-   "internal_inlinks": 31,
+   "internal_inlinks": 30,
    "words": 11,
    "interactive": true,
    "modified": null,
@@ -4162,32 +4185,6 @@
    "pitchable": true,
    "prospects": 1,
    "internal_link_suggestions": 0,
-   "promoting": true
-  },
-  {
-   "site": "efficientgptprompts.com",
-   "url": "https://efficientgptprompts.com/prompt-engineering-framework-for-llms/",
-   "title": "Prompt Engineering Framework for LLMs: Test, Grade, Deploy",
-   "h1": "The Enterprise LLM Prompt Engineering Framework",
-   "description": "A prompt engineering framework for LLMs: how to test, grade and deploy prompts in production workflows, with scoring rubrics and QA gates.",
-   "type": "reference",
-   "promotion": 51,
-   "linkability": 69,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 5,
-   "words": 1216,
-   "interactive": false,
-   "modified": "2026-11-28T08:22:10+00:00",
-   "reasons": [
-    "2 data tables",
-    "Recently updated",
-    "Flagship asset"
-   ],
-   "flagship": true,
-   "pitchable": true,
-   "prospects": 34,
-   "internal_link_suggestions": 1,
    "promoting": true
   },
   {
@@ -4211,7 +4208,7 @@
     "6 data tables",
     "Cites 4 authoritative sources",
     "Recently updated",
-    "One of 30 templated sibling pages — promote the hub first"
+    "One of 28 templated sibling pages — promote the hub first"
    ],
    "pitchable": true,
    "prospects": 0,
@@ -4239,7 +4236,7 @@
     "2 data tables",
     "Cites 5 authoritative sources",
     "Recently updated",
-    "One of 30 templated sibling pages — promote the hub first"
+    "One of 28 templated sibling pages — promote the hub first"
    ],
    "pitchable": true,
    "prospects": 0,
@@ -4267,7 +4264,7 @@
     "1 data table",
     "Recently updated",
     "Under-linked internally (1 inbound)",
-    "One of 30 templated sibling pages — promote the hub first"
+    "One of 28 templated sibling pages — promote the hub first"
    ],
    "pitchable": true,
    "prospects": 0,
@@ -4321,7 +4318,7 @@
    "linkability": 78,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 10,
+   "internal_inlinks": 9,
    "words": 3246,
    "interactive": true,
    "modified": "2026-11-20T18:16:29+00:00",
@@ -4348,7 +4345,7 @@
    "linkability": 78,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 5,
+   "internal_inlinks": 6,
    "words": 3686,
    "interactive": true,
    "modified": "2026-11-20T17:41:25+00:00",
@@ -4360,6 +4357,33 @@
    ],
    "pitchable": false,
    "not_pitched_because": "review, comparison or sales page",
+   "prospects": 0,
+   "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "gearuptofit.com",
+   "url": "https://gearuptofit.com/health/stay-ahead-of-the-game-hydration-tips/",
+   "title": "Hydration Tips for Athletes in 2025: Proven Strategies to Stay Fueled | GearUpToFit",
+   "h1": "Hydration Tips for Peak Performance & Faster Recovery",
+   "description": "Recognize signs of dehydration and prioritize hydration for weightlifting performance. Stay hydrated to boost recovery and enhance workouts!",
+   "type": "general_article",
+   "promotion": 50,
+   "linkability": 72,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 1,
+   "words": 3731,
+   "interactive": false,
+   "modified": "2026-11-30T14:33:04+00:00",
+   "reasons": [
+    "In-depth (3,731 words)",
+    "Cites 12 authoritative sources",
+    "Recently updated",
+    "Under-linked internally (1 inbound)"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "not distinctive enough to earn a link",
    "prospects": 0,
    "internal_link_suggestions": 0,
    "promoting": false
@@ -4412,33 +4436,6 @@
     "Cites 6 authoritative sources",
     "Recently updated",
     "Under-linked internally (2 inbound)"
-   ],
-   "pitchable": false,
-   "not_pitched_because": "not distinctive enough to earn a link",
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/health/stay-ahead-of-the-game-hydration-tips/",
-   "title": "Hydration Tips for Athletes in 2025: Proven Strategies to Stay Fueled | GearUpToFit",
-   "h1": "Hydration Tips for Peak Performance & Faster Recovery",
-   "description": "Recognize signs of dehydration and prioritize hydration for weightlifting performance. Stay hydrated to boost recovery and enhance workouts!",
-   "type": "general_article",
-   "promotion": 50,
-   "linkability": 72,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 3731,
-   "interactive": false,
-   "modified": "2026-11-28T07:57:09+00:00",
-   "reasons": [
-    "In-depth (3,731 words)",
-    "Cites 12 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (1 inbound)"
    ],
    "pitchable": false,
    "not_pitched_because": "not distinctive enough to earn a link",
@@ -4545,7 +4542,7 @@
     "Recently updated"
    ],
    "pitchable": true,
-   "prospects": 17,
+   "prospects": 18,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -4576,6 +4573,76 @@
    "promoting": false
   },
   {
+   "site": "plantastichaven.com",
+   "url": "https://plantastichaven.com/dripping-water-in-philodendron-plants/",
+   "title": "Philodendron Dripping Water? Guttation (When to Worry)",
+   "h1": "Why Is My Philodendron Dripping Water?",
+   "description": "Water droplets on philodendron leaf tips are guttation — usually normal. How to tell it from overwatering and the 3 root-stress triggers to check.",
+   "type": "general_article",
+   "promotion": 49,
+   "linkability": 74,
+   "demand": 45,
+   "metrics": {
+    "source": "dataforseo",
+    "url": "https://plantastichaven.com/dripping-water-in-philodendron-plants/",
+    "etv": 2.1150360461324453,
+    "keywords": 12,
+    "striking": 7,
+    "top3": 0
+   },
+   "internal_inlinks": 25,
+   "words": 1619,
+   "interactive": false,
+   "modified": "2026-11-30T20:09:29+00:00",
+   "reasons": [
+    "~2 est. monthly visits from 12 keywords",
+    "3 data tables",
+    "Cites 4 authoritative sources",
+    "Recently updated",
+    "One of 152 templated sibling pages — promote the hub first"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "one of many templated pages",
+   "prospects": 0,
+   "internal_link_suggestions": 0,
+   "promoting": false
+  },
+  {
+   "site": "plantastichaven.com",
+   "url": "https://plantastichaven.com/plant-light-requirements/",
+   "title": "Indoor Plant Light Requirements: Measure Your Room",
+   "h1": "Plant Light Requirements: Measure Your Room and Match Plants to Light",
+   "description": "Indoor plant light is intensity and duration at leaf level, not how bright a room looks. Measure in foot-candles or lux, then match the plant to the spot.",
+   "type": "general_article",
+   "promotion": 49,
+   "linkability": 71,
+   "demand": 48,
+   "metrics": {
+    "source": "dataforseo",
+    "url": "https://plantastichaven.com/plant-light-requirements/",
+    "etv": 13.698975041974336,
+    "keywords": 15,
+    "striking": 1,
+    "top3": 0
+   },
+   "internal_inlinks": 53,
+   "words": 1359,
+   "interactive": false,
+   "modified": "2026-11-30T20:10:59+00:00",
+   "reasons": [
+    "~14 est. monthly visits from 15 keywords",
+    "1 data table",
+    "Cites 4 authoritative sources",
+    "Recently updated",
+    "One of 152 templated sibling pages — promote the hub first"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "one of many templated pages",
+   "prospects": 0,
+   "internal_link_suggestions": 5,
+   "promoting": false
+  },
+  {
    "site": "affiliatemarketingforsuccess.com",
    "url": "https://affiliatemarketingforsuccess.com/blogging/update-old-blog-content/",
    "title": "How to Update Old Blog Content for SEO (2026): 7-Step Workflow",
@@ -4586,81 +4653,19 @@
    "linkability": 70,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 1,
+   "internal_inlinks": 2,
    "words": 1068,
    "interactive": false,
    "modified": "2026-09-16T18:01:48+00:00",
    "reasons": [
     "1 data table",
     "Recently updated",
-    "Under-linked internally (1 inbound)"
+    "Under-linked internally (2 inbound)"
    ],
    "pitchable": false,
    "not_pitched_because": "too thin to earn a link",
    "prospects": 0,
    "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "affiliatemarketingforsuccess.com",
-   "url": "https://affiliatemarketingforsuccess.com/blogging/automate-your-blog-with-artificial-intelligence/",
-   "title": "AI Blog Automation: 2026 Step-by-Step Guide",
-   "h1": "AI Blog Automation Guide: Scale Content & Traffic in 2026",
-   "description": "Discover how to automate your blog with AI in 2025. Save time, boost content output, and enhance quality effortlessly. Start your AI blogging journey today!",
-   "type": "practical_guide",
-   "promotion": 49,
-   "linkability": 69,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 2,
-   "words": 2698,
-   "interactive": false,
-   "modified": "2026-09-25T14:58:55+00:00",
-   "reasons": [
-    "In-depth (2,698 words)",
-    "1 data table",
-    "Recently updated",
-    "Under-linked internally (2 inbound)"
-   ],
-   "pitchable": false,
-   "not_pitched_because": "not distinctive enough to earn a link",
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "plantastichaven.com",
-   "url": "https://plantastichaven.com/can-spider-plants-live-outside/",
-   "title": "Can Spider Plants Live Outside? Yes — Temp Limits & Sun Rules",
-   "h1": "Can Spider Plants Live Outside? Temperature, Sun, Pots, and Seasonal Care",
-   "description": "Yes in zones 9–11 and all summer elsewhere. Spider plant temperature range (35–100°F), sun rules, pot vs ground, and when to bring them back inside.",
-   "type": "general_article",
-   "promotion": 49,
-   "linkability": 66,
-   "demand": 55,
-   "metrics": {
-    "source": "dataforseo",
-    "url": "https://plantastichaven.com/can-spider-plants-live-outside/",
-    "etv": 4.181558785028756,
-    "keywords": 43,
-    "striking": 5,
-    "top3": 0
-   },
-   "internal_inlinks": 14,
-   "words": 2276,
-   "interactive": false,
-   "modified": "2026-11-27T15:40:19+00:00",
-   "reasons": [
-    "~4 est. monthly visits from 43 keywords",
-    "In-depth (2,276 words)",
-    "4 data tables",
-    "Recently updated",
-    "One of 152 templated sibling pages — promote the hub first"
-   ],
-   "pitchable": false,
-   "not_pitched_because": "one of many templated pages",
-   "prospects": 0,
-   "internal_link_suggestions": 5,
    "promoting": false
   }
  ],
@@ -4757,21 +4762,31 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness-and-health-calculators/ideal-body-weight-ibw-calculator/",
-   "from_title": "Ideal Body Weight (IBW) Calculator: 6 Formulas | GearUpToFit",
-   "to": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
-   "to_title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
-   "anchor": "body fat",
-   "relevance": 4,
-   "from_strength": 48
-  },
-  {
-   "site": "gearuptofit.com",
    "from": "https://gearuptofit.com/fitness-and-health-calculators/fat-loss-protein-calculator/",
    "from_title": "Protein Calculator for Fat Loss: Find Your Optimal Daily Target | GearUpToFit",
    "to": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
    "to_title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
    "anchor": "body fat",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "gearuptofit.com",
+   "from": "https://gearuptofit.com/weight-loss/how-to-get-rid-of-a-pooch-stomach/",
+   "from_title": "Ultimate Guide on How To Get Rid Of A Pooch Stomach Fast | GearUpToFit",
+   "to": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
+   "to_title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
+   "anchor": "body fat",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/house-plants-with-variegated-leaves/",
+   "from_title": "House Plants With Variegated Leaves: 25 That Thrive",
+   "to": "https://plantastichaven.com/yellow-house-plants/",
+   "to_title": "Yellow House Plants: 10 Golden Indoor Plants and Their Light",
+   "anchor": "house plants",
    "relevance": 4,
    "from_strength": 0
   },
@@ -4789,16 +4804,6 @@
    "site": "plantastichaven.com",
    "from": "https://plantastichaven.com/crochet-house-plants-patterns/",
    "from_title": "Crochet House Plants: 5 Easy DIY Patterns for Beginners - PlantasticHaven",
-   "to": "https://plantastichaven.com/yellow-house-plants/",
-   "to_title": "Yellow House Plants: 10 Golden Indoor Plants and Their Light",
-   "anchor": "house plants",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/house-plants-with-variegated-leaves/",
-   "from_title": "House Plants With Variegated Leaves: 25 That Thrive",
    "to": "https://plantastichaven.com/yellow-house-plants/",
    "to_title": "Yellow House Plants: 10 Golden Indoor Plants and Their Light",
    "anchor": "house plants",
@@ -4847,8 +4852,8 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/review/fitbit-air/",
-   "from_title": "Google Fitbit Air Review 2026: Screenless Tracker, Features and Value | GearUpToFit",
+   "from": "https://gearuptofit.com/fitness/cardio-workout-for-fat-loss/",
+   "from_title": "Burn Fat Faster with Daily Steps, Cardio & Diet Tips | GearUpToFit",
    "to": "https://gearuptofit.com/running/heart-rate-zone-calculator/",
    "to_title": "Heart Rate Zone Calculator: Karvonen, LTHR | Gear Up to Fit",
    "anchor": "heart rate",
@@ -4867,22 +4872,12 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/running/treadmill-weight-loss-workout/",
-   "from_title": "High-Intensity Treadmill Workout for Rapid Fat Loss Success | GearUpToFit",
+   "from": "https://gearuptofit.com/review/fitbit-air/",
+   "from_title": "Google Fitbit Air Review 2026: Screenless Tracker, Features and Value | GearUpToFit",
    "to": "https://gearuptofit.com/running/heart-rate-zone-calculator/",
    "to_title": "Heart Rate Zone Calculator: Karvonen, LTHR | Gear Up to Fit",
    "anchor": "heart rate",
    "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/review/best-running-shoes-for-overpronation/",
-   "from_title": "Best Running Shoes for Overpronation: Stability Shoe Guide | GearUpToFit",
-   "to": "https://gearuptofit.com/shoe-finder/methodology/",
-   "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
-   "anchor": "running shoes",
-   "relevance": 4,
    "from_strength": 0
   },
   {
@@ -4897,8 +4892,8 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/review/best-running-shoes-without-a-carbon-plate/",
-   "from_title": "Best Running Shoes Without a Carbon Plate: Fast, Comfortable | GearUpToFit",
+   "from": "https://gearuptofit.com/running/how-to-choose-the-right-running-shoes/",
+   "from_title": "How to Choose Running Shoes: 6-Step Fit & Gait Guide (2026) | GearUpToFit",
    "to": "https://gearuptofit.com/shoe-finder/methodology/",
    "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
    "anchor": "running shoes",
@@ -4907,8 +4902,8 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/running/running-outside-for-beginners/",
-   "from_title": "Running Outside for Beginners: Tips and an 8-Week Plan | GearUpToFit",
+   "from": "https://gearuptofit.com/review/best-running-shoes-for-ball-of-foot-pain/",
+   "from_title": "7 Best Running Shoes for Ball of Foot Pain (2026 Reviews) - Gear Up to Fit",
    "to": "https://gearuptofit.com/shoe-finder/methodology/",
    "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
    "anchor": "running shoes",
@@ -4917,8 +4912,18 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/review/nike-pegasus-turbo-review/",
-   "from_title": "Nike Pegasus Turbo Review: ZoomX Performance and Durability | GearUpToFit",
+   "from": "https://gearuptofit.com/running/the-best-running-sneakers-for-achilles-tendonitis/",
+   "from_title": "Best Running Sneakers for Achilles Tendonitis Relief 2025 | GearUpToFit",
+   "to": "https://gearuptofit.com/shoe-finder/methodology/",
+   "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
+   "anchor": "running shoes",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "gearuptofit.com",
+   "from": "https://gearuptofit.com/review/most-comfortable-shoes/",
+   "from_title": "Best Comfortable Running Shoes for Easy Miles, Long Runs and Recovery | GearUpToFit",
    "to": "https://gearuptofit.com/shoe-finder/methodology/",
    "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
    "anchor": "running shoes",
@@ -5007,8 +5012,8 @@
   },
   {
    "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/best-affiliate-programs-for-beginners-with-high-commission/",
-   "from_title": "Best Affiliate Programs for Beginners (2026): Top 8 Compared",
+   "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/how-to-do-affiliate-marketing-on-shopify/",
+   "from_title": "Shopify Affiliate Marketing: How to Launch, Recruit, Track, and Improve a Store Affiliate Program",
    "to": "https://affiliatemarketingforsuccess.com/how-to-start/most-suitable-affiliate-program/",
    "to_title": "How to Choose the Right Affiliate Program (2026 Checklist)",
    "anchor": "affiliate program",
@@ -5017,8 +5022,8 @@
   },
   {
    "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/warriorplus-affiliate-program-unlock-lucrative-opportunities/",
-   "from_title": "WarriorPlus Affiliate Program 2026: Approval, Payouts, Rules",
+   "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/best-affiliate-programs-for-beginners-with-high-commission/",
+   "from_title": "Best Affiliate Programs for Beginners (2026): Top 8 Compared",
    "to": "https://affiliatemarketingforsuccess.com/how-to-start/most-suitable-affiliate-program/",
    "to_title": "How to Choose the Right Affiliate Program (2026 Checklist)",
    "anchor": "affiliate program",
@@ -5087,8 +5092,8 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/weight-loss/eating-right-for-an-endomorphic-body-type/",
-   "from_title": "Endomorph Body Type Secrets for Rapid Weight Loss Success | GearUpToFit",
+   "from": "https://gearuptofit.com/weight-loss/the-best-meal-plan-for-losing-belly-fat/",
+   "from_title": "Proven Meal Plan for Losing Belly Fat and Boosting Metabolism | GearUpToFit",
    "to": "https://gearuptofit.com/fitness/sample-weekly-meal-plan-for-vegetarian-athletes/",
    "to_title": "7-Day Vegetarian Meal Guide for Peak Performance and Energy | GearUpToFit",
    "anchor": "meal plan",
@@ -5097,8 +5102,18 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/weight-loss/the-best-meal-plan-for-losing-belly-fat/",
-   "from_title": "Proven Meal Plan for Losing Belly Fat and Boosting Metabolism | GearUpToFit",
+   "from": "https://gearuptofit.com/fitness-and-health-calculators/calculate-macronutrients-for-weight-loss/",
+   "from_title": "Macro Calculator for Weight Loss 2026: Calculate Daily Ratios | GearUpToFit",
+   "to": "https://gearuptofit.com/fitness/sample-weekly-meal-plan-for-vegetarian-athletes/",
+   "to_title": "7-Day Vegetarian Meal Guide for Peak Performance and Energy | GearUpToFit",
+   "anchor": "meal plan",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "gearuptofit.com",
+   "from": "https://gearuptofit.com/weight-loss/eating-right-for-an-endomorphic-body-type/",
+   "from_title": "Endomorph Body Type Secrets for Rapid Weight Loss Success | GearUpToFit",
    "to": "https://gearuptofit.com/fitness/sample-weekly-meal-plan-for-vegetarian-athletes/",
    "to_title": "7-Day Vegetarian Meal Guide for Peak Performance and Energy | GearUpToFit",
    "anchor": "meal plan",
@@ -5116,36 +5131,6 @@
    "from_strength": 0
   },
   {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/nutrition/nutrition-plan-for-half-marathon/",
-   "from_title": "Hydration Tips for Half Marathon: Optimize Your Performance | GearUpToFit",
-   "to": "https://gearuptofit.com/fitness/sample-weekly-meal-plan-for-vegetarian-athletes/",
-   "to_title": "7-Day Vegetarian Meal Guide for Peak Performance and Energy | GearUpToFit",
-   "anchor": "meal plan",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/affiliate-marketing-strategies/",
-   "from_title": "Affiliate Marketing Strategies (2026): 9 Systems of Affiliate Growth",
-   "to": "https://affiliatemarketingforsuccess.com/affiliate-growth-checklist/",
-   "to_title": "Affiliate Growth Checklist: SEO, Trust & Revenue",
-   "anchor": "affiliate growth",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/numerology-life-change-age/",
-   "from_title": "9 Numerology Life Change Ages That Transform You in 2026",
-   "to": "https://mysticaldigits.com/discover-your-life-path-with-mobile-numerology-calculator/",
-   "to_title": "Life Path Calculator Mobile: Discover Your Numerology Guide",
-   "anchor": "life path",
-   "relevance": 7,
-   "from_strength": 0
-  },
-  {
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/demystifying-numerology-3-secrets-revealed/",
    "from_title": "Numerology Number 3 Meaning: Creativity, Communication, Strengths & Challenges | Mystical Digits",
@@ -5157,12 +5142,32 @@
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/numerology-calculators/",
-   "from_title": "Free Numerology Calculators: Birth Date, Name and House Number Tools | Mystical Digits",
+   "from": "https://mysticaldigits.com/esoteric-numerology-spiritual-pathways/",
+   "from_title": "Esoteric Numerology: Core Principles, Spiritual Symbolism & Safe Interpretation | Mystical Digits",
    "to": "https://mysticaldigits.com/discover-your-life-path-with-mobile-numerology-calculator/",
    "to_title": "Life Path Calculator Mobile: Discover Your Numerology Guide",
    "anchor": "life path",
-   "relevance": 7,
+   "relevance": 6,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/star-signs-impact-numerology-true-impact/",
+   "from_title": "Star Signs and Numerology: How Astrology and Numerology Compare | Mystical Digits",
+   "to": "https://mysticaldigits.com/discover-your-life-path-with-mobile-numerology-calculator/",
+   "to_title": "Life Path Calculator Mobile: Discover Your Numerology Guide",
+   "anchor": "life path",
+   "relevance": 6,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/advanced-name-numerology/",
+   "from_title": "Advanced Name Numerology 2026: Blueprint Decode",
+   "to": "https://mysticaldigits.com/discover-your-life-path-with-mobile-numerology-calculator/",
+   "to_title": "Life Path Calculator Mobile: Discover Your Numerology Guide",
+   "anchor": "life path",
+   "relevance": 6,
    "from_strength": 0
   },
   {
@@ -5176,13 +5181,13 @@
    "from_strength": 0
   },
   {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/esoteric-numerology-spiritual-pathways/",
-   "from_title": "Esoteric Numerology: Core Principles, Spiritual Symbolism & Safe Interpretation | Mystical Digits",
-   "to": "https://mysticaldigits.com/discover-your-life-path-with-mobile-numerology-calculator/",
-   "to_title": "Life Path Calculator Mobile: Discover Your Numerology Guide",
-   "anchor": "life path",
-   "relevance": 6,
+   "site": "affiliatemarketingforsuccess.com",
+   "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/affiliate-marketing-strategies/",
+   "from_title": "Affiliate Marketing Strategies (2026): 9 Systems of Affiliate Growth",
+   "to": "https://affiliatemarketingforsuccess.com/affiliate-growth-checklist/",
+   "to_title": "Affiliate Growth Checklist: SEO, Trust & Revenue",
+   "anchor": "affiliate growth",
+   "relevance": 4,
    "from_strength": 0
   },
   {
@@ -5217,8 +5222,8 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/weight-loss/eating-right-for-an-endomorphic-body-type/",
-   "from_title": "Endomorph Body Type Secrets for Rapid Weight Loss Success | GearUpToFit",
+   "from": "https://gearuptofit.com/weight-loss/the-best-meal-plan-for-losing-belly-fat/",
+   "from_title": "Proven Meal Plan for Losing Belly Fat and Boosting Metabolism | GearUpToFit",
    "to": "https://gearuptofit.com/weight-loss/how-to-lose-weight-in-2-weeks/",
    "to_title": "Prevent Crash Diets and Achieve Lasting Weight Loss Strategies | GearUpToFit",
    "anchor": "lose weight",
@@ -5227,12 +5232,52 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/weight-loss/the-best-meal-plan-for-losing-belly-fat/",
-   "from_title": "Proven Meal Plan for Losing Belly Fat and Boosting Metabolism | GearUpToFit",
+   "from": "https://gearuptofit.com/health/supplements/ranking-the-best-pills-to-lose-belly-fat/",
+   "from_title": "Top 5 Pills to Lose Belly Fat Fast in 2025 You Can Trust | GearUpToFit",
    "to": "https://gearuptofit.com/weight-loss/how-to-lose-weight-in-2-weeks/",
    "to_title": "Prevent Crash Diets and Achieve Lasting Weight Loss Strategies | GearUpToFit",
    "anchor": "lose weight",
    "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "from": "https://affiliatemarketingforsuccess.com/ai/prompt-engineering-nlp/",
+   "from_title": "AI Prompt Engineering & NLP for Affiliate Marketing (2026)",
+   "to": "https://affiliatemarketingforsuccess.com/tools/email-marketing-template-generator/",
+   "to_title": "Email Marketing Template Generator: HTML & Plain Text",
+   "anchor": "write email reader",
+   "relevance": 3,
+   "from_strength": 0
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "from": "https://affiliatemarketingforsuccess.com/blogging/how-to-write-a-high-ranking-blog-post/",
+   "from_title": "How to Write a Blog Post That Ranks: Step-by-Step SEO Guide",
+   "to": "https://affiliatemarketingforsuccess.com/tools/email-marketing-template-generator/",
+   "to_title": "Email Marketing Template Generator: HTML & Plain Text",
+   "anchor": "write email reader",
+   "relevance": 3,
+   "from_strength": 0
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/ai-affiliate-funnels/",
+   "from_title": "AI Affiliate Funnels (2026): Build Compliant Automated Sales Systems",
+   "to": "https://affiliatemarketingforsuccess.com/tools/commission-calculator/",
+   "to_title": "Affiliate Commission Calculator: Profit & Recurring Revenue",
+   "anchor": "affiliate funnel",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/building-an-affiliate-marketing-website/",
+   "from_title": "How to Build an Affiliate Marketing Website: 10-Step Guide",
+   "to": "https://affiliatemarketingforsuccess.com/tools/commission-calculator/",
+   "to_title": "Affiliate Commission Calculator: Profit & Recurring Revenue",
+   "anchor": "know affiliate funnel",
+   "relevance": 3,
    "from_strength": 0
   },
   {
@@ -5337,31 +5382,81 @@
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
-   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
+   "from": "https://frenchyfab.com/supplements-for-french-bulldogs-what-you-need-to-know/",
+   "from_title": "Best French Bulldog Supplements: What May Help, What to Skip",
+   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
    "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 53
+   "relevance": 7,
+   "from_strength": 0
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
-   "from_title": "French Bulldog Characteristics: Traits, Care and Health",
-   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
-   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
+   "from": "https://frenchyfab.com/french-bulldog-food-sensitivities-definitive-guide/",
+   "from_title": "French Bulldog Food Sensitivities: Diagnosis and Diet",
+   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
    "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 41
+   "relevance": 5,
+   "from_strength": 37
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/senior-french-bulldog-care-guide/",
+   "from_title": "Senior French Bulldog Care: Health, Diet, and Happiness Tips",
+   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "anchor": "french bulldog",
+   "relevance": 5,
+   "from_strength": 0
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/recognizing-and-managing-arthritis-in-french-bulldogs/",
+   "from_title": "French Bulldog Arthritis Symptoms: Signs, Comfort, Mobility",
+   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "anchor": "french bulldog",
+   "relevance": 5,
+   "from_strength": 0
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/essential-vitamins-and-minerals-for-french-bulldogs/",
+   "from_title": "French Bulldog Vitamins: Nutrition Basics, Deficiencies",
+   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "anchor": "french bulldog",
+   "relevance": 5,
+   "from_strength": 0
   },
   {
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
    "from_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
-   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
-   "anchor": "french bulldog",
+   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
+   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
+   "anchor": "french bulldogs",
+   "relevance": 4,
+   "from_strength": 54
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-mixes-guide/",
+   "from_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
+   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
+   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
+   "anchor": "french bulldogs",
+   "relevance": 4,
+   "from_strength": 42
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
+   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
+   "anchor": "french bulldogs",
    "relevance": 4,
    "from_strength": 41
   },
@@ -5369,91 +5464,21 @@
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
    "from_title": "French Bulldog Socialization Training: A Practical Plan",
-   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
-   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
-   "anchor": "french bulldog",
+   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
+   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
+   "anchor": "french bulldogs",
    "relevance": 4,
    "from_strength": 40
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-life-jacket-guide/",
-   "from_title": "Best Life Jacket for French Bulldogs: Safe Fit, Buoyancy",
-   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
-   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
-   "anchor": "french bulldog",
+   "from": "https://frenchyfab.com/breeding-french-bulldogs-guide/",
+   "from_title": "French Bulldog Breeding: Health Screening, Ethics and Costs",
+   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
+   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
+   "anchor": "french bulldogs",
    "relevance": 4,
    "from_strength": 38
-  },
-  {
-   "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/ai/prompt-engineering-nlp/",
-   "from_title": "AI Prompt Engineering & NLP for Affiliate Marketing (2026)",
-   "to": "https://affiliatemarketingforsuccess.com/tools/email-marketing-template-generator/",
-   "to_title": "Email Marketing Template Generator: HTML & Plain Text",
-   "anchor": "write email reader",
-   "relevance": 3,
-   "from_strength": 0
-  },
-  {
-   "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/blogging/how-to-write-a-high-ranking-blog-post/",
-   "from_title": "How to Write a Blog Post That Ranks: Step-by-Step SEO Guide",
-   "to": "https://affiliatemarketingforsuccess.com/tools/email-marketing-template-generator/",
-   "to_title": "Email Marketing Template Generator: HTML & Plain Text",
-   "anchor": "write email reader",
-   "relevance": 3,
-   "from_strength": 0
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/care-plan-quiz/",
-   "from_title": "French Bulldog Care Plan Quiz: Get a Personalized Daily Routine",
-   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "anchor": "french bulldog",
-   "relevance": 7,
-   "from_strength": 37
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/preventing-joint-issues-in-french-bulldogs/",
-   "from_title": "French Bulldog Joint Health: Mobility Signs, Weight",
-   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "anchor": "french bulldog",
-   "relevance": 7,
-   "from_strength": 0
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/creating-safe-environment-french-bulldog/",
-   "from_title": "Creating A Safe Environment For Your French Bulldog",
-   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "anchor": "french bulldog",
-   "relevance": 7,
-   "from_strength": 0
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/senior-french-bulldog-care-guide/",
-   "from_title": "Senior French Bulldog Care: Health, Diet, and Happiness Tips",
-   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "anchor": "french bulldog",
-   "relevance": 7,
-   "from_strength": 0
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-care-plan/",
-   "from_title": "French Bulldog Care Plan: Daily Routine & Checklist",
-   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "anchor": "french bulldog",
-   "relevance": 7,
-   "from_strength": 0
   },
   {
    "site": "gearuptogrow.com",
@@ -5466,12 +5491,12 @@
    "from_strength": 38
   },
   {
-   "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/ai-affiliate-funnels/",
-   "from_title": "AI Affiliate Funnels (2026): Build Compliant Automated Sales Systems",
-   "to": "https://affiliatemarketingforsuccess.com/tools/commission-calculator/",
-   "to_title": "Affiliate Commission Calculator: Profit & Recurring Revenue",
-   "anchor": "affiliate funnel",
+   "site": "efficientgptprompts.com",
+   "from": "https://efficientgptprompts.com/services/",
+   "from_title": "AI Prompt Engineering & Workflow Consulting",
+   "to": "https://efficientgptprompts.com/prompt-engineering-framework-for-llms/",
+   "to_title": "Prompt Engineering Framework for LLMs: Test, Grade, Deploy",
+   "anchor": "prompt engineering",
    "relevance": 4,
    "from_strength": 0
   },
@@ -5516,16 +5541,6 @@
    "from_strength": 45
   },
   {
-   "site": "efficientgptprompts.com",
-   "from": "https://efficientgptprompts.com/services/",
-   "from_title": "AI Prompt Engineering & Workflow Consulting",
-   "to": "https://efficientgptprompts.com/prompt-engineering-framework-for-llms/",
-   "to_title": "Prompt Engineering Framework for LLMs: Test, Grade, Deploy",
-   "anchor": "prompt engineering",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
    "site": "plantastichaven.com",
    "from": "https://plantastichaven.com/philodendron-micans-care/",
    "from_title": "Philodendron Micans Care: Complete Velvet Leaf Guide",
@@ -5547,6 +5562,16 @@
   },
   {
    "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/what-does-philodendron-look-like/",
+   "from_title": "What Does a Philodendron Look Like? Identification Guide",
+   "to": "https://plantastichaven.com/split-leaf-philodendron-care/",
+   "to_title": "Split Leaf Philodendron Care: Expert Guide for Lush Growth",
+   "anchor": "split leaf philodendron",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
    "from": "https://plantastichaven.com/watering-needs-of-philodendrons/",
    "from_title": "How Often to Water a Philodendron (Schedule and Signs)",
    "to": "https://plantastichaven.com/split-leaf-philodendron-care/",
@@ -5559,16 +5584,6 @@
    "site": "plantastichaven.com",
    "from": "https://plantastichaven.com/philodendron-cordatum-care/",
    "from_title": "Philodendron Cordatum Care: 2026 Heartleaf Guide",
-   "to": "https://plantastichaven.com/split-leaf-philodendron-care/",
-   "to_title": "Split Leaf Philodendron Care: Expert Guide for Lush Growth",
-   "anchor": "philodendron care",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/painted-lady-philodendron-care/",
-   "from_title": "Painted Lady Philodendron Care: Expert Tips for Vibrant Leaves",
    "to": "https://plantastichaven.com/split-leaf-philodendron-care/",
    "to_title": "Split Leaf Philodendron Care: Expert Guide for Lush Growth",
    "anchor": "philodendron care",
@@ -5627,56 +5642,6 @@
   },
   {
    "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/air-purifying-houseplants/",
-   "from_title": "10 Air-Purifying Houseplants: Light, Care and Pet Safety",
-   "to": "https://plantastichaven.com/can-spider-plants-live-outside/",
-   "to_title": "Can Spider Plants Live Outside? Yes — Temp Limits & Sun Rules",
-   "anchor": "spider plants",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/humidity-and-spider-plants/",
-   "from_title": "Spider Plant Humidity: Ideal Levels and Practical Tips",
-   "to": "https://plantastichaven.com/can-spider-plants-live-outside/",
-   "to_title": "Can Spider Plants Live Outside? Yes — Temp Limits & Sun Rules",
-   "anchor": "spider plants",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/spider-plant-leaves-bending/",
-   "from_title": "Spider Plant Leaves Bending? 7 Causes & Quick Fixes",
-   "to": "https://plantastichaven.com/can-spider-plants-live-outside/",
-   "to_title": "Can Spider Plants Live Outside? Yes — Temp Limits & Sun Rules",
-   "anchor": "spider plants",
-   "relevance": 4,
-   "from_strength": 46
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/choosing-the-perfect-pot-for-your-spider-plant/",
-   "from_title": "Best Pot for Spider Plants: Size, Drainage & Material",
-   "to": "https://plantastichaven.com/can-spider-plants-live-outside/",
-   "to_title": "Can Spider Plants Live Outside? Yes — Temp Limits & Sun Rules",
-   "anchor": "spider plants",
-   "relevance": 4,
-   "from_strength": 46
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/plants-that-look-like-spider-plants/",
-   "from_title": "Plants That Look Like Spider Plants: 7 Lookalikes + ID Chart",
-   "to": "https://plantastichaven.com/can-spider-plants-live-outside/",
-   "to_title": "Can Spider Plants Live Outside? Yes — Temp Limits & Sun Rules",
-   "anchor": "spider plants",
-   "relevance": 4,
-   "from_strength": 43
-  },
-  {
-   "site": "plantastichaven.com",
    "from": "https://plantastichaven.com/snake-plant-light-requirements/",
    "from_title": "Snake Plant Light Requirements: Best Light for Stronger Upright Growth",
    "to": "https://plantastichaven.com/plant-light-requirements/",
@@ -5724,6 +5689,56 @@
    "anchor": "light requirements",
    "relevance": 4,
    "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/air-purifying-houseplants/",
+   "from_title": "10 Air-Purifying Houseplants: Light, Care and Pet Safety",
+   "to": "https://plantastichaven.com/can-spider-plants-live-outside/",
+   "to_title": "Can Spider Plants Live Outside? Yes — Temp Limits & Sun Rules",
+   "anchor": "spider plants",
+   "relevance": 5,
+   "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/humidity-and-spider-plants/",
+   "from_title": "Spider Plant Humidity: Ideal Levels and Practical Tips",
+   "to": "https://plantastichaven.com/can-spider-plants-live-outside/",
+   "to_title": "Can Spider Plants Live Outside? Yes — Temp Limits & Sun Rules",
+   "anchor": "spider plants",
+   "relevance": 5,
+   "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/spider-plant-leaves-bending/",
+   "from_title": "Spider Plant Leaves Bending? 7 Causes & Quick Fixes",
+   "to": "https://plantastichaven.com/can-spider-plants-live-outside/",
+   "to_title": "Can Spider Plants Live Outside? Yes — Temp Limits & Sun Rules",
+   "anchor": "spider plants",
+   "relevance": 4,
+   "from_strength": 46
+  },
+  {
+   "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/choosing-the-perfect-pot-for-your-spider-plant/",
+   "from_title": "Best Pot for Spider Plants: Size, Drainage & Material",
+   "to": "https://plantastichaven.com/can-spider-plants-live-outside/",
+   "to_title": "Can Spider Plants Live Outside? Yes — Temp Limits & Sun Rules",
+   "anchor": "spider plants",
+   "relevance": 4,
+   "from_strength": 46
+  },
+  {
+   "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/plants-that-look-like-spider-plants/",
+   "from_title": "Plants That Look Like Spider Plants: 7 Lookalikes + ID Chart",
+   "to": "https://plantastichaven.com/can-spider-plants-live-outside/",
+   "to_title": "Can Spider Plants Live Outside? Yes — Temp Limits & Sun Rules",
+   "anchor": "spider plants",
+   "relevance": 4,
+   "from_strength": 44
   },
   {
    "site": "gearuptogrow.com",
@@ -5807,6 +5822,46 @@
   },
   {
    "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/houseplants-for-mental-health/",
+   "from_title": "8 Low-Maintenance Houseplants That Support a Calmer Space",
+   "to": "https://plantastichaven.com/spider-plant-family/",
+   "to_title": "Spider Plant Family: Types, Identification & Care",
+   "anchor": "spider plant",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/houseplants-for-office-spaces/",
+   "from_title": "17 Best Office Plants for Productivity & Air Quality",
+   "to": "https://plantastichaven.com/spider-plant-family/",
+   "to_title": "Spider Plant Family: Types, Identification & Care",
+   "anchor": "spider plant",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/houseplants-for-air-conditioning/",
+   "from_title": "Best Houseplants for Air-Conditioned Rooms That Handle Dry Air",
+   "to": "https://plantastichaven.com/spider-plant-family/",
+   "to_title": "Spider Plant Family: Types, Identification & Care",
+   "anchor": "spider plant",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/philodendron-plants-pests-and-diseases/",
+   "from_title": "Philodendron Pests & Diseases: ID, Treat & Prevent Every Invader",
+   "to": "https://plantastichaven.com/spider-plant-family/",
+   "to_title": "Spider Plant Family: Types, Identification & Care",
+   "anchor": "spider plant",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
    "from": "https://plantastichaven.com/plant-propagation-guide/",
    "from_title": "Plant Propagation Guide — Free Plants from Cuttings - PlantasticHaven",
    "to": "https://plantastichaven.com/spider-plant-family/",
@@ -5816,46 +5871,6 @@
    "from_strength": 0
   },
   {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/easy-indoor-plants-for-beginners/",
-   "from_title": "5 Easy Houseplants for Beginners: Light, Water & Pets",
-   "to": "https://plantastichaven.com/spider-plant-family/",
-   "to_title": "Spider Plant Family: Types, Identification & Care",
-   "anchor": "spider plant",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/best-indoor-plants/",
-   "from_title": "Best Indoor Plants by Light, Space & Pets | PlantasticHaven",
-   "to": "https://plantastichaven.com/spider-plant-family/",
-   "to_title": "Spider Plant Family: Types, Identification & Care",
-   "anchor": "spider plant",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/pet-friendly-houseplants/",
-   "from_title": "Pet-Safe Plants: 10 Non-Toxic Houseplants for Pets [2026]",
-   "to": "https://plantastichaven.com/spider-plant-family/",
-   "to_title": "Spider Plant Family: Types, Identification & Care",
-   "anchor": "spider plant",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/air-purifying-houseplants/",
-   "from_title": "10 Air-Purifying Houseplants: Light, Care and Pet Safety",
-   "to": "https://plantastichaven.com/spider-plant-family/",
-   "to_title": "Spider Plant Family: Types, Identification & Care",
-   "anchor": "spider plant",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
    "site": "solarpayback.shop",
    "from": "https://solarpayback.shop/countries/poland",
    "from_title": "Solar panels in Poland: city yield guide | SolarPayback",
@@ -5954,6 +5969,56 @@
    "anchor": "solar panels",
    "relevance": 4,
    "from_strength": 34
+  },
+  {
+   "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/blue-house-plants/",
+   "from_title": "Blue House Plants: The Best Blue-Toned Indoor Plants",
+   "to": "https://plantastichaven.com/houseplants-for-low-light/",
+   "to_title": "Best Low-Light Houseplants That Really Survive Dark Rooms (2026)",
+   "anchor": "low light",
+   "relevance": 5,
+   "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/winter-houseplant-care-guide/",
+   "from_title": "Winter Houseplant Care: Low Light, Dry Air & Cold Drafts",
+   "to": "https://plantastichaven.com/houseplants-for-low-light/",
+   "to_title": "Best Low-Light Houseplants That Really Survive Dark Rooms (2026)",
+   "anchor": "low light",
+   "relevance": 5,
+   "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/faq/",
+   "from_title": "Houseplant Care FAQ - PlantasticHaven",
+   "to": "https://plantastichaven.com/houseplants-for-low-light/",
+   "to_title": "Best Low-Light Houseplants That Really Survive Dark Rooms (2026)",
+   "anchor": "low light",
+   "relevance": 5,
+   "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/snake-plant-light-requirements/",
+   "from_title": "Snake Plant Light Requirements: Best Light for Stronger Upright Growth",
+   "to": "https://plantastichaven.com/houseplants-for-low-light/",
+   "to_title": "Best Low-Light Houseplants That Really Survive Dark Rooms (2026)",
+   "anchor": "low light",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/purple-spider-plant/",
+   "from_title": "Purple Spider Plant: What It Is, Lookalikes & Care (Tradescantia)",
+   "to": "https://plantastichaven.com/houseplants-for-low-light/",
+   "to_title": "Best Low-Light Houseplants That Really Survive Dark Rooms (2026)",
+   "anchor": "low light",
+   "relevance": 4,
+   "from_strength": 0
   },
   {
    "site": "plantastichaven.com",
@@ -5977,8 +6042,8 @@
   },
   {
    "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/plant-propagation-guide/",
-   "from_title": "Plant Propagation Guide — Free Plants from Cuttings - PlantasticHaven",
+   "from": "https://plantastichaven.com/house-plants-with-variegated-leaves/",
+   "from_title": "House Plants With Variegated Leaves: 25 That Thrive",
    "to": "https://plantastichaven.com/spider-plant-leaves-bending/",
    "to_title": "Spider Plant Leaves Bending? 7 Causes & Quick Fixes",
    "anchor": "spider plant",
@@ -5987,8 +6052,8 @@
   },
   {
    "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/easy-indoor-plants-for-beginners/",
-   "from_title": "5 Easy Houseplants for Beginners: Light, Water & Pets",
+   "from": "https://plantastichaven.com/houseplants-for-office-spaces/",
+   "from_title": "17 Best Office Plants for Productivity & Air Quality",
    "to": "https://plantastichaven.com/spider-plant-leaves-bending/",
    "to_title": "Spider Plant Leaves Bending? 7 Causes & Quick Fixes",
    "anchor": "spider plant",
@@ -5997,11 +6062,11 @@
   },
   {
    "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/diagnose/",
-   "from_title": "Plant Problem Diagnosis: Find the Cause - PlantasticHaven",
+   "from": "https://plantastichaven.com/houseplants-for-air-conditioning/",
+   "from_title": "Best Houseplants for Air-Conditioned Rooms That Handle Dry Air",
    "to": "https://plantastichaven.com/spider-plant-leaves-bending/",
    "to_title": "Spider Plant Leaves Bending? 7 Causes & Quick Fixes",
-   "anchor": "plant leaves",
+   "anchor": "spider plant",
    "relevance": 5,
    "from_strength": 0
   },
@@ -6037,72 +6102,22 @@
   },
   {
    "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/pink-spider-plant/",
+   "from_title": "Pink Spider Plant: What It Is and How to Identify Yours",
+   "to": "https://plantastichaven.com/choosing-the-perfect-pot-for-your-spider-plant/",
+   "to_title": "Best Pot for Spider Plants: Size, Drainage & Material",
+   "anchor": "spider plant",
+   "relevance": 5,
+   "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
    "from": "https://plantastichaven.com/easy-indoor-plants-for-beginners/",
    "from_title": "5 Easy Houseplants for Beginners: Light, Water & Pets",
    "to": "https://plantastichaven.com/choosing-the-perfect-pot-for-your-spider-plant/",
    "to_title": "Best Pot for Spider Plants: Size, Drainage & Material",
    "anchor": "spider plant",
    "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/how-often-to-water-pothos/",
-   "from_title": "Pothos Watering Guide: How Often to Water Pothos Indoors",
-   "to": "https://plantastichaven.com/choosing-the-perfect-pot-for-your-spider-plant/",
-   "to_title": "Best Pot for Spider Plants: Size, Drainage & Material",
-   "anchor": "spider plant",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/winter-houseplant-care-guide/",
-   "from_title": "Winter Houseplant Care: Low Light, Dry Air & Cold Drafts",
-   "to": "https://plantastichaven.com/houseplants-for-low-light/",
-   "to_title": "Best Low-Light Houseplants That Really Survive Dark Rooms (2026)",
-   "anchor": "low light",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/blue-house-plants/",
-   "from_title": "Blue House Plants: The Best Blue-Toned Indoor Plants",
-   "to": "https://plantastichaven.com/houseplants-for-low-light/",
-   "to_title": "Best Low-Light Houseplants That Really Survive Dark Rooms (2026)",
-   "anchor": "low light",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/faq/",
-   "from_title": "Houseplant Care FAQ - PlantasticHaven",
-   "to": "https://plantastichaven.com/houseplants-for-low-light/",
-   "to_title": "Best Low-Light Houseplants That Really Survive Dark Rooms (2026)",
-   "anchor": "low light",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/snake-plant-light-requirements/",
-   "from_title": "Snake Plant Light Requirements: Best Light for Stronger Upright Growth",
-   "to": "https://plantastichaven.com/houseplants-for-low-light/",
-   "to_title": "Best Low-Light Houseplants That Really Survive Dark Rooms (2026)",
-   "anchor": "low light",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/purple-spider-plant/",
-   "from_title": "Purple Spider Plant: What It Is, Lookalikes & Care (Tradescantia)",
-   "to": "https://plantastichaven.com/houseplants-for-low-light/",
-   "to_title": "Best Low-Light Houseplants That Really Survive Dark Rooms (2026)",
-   "anchor": "low light",
-   "relevance": 4,
    "from_strength": 0
   },
   {
@@ -6147,8 +6162,8 @@
   },
   {
    "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/how-to-start-a-philodendron/",
-   "from_title": "How to Start a Philodendron: Beginner Setup and Early Care Guide",
+   "from": "https://plantastichaven.com/preventing-drooping-leaves-in-philodendrons/",
+   "from_title": "Preventing Drooping Leaves in Philodendrons: Real Causes and Fixes",
    "to": "https://plantastichaven.com/philodendron-soil-mix/",
    "to_title": "Philodendron Soil Mix: A Starting Recipe and How to Adjust It",
    "anchor": "philodendron soil mix",
@@ -6266,6 +6281,56 @@
    "from_strength": 41
   },
   {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/life-path-number-4-compatibility/",
+   "from_title": "Life Path 4 Compatibility: Who’s Your 2026 Love Match?",
+   "to": "https://mysticaldigits.com/numerology-love-meter-calculator/",
+   "to_title": "Numerology Love Meter Calculator [2026] | Mystical Digits",
+   "anchor": "numerology love",
+   "relevance": 5,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/exploring-compatibility-with-life-path-number-33/",
+   "from_title": "Life Path 33 Compatibility: Who Master Teachers Should Love",
+   "to": "https://mysticaldigits.com/numerology-love-meter-calculator/",
+   "to_title": "Numerology Love Meter Calculator [2026] | Mystical Digits",
+   "anchor": "numerology love",
+   "relevance": 5,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/astrology-and-love-compatibility/",
+   "from_title": "Astrology Love Compatibility: A 2026 Guide to Cosmic Connections",
+   "to": "https://mysticaldigits.com/numerology-love-meter-calculator/",
+   "to_title": "Numerology Love Meter Calculator [2026] | Mystical Digits",
+   "anchor": "numerology love",
+   "relevance": 4,
+   "from_strength": 37
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/dive-into-your-inner-dream-number/",
+   "from_title": "Dream Number Meaning: Uncover Your Inner Guide | Mystical Digits",
+   "to": "https://mysticaldigits.com/numerology-love-meter-calculator/",
+   "to_title": "Numerology Love Meter Calculator [2026] | Mystical Digits",
+   "anchor": "numerology love",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/how-to-use-numerology-to-enhance-your-relationships/",
+   "from_title": "Numerology for Love: Decode Compatibility & Deepen Bonds [2026]",
+   "to": "https://mysticaldigits.com/numerology-love-meter-calculator/",
+   "to_title": "Numerology Love Meter Calculator [2026] | Mystical Digits",
+   "anchor": "numerology love",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
    "site": "micegoneguide.com",
    "from": "https://micegoneguide.com/how-to-get-rid-of-mice-in-car/",
    "from_title": "How to Get Rid of Mice in Your Car: Engine Bay, Cabin & Air Vents",
@@ -6274,6 +6339,16 @@
    "anchor": "rid mice",
    "relevance": 5,
    "from_strength": 38
+  },
+  {
+   "site": "micegoneguide.com",
+   "from": "https://micegoneguide.com/natural-mouse-repellents/",
+   "from_title": "Natural Mouse Repellents: What Helps and What Fails",
+   "to": "https://micegoneguide.com/how-to-get-rid-of-mice-in-attic-under-insulation/",
+   "to_title": "How to Get Rid of Mice in the Attic and Insulation",
+   "anchor": "rid mice",
+   "relevance": 4,
+   "from_strength": 35
   },
   {
    "site": "micegoneguide.com",
@@ -6304,6 +6379,56 @@
    "anchor": "rid mice attic",
    "relevance": 3,
    "from_strength": 0
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "from_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
+   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
+   "anchor": "french bulldog",
+   "relevance": 4,
+   "from_strength": 54
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
+   "from_title": "Best Brushes for French Bulldogs: Shiny Coats",
+   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
+   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
+   "anchor": "french bulldog",
+   "relevance": 4,
+   "from_strength": 54
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
+   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
+   "anchor": "french bulldog",
+   "relevance": 4,
+   "from_strength": 41
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
+   "from_title": "French Bulldog Characteristics: Traits, Care and Health",
+   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
+   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
+   "anchor": "french bulldog",
+   "relevance": 4,
+   "from_strength": 41
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
+   "from_title": "French Bulldog Socialization Training: A Practical Plan",
+   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
+   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
+   "anchor": "french bulldog",
+   "relevance": 4,
+   "from_strength": 40
   },
   {
    "site": "openclaw-skillshub.com",
@@ -6367,53 +6492,23 @@
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/supplements-for-french-bulldogs-what-you-need-to-know/",
-   "from_title": "Best French Bulldog Supplements: What May Help, What to Skip",
-   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "from": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "from_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "to": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
+   "to_title": "French Bulldog Characteristics: Traits, Care and Health",
    "anchor": "french bulldog",
-   "relevance": 7,
-   "from_strength": 0
+   "relevance": 4,
+   "from_strength": 54
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-food-sensitivities-definitive-guide/",
-   "from_title": "French Bulldog Food Sensitivities: Diagnosis and Diet",
-   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "from": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
+   "from_title": "Best Brushes for French Bulldogs: Shiny Coats",
+   "to": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
+   "to_title": "French Bulldog Characteristics: Traits, Care and Health",
    "anchor": "french bulldog",
-   "relevance": 5,
-   "from_strength": 37
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/essential-vitamins-and-minerals-for-french-bulldogs/",
-   "from_title": "French Bulldog Vitamins: Nutrition Basics, Deficiencies",
-   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "anchor": "french bulldog",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/recognizing-and-managing-arthritis-in-french-bulldogs/",
-   "from_title": "French Bulldog Arthritis Symptoms: Signs, Comfort, Mobility",
-   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "anchor": "french bulldog",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/omega-3-supplements-french-bulldogs/",
-   "from_title": "Fish Oil for French Bulldogs: Omega-3 Benefits and Safety",
-   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "anchor": "french bulldog",
-   "relevance": 5,
-   "from_strength": 0
+   "relevance": 4,
+   "from_strength": 54
   },
   {
    "site": "frenchyfab.com",
@@ -6423,22 +6518,12 @@
    "to_title": "French Bulldog Characteristics: Traits, Care and Health",
    "anchor": "french bulldog",
    "relevance": 4,
-   "from_strength": 54
+   "from_strength": 42
   },
   {
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/french-bulldog-care-guide/",
    "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "to": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
-   "to_title": "French Bulldog Characteristics: Traits, Care and Health",
-   "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 53
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "from_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
    "to": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
    "to_title": "French Bulldog Characteristics: Traits, Care and Health",
    "anchor": "french bulldog",
@@ -6457,13 +6542,53 @@
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-life-jacket-guide/",
-   "from_title": "Best Life Jacket for French Bulldogs: Safe Fit, Buoyancy",
-   "to": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
-   "to_title": "French Bulldog Characteristics: Traits, Care and Health",
+   "from": "https://frenchyfab.com/care-plan-quiz/",
+   "from_title": "French Bulldog Care Plan Quiz: Get a Personalized Daily Routine",
+   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
    "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 38
+   "relevance": 7,
+   "from_strength": 37
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/senior-french-bulldog-care-guide/",
+   "from_title": "Senior French Bulldog Care: Health, Diet, and Happiness Tips",
+   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "anchor": "french bulldog",
+   "relevance": 7,
+   "from_strength": 0
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/preventing-joint-issues-in-french-bulldogs/",
+   "from_title": "French Bulldog Joint Health: Mobility Signs, Weight",
+   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "anchor": "french bulldog",
+   "relevance": 7,
+   "from_strength": 0
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/creating-safe-environment-french-bulldog/",
+   "from_title": "Creating A Safe Environment For Your French Bulldog",
+   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "anchor": "french bulldog",
+   "relevance": 7,
+   "from_strength": 0
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-care-plan/",
+   "from_title": "French Bulldog Care Plan: Daily Routine & Checklist",
+   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "anchor": "french bulldog",
+   "relevance": 7,
+   "from_strength": 0
   },
   {
    "site": "tenderatlas.shop",
@@ -6477,12 +6602,42 @@
   },
   {
    "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/explore-the-characteristics-of-birth-number-8-personality/",
+   "from_title": "Birth Number 8 Personality: Traits, Strengths & Challenges",
+   "to": "https://mysticaldigits.com/revealing-birth-number-6-personality/",
+   "to_title": "Birth Number 6 Personality: 2026 Guide & Insights | Mystical Digits",
+   "anchor": "birth number",
+   "relevance": 7,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/understanding-birth-number-5-personality/",
+   "from_title": "Birth Number 5 Personality: Traits, Strengths & Challenges",
+   "to": "https://mysticaldigits.com/revealing-birth-number-6-personality/",
+   "to_title": "Birth Number 6 Personality: 2026 Guide & Insights | Mystical Digits",
+   "anchor": "birth number",
+   "relevance": 7,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/revealing-the-birth-number-3-personality/",
    "from_title": "Birth Number 3 Personality: Traits, Love & Career in 2026",
    "to": "https://mysticaldigits.com/revealing-birth-number-6-personality/",
    "to_title": "Birth Number 6 Personality: 2026 Guide & Insights | Mystical Digits",
    "anchor": "birth number",
    "relevance": 7,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/the-essence-and-significance-of-numerology-number-four-revealed/",
+   "from_title": "Numerology Number 4 in 2026: The Blueprint for Structure, Income &…",
+   "to": "https://mysticaldigits.com/revealing-birth-number-6-personality/",
+   "to_title": "Birth Number 6 Personality: 2026 Guide & Insights | Mystical Digits",
+   "anchor": "birth number",
+   "relevance": 6,
    "from_strength": 0
   },
   {
@@ -6494,36 +6649,6 @@
    "anchor": "birth number",
    "relevance": 5,
    "from_strength": 0
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/celebrate-your-special-day-with-numerology-insights/",
-   "from_title": "7 Powerful Ways to Celebrate Your Birthday Using Numerology Insights in 2026",
-   "to": "https://mysticaldigits.com/revealing-birth-number-6-personality/",
-   "to_title": "Birth Number 6 Personality: 2026 Guide & Insights | Mystical Digits",
-   "anchor": "birth number",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/the-personality-traits-of-numerology-number-three-explored/",
-   "from_title": "Numerology Number 3 Personality Traits: Creativity & Challenges",
-   "to": "https://mysticaldigits.com/revealing-birth-number-6-personality/",
-   "to_title": "Birth Number 6 Personality: 2026 Guide & Insights | Mystical Digits",
-   "anchor": "number personality",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/dive-into-enigmatic-world-number-2-numerology/",
-   "from_title": "Numerology Number 2: Meaning, Strengths, and Relationship Patterns",
-   "to": "https://mysticaldigits.com/revealing-birth-number-6-personality/",
-   "to_title": "Birth Number 6 Personality: 2026 Guide & Insights | Mystical Digits",
-   "anchor": "birth number personality",
-   "relevance": 3,
-   "from_strength": 36
   },
   {
    "site": "frenchyfab.com",
@@ -6544,126 +6669,6 @@
    "anchor": "french bulldog",
    "relevance": 6,
    "from_strength": 0
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "to": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
-   "to_title": "French Bulldog Socialization Training: A Practical Plan",
-   "anchor": "french bulldog",
-   "relevance": 5,
-   "from_strength": 53
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
-   "from_title": "French Bulldog Characteristics: Traits, Care and Health",
-   "to": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
-   "to_title": "French Bulldog Socialization Training: A Practical Plan",
-   "anchor": "french bulldog",
-   "relevance": 5,
-   "from_strength": 41
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/best-harness-for-french-bulldog-that-pulls/",
-   "from_title": "Best Harness for a French Bulldog That Pulls: Fit, Airway Comfort, and Training",
-   "to": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
-   "to_title": "French Bulldog Socialization Training: A Practical Plan",
-   "anchor": "french bulldog",
-   "relevance": 5,
-   "from_strength": 37
-  },
-  {
-   "site": "openclaw-skillshub.com",
-   "from": "https://openclaw-skillshub.com/skills/coding-agents/github-manager/",
-   "from_title": "GitHub Manager OpenClaw Skill: Install & Requirements | ClawSkills",
-   "to": "https://openclaw-skillshub.com/skills/marketing-sales/social-media-manager/",
-   "to_title": "Social Media Manager OpenClaw Skill: Install & Requirements | ClawSkills",
-   "anchor": "manager openclaw",
-   "relevance": 7,
-   "from_strength": 38
-  },
-  {
-   "site": "openclaw-skillshub.com",
-   "from": "https://openclaw-skillshub.com/articles/",
-   "from_title": "OpenClaw Guides: Install, Security & Comparisons — ClawSkills",
-   "to": "https://openclaw-skillshub.com/skills/marketing-sales/social-media-manager/",
-   "to_title": "Social Media Manager OpenClaw Skill: Install & Requirements | ClawSkills",
-   "anchor": "social media",
-   "relevance": 6,
-   "from_strength": 39
-  },
-  {
-   "site": "openclaw-skillshub.com",
-   "from": "https://openclaw-skillshub.com/articles/openclaw-skills-security/",
-   "from_title": "OpenClaw Skills Security — Are OpenClaw Skills Safe? (2026 Guide) | ClawSkills",
-   "to": "https://openclaw-skillshub.com/skills/marketing-sales/social-media-manager/",
-   "to_title": "Social Media Manager OpenClaw Skill: Install & Requirements | ClawSkills",
-   "anchor": "openclaw skill",
-   "relevance": 4,
-   "from_strength": 47
-  },
-  {
-   "site": "openclaw-skillshub.com",
-   "from": "https://openclaw-skillshub.com/skills/search-research/knowledge-graph/",
-   "from_title": "Knowledge Graph OpenClaw Skill: Install & Requirements | ClawSkills",
-   "to": "https://openclaw-skillshub.com/skills/marketing-sales/social-media-manager/",
-   "to_title": "Social Media Manager OpenClaw Skill: Install & Requirements | ClawSkills",
-   "anchor": "openclaw skill",
-   "relevance": 4,
-   "from_strength": 43
-  },
-  {
-   "site": "openclaw-skillshub.com",
-   "from": "https://openclaw-skillshub.com/skills/browser-automation/pdf-generator/",
-   "from_title": "PDF Generator OpenClaw Skill: Install & Requirements | ClawSkills",
-   "to": "https://openclaw-skillshub.com/skills/marketing-sales/social-media-manager/",
-   "to_title": "Social Media Manager OpenClaw Skill: Install & Requirements | ClawSkills",
-   "anchor": "openclaw skill",
-   "relevance": 4,
-   "from_strength": 43
-  },
-  {
-   "site": "openclaw-skillshub.com",
-   "from": "https://openclaw-skillshub.com/glossary/what-is-llm-routing/",
-   "from_title": "What is LLM Routing? — Intelligent Model Selection Explained | ClawSkills",
-   "to": "https://openclaw-skillshub.com/skills/ai-llms/llm-router/",
-   "to_title": "LLM Router OpenClaw Skill: Install & Requirements | ClawSkills",
-   "anchor": "llm router",
-   "relevance": 6,
-   "from_strength": 0
-  },
-  {
-   "site": "openclaw-skillshub.com",
-   "from": "https://openclaw-skillshub.com/skills/search-research/knowledge-graph/",
-   "from_title": "Knowledge Graph OpenClaw Skill: Install & Requirements | ClawSkills",
-   "to": "https://openclaw-skillshub.com/skills/ai-llms/llm-router/",
-   "to_title": "LLM Router OpenClaw Skill: Install & Requirements | ClawSkills",
-   "anchor": "openclaw skill",
-   "relevance": 4,
-   "from_strength": 43
-  },
-  {
-   "site": "openclaw-skillshub.com",
-   "from": "https://openclaw-skillshub.com/skills/browser-automation/pdf-generator/",
-   "from_title": "PDF Generator OpenClaw Skill: Install & Requirements | ClawSkills",
-   "to": "https://openclaw-skillshub.com/skills/ai-llms/llm-router/",
-   "to_title": "LLM Router OpenClaw Skill: Install & Requirements | ClawSkills",
-   "anchor": "openclaw skill",
-   "relevance": 4,
-   "from_strength": 43
-  },
-  {
-   "site": "openclaw-skillshub.com",
-   "from": "https://openclaw-skillshub.com/skills/search-research/deep-research/",
-   "from_title": "Deep Research OpenClaw Skill: Install & Requirements | ClawSkills",
-   "to": "https://openclaw-skillshub.com/skills/ai-llms/llm-router/",
-   "to_title": "LLM Router OpenClaw Skill: Install & Requirements | ClawSkills",
-   "anchor": "openclaw skill",
-   "relevance": 4,
-   "from_strength": 42
   }
  ],
  "indexation": {
@@ -6671,8 +6676,8 @@
    {
     "site": "gearuptofit.com",
     "checked": 300,
-    "healthy": 295,
-    "problems": 5,
+    "healthy": 294,
+    "problems": 6,
     "critical": 0,
     "review": 0,
     "not_found": 0,
@@ -6683,7 +6688,7 @@
     "unreachable": 0,
     "bot_blocked": 0,
     "missing_canonical": 0,
-    "thin": 5
+    "thin": 6
    },
    {
     "site": "plantastichaven.com",
@@ -7297,13 +7302,13 @@
    },
    {
     "site": "gearuptofit.com",
-    "url": "https://gearuptofit.com/nutrition/vegan-diet-for-fitness",
+    "url": "https://gearuptofit.com/fitness/best-clothing-for-staying-active-in-hot-weather",
     "issue": "thin",
     "label": "Thin page (under 300 words, no tool)",
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "words": 108
+    "words": 267
    },
    {
     "site": "gearuptofit.com",
@@ -7314,6 +7319,16 @@
     "severity": 8,
     "status": 200,
     "words": 61
+   },
+   {
+    "site": "gearuptofit.com",
+    "url": "https://gearuptofit.com/review/best-running-shoes-for-plantar-fasciitis",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "words": 152
    },
    {
     "site": "gearuptofit.com",
@@ -7377,13 +7392,13 @@
    },
    {
     "site": "mysticaldigits.com",
-    "url": "https://mysticaldigits.com/pythagorean-numerology-calculator-guide",
+    "url": "https://mysticaldigits.com/explore-the-power-of-numerology-through-birth-date",
     "issue": "thin",
     "label": "Thin page (under 300 words, no tool)",
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "words": 79
+    "words": 91
    },
    {
     "site": "openclaw-skillshub.com",
@@ -7646,10 +7661,10 @@
     "words": 205
    }
   ],
-  "total_issues": 130,
+  "total_issues": 131,
   "blocking": 1,
   "review": 1,
-  "thin": 128,
+  "thin": 129,
   "note": "Covers the sitemap URLs crawled this cycle (up to 300 per site, newest first); up to 12 examples are listed per site and problem."
  },
  "search_performance": null,
@@ -7657,7 +7672,7 @@
  "bing": null,
  "tuning": {
   "max_queries": 20,
-  "updated_at": "2026-11-30T13:40:34.981Z"
+  "updated_at": "2026-11-30T20:54:05.225Z"
  },
  "wins": [
   {
@@ -7728,50 +7743,48 @@
   }
  ],
  "log": [
-  "13:40:02 connection dataforseo: connected",
-  "13:40:02 connection gmail: connected",
-  "13:40:03 crawl plantastichaven.com: 155/155 urls, fetched 1, 304 0, reused 154",
-  "13:40:06 crawl gearuptogrow.com: 103/103 urls, fetched 0, 304 0, reused 103",
-  "13:40:07 crawl gearuptofit.com: 300/525 urls, fetched 0, 304 0, reused 300",
-  "13:40:08 crawl mysticaldigits.com: 300/468 urls, fetched 2, 304 2, reused 296",
-  "13:40:09 crawl affiliatemarketingforsuccess.com: 113/113 urls, fetched 0, 304 0, reused 113",
-  "13:40:09 crawl micegoneguide.com: 41/41 urls, fetched 0, 304 0, reused 41",
-  "13:40:09 crawl openclaw-skillshub.com: 97/97 urls, fetched 0, 304 0, reused 97",
-  "13:40:09 crawl efficientgptprompts.com: 300/487 urls, fetched 0, 304 0, reused 300",
-  "13:40:09 crawl frenchyfab.com: 153/153 urls, fetched 0, 304 0, reused 153",
-  "13:40:10 crawl signalroom.store: 142/142 urls, fetched 0, 304 0, reused 142",
-  "13:40:10 crawl stainsolver.shop: 67/67 urls, fetched 0, 304 0, reused 67",
-  "13:40:10 crawl imagealchemy.app: 28/28 urls, fetched 0, 304 0, reused 28",
-  "13:40:10 crawl checkthetag.shop: 125/125 urls, fetched 0, 304 0, reused 125",
-  "13:40:11 crawl solarpayback.shop: 44/44 urls, fetched 0, 304 0, reused 44",
-  "13:40:11 crawl tenderatlas.shop: 300/5032 urls, fetched 0, 304 0, reused 300",
-  "13:40:11 crawl borderwise.online: 300/574 urls, fetched 0, 304 0, reused 300",
-  "13:40:11 crawl stopthat.shop: 84/84 urls, fetched 0, 304 0, reused 84",
-  "13:40:11 crawl buyonce.site: 27/27 urls, fetched 0, 304 0, reused 27",
-  "13:40:12 crawl bordercover.shop: 71/71 urls, fetched 0, 304 0, reused 71",
-  "13:40:12 crawl cabinvolt.shop: 48/48 urls, fetched 0, 304 0, reused 48",
-  "13:40:12 crawl fixorrefund.shop: 11/11 urls, fetched 0, 304 0, reused 11",
-  "13:40:12 - index_monitor: skipped (Search Console not connected (GSC_SERVICE_ACCOUNT_JSON))",
-  "13:40:12 - search_performance: skipped (Search Console not connected)",
-  "13:40:13 pitch policy: 98 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
-  "13:40:13 indexation: 1 sitemap URLs cannot be indexed, 1 need a look, 128 are thin (130 in all)",
-  "13:40:16 second look: 1 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
-  "13:40:19 link neighbourhood (free): 12 qualified pages mined, 20 recommended sites to evaluate",
-  "13:40:34 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 0 from our own citations; 20 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 20 candidates, 4 qualified (0 unlinked mentions), 0 with a usable email, 1 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
-  "13:40:34 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
-  "13:40:34 self-tuning: next cycle runs up to 20 searches",
-  "13:40:34 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
-  "13:40:37 replies: 15 scanned, 0 replies, 0 failures, 0 delays; ok; 1 opt-outs not matched to a prospect (sender suppressed)",
-  "13:40:38 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
-  "13:40:38 queue screening (free, nothing sent): 0 checked, 0 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
-  "13:40:38 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
-  "13:40:38 forms: 0 contact-form messages prepared for you to paste (never submitted automatically)",
-  "13:44:18 pitch writer: template used (exchange_partner_missing: cloudflare @cf/meta/llama-3.3-70b-instruct-fp8-fast)",
-  "13:47:16 outreach: 4 sent, 6 follow-ups, 0 drafts, 5 held for verification, 2 with a return-link offer",
-  "13:47:16 pitch writer: 9 written by AI (cloudflare: @cf/meta/llama-3.3-70b-instruct-fp8-fast), 1 from the template (exchange_partner_missing x1)",
-  "13:47:16 pre-verify (nothing sent): 0 top inboxes checked, 0 verified, 0 held, 46 skipped (the day's sends are already covered)",
-  "13:47:16 link checks: 0 pages, 0 new links won, 0 lost",
-  "13:47:16 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined"
+  "20:53:21 connection dataforseo: connected",
+  "20:53:21 connection gmail: connected",
+  "20:53:25 crawl gearuptogrow.com: 103/103 urls, fetched 7, 304 0, reused 96",
+  "20:53:27 crawl plantastichaven.com: 155/155 urls, fetched 28, 304 0, reused 127",
+  "20:53:32 crawl mysticaldigits.com: 300/468 urls, fetched 15, 304 2, reused 283",
+  "20:53:33 crawl micegoneguide.com: 41/41 urls, fetched 0, 304 0, reused 41",
+  "20:53:33 crawl frenchyfab.com: 153/153 urls, fetched 24, 304 0, reused 129",
+  "20:53:33 crawl openclaw-skillshub.com: 97/97 urls, fetched 0, 304 0, reused 97",
+  "20:53:34 crawl gearuptofit.com: 300/525 urls, fetched 297, 304 0, reused 3",
+  "20:53:34 crawl imagealchemy.app: 28/28 urls, fetched 0, 304 0, reused 28",
+  "20:53:35 crawl signalroom.store: 142/142 urls, fetched 0, 304 0, reused 142",
+  "20:53:35 crawl tenderatlas.shop: 300/5032 urls, fetched 0, 304 0, reused 300",
+  "20:53:35 crawl stainsolver.shop: 67/67 urls, fetched 0, 304 0, reused 67",
+  "20:53:36 crawl borderwise.online: 300/574 urls, fetched 0, 304 0, reused 300",
+  "20:53:36 crawl checkthetag.shop: 125/125 urls, fetched 0, 304 0, reused 125",
+  "20:53:36 crawl solarpayback.shop: 44/44 urls, fetched 0, 304 0, reused 44",
+  "20:53:36 crawl stopthat.shop: 84/84 urls, fetched 0, 304 0, reused 84",
+  "20:53:37 crawl cabinvolt.shop: 48/48 urls, fetched 0, 304 0, reused 48",
+  "20:53:37 crawl buyonce.site: 27/27 urls, fetched 0, 304 0, reused 27",
+  "20:53:37 crawl affiliatemarketingforsuccess.com: 113/113 urls, fetched 28, 304 0, reused 85",
+  "20:53:37 crawl bordercover.shop: 71/71 urls, fetched 0, 304 0, reused 71",
+  "20:53:37 crawl fixorrefund.shop: 11/11 urls, fetched 0, 304 0, reused 11",
+  "20:53:41 crawl efficientgptprompts.com: 300/487 urls, fetched 24, 304 0, reused 276",
+  "20:53:41 - index_monitor: skipped (Search Console not connected (GSC_SERVICE_ACCOUNT_JSON))",
+  "20:53:41 - search_performance: skipped (Search Console not connected)",
+  "20:53:42 pitch policy: 96 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
+  "20:53:42 indexation: 1 sitemap URLs cannot be indexed, 1 need a look, 129 are thin (131 in all)",
+  "20:53:47 second look: 1 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
+  "20:53:49 link neighbourhood (free): 12 qualified pages mined, 8 recommended sites to evaluate",
+  "20:54:05 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 0 from our own citations; 8 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 8 candidates, 1 qualified (0 unlinked mentions), 0 with a usable email, 1 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
+  "20:54:05 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
+  "20:54:05 self-tuning: next cycle runs up to 20 searches",
+  "20:54:05 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
+  "20:54:09 replies: 18 scanned, 1 replies, 0 failures, 0 delays; ok; 1 opt-outs not matched to a prospect (sender suppressed)",
+  "20:54:10 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
+  "20:54:10 queue screening (free, nothing sent): 0 checked, 0 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
+  "20:54:10 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 1 need your decision, 0 skipped",
+  "20:54:10 forms: 0 contact-form messages prepared for you to paste (never submitted automatically)",
+  "20:54:10 outreach: 0 sent, 0 follow-ups, 0 drafts, 0 held for verification",
+  "20:55:34 pre-verify (nothing sent): 10 top inboxes checked (4 due follow-ups first), 5 verified, 5 held",
+  "20:55:46 link checks: 18 pages, 0 new links won, 0 lost, 1 pages did not load (unverifiable this time)",
+  "20:55:46 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined"
  ],
  "exchanges": {
   "by_partner_site_count": 9,
@@ -7781,7 +7794,7 @@
   {
    "level": "action",
    "code": "owner_decision_pending",
-   "message": "1 publisher reply is waiting for your decision; the oldest has waited 2 days. Autopilot never answers these or agrees to terms by itself.",
+   "message": "2 publisher replies are waiting for your decision; the oldest has waited 2 days. Autopilot never answers these or agrees to terms by itself.",
    "fix": "Read the thread in Gmail, or in the dashboard's Prospects tab (unlock the vault; \"Needs your answer\" rows sort first, with what each one asks for), and answer it yourself in the same thread. A fee needs your explicit approval; a link swap or guest post is your call."
   },
   {
@@ -7793,7 +7806,7 @@
   {
    "level": "warn",
    "code": "prospect_inflow_low",
-   "message": "Only 45 queued inboxes are left to verify, under 2 days of verification credits (25 a day).",
+   "message": "No new publisher addresses were found in the last 3 cycles; only 39 queued inboxes are left to verify, under 2 days of verification credits (25 a day).",
    "fix": "Free sources (the link neighbourhood and second-look checks) keep running by themselves. More inflow needs your decision on funding discovery: a DataForSEO top-up within the existing caps, or a Brave Search key."
   },
   {
@@ -7824,6 +7837,6 @@
  "watchdog": {
   "quiet": false,
   "vault_open": true,
-  "send_attempted": true
+  "send_attempted": false
  }
 }
