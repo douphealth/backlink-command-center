@@ -248,11 +248,13 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
     if(/^exchange/.test(kind)){
       // The offer on record is checked again before it is written into an answer: C is ours and never A.
       offer=p.exchange;if(offerProblem(offer,p,sites)){p.needs_owner=true;done('none','exchange_offer_invalid');stats.owner_needed++;continue}
-    }else if(kind==='reciprocal'&&!p.exchange&&typeof exchangePartner==='function'&&config.exchangeMode!=='off'&&config.exchange?.mode!=='off'){
+    }else if(kind==='reciprocal'&&!p.exchange&&!ownerHold(state,p)&&typeof exchangePartner==='function'&&config.exchangeMode!=='off'&&config.exchange?.mode!=='off'){
       // A link-back request on a pitch that offered no exchange: answered with the 3-way offer when a partner page is free.
-      // An earlier draft's offer is reused while it still holds its page (exchange.mjs exchangeTally); an older one is picked again,
-      // so the page cap is checked afresh.
-      let o=p.exchange_draft&&t()-Date.parse(p.exchange_draft.at)<STALE_DAYS*DAY?offerFields(p.exchange_draft):null;
+      // Never for a paused site or a publisher the owner skipped: they get the questions-only draft, with no offer (E2E4-1).
+      // An earlier draft's offer is reused while it still holds its page (exchange.mjs exchangeTally) and its partner site is not
+      // paused since; otherwise one is picked again, so the page cap and the paused sites are checked afresh (S9).
+      const d=p.exchange_draft,cPaused=!!d&&Object.hasOwn(state.paused_sites||{},bareHost(d.partner_site));
+      let o=d&&!cPaused&&t()-Date.parse(d.at)<STALE_DAYS*DAY?offerFields(d):null;
       if(!o)try{o=await exchangePartner(p,(sites||[]).find(x=>x.domain===p.site)||{domain:p.site||'',topic:''})}catch{o=null}
       if(o&&!offerProblem(o,p,sites)){offer=offerFields(o);kind='exchange_offer'}
     }

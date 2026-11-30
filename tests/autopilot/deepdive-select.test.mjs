@@ -95,7 +95,8 @@ test('deep-dive follows robots.txt -> sitemap index -> post sitemap, honours Dis
   const {candidates,stats}=await deepDive({state:st,sites:[site],pitchList:assetsFor,fetchImpl:f,now});
   assert.deepEqual(calls,['/robots.txt','/sitemap_index.xml','/post-sitemap.xml'],'taxonomy/author sitemaps, other hosts and fallback paths are not fetched once a sitemap is read');
   assert.equal(candidates.length,1);const c=candidates[0];
-  assert.equal(c.url,'https://leafyhome.blog/snake-plant-watering-tips');assert.equal(c.alt,'https://leafyhome.blog/houseplant-care-resources');
+  // The URL as the sitemap lists it (INF4-2: a Disallow may name the trailing '/', and the site redirects to it).
+  assert.equal(c.url,'https://leafyhome.blog/snake-plant-watering-tips/');assert.equal(c.alt,'https://leafyhome.blog/houseplant-care-resources/');
   assert.equal(c.kind,'deepdive');assert.equal(c.footprint,'deepdive');assert.equal(c.query,'deepdive:leafyhome.blog');assert.equal(c.asset.url,snake.url);
   assert.ok('etv' in c,'carries etv so no paid traffic lookup sizes it');
   assert.equal(stats.robots_skipped,1,'the disallowed /private/ page is never picked');assert.equal(stats.sitemaps,2);assert.equal(stats.urls,5,'the homepage, taxonomy, file and subdomain URLs are not kept (the old page is kept but never picked)');
@@ -112,7 +113,7 @@ test('deep-dive without a robots.txt sitemap tries the usual paths, at most 3 si
     return nf()};
   const {candidates,stats}=await deepDive({state:st,sites:[site],pitchList:assetsFor,fetchImpl:f,now});
   assert.deepEqual(calls,['/robots.txt','/sitemap.xml','/sitemap_index.xml','/post-sitemap.xml'],'post sitemaps first, 3 sitemap requests at most');
-  assert.equal(stats.sitemaps,2);assert.equal(candidates[0].url,'https://pub.org/snake-plant-watering-guide');assert.equal(candidates[0].alt,null);
+  assert.equal(stats.sitemaps,2);assert.equal(candidates[0].url,'https://pub.org/snake-plant-watering-guide/');assert.equal(candidates[0].alt,null);
 });
 
 test('deep-dive: robots.txt that cannot be read, or that disallows us, means no sitemap or page is fetched',async()=>{

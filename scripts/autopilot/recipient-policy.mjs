@@ -1,11 +1,17 @@
 /** Fail-closed recipient eligibility. DNS is not proof of an existing mailbox. */
 import {createHash} from 'node:crypto';
 import {Resolver} from 'node:dns/promises';
+import {stripComments,blocks,replaceBlocks} from './html-blocks.mjs';
+import {dropTags} from './util.mjs';
 // v2 (Nov 2026): the gate reads what discovery reads (Cloudflare-protected links, schema.org email, contact.html/contactus/
 // our-team/meet-the-team/masthead pages) and takes an address's context from the page text a reader sees. Bumping it
 // re-screens retired prospects for free and makes older mailbox proofs re-verify under the current rules.
 export const POLICY_VERSION=2;
 const DAY=86400000;
+const HREF=/href=["']([^"']+)["']/gi;
+// Addresses in publisher text. A local part starts where its run of allowed characters starts and is at most 64 long (RFC
+// 5321): without that, a 300 KB run of letters made the regex rescan the run from every one of its characters (quadratic).
+const VISIBLE_EMAIL=/(?<![a-z0-9.!#$%&'*+/=?^_`{|}~-])[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9.-]+\.[a-z]{2,63}/gi,PAGE_EMAIL=/(?<![a-z0-9._%+-])[a-z0-9._%+-]{1,64}@[a-z0-9.-]+\.[a-z]{2,63}/gi;
 const host=s=>String(s||'').toLowerCase().replace(/^www\./,'').replace(/\.$/,'');
 export function samePublisher(url,domain){
   try{const u=new URL(url);return /^https?:$/.test(u.protocol)&&!u.username&&!u.password&&!u.port&&host(u.hostname)===host(domain)}catch{return false}
@@ -50,12 +56,15 @@ const FREEMAIL=/^(?:gmail|outlook|hotmail|yahoo|protonmail|proton|icloud)\.(?:co
 const decode=s=>String(s||'').replace(/&#x([0-9a-f]+);/gi,(_,v)=>String.fromCodePoint(Math.min(0x10ffff,parseInt(v,16))))
  .replace(/&#([0-9]+);/g,(_,v)=>String.fromCodePoint(Math.min(0x10ffff,Number(v))))
  .replace(/&commat;/gi,'@').replace(/&period;/gi,'.').replace(/&amp;/gi,'&').replace(/&quot;/gi,'"').replace(/&nbsp;/gi,' ');
-const plain=s=>decode(s.replace(/<[^>]*>/g,' ')).replace(/\s+/g,' ').trim();
+const plain=s=>decode(dropTags(s).replace(/<>/g,' ')).replace(/\s+/g,' ').trim();
+// The page with what a reader never sees as the publisher's own words: comments, scripts, forms, comment and review sections,
+// and hidden elements. Linear time on any markup (html-blocks.mjs): an unclosed opener never makes the page rescan itself.
+const COMMENT_SECTION=/(?:id|class)=["'][^"']*(?:comment|reviews|testimonial)[^"']*["']/gi,HIDDEN=/\shidden\b|aria-hidden=["']true["']|display\s*:\s*none/gi;
 export function cleanPublisherHtml(html){
-  return String(html||'').slice(0,500000).replace(/<!--[\s\S]*?-->/g,' ')
-    .replace(/<(script|style|noscript|template|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,' ')
-    .replace(/<(section|div|li)\b[^>]*(?:id|class)=["'][^"']*(?:comment|reviews|testimonial)[^"']*["'][^>]*>[\s\S]*?<\/\1\s*>/gi,' ')
-    .replace(/<([a-z][a-z0-9]*)\b[^>]*(?:\shidden\b|aria-hidden=["']true["']|display\s*:\s*none)[^>]*>[\s\S]*?<\/\1\s*>/gi,' ');
+  let h=stripComments(String(html||'').slice(0,500000));
+  h=replaceBlocks(h,{names:['script','style','noscript','template','form']});
+  h=replaceBlocks(h,{names:['section','div','li'],attr:COMMENT_SECTION});
+  return replaceBlocks(h,{attr:HIDDEN});
 }
 /** Cloudflare email protection: hex key byte, then the address XOR-ed with it. '' when malformed. */
 export function decodeCloudflare(hex){
@@ -66,10 +75,11 @@ export function decodeCloudflare(hex){
  * schema.org addresses the publisher states about itself: Organization, Person or ContactPoint nodes whose own url (if any)
  * is on the publisher's domain. Read from the raw page, before scripts are stripped; the node's type, role and name are its context.
  */
+const LD_JSON=/type\s*=\s*["']application\/ld\+json["']/gi;
 export function structuredEmails(html,domain){
-  const out=[],src=String(html||'').slice(0,500000).replace(/<!--[\s\S]*?-->/g,' ');
-  for(const m of src.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script\s*>/gi)){
-    let data;try{data=JSON.parse(m[1].trim())}catch{continue}
+  const out=[],src=stripComments(String(html||'').slice(0,500000));
+  for(const b of blocks(src,{names:['script'],attr:LD_JSON})){
+    let data;try{data=JSON.parse(b.inner.trim())}catch{continue}
     const walk=(x,key,depth)=>{
       if(depth>8||!x||typeof x!=='object')return;
       if(Array.isArray(x)){for(const y of x.slice(0,200))walk(y,key,depth+1);return}
@@ -85,6 +95,7 @@ export function structuredEmails(html,domain){
   }
   return out;
 }
+const CF_LINK=/href\s*=\s*["'][^"']*\/cdn-cgi\/l\/email-protection#([0-9a-f]+)["']/gi,CF_DATA=/data-cfemail\s*=\s*["']([0-9a-f]+)["']/gi,MAILTO=/href\s*=\s*["']mailto:([^"']+)["']/gi;
 /** Literal, first-party editorial contacts only; never generate an address pattern. */
 export function extractEditorialCandidates(html,url,{domain,author='',source='page',now=Date.now()}={}){
   if(!samePublisher(url,domain))return [];
@@ -106,10 +117,10 @@ export function extractEditorialCandidates(html,url,{domain,author='',source='pa
   // Linked and protected addresses become markers in the page text, so each one's context is the text a reader sees around it
   // (not 180 characters of markup). A Cloudflare-protected address is shown decoded, as the reader's browser shows it.
   const marks=[],mark=(e,method,shown)=>{marks.push({e,method});return ` \u0001${marks.length-1}\u0001 ${shown} `};
-  const marked=cleanPublisherHtml(html).replace(/\u0001/g,' ')
-    .replace(/<a\b[^>]*href\s*=\s*["'][^"']*\/cdn-cgi\/l\/email-protection#([0-9a-f]+)["'][^>]*>[\s\S]*?<\/a\s*>/gi,(m,hex)=>{const e=decodeCloudflare(hex);return e?mark(e,'cloudflare_published',e):' '})
-    .replace(/<([a-z][a-z0-9]*)\b[^>]*data-cfemail\s*=\s*["']([0-9a-f]+)["'][^>]*>[\s\S]*?<\/\1\s*>/gi,(m,tag,hex)=>{const e=decodeCloudflare(hex);return e?mark(e,'cloudflare_published',e):' '})
-    .replace(/<a\b[^>]*href\s*=\s*["']mailto:([^"']+)["'][^>]*>([\s\S]*?)<\/a\s*>/gi,(m,to,inner)=>{let e;try{e=decodeURIComponent(decode(to).split('?')[0])}catch{return ' '}return mark(e,'mailto',inner)});
+  const capture=(re,s)=>{re.lastIndex=0;const m=re.exec(s);re.lastIndex=0;return m};
+  let marked=replaceBlocks(cleanPublisherHtml(html).replace(/\u0001/g,' '),{names:['a'],attr:CF_LINK},b=>{const e=decodeCloudflare(capture(CF_LINK,b.attrs)?.[1]);return e?mark(e,'cloudflare_published',e):' '});
+  marked=replaceBlocks(marked,{attr:CF_DATA},b=>{const e=decodeCloudflare(capture(CF_DATA,b.attrs)?.[1]);return e?mark(e,'cloudflare_published',e):' '});
+  marked=replaceBlocks(marked,{names:['a'],attr:MAILTO},b=>{let e;try{e=decodeURIComponent(decode(capture(MAILTO,b.attrs)[1]).split('?')[0])}catch{return ' '}return mark(e,'mailto',b.inner)});
   const text=plain(marked).replace(/\s*\[at\]\s*/gi,'@').replace(/\s*\[dot\]\s*/gi,'.');
   // A contact, about, team or write-for-us page that asks not to be pitched anywhere on it: no address from that page is used.
   if(source==='contact'&&denied(text.replace(/\u0001\d+\u0001/g,' ')))return [];
@@ -118,7 +129,7 @@ export function extractEditorialCandidates(html,url,{domain,author='',source='pa
   // A protected address whose element could not be delimited (broken markup) is still read, with the text around it as context.
   for(const m of marked.matchAll(/data-cfemail\s*=\s*["']([0-9a-f]+)["']/gi)){const e=decodeCloudflare(m[1]);if(e)add(e,plain(marked.slice(Math.max(0,m.index-600),m.index+600)).replace(/\u0001\d+\u0001/g,' '),'cloudflare_published')}
   const visible=text.replace(/\u0001\d+\u0001/g,' ');
-  for(const m of visible.matchAll(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,63}/gi))add(m[0],visible.slice(Math.max(0,m.index-180),m.index+m[0].length+180),'visible_text');
+  for(const m of visible.matchAll(VISIBLE_EMAIL))add(m[0],visible.slice(Math.max(0,m.index-180),m.index+m[0].length+180),'visible_text');
   // Structured data counts only for the publisher's own domain, and never on a page that asks not to be pitched.
   if(!denied(visible))for(const x of structuredEmails(html,domain))add(x.email,x.context,'structured_data',{ownDomain:true});
   return [...found.values()].sort((a,b)=>b.rank-a.rank||a.email.localeCompare(b.email));
@@ -413,12 +424,13 @@ export class RecipientVerifier{
     while(queue.length&&seen.size<6&&this.now()<deadline){
       const url=queue.shift();if(!url||seen.has(url)||!samePublisher(url,p.domain))continue;seen.add(url);
       const page=await this.page(url,p.domain);if(!page)continue;fetched++;
-      for(const m of cleanPublisherHtml(page.body).matchAll(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}/gi)){const e=normalizeEmail(m[0].toLowerCase());if(e&&host(e.split('@')[1])===host(p.domain))published.add(e)}
+      for(const m of cleanPublisherHtml(page.body).matchAll(PAGE_EMAIL)){const e=normalizeEmail(m[0].toLowerCase());if(e&&host(e.split('@')[1])===host(p.domain))published.add(e)}
       const source=pageKind(url);
       for(const c of extractEditorialCandidates(page.body,page.url,{domain:p.domain,author:p.author||'',source,now:this.now()}))if(!candidates.has(c.email)||candidates.get(c.email).rank<c.rank)candidates.set(c.email,c);
-      for(const m of cleanPublisherHtml(page.body).matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)){
-        let link;try{link=new URL(decode(m[1]),url).href}catch{continue}
-        if(samePublisher(link,p.domain)&&/contact|editorial|editors|team|about|author|write-for-us|contribute/i.test(link+' '+plain(m[2]))&&!/advertis|sponsor|partner/i.test(link))queue.unshift(link);
+      for(const b of blocks(cleanPublisherHtml(page.body),{names:['a'],attr:HREF,ws:false})){
+        HREF.lastIndex=0;const href=HREF.exec(b.attrs)?.[1];HREF.lastIndex=0;
+        let link;try{link=new URL(decode(href),url).href}catch{continue}
+        if(samePublisher(link,p.domain)&&/contact|editorial|editors|team|about|author|write-for-us|contribute/i.test(link+' '+plain(b.inner))&&!/advertis|sponsor|partner/i.test(link))queue.unshift(link);
       }
     }
     const hasContact=(p.history||[]).some(h=>h.type==='initial'&&h.mode!=='draft');

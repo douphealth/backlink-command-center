@@ -113,8 +113,11 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
     if(typeof pid!=='string'||!own(state.prospects,pid)||!state.prospects[pid]||typeof state.prospects[pid]!=='object'){reject('unknown_id');return}
     const p=state.prospects[pid];
     if(a==='decided'){
-      // A reply that arrived after the owner's tap is one they have not settled.
-      if(Date.parse(p.last_reply_at||'')>Date.parse(tapped(x))){reject('superseded');return}
+      // A reply that reached Autopilot after the owner's tap is one they have not seen, so not one they settled: compared with
+      // when Autopilot recorded it (the history's `at`), not when it was written (last_reply_at is the Date header), so a reply
+      // written before the tap but read after it, by the cycle running at the time or a resent dispatch, is not settled unseen.
+      const seen=Math.max(Date.parse(p.last_reply_at||'')||0,...(p.history||[]).filter(h=>h?.type==='reply').map(h=>Date.parse(h.at||'')||0));
+      if(seen>Date.parse(tapped(x))){reject('superseded');return}
       let changed=false;
       if(!p.owner_decided_at){p.owner_decided_at=at;p.owner_decision='dashboard';changed=true}
       if(p.awaiting_us!==false){p.awaiting_us=false;changed=true}

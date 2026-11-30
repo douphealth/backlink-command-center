@@ -13,6 +13,7 @@
  * Only counts are logged and returned; the message, the form URL and the offer stay in the sealed vault.
  */
 import {fetchPage,hostOf,sameSite,stripTags,normUrl,DAY} from './util.mjs';
+import {stripComments,blocks,replaceBlocks} from './html-blocks.mjs';
 import {contactForm,QUALIFY_VERSION} from './prospect.mjs';
 import {isSuppressed,jurisdictionHold,normalizeEmail} from './recipient-policy.mjs';
 import {bestPitchAsset,pitchable} from './assets.mjs';
@@ -58,15 +59,15 @@ const SALES_TEXT=/\b(?:request|get) (?:a |your )?(?:free )?(?:quote|estimate|pro
 const pathOf=u=>{try{return new URL(u).pathname}catch{return ''}};
 /** {ok, why}: whether the page still has a form an editor reads, without a do-not-pitch notice anywhere on it. */
 export function formPageVerdict(html,url=''){
-  const raw=String(html||'').slice(0,500000),text=stripTags(raw.replace(/<!--[\s\S]*?-->/g,' ').replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1\s*>/gi,' ')).replace(/[‘’]/g,"'");
+  const raw=String(html||'').slice(0,500000),text=stripTags(replaceBlocks(stripComments(raw),{names:['script','style','noscript','template'],after:'name'})).replace(/[‘’]/g,"'");
   if(NO_SOLICIT.test(text))return {ok:false,why:'no_solicitation_notice'};
   if(NOT_EDITORIAL.test(text))return {ok:false,why:'not_editorial_form'};
   if(SALES_PATH.test(pathOf(url)))return {ok:false,why:'sales_form'};
   let sales=false;
-  for(const m of raw.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form\s*>/gi)){
-    if(!/<textarea\b/i.test(m[2]))continue;
-    const one=m[0].slice(0,9000);
-    if(SALES_FIELD.test(one)||SALES_TEXT.test(stripTags(m[2].slice(0,8000)))){sales=true;continue}
+  for(const b of blocks(raw,{names:['form']})){
+    if(!/<textarea\b/i.test(b.inner))continue;
+    const one=raw.slice(b.start,b.end).slice(0,9000);
+    if(SALES_FIELD.test(one)||SALES_TEXT.test(stripTags(b.inner.slice(0,8000)))){sales=true;continue}
     if(contactForm(one))return {ok:true,why:null}; // discovery's own rule (no comment, search, login or newsletter forms)
   }
   return {ok:false,why:sales?'sales_form':'no_form'};

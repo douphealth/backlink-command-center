@@ -35,7 +35,7 @@ import {requireRebuild,rebuildHold,rebuildFromMailbox,linkRestoredSends,pruneRes
 import {verifyLedger,mxClassStats} from './recipient-policy.mjs';
 import {buildPartnerIndex,pickPartner,failingSites,trackExchanges,exchangeCounts,exchangeSummary} from './exchange.mjs';
 import {NOW,ageDays,normUrl} from './util.mjs';
-import {applyOwnerActions,pausedSites,ownerInputDigest} from './owner-actions.mjs';
+import {applyOwnerActions,pausedSites,ownerInputDigest,ownerHold} from './owner-actions.mjs';
 /** Exchange states whose publisher stays out of the public list of won links (they show in the vault's Exchanges view only). */
 const EXCHANGE_SHOWN=new Set(['offered','accepted','their_link_live','fulfilled']);
 
@@ -383,7 +383,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // exchangePartner(p,site) -> offer|null is used by the reply_drafts (a link-back request on a pitch that offered none),
   // forms and outreach stages; null when exchanges are off or the vault is closed.
   const partnerIndex=buildPartnerIndex(crawl.length?crawl:cache,SITES,{failing:failingSites(indexation)});
-  const exchangePartner=vaultOk&&cfg.exchange.mode==='abc'?(p,site)=>pickPartner(p,site,{index:partnerIndex,state,cfg:cfg.exchange,now:new Date()}):null;
+  // Never for a prospect the owner holds (its site paused, or its publisher skipped): no stage offers it an exchange.
+  const exchangePartner=vaultOk&&cfg.exchange.mode==='abc'?(p,site)=>ownerHold(state,p)?null:pickPartner(p,site,{index:partnerIndex,state,cfg:cfg.exchange,now:new Date()}):null;
   // ---- 5. Mail ----
   // The production transport demands verified-mailbox proof for every recipient: without a verifier nothing could go out.
   const noVerifier=typeof mailer?.authorizeRecipient==='function'&&!verifierReady(cfg);

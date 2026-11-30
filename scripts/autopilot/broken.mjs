@@ -12,17 +12,20 @@
  */
 import {Resolver} from 'node:dns/promises';
 import {fetchPage,links,hostOf,sameSite,tokens,safePublicUrl,pool,NOW} from './util.mjs';
+import {stripComments,firstBlock,replaceBlocks} from './html-blocks.mjs';
 
 // Hosts whose URLs are never useful replacement targets (social, shorteners, stores, ads, CDNs).
 const SKIP_HOST=/(^|\.)(facebook|twitter|x|instagram|pinterest|linkedin|youtube|youtu|tiktok|reddit|t|bit|goo|ow|buff|amzn|amazon|ebay|etsy|walmart|google|googleapis|gstatic|apple|microsoft|cloudflare|doubleclick|wordpress|gravatar|wp|feedburner|addtoany|sharethis|disqus|paypal|patreon|ko-fi|buymeacoffee)\.[a-z.]+$/i;
 const SKIP_PATH=/\.(?:jpe?g|png|gif|webp|svg|pdf|zip|mp[34]|css|js)(?:$|\?)|\/(?:share|sharer|intent|login|signin|cart|checkout|wp-login)\b/i;
 
+const NOT_CONTENT=/(?:id|class)=["'][^"']*(?:comment|related|sidebar|widget|share|social|footer)[^"']*["']/gi;
 /** Main-content HTML only: links in nav, header, footer, sidebars and comments are not editorial. */
 export function contentHtml(html){
-  let h=String(html||'').replace(/<!--[\s\S]*?-->/g,' ').replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi,' ');
-  const main=h.match(/<(main|article)\b[^>]*>([\s\S]*?)<\/\1>/i);if(main&&main[2].length>800)h=main[2];
-  return h.replace(/<(nav|header|footer|aside|form)\b[\s\S]*?<\/\1>/gi,' ')
-    .replace(/<(section|div|ol|ul)\b[^>]*(?:id|class)=["'][^"']*(?:comment|related|sidebar|widget|share|social|footer)[^"']*["'][^>]*>[\s\S]*?<\/\1>/gi,' ');
+  // Linear time on any markup (html-blocks.mjs): an unclosed opener never makes the page rescan itself.
+  let h=replaceBlocks(stripComments(String(html||'')),{names:['script','style','noscript','template','svg'],after:'name',ws:false});
+  const main=firstBlock(h,{names:['main','article'],ws:false});if(main&&main.inner.length>800)h=main.inner;
+  h=replaceBlocks(h,{names:['nav','header','footer','aside','form'],after:'name',ws:false});
+  return replaceBlocks(h,{names:['section','div','ol','ul'],attr:NOT_CONTENT,ws:false});
 }
 
 /** External editorial links on the page, most relevant to our asset first. */

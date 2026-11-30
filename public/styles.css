@@ -401,5 +401,19 @@ tr.st-paused>td{background:var(--warn-bg)}.st-bad{color:var(--bad)}.st-queued{fo
   .hero-fact dt{font-size:9.5px;letter-spacing:.4px}.hero-fact dd{margin:0}.hero-fact strong{display:inline;font-size:13.5px}.hero-fact small,.hero-fact .hero-meter{display:none}
   .hero-gh{margin-top:8px;font-size:12px}.hero-next{margin-top:6px}.hero:after{display:none}
 }
-@media(max-width:760px){.td-quote{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.td-panel .panel-head p{font-size:12.5px}}
+/* Phones clamp a quoted reply to 3 lines on the text itself (the quote box keeps its padding, so no line is cut through), and
+   "Show the whole reply" opens it: a fee amount is never out of reach. */
+.td-more{display:none}
+@media(max-width:760px){.td-quote-text{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.td-quote.td-quote-open .td-quote-text{display:block;-webkit-line-clamp:unset;overflow:visible}
+  .td-more{display:inline-block;align-self:flex-start;margin:0 0 2px;padding:4px 0;font-size:12.5px;font-weight:700;color:var(--link);text-decoration:underline;background:none;border:0;min-height:28px}
+  .td-panel .panel-head p{font-size:12.5px}}
 .ap-check.done>span{background:var(--good-bg);color:var(--good)}.ap-check:not(.done)>span{background:var(--bad-bg);color:var(--bad)}
+/* Review 4: dark-mode contrast of the Settings token steps and the vault help (theme tokens, not light-mode inks); a queued
+   to-do keeps full-contrast text (done is shown by its border and background, not by fading it). */
+.ap-steps{color:var(--ink2)}.ap-steps b{color:var(--ink)}.ap-vault-help p{color:var(--muted)}.ap-vault-help b{color:var(--ink2)}
+.td-done{opacity:1}.td-done .td-queued small{color:var(--ink2)}
+/* The sticky tab bar never covers the to-do heading a link scrolls to. */
+#td-title,.td-panel{scroll-margin-top:84px}
+.hero-log{display:inline-block;text-decoration:underline;margin-right:14px}
+/* Phones: the prospects table stacks into cards like the Sites table, so status and "Never contact" need no sideways scroll. */
+@media(max-width:760px){.ap-prospects td small{white-space:normal;max-width:none}.ap-prospects tr{border-color:var(--line2)}}

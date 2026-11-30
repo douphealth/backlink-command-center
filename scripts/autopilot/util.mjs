@@ -1,4 +1,5 @@
 /** Shared helpers for the LinkForge Autopilot engine (Node 22+, no dependencies). */
+import {stripComments,blocks,firstBlock,replaceBlocks,openTags} from './html-blocks.mjs';
 export const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 export const NOW=()=>new Date().toISOString();
 export const DAY=86400e3;
@@ -28,11 +29,17 @@ export async function pool(items,limit,fn){
 }
 
 const UA='Mozilla/5.0 (compatible; LinkForgeAutopilot/7.0; +https://backlink-command-center.pages.dev)';
-/** GET with timeout, byte cap, redirect following (bounded) and conditional-request support. */
-export async function fetchPage(url,{timeout=12000,maxBytes=400000,etag,lastModified,accept='text/html,application/xhtml+xml',fetchImpl=fetch,redirects=4}={}){
+/**
+ * GET with timeout, byte cap, redirect following (bounded) and conditional-request support. `allow(url)`: checked before every
+ * request, redirect targets included (robots.txt for the deep-dive); a URL it refuses is never fetched ({status:0, error:
+ * 'robots_disallowed'}). The timeout covers the body too: a body that stalls or breaks off ends as {status:0, error:'timeout'
+ * or 'network'}, never as a thrown error.
+ */
+export async function fetchPage(url,{timeout=12000,maxBytes=400000,etag,lastModified,accept='text/html,application/xhtml+xml',fetchImpl=fetch,redirects=4,allow=null}={}){
   let current=url;
   for(let hop=0;hop<=redirects;hop++){
     if(!safePublicUrl(current))return {url:current,status:0,error:'unsafe_url'};
+    if(typeof allow==='function'&&!allow(current))return {url:current,requested:url,status:0,error:'robots_disallowed'};
     const headers={'User-Agent':UA,Accept:accept,'Accept-Language':'en'};
     if(hop===0&&etag)headers['If-None-Match']=etag;
     if(hop===0&&lastModified)headers['If-Modified-Since']=lastModified;
@@ -47,10 +54,12 @@ export async function fetchPage(url,{timeout=12000,maxBytes=400000,etag,lastModi
     const type=res.headers.get('content-type')||'';
     let body='';
     if(res.status===200&&/html|xml|json|text\/plain/i.test(type)){
-      if(res.body?.getReader){const reader=res.body.getReader(),dec=new TextDecoder();
-        try{while(body.length<maxBytes){const n=await reader.read();if(n.done)break;body+=dec.decode(n.value,{stream:true})}}
-        finally{await reader.cancel().catch(()=>{})}
-      }else body=(await res.text()).slice(0,maxBytes);
+      try{
+        if(res.body?.getReader){const reader=res.body.getReader(),dec=new TextDecoder();
+          try{while(body.length<maxBytes){const n=await reader.read();if(n.done)break;body+=dec.decode(n.value,{stream:true})}}
+          finally{await reader.cancel().catch(()=>{})}
+        }else body=(await res.text()).slice(0,maxBytes);
+      }catch(e){return {url:current,requested:url,status:0,error:e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':'network'}}
     }else{try{await res.body?.cancel()}catch{}}
     return {url:current,requested:url,redirected:normUrl(current)!==normUrl(url),status:res.status,type,body,headers:res.headers,
       etag:res.headers.get('etag')||'',lastModified:res.headers.get('last-modified')||''};
@@ -64,11 +73,18 @@ export async function fetchPage(url,{timeout=12000,maxBytes=400000,etag,lastModi
 /** Our product token in robots.txt groups (the User-Agent above identifies as LinkForgeAutopilot). */
 export const ROBOTS_AGENT='linkforgeautopilot';
 export const ROBOTS_LIMITS={bytes:512000,rules:1000,ruleLength:512,wildcards:16};
-/** RFC 9309 2.2.2: both sides percent-encoded (non-ASCII as UTF-8 octets) with %xx in one case before they are compared. */
+/**
+ * RFC 9309 2.2.2: rule and URL path in one canonical form before they are compared. Non-ASCII is percent-encoded as UTF-8
+ * octets, and so are the ASCII characters a URL may not carry literally (space, '"', '<', '>', '\\', '^', '`', '{', '|', '}',
+ * controls), which the URL parser encodes in a path; a %xx of an unreserved character (A-Z a-z 0-9 - . _ ~) is decoded; every
+ * other %xx is kept, in upper case. So "/my page/" matches /my%20page/ and "/~joe/" matches /%7Ejoe/, either way round.
+ */
+const UNRESERVED=/^[A-Za-z0-9\-._~]$/;
 export function robotsPath(s){
   let v=String(s||'');
   try{v=v.replace(/[^\x00-\x7f]+/g,m=>encodeURIComponent(m))}catch{v=v.replace(/[^\x00-\x7f]/g,'')}
-  return v.replace(/%[0-9a-f]{2}/gi,m=>m.toUpperCase());
+  v=v.replace(/[\x00-\x20"<>\\^`{|}\x7f]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase().padStart(2,'0'));
+  return v.replace(/%([0-9a-f]{2})/gi,(m,h)=>{const c=String.fromCharCode(parseInt(h,16));return UNRESERVED.test(c)?c:m.toUpperCase()});
 }
 /** A rule as literal segments between '*' wildcards (end: a trailing '$'); matched with indexOf, in linear time. */
 function robotsRule(allow,raw){
@@ -87,13 +103,18 @@ export function robotsMatch(r,path){
 }
 /**
  * The rules of the group for our agent (else the '*' group; several matching groups are merged) and every Sitemap line.
- * Patterns support '*' and a trailing '$'. No rules = everything allowed. Bounded: the first 500 KB are read; a Disallow
- * longer than 512 characters is cut to that prefix (it disallows more, never less) and a longer Allow is ignored; more than
- * 1,000 rules or a rule with more than 16 wildcards in the group that applies to us reads as "disallow everything".
+ * A group is ours when its User-agent's product token (its leading letters, '-' and '_') equals ours, case-insensitively
+ * (RFC 9309 2.2.1): an empty value or a mere prefix ("link") is no one's. Lines end at CR, LF or CRLF.
+ * Patterns support '*' and a trailing '$'. No rules = everything allowed. Bounded: the first 500 KB are read (a line cut off
+ * there is dropped, so a cut Allow never allows more); a Disallow longer than 512 characters is cut to that prefix (it
+ * disallows more, never less) and a longer Allow is ignored; more than 1,000 rules or a rule with more than 16 wildcards in the
+ * group that applies to us reads as "disallow everything".
  */
 export function parseRobots(txt,agent=ROBOTS_AGENT){
   const L=ROBOTS_LIMITS,groups=[],sitemaps=[];let cur=null,inAgents=false;
-  for(const raw of String(txt||'').slice(0,L.bytes).split(/\r?\n/)){
+  let text=String(txt||'');
+  if(text.length>=L.bytes){text=text.slice(0,L.bytes);text=text.slice(0,Math.max(0,text.lastIndexOf('\n'),text.lastIndexOf('\r')))}
+  for(const raw of text.split(/\r\n|\r|\n/)){
     const line=raw.replace(/#.*/,''),c=line.indexOf(':');if(c<0)continue;
     const k=line.slice(0,c).trim().toLowerCase(),v=line.slice(c+1).trim();if(!/^[a-z-]+$/.test(k))continue;
     if(k==='sitemap'){if(v&&sitemaps.length<50)sitemaps.push(v);continue}
@@ -106,7 +127,8 @@ export function parseRobots(txt,agent=ROBOTS_AGENT){
     if(cur.rules.length>=L.rules||rule.split('*').length-1>L.wildcards){cur.over=true;continue}
     cur.rules.push(robotsRule(allow,rule));
   }
-  const mine=groups.filter(g=>g.agents.some(a=>a!=='*'&&agent.startsWith(a))),use=mine.length?mine:groups.filter(g=>g.agents.includes('*'));
+  const token=a=>(/^[a-z_-]+/.exec(a)||[''])[0],me=String(agent).toLowerCase();
+  const mine=groups.filter(g=>g.agents.some(a=>a!=='*'&&token(a)===me)),use=mine.length?mine:groups.filter(g=>g.agents.includes('*'));
   const rules=use.flatMap(g=>g.rules);
   if(use.some(g=>g.over)||rules.length>L.rules)return {rules:[robotsRule(false,'/')],sitemaps,over:true};
   return {rules,sitemaps};
@@ -162,32 +184,45 @@ export function decodeEntities(s){
     if(k[0]==='#'){const n=k[1]==='x'?parseInt(k.slice(2),16):parseInt(k.slice(1),10);return n>=32&&n<=0x10ffff?String.fromCodePoint(n):m}
     return map[k]??m;});
 }
-export const stripTags=s=>decodeEntities(String(s||'').replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ').trim();
-export function tagText(html,tag){return [...html.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`,'gi'))].map(m=>stripTags(m[1])).filter(Boolean)}
+/** Every tag `<…>` replaced by a space, in linear time (the regex `<[^>]+>` rescanned to the end from every '<' with no '>'). */
+export function dropTags(s,repl=' '){
+  const src=String(s??'');let out='',at=0,o=src.indexOf('<');
+  while(o>=0){
+    const c=src.indexOf('>',o+1);if(c<0)break; // no '>' after this '<', so none after any later one either
+    if(c===o+1){o=src.indexOf('<',o+1);continue} // '<>' is not a tag
+    out+=src.slice(at,o)+repl;at=c+1;o=src.indexOf('<',at);
+  }
+  return at?out+src.slice(at):src;
+}
+export const stripTags=s=>decodeEntities(dropTags(s)).replace(/\s+/g,' ').trim();
+// Publisher pages are parsed in linear time whatever their markup (html-blocks.mjs): an unclosed <script>, <!-- or <a never
+// makes the parser rescan the page from each opener, which no deadline could interrupt.
+export function tagText(html,tag){return blocks(html,{names:[tag],ws:false}).map(b=>stripTags(b.inner)).filter(Boolean)}
 export function metaContent(html,key){
-  for(const m of html.matchAll(/<meta\b[^>]*>/gi)){const t=m[0];if((attr(t,'name')||attr(t,'property')).toLowerCase()===key)return attr(t,'content')}
+  for(const t of openTags(html,['meta']))if((attr(t,'name')||attr(t,'property')).toLowerCase()===key)return attr(t,'content');
   return '';
 }
 /** Visible main text: drops scripts, styles, nav, header, footer, forms, asides. */
 export function mainText(html){
-  let h=html.replace(/<!--[\s\S]*?-->/g,' ').replace(/<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1>/gi,' ');
-  const main=h.match(/<(main|article)\b[^>]*>([\s\S]*?)<\/\1>/i);if(main&&main[2].length>800)h=main[2];
-  h=h.replace(/<(nav|header|footer|aside|form)\b[\s\S]*?<\/\1>/gi,' ');
+  let h=replaceBlocks(stripComments(html),{names:['script','style','noscript','svg','template'],after:'name',ws:false});
+  const main=firstBlock(h,{names:['main','article'],ws:false});if(main&&main.inner.length>800)h=main.inner;
+  h=replaceBlocks(h,{names:['nav','header','footer','aside','form'],after:'name',ws:false});
   return stripTags(h);
 }
 export function links(html,base){
   const out=[];
-  for(const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)){
-    const href=attr(m[1],'href');if(!href||/^(#|javascript:|mailto:|tel:)/i.test(href))continue;
+  for(const b of blocks(html,{names:['a'],ws:false})){
+    const href=attr(b.attrs,'href');if(!href||/^(#|javascript:|mailto:|tel:)/i.test(href))continue;
     const url=normUrl(href,base);if(!url)continue;
-    out.push({url,rel:attr(m[1],'rel').toLowerCase(),anchor:stripTags(m[2]).slice(0,140)});
+    out.push({url,rel:attr(b.attrs,'rel').toLowerCase(),anchor:stripTags(b.inner).slice(0,140)});
   }
   return out;
 }
+const LD_JSON=/type\s*=\s*["']application\/ld\+json["']/gi;
 export function jsonLd(html){
   const out=[];
-  for(const m of html.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)){
-    try{const v=JSON.parse(m[1].trim());const walk=x=>{if(Array.isArray(x))x.forEach(walk);else if(x&&typeof x==='object'){out.push(x);if(x['@graph'])walk(x['@graph'])}};walk(v)}catch{}
+  for(const b of blocks(html,{names:['script'],attr:LD_JSON,ws:false})){
+    try{const v=JSON.parse(b.inner.trim());const walk=x=>{if(Array.isArray(x))x.forEach(walk);else if(x&&typeof x==='object'){out.push(x);if(x['@graph'])walk(x['@graph'])}};walk(v)}catch{}
   }
   return out;
 }
@@ -204,9 +239,10 @@ export function extractEmails(html){
   for(const m of html.matchAll(/\/cdn-cgi\/l\/email-protection#([0-9a-f]+)/gi))found.add(decodeCfEmail(m[1]));
   for(const m of html.matchAll(/mailto:([^"'?\s>]+)/gi)){try{found.add(decodeURIComponent(m[1]))}catch{found.add(m[1])}}
   // Structured data: many sites publish their contact address only as schema.org "email" (Organization, Person, ContactPoint).
-  for(const block of html.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi))
-    for(const m of block[1].matchAll(/"email"\s*:\s*"(?:mailto:)?([^"\s]+@[^"\s]+)"/gi))found.add(m[1]);
-  const text=decodeEntities(html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi,' '))
+  for(const block of blocks(html,{names:['script'],attr:LD_JSON,ws:false}))
+    for(const m of block.inner.matchAll(/"email"\s*:\s*"(?:mailto:)?([^"\s]+@[^"\s]+)"/gi))found.add(m[1]);
+  // Whitespace runs are collapsed first: `\s*` before "[at]" rescanned a long run from each of its characters (quadratic).
+  const text=decodeEntities(replaceBlocks(html,{names:['script','style'],after:'name',ws:false})).replace(/\s+/g,' ')
     .replace(/\s*(?:\[|\()\s*at\s*(?:\]|\))\s*/gi,'@').replace(/\s*(?:\[|\()\s*dot\s*(?:\]|\))\s*/gi,'.');
   for(const m of text.matchAll(EMAIL))found.add(m[0]);
   return [...found].map(e=>e.trim().toLowerCase().replace(/^\.+|\.+$/g,'')).filter(e=>/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e)&&!/\.(png|jpe?g|gif|webp|svg|css|js)$/.test(e)&&!JUNK_EMAIL.test(e.split('@')[0])&&!/(sentry|wixpress|example\.|domain\.com|email\.com|yourdomain|godaddy|cloudflare)/.test(e));

@@ -59,7 +59,9 @@ test('Run re-enables and dispatches; Stop disables and cancels the live run',asy
   assert.equal(gh.state.wf,'disabled_manually');
   assert.ok(gh.calls.includes('POST /repos/douphealth/backlink-command-center/actions/runs/7/cancel'));
   gh.state.runs=[];
-  await control.run();
+  // Only ▶ Run (enable:true) switches a stopped Autopilot back on; any other start refuses (UX4-1).
+  await assert.rejects(control.run(),e=>e.stopped===true);assert.equal(gh.state.wf,'disabled_manually');
+  await control.run({enable:true});
   assert.equal(gh.state.wf,'active');
   assert.ok(gh.calls.at(-1).endsWith('/actions/workflows/autopilot.yml/dispatches'));
 });

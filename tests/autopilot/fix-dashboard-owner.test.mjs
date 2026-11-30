@@ -68,8 +68,8 @@ test('Stop is never undone by a one-tap action: the to-do says the actions wait 
   const kept={'decided:w':{x:{id:'w',a:'decided'},at:iso(NOW-M),sent:false,hold:'stopped'}};
   const item={key:'decided:w',prio:20,tone:'urgent',kind:'decision',title:'w.example said yes',count:1,actions:[],queued:kept['decided:w']};
   const html=view.todoPanel({items:[item],count:0},h,{marks:kept,now:NOW,stopped:true,vaultOpen:true});
-  assert.match(html,/<b>Autopilot is stopped\.<\/b> 1 action you tapped is kept on this device and applied when you press ▶ Run\./);
-  assert.match(html,/data-ap="run">▶ Run now<\/button>/);assert.match(html,/Kept on this device: applied when you press ▶ Run \(Autopilot is stopped\)/);
+  assert.match(html,/<b>Autopilot is stopped\.<\/b> 1 action you tapped is kept on this device until Autopilot runs again: ▶ Run on this device takes it along/);
+  assert.match(html,/data-ap="run">▶ Run now<\/button>/);assert.match(html,/Kept on this device: applied when you press ▶ Run on this device, or sent from here once Autopilot is on again \(Autopilot is stopped\)/);
   assert.ok(!/not sent to Autopilot yet/.test(html),'not reported as a failure');
   // The hero keeps saying Stopped.
   assert.equal(view.heroStatus({generated_at:iso(NOW-H)},{control:{enabled:false,running:false},now:NOW}).title,'Stopped');
@@ -85,7 +85,7 @@ test('the whole page while stopped: GitHub says disabled_manually, the to-do exp
     if(u.pathname==='/user')return json({login:'owner'});if(u.pathname.endsWith('/actions/secrets'))return json({secrets:[]});
     return json({},404)};
   const html=await view.renderAutopilot(h);
-  assert.match(html,/<h2 id="hero-title">Stopped<\/h2>/);assert.match(html,/Autopilot is stopped\.<\/b> One-tap actions are kept on this device and applied when you press ▶ Run/);
+  assert.match(html,/<h2 id="hero-title">Stopped<\/h2>/);assert.match(html,/Autopilot is stopped\.<\/b> One-tap actions are kept on this device until Autopilot runs again \(▶ Run on this device takes them along\)/);
   assert.ok(!calls.some(c=>/^(PUT|POST) /.test(c)),'rendering never enables or dispatches');
   control.token.set('');mem.clear();
 });

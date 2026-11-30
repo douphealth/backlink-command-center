@@ -33,10 +33,13 @@ async function gh(path,{method='GET',body,auth=true}={}){
   catch{const e=Error("Couldn't reach GitHub (connection dropped, or a browser extension is blocking api.github.com). Nothing was changed; please try again.");e.status=0;throw e}
   if(res.status===204)return {};
   const data=await res.json().catch(()=>({}));
-  if(!res.ok){const limited=res.headers.get('x-ratelimit-remaining')==='0';
-    const e=Error(limited?'GitHub rate limit reached — add your control token to lift it.':res.status===401?'GitHub rejected the token (expired or mistyped).':res.status===403||res.status===404?'The token is missing a permission for this repository (needs Actions and Secrets: read & write).':data.message||`GitHub error ${res.status}`);
+  if(!res.ok){const limited=res.headers.get('x-ratelimit-remaining')==='0'||res.status===429,reset=limited?(Number(res.headers.get('x-ratelimit-reset'))*1000||Date.now()+15*60e3):0;
+    // With a token, a limit is GitHub's hourly allowance for that token: the token itself is fine, so the message never asks for one.
+    const until=limited?new Date(reset).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
+    const e=Error(limited?(auth&&t?`GitHub is limiting requests from this token until ${until}; your token is fine. Try again then.`:'GitHub rate limit reached — add your control token to lift it.')
+      :res.status===401?'GitHub rejected the token (expired or mistyped).':res.status===403||res.status===404?'The token is missing a permission for this repository (needs Actions and Secrets: read & write).':data.message||`GitHub error ${res.status}`);
     // The dashboard backs off until the limit resets instead of asking again (its status comes from the published summary anyway).
-    e.status=res.status;e.rateLimited=limited;e.reset=limited?(Number(res.headers.get('x-ratelimit-reset'))*1000||Date.now()+15*60e3):0;throw e}
+    e.status=res.status;e.rateLimited=limited;e.reset=reset;throw e}
   return data;
 }
 
@@ -51,11 +54,16 @@ export async function status(){
     running:!!r&&['queued','in_progress','waiting','pending','requested'].includes(r.status)};
 }
 /**
- * ▶ Run: switches the schedule back on (Stop turned it off) and starts a cycle. `pending`: owner actions this device kept
- * while Autopilot was stopped (or could not send): they travel with this run (see ownerActions). Resolves to {count, digest}.
+ * Starts a cycle. Only ▶ Run passes `enable` (the owner's explicit choice): it switches the schedule back on (Stop turned it
+ * off). Every other caller (saving a setting, a new vault key, the catch-up run) only starts a cycle while Autopilot is on:
+ * stopped, or its state unknown, nothing is dispatched and the error says so (`stopped` / `unknown`), so saving something
+ * never undoes ■ Stop. `pending`: owner actions this device kept while Autopilot was stopped (or could not send): they travel
+ * with this run (see ownerActions). Resolves to {count, digest}.
  */
-export async function run({pending=null,key=''}={}){
+export async function run({pending=null,key='',enable=false}={}){
   const s=await status().catch(()=>null);
+  if(!enable&&!s)throw Object.assign(Error("Couldn't check whether Autopilot is stopped, so no run was started."),{unknown:true});
+  if(!enable&&!s.enabled)throw Object.assign(Error('Autopilot is stopped, so no run was started: press ▶ Run to start it again.'),{stopped:true});
   const p=Array.isArray(pending)&&pending.length?await ownerActionPayload(pending,{key,skipLocked:true}):null;
   if(!s?.enabled)await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/enable`,{method:'PUT'});
   await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,{method:'POST',body:{ref:'main',...(p?.items.length?{inputs:{owner_actions:p.input}}:{})}});
@@ -116,17 +124,33 @@ export async function ownerActions(list,{key=''}={}){
   const p=await ownerActionPayload(list,{key}),at=new Date().toISOString();
   const s=await status().catch(()=>null);
   if(!s)throw Object.assign(Error("Couldn't check whether Autopilot is stopped, so nothing was sent. It stays queued here: press Send now in a moment."),{unknown:true});
-  if(!s.enabled)throw Object.assign(Error('Autopilot is stopped, so nothing was sent: your actions are kept here and applied when you press ▶ Run.'),{stopped:true});
+  if(!s.enabled)throw Object.assign(Error('Autopilot is stopped, so nothing was sent: your actions are kept on this device and applied when you press ▶ Run on this device.'),{stopped:true});
   await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,{method:'POST',body:{ref:'main',inputs:{owner_actions:p.input}}});
   return {count:p.items.length,at,digest:p.digest};
 }
-/** Stops the schedule and cancels anything queued or running. */
-export async function stop(){
+/** Every status GitHub gives a run that has not finished. 'pending': waiting in the workflow's concurrency group. */
+export const LIVE_RUN_STATUSES=['in_progress','queued','pending','waiting','requested'];
+/**
+ * Stops the schedule and cancels every run that has not finished. Disabling the workflow does not stop runs GitHub already
+ * created: a run waiting in the concurrency group ('pending', e.g. a one-tap action dispatched during a cycle) starts as soon
+ * as the running cycle is cancelled. So every live status is listed and cancelled, then once more after `settle` ms (a pending
+ * run can turn queued or in_progress while the first cancels take effect). The workflow's "Is a cycle due?" step is the second
+ * guard: a run that starts while the workflow is not active does nothing.
+ */
+export async function stop({settle=1500}={}){
   await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/disable`,{method:'PUT'});
-  for(const st of ['in_progress','queued']){
-    const runs=await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?status=${st}&per_page=10`);
-    for(const r of runs.workflow_runs||[])await gh(`/repos/${REPO}/actions/runs/${r.id}/cancel`,{method:'POST'}).catch(()=>{});
-  }
+  let listed=0,failed=null;
+  const sweep=async()=>{
+    for(const st of LIVE_RUN_STATUSES){
+      let runs;try{runs=await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?status=${st}&per_page=30`);listed++}catch(e){failed??=e;continue}
+      for(const r of runs.workflow_runs||[])if(r?.id&&r.status!=='completed')await gh(`/repos/${REPO}/actions/runs/${r.id}/cancel`,{method:'POST'}).catch(()=>{});
+    }
+  };
+  await sweep();
+  if(settle>0)await new Promise(r=>setTimeout(r,settle));
+  await sweep();
+  // The schedule is off either way; say so if GitHub never listed the runs to cancel.
+  if(!listed&&failed)throw Object.assign(Error(`Autopilot's schedule is stopped, but GitHub did not list the runs to cancel (${failed.message}). Press Stop again in a moment.`),{status:failed.status});
 }
 /**
  * Check what the saved token can actually do, permission by permission, so the
@@ -136,7 +160,10 @@ export async function stop(){
  */
 export async function diagnose({probeActions=false}={}){
   const out={valid:false,login:null,error:'',actions:null,secrets:null,secretNames:new Set()};
-  try{out.login=(await gh('/user')).login;out.valid=true}catch(e){out.error=e.message;return out}
+  // Only GitHub's 401 says the token is bad. A rate limit, a dropped connection or a server error says nothing about it: the
+  // diagnosis is `unknown` (the dashboard keeps its last good one and never asks for a new token over it).
+  try{out.login=(await gh('/user')).login;out.valid=true}
+  catch(e){out.error=e.message;if(e.status!==401){out.unknown=true;out.rateLimited=!!e.rateLimited;out.reset=e.reset||0}return out}
   const [s,wf]=await Promise.all([gh(`/repos/${REPO}/actions/secrets?per_page=100`).catch(()=>null),gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}`).catch(()=>null)]);
   out.secrets=!!s;
   if(s){out.secretNames=new Set((s.secrets||[]).map(x=>x.name));out.secretUpdated=Object.fromEntries((s.secrets||[]).map(x=>[x.name,x.updated_at||'']))}
