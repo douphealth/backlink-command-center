@@ -115,7 +115,7 @@ test('the neighbour loop queues already-evaluated publishers with a page-level r
   const stats=await discoverProspects({assets:[snake],sites:[site],state,dfs:noFunds,fetchImpl:g,perAsset:0,linkGapCalls:0,deepdivePublishers:0});
   assert.equal(stats.filtered.already_evaluated,2);assert.equal(stats.sources.deepdive.queued,1);
   assert.deepEqual(state.deepdive_queue.map(x=>x.domain),['leafyhome.blog'],'only the page-level rejection is queued');
-  assert.deepEqual(Object.keys(stats.sources).sort(),['cited','deepdive','linkgap','neighbour','search']);
+  assert.deepEqual(Object.keys(stats.sources).sort(),['cited','deepdive','hn','linkgap','neighbour','search']);
   for(const s of Object.values(stats.sources))for(const k of ['candidates','qualified','with_email'])assert.equal(typeof s[k],'number');
   // The queued publisher is dived next cycle, ahead of others (the neighbour source page rests 90 days).
   const next=await discoverProspects({assets:[snake],sites:[site],state,dfs:noFunds,fetchImpl:g,perAsset:0,linkGapCalls:0});
