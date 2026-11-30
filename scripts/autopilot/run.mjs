@@ -35,6 +35,7 @@ import {requireRebuild,rebuildHold,rebuildFromMailbox,linkRestoredSends,pruneRes
 import {verifyLedger,mxClassStats} from './recipient-policy.mjs';
 import {buildPartnerIndex,pickPartner,failingSites,trackExchanges,exchangeCounts,exchangeSummary} from './exchange.mjs';
 import {NOW,ageDays,normUrl} from './util.mjs';
+import {applyOwnerActions,pausedSites} from './owner-actions.mjs';
 /** Exchange states whose publisher stays out of the public list of won links (they show in the vault's Exchanges view only). */
 const EXCHANGE_SHOWN=new Set(['offered','accepted','their_link_live','fulfilled']);
 
@@ -264,6 +265,15 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // A new vault knows nobody who was emailed or opted out: sending waits for the mailbox rebuild (stage 'rebuild').
   if(freshVault){requireRebuild(state,freshVault);log('vault: new vault, so outreach and automatic replies are held until contact history and opt-outs are restored from Gmail')}
   const privateWhy=!cfg.dataKey?'LINKFORGE_DATA_KEY not set':'vault could not be opened';
+  // Owner actions from the dashboard (workflow_dispatch input owner_actions), before any stage. Counts only: the input is
+  // public and carries opaque prospect ids and our own domains, which are never logged.
+  let ownerActions=null;
+  if(String(env.OWNER_ACTIONS||'').trim()){
+    ownerActions={...applyOwnerActions(vaultOk?state:null,env.OWNER_ACTIONS,{sites:SITES,now:()=>new Date()}),at:NOW()}; // a closed vault rejects them all (vault_closed)
+    log(`owner actions: ${ownerActions.applied} applied${ownerActions.unchanged?` (${ownerActions.unchanged} already in effect)`:''}, ${ownerActions.rejected} rejected${ownerActions.rejected_by?` (${Object.entries(ownerActions.rejected_by).map(([k,n])=>`${k} x${n}`).join(', ')})`:''}`);
+  }
+  const paused=vaultOk?pausedSites(state,{sites:SITES}):null;
+  if(paused?.length)log(`paused from the dashboard: ${paused.join(', ')} (nothing is sent for ${paused.length===1?'this site':'these sites'}; replies and opt-outs are still read)`);
   if(vaultOk){const r=resetLinkGapPaging(state);if(r?.targets_reopened)log(`repair: ${r.targets_reopened} competitor link profiles will be mined again with the stricter source filter`)}
   if(vaultOk){const r=retryUnresolved(state);if(r?.domains_retried)log(`repair: ${r.domains_retried} search results the old URL matcher gave up on will be retried`)}
   if(vaultOk){const fixed=repairSerpOutage(state);if(fixed)log(`repair: ${fixed.queries_reopened} searches burned by the Google redirect-link outage reopened; search volume restored to ${TUNING.start}`)}
@@ -426,7 +436,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const f=vaultOk?funnel(state):previous.funnel||null;
   const now=new Date(),today=NOW().slice(0,10);
   // A deliberate hold (outreach off, or the OUTREACH_HOLD brake) never counts as a stall.
-  const hold=cfg.outreach.mode==='off'||env.OUTREACH_HOLD==='YES';
+  // So is pausing every site from the dashboard.
+  const hold=cfg.outreach.mode==='off'||env.OUTREACH_HOLD==='YES'||(paused?.length>0&&SITES.every(s=>paused.includes(s.domain)));
   const outreach=vaultOk?outreachStatus(state,{limit:cfg.outreach.dailyLimit,mode:cfg.outreach.mode,qualifyVersion:QUALIFY_VERSION}):previous.outreach||null;
   const sendCap=cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit;
   // Outcome watchdog inputs (vault only, counts only): what discovery found this cycle, and whether paid search still finds anything.
@@ -483,6 +494,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   };
   // Exchanges in public: how many of our sites are partners (a count) and whether new offers are paused; details stay in the vault.
   summary.exchanges=vaultOk?exchangeSummary(state,{cfg:cfg.exchange}):previous.exchanges||null;
+  // Remote control (public, counts and our own domains only): what the latest owner actions did (kept until the next ones, with
+  // their time), and which of our sites are paused.
+  if(ownerActions||previous.owner_actions)summary.owner_actions=ownerActions||previous.owner_actions;
+  summary.paused_sites=paused??(Array.isArray(previous.paused_sites)?previous.paused_sites.filter(d=>SITES.some(s=>s.domain===d)):[]);
   // The vault's size and format are published (numbers only): the sealed file written this cycle, else the one on disk.
   const sealer=write&&!cfg.dryRun&&vaultOk?vaultSealer(state,cfg.dataKey):null,sealed=sealer?await sealer.seal():null;
   Object.assign(summary.capabilities,{vault_bytes:sealed?sealed.bytes:await stat(P.vault).then(s=>s.size,()=>null),vault_format:vaultFormat(sealed?.box||box),rebuild_required:vaultOk&&!!state.rebuild_required});
