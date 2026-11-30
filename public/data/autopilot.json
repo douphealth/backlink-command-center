@@ -1,7 +1,7 @@
 {
  "schema": "linkforge-autopilot/1",
- "generated_at": "2026-11-30T07:37:15.104Z",
- "duration_s": 120,
+ "generated_at": "2026-11-30T09:38:55.369Z",
+ "duration_s": 83,
  "dry_run": false,
  "schedule": "Hourly check starts a cycle when the last one is 5+ hours old (about 4 a day); sends only in recipients' business hours",
  "capabilities": {
@@ -203,7 +203,7 @@
    }
   },
   "asset_baselines": 1,
-  "vault_bytes": 1791146,
+  "vault_bytes": 1801182,
   "vault_format": "v2-gzip",
   "rebuild_required": false
  },
@@ -314,7 +314,7 @@
   },
   "crawl": {
    "ok": true,
-   "ms": 10317,
+   "ms": 43927,
    "result": {
     "sites": 21,
     "pages": 2809
@@ -340,7 +340,7 @@
    "ok": true,
    "result": {
     "ranked": 555,
-    "internal_suggestions": 619,
+    "internal_suggestions": 652,
     "pitchable": 98
    }
   },
@@ -356,9 +356,9 @@
   },
   "second_look": {
    "ok": true,
-   "ms": 2202,
+   "ms": 4462,
    "result": {
-    "checked": 3,
+    "checked": 2,
     "found": 0,
     "unreachable": 0,
     "waiting": 0
@@ -366,36 +366,38 @@
   },
   "prospects": {
    "ok": true,
-   "ms": 13233,
+   "ms": 20422,
    "result": {
     "queries": 0,
     "mention_queries": 0,
     "serp_results": 0,
-    "candidates": 23,
-    "qualified": 3,
+    "candidates": 15,
+    "qualified": 4,
     "mentions": 0,
     "already_linked": 0,
-    "rejected": 20,
-    "with_email": 1,
+    "rejected": 11,
+    "with_email": 0,
     "held_address": 0,
-    "contact_form": 0,
+    "contact_form": 1,
     "broken_links": 0,
     "rejections_expired": 0,
     "from_queue": 0,
     "linkgap_calls": 0,
     "linkgap_candidates": 0,
-    "cited_candidates": 0,
+    "cited_candidates": 1,
     "filtered": {
-     "already_evaluated": 67,
-     "gov_or_edu": 7,
-     "competitor": 2,
-     "platform_or_giant": 8,
+     "already_evaluated": 63,
+     "gov_or_edu": 10,
+     "competitor": 6,
+     "platform_or_giant": 7,
      "forum_or_ugc": 2,
-     "zero_relevance": 38,
-     "duplicate_this_run": 4
+     "duplicate_this_run": 7,
+     "zero_relevance": 18
     },
-    "neighbor_pages": 12,
-    "neighbor_candidates": 23,
+    "neighbor_pages": 11,
+    "neighbor_candidates": 14,
+    "resource_pages_found": 2,
+    "bylines": 1,
     "deferred": 0
    }
   },
@@ -405,7 +407,7 @@
   },
   "broken_links": {
    "ok": true,
-   "ms": 2,
+   "ms": 3,
    "result": {
     "checked": 0,
     "found": 0
@@ -413,30 +415,32 @@
   },
   "replies": {
    "ok": true,
-   "ms": 1775,
+   "ms": 2256,
    "result": {
-    "scanned": 1,
-    "replies": 0,
+    "scanned": 12,
+    "replies": 2,
     "positive": 0,
-    "negative": 0,
+    "negative": 1,
     "bounces": 0,
     "delays": 0
    }
   },
   "sent_check": {
    "ok": true,
-   "ms": 1150,
+   "ms": 1099,
    "result": {
     "restored": 0,
-    "duplicates": 0
+    "duplicates": 0,
+    "conversation_pairs": 1,
+    "owner_answered": 1
    }
   },
   "screen": {
    "ok": true,
-   "ms": 482,
+   "ms": 2,
    "result": {
-    "screened": 1,
-    "kept": 1,
+    "screened": 0,
+    "kept": 0,
     "held": 0,
     "retired": 0,
     "address_updated": 0,
@@ -446,7 +450,7 @@
   },
   "reply_drafts": {
    "ok": true,
-   "ms": 11,
+   "ms": 3,
    "result": {
     "drafted": 0,
     "sent": 0,
@@ -456,7 +460,7 @@
   },
   "forms": {
    "ok": true,
-   "ms": 4,
+   "ms": 2,
    "result": {
     "prepared": 0,
     "expired": 0,
@@ -466,43 +470,38 @@
   },
   "outreach": {
    "ok": true,
-   "ms": 84371,
+   "ms": 31,
    "result": {
     "followups": 0,
-    "sent": 2,
+    "sent": 0,
     "drafted": 0,
     "skipped": 0,
     "deferred": 59,
     "cap": 12,
     "verification_held": 0,
-    "attempted": 2,
-    "exchange_offered": 2,
     "cooling": 1
    },
    "writer": {
     "claude": 0,
     "free_ai": 0,
-    "template_fallbacks": 2,
-    "fallback_reasons": {
-     "exchange_claims_placed": 2
-    }
+    "template_fallbacks": 0
    }
   },
   "preverify": {
    "ok": true,
-   "ms": 18,
+   "ms": 11,
    "result": {
     "checked": 0,
     "verified": 0,
     "held": 0,
-    "capacity_full": 51
+    "capacity_full": 53
    }
   },
   "link_checks": {
    "ok": true,
-   "ms": 2,
+   "ms": 7091,
    "result": {
-    "checked": 0,
+    "checked": 9,
     "won": 0,
     "lost": 0,
     "unverifiable": 0
@@ -510,7 +509,7 @@
   },
   "exchanges": {
    "ok": true,
-   "ms": 3,
+   "ms": 2,
    "result": {
     "their_link_live": 0,
     "fulfilled": 0,
@@ -525,9 +524,9 @@
  "totals": {
   "sites": 21,
   "pages_crawled": 2809,
-  "urls_discovered": 8218,
+  "urls_discovered": 8395,
   "promotable": 555,
-  "internal_suggestions": 619,
+  "internal_suggestions": 652,
   "promoting_now": 46
  },
  "spend": {
@@ -557,10 +556,10 @@
    "prepared_today": 5,
    "expired": 0
   },
-  "sendable_now": 50,
-  "retry_later": 4,
+  "sendable_now": 52,
+  "retry_later": 2,
   "held_permanent": 0,
-  "to_verify": 50,
+  "to_verify": 52,
   "retired_by_reason": {
    "only_non_editorial_inbox_published": 108,
    "catch_all_domain": 42,
@@ -585,12 +584,12 @@
    },
    "cloudflare": {
     "sent": 11,
-    "replied": 0,
+    "replied": 1,
     "positive": 0,
-    "reply_rate": 0,
+    "reply_rate": 0.091,
     "reply_ci95": [
-     0,
-     0.259
+     0.016,
+     0.377
     ],
     "exposure_days": 1
    }
@@ -642,12 +641,12 @@
    },
    "ai:followup": {
     "sent": 2,
-    "replied": 0,
+    "replied": 1,
     "positive": 0,
-    "reply_rate": 0,
+    "reply_rate": 0.5,
     "reply_ci95": [
-     0,
-     0.658
+     0.095,
+     0.905
     ],
     "exposure_days": 1
    },
@@ -721,12 +720,12 @@
    },
    "2026-W48": {
     "sent": 41,
-    "replied": 2,
+    "replied": 3,
     "positive": 1,
-    "reply_rate": 0.049,
+    "reply_rate": 0.073,
     "reply_ci95": [
-     0.013,
-     0.161
+     0.025,
+     0.194
     ],
     "exposure_days": 6
    },
@@ -744,26 +743,26 @@
   },
   "sent_today": 2,
   "cap_today": 12,
-  "next_send_at": "2026-11-30T07:37:15.087Z",
+  "next_send_at": "2026-11-30T09:38:55.356Z",
   "sending_now": false,
   "reply_health": "ok"
  },
  "funnel": {
-  "prospects_evaluated": 7323,
-  "qualified": 998,
+  "prospects_evaluated": 7338,
+  "qualified": 1002,
   "ready": 54,
   "broken_link_ready": 3,
-  "contact_form_only": 163,
-  "no_contact": 366,
+  "contact_form_only": 164,
+  "no_contact": 369,
   "contacted": 115,
-  "replied": 5,
+  "replied": 6,
   "positive": 1,
   "won": 0,
   "existing_links": 6,
-  "declined": 1,
+  "declined": 2,
   "bounced": 5,
-  "needs_owner": 2,
-  "awaiting_reply": 4,
+  "needs_owner": 1,
+  "awaiting_reply": 3,
   "exchanges_offered": 21,
   "exchanges_accepted": 0,
   "exchanges_owed": 0,
@@ -1439,21 +1438,21 @@
   },
   {
    "date": "2026-11-30",
-   "prospects_evaluated": 7323,
-   "qualified": 998,
+   "prospects_evaluated": 7338,
+   "qualified": 1002,
    "ready": 54,
    "broken_link_ready": 3,
-   "contact_form_only": 163,
-   "no_contact": 366,
+   "contact_form_only": 164,
+   "no_contact": 369,
    "contacted": 115,
-   "replied": 5,
+   "replied": 6,
    "positive": 1,
    "won": 0,
    "existing_links": 6,
-   "declined": 1,
+   "declined": 2,
    "bounced": 5,
-   "needs_owner": 2,
-   "awaiting_reply": 4,
+   "needs_owner": 1,
+   "awaiting_reply": 3,
    "exchanges_offered": 21,
    "exchanges_accepted": 0,
    "exchanges_owed": 0,
@@ -1465,9 +1464,9 @@
    "sent": 2,
    "verifier_used": 0,
    "new_with_email": 3,
-   "ready_sendable": 50,
-   "cycles": 4,
-   "in_window_cycles": 3,
+   "ready_sendable": 52,
+   "cycles": 5,
+   "in_window_cycles": 4,
    "cap": 12
   }
  ],
@@ -1476,8 +1475,8 @@
    {
     "footprint": "link_gap",
     "queries": 20,
-    "ready": 43,
-    "rate": 1.913
+    "ready": 42,
+    "rate": 1.87
    },
    {
     "footprint": "useful_websites",
@@ -1547,9 +1546,9 @@
    },
    {
     "footprint": "cited_by_us",
-    "queries": 15,
+    "queries": 16,
     "ready": 2,
-    "rate": 0.167
+    "rate": 0.158
    },
    {
     "footprint": "best_guides",
@@ -1613,9 +1612,9 @@
    },
    {
     "footprint": "neighbor",
-    "queries": 388,
+    "queries": 399,
     "ready": 13,
-    "rate": 0.036
+    "rate": 0.035
    }
   ],
   "assets": [
@@ -1625,7 +1624,7 @@
     "replied": 1,
     "positive": 1,
     "won": 0,
-    "rate": 0.156,
+    "rate": 0.164,
     "lift": 1
    },
    {
@@ -1634,7 +1633,7 @@
     "replied": 2,
     "positive": 0,
     "won": 0,
-    "rate": 0.109,
+    "rate": 0.117,
     "lift": 1
    },
    {
@@ -1643,7 +1642,16 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.091,
+    "rate": 0.1,
+    "lift": 1
+   },
+   {
+    "url": "https://plantastichaven.com/philodendron-propagation-methods-guide/",
+    "sent": 1,
+    "replied": 1,
+    "positive": 0,
+    "won": 0,
+    "rate": 0.1,
     "lift": 1
    },
    {
@@ -1652,7 +1660,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.086,
+    "rate": 0.094,
     "lift": 1
    },
    {
@@ -1661,7 +1669,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1670,7 +1678,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1679,7 +1687,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1688,7 +1696,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1697,7 +1705,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1706,7 +1714,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1715,7 +1723,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1724,7 +1732,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1733,7 +1741,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1742,7 +1750,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1751,7 +1759,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1760,7 +1768,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1769,7 +1777,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1778,7 +1786,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1787,7 +1795,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1796,7 +1804,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1805,7 +1813,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1814,7 +1822,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1823,7 +1831,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1832,7 +1840,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1841,7 +1849,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1850,7 +1858,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1859,7 +1867,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1868,7 +1876,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1877,7 +1885,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1886,7 +1894,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1895,7 +1903,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1904,16 +1912,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
-    "lift": 1
-   },
-   {
-    "url": "https://plantastichaven.com/philodendron-propagation-methods-guide/",
-    "sent": 1,
-    "replied": 0,
-    "positive": 0,
-    "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1922,7 +1921,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1931,7 +1930,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1940,7 +1939,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1949,7 +1948,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1958,7 +1957,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1967,7 +1966,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1976,7 +1975,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1985,7 +1984,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -1994,7 +1993,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2003,7 +2002,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2012,7 +2011,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2021,7 +2020,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2030,7 +2029,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2039,7 +2038,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2048,7 +2047,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.059,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2057,7 +2056,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2066,7 +2065,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2075,7 +2074,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2084,7 +2083,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2093,7 +2092,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2102,7 +2101,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2111,7 +2110,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2120,7 +2119,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2129,7 +2128,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2138,7 +2137,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2147,7 +2146,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2156,7 +2155,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2165,7 +2164,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2174,7 +2173,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2183,7 +2182,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2192,7 +2191,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.057,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2201,7 +2200,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.055,
+    "rate": 0.063,
     "lift": 1
    },
    {
@@ -2210,7 +2209,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.055,
+    "rate": 0.063,
     "lift": 1
    },
    {
@@ -2219,7 +2218,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.055,
+    "rate": 0.063,
     "lift": 1
    },
    {
@@ -2228,7 +2227,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.055,
+    "rate": 0.063,
     "lift": 1
    },
    {
@@ -2237,7 +2236,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.055,
+    "rate": 0.063,
     "lift": 1
    },
    {
@@ -2246,7 +2245,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.055,
+    "rate": 0.063,
     "lift": 1
    },
    {
@@ -2255,7 +2254,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.055,
+    "rate": 0.063,
     "lift": 1
    },
    {
@@ -2264,7 +2263,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.054,
+    "rate": 0.061,
     "lift": 1
    },
    {
@@ -2273,12 +2272,12 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.054,
+    "rate": 0.061,
     "lift": 1
    }
   ],
   "asset_prior": {
-   "pooled_rate": 0.0609,
+   "pooled_rate": 0.0696,
    "strength": 30,
    "min_sends": 10
   }
@@ -2367,7 +2366,7 @@
   {
    "domain": "tenderatlas.shop",
    "pages": 300,
-   "discovered": 4855,
+   "discovered": 5032,
    "sitemaps": 1,
    "eligible": 28,
    "top": "https://tenderatlas.shop/"
@@ -2842,7 +2841,7 @@
    "linkability": 91,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 10,
+   "internal_inlinks": 7,
    "words": 1986,
    "interactive": true,
    "modified": "2026-11-25T09:40:43+00:00",
@@ -3372,7 +3371,7 @@
    "linkability": 88,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 7,
+   "internal_inlinks": 8,
    "words": 1722,
    "interactive": true,
    "modified": "2026-11-08T05:33:11+00:00",
@@ -3381,7 +3380,7 @@
     "Recently updated"
    ],
    "pitchable": true,
-   "prospects": 8,
+   "prospects": 9,
    "internal_link_suggestions": 5,
    "promoting": true
   },
@@ -3434,7 +3433,7 @@
     "Under-linked internally (1 inbound)"
    ],
    "pitchable": true,
-   "prospects": 0,
+   "prospects": 1,
    "internal_link_suggestions": 5,
    "promoting": false
   },
@@ -3610,7 +3609,7 @@
    "demand": null,
    "metrics": null,
    "internal_inlinks": 2,
-   "words": 1574,
+   "words": 1572,
    "interactive": false,
    "modified": "2026-11-27T08:02:56+00:00",
    "reasons": [
@@ -4027,7 +4026,7 @@
     "Recently updated"
    ],
    "pitchable": true,
-   "prospects": 15,
+   "prospects": 16,
    "internal_link_suggestions": 1,
    "promoting": false
   },
@@ -6218,6 +6217,16 @@
    "from_strength": 42
   },
   {
+   "site": "tenderatlas.shop",
+   "from": "https://tenderatlas.shop/countries/de/cpv/79000000",
+   "from_title": "Business services: law, marketing, consulting, recruitment, printing and security tenders in Germany | TenderAtlas",
+   "to": "https://tenderatlas.shop/countries/fr/cpv/79000000",
+   "to_title": "Business services: law, marketing, consulting, recruitment, printing and security tenders in France | TenderAtlas",
+   "anchor": "business services",
+   "relevance": 4,
+   "from_strength": 41
+  },
+  {
    "site": "micegoneguide.com",
    "from": "https://micegoneguide.com/how-to-get-rid-of-mice-in-car/",
    "from_title": "How to Get Rid of Mice in Your Car: Engine Bay, Cabin & Air Vents",
@@ -6418,6 +6427,16 @@
    "from_strength": 38
   },
   {
+   "site": "tenderatlas.shop",
+   "from": "https://tenderatlas.shop/countries/fr/cpv/79000000",
+   "from_title": "Business services: law, marketing, consulting, recruitment, printing and security tenders in France | TenderAtlas",
+   "to": "https://tenderatlas.shop/countries/de/cpv/79000000",
+   "to_title": "Business services: law, marketing, consulting, recruitment, printing and security tenders in Germany | TenderAtlas",
+   "anchor": "business services",
+   "relevance": 4,
+   "from_strength": 43
+  },
+  {
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/revealing-the-birth-number-3-personality/",
    "from_title": "Birth Number 3 Personality: Traits, Love & Career in 2026",
@@ -6606,26 +6625,6 @@
    "anchor": "openclaw skill",
    "relevance": 4,
    "from_strength": 42
-  },
-  {
-   "site": "openclaw-skillshub.com",
-   "from": "https://openclaw-skillshub.com/skills/ai-llms/vision-analyzer/",
-   "from_title": "Vision Analyzer OpenClaw Skill: Install & Requirements | ClawSkills",
-   "to": "https://openclaw-skillshub.com/skills/ai-llms/llm-router/",
-   "to_title": "LLM Router OpenClaw Skill: Install & Requirements | ClawSkills",
-   "anchor": "openclaw skill",
-   "relevance": 4,
-   "from_strength": 40
-  },
-  {
-   "site": "openclaw-skillshub.com",
-   "from": "https://openclaw-skillshub.com/articles/openclaw-skills-security/",
-   "from_title": "OpenClaw Skills Security — Are OpenClaw Skills Safe? (2026 Guide) | ClawSkills",
-   "to": "https://openclaw-skillshub.com/skills/ai-llms/vision-analyzer/",
-   "to_title": "Vision Analyzer OpenClaw Skill: Install & Requirements | ClawSkills",
-   "anchor": "openclaw skill",
-   "relevance": 4,
-   "from_strength": 47
   }
  ],
  "indexation": {
@@ -6803,8 +6802,8 @@
    {
     "site": "tenderatlas.shop",
     "checked": 300,
-    "healthy": 298,
-    "problems": 2,
+    "healthy": 239,
+    "problems": 61,
     "critical": 0,
     "review": 0,
     "not_found": 0,
@@ -6815,7 +6814,7 @@
     "unreachable": 0,
     "bot_blocked": 0,
     "missing_canonical": 0,
-    "thin": 2
+    "thin": 61
    },
    {
     "site": "signalroom.store",
@@ -7489,29 +7488,129 @@
    },
    {
     "site": "tenderatlas.shop",
-    "url": "https://tenderatlas.shop/tenders/gr/26PROC020305374",
+    "url": "https://tenderatlas.shop/tenders/ted/828175-2026",
     "issue": "thin",
     "label": "Thin page (under 300 words, no tool)",
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "words": 250
+    "words": 231
    },
    {
     "site": "tenderatlas.shop",
-    "url": "https://tenderatlas.shop/tenders/wb/OP00375795",
+    "url": "https://tenderatlas.shop/tenders/ted/828212-2026",
     "issue": "thin",
     "label": "Thin page (under 300 words, no tool)",
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "words": 245
+    "words": 283
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/828216-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "words": 244
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/828233-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "words": 273
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/828347-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "words": 239
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/828408-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "words": 249
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/828421-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "words": 273
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/828427-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "words": 268
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/828435-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "words": 251
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/828466-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "words": 221
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/828601-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "words": 216
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/828646-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "words": 205
    }
   ],
-  "total_issues": 71,
+  "total_issues": 130,
   "blocking": 1,
   "review": 1,
-  "thin": 69,
+  "thin": 128,
   "note": "Covers the sitemap URLs crawled this cycle (up to 300 per site, newest first); up to 12 examples are listed per site and problem."
  },
  "search_performance": null,
@@ -7519,7 +7618,7 @@
  "bing": null,
  "tuning": {
   "max_queries": 20,
-  "updated_at": "2026-11-30T07:35:47.015Z"
+  "updated_at": "2026-11-30T09:38:44.506Z"
  },
  "wins": [
   {
@@ -7590,50 +7689,49 @@
   }
  ],
  "log": [
-  "07:35:18 connection dataforseo: connected",
-  "07:35:18 connection gmail: connected",
-  "07:35:20 crawl plantastichaven.com: 155/155 urls, fetched 1, 304 0, reused 154",
-  "07:35:22 crawl gearuptogrow.com: 103/103 urls, fetched 0, 304 0, reused 103",
-  "07:35:23 crawl affiliatemarketingforsuccess.com: 113/113 urls, fetched 0, 304 0, reused 113",
-  "07:35:23 crawl micegoneguide.com: 41/41 urls, fetched 0, 304 0, reused 41",
-  "07:35:24 crawl mysticaldigits.com: 300/468 urls, fetched 0, 304 0, reused 300",
-  "07:35:25 crawl openclaw-skillshub.com: 97/97 urls, fetched 0, 304 0, reused 97",
-  "07:35:25 crawl frenchyfab.com: 153/153 urls, fetched 0, 304 0, reused 153",
-  "07:35:25 crawl imagealchemy.app: 28/28 urls, fetched 0, 304 0, reused 28",
-  "07:35:26 crawl signalroom.store: 142/142 urls, fetched 0, 304 0, reused 142",
-  "07:35:26 crawl tenderatlas.shop: 300/4855 urls, fetched 0, 304 0, reused 300",
-  "07:35:26 crawl stainsolver.shop: 67/67 urls, fetched 0, 304 0, reused 67",
-  "07:35:27 crawl checkthetag.shop: 125/125 urls, fetched 0, 304 0, reused 125",
-  "07:35:27 crawl borderwise.online: 300/574 urls, fetched 0, 304 0, reused 300",
-  "07:35:27 crawl solarpayback.shop: 44/44 urls, fetched 0, 304 0, reused 44",
-  "07:35:27 crawl stopthat.shop: 84/84 urls, fetched 0, 304 0, reused 84",
-  "07:35:27 crawl buyonce.site: 27/27 urls, fetched 0, 304 0, reused 27",
-  "07:35:28 crawl gearuptofit.com: 300/525 urls, fetched 0, 304 0, reused 300",
-  "07:35:28 crawl cabinvolt.shop: 48/48 urls, fetched 0, 304 0, reused 48",
-  "07:35:28 crawl bordercover.shop: 71/71 urls, fetched 0, 304 0, reused 71",
-  "07:35:28 crawl fixorrefund.shop: 11/11 urls, fetched 0, 304 0, reused 11",
-  "07:35:29 crawl efficientgptprompts.com: 300/487 urls, fetched 0, 304 0, reused 300",
-  "07:35:29 - index_monitor: skipped (Search Console not connected (GSC_SERVICE_ACCOUNT_JSON))",
-  "07:35:29 - search_performance: skipped (Search Console not connected)",
-  "07:35:31 pitch policy: 98 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
-  "07:35:31 indexation: 1 sitemap URLs cannot be indexed, 1 need a look, 69 are thin (71 in all)",
-  "07:35:33 second look: 3 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
-  "07:35:36 link neighbourhood (free): 12 qualified pages mined, 23 recommended sites to evaluate",
-  "07:35:47 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 0 from our own citations; 23 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 23 candidates, 3 qualified (0 unlinked mentions), 1 with a usable email, 0 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
-  "07:35:47 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
-  "07:35:47 self-tuning: next cycle runs up to 20 searches",
-  "07:35:47 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
-  "07:35:49 replies: 1 scanned, 0 replies, 0 failures, 0 delays; ok",
-  "07:35:50 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
-  "07:35:50 queue screening (free, nothing sent): 1 checked, 1 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
-  "07:35:50 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
-  "07:35:50 forms: 0 contact-form messages prepared for you to paste (never submitted automatically)",
-  "07:35:57 pitch writer: template used (exchange_claims_placed: cloudflare @cf/meta/llama-3.3-70b-instruct-fp8-fast)",
-  "07:37:15 outreach: 2 sent, 0 follow-ups, 0 drafts, 0 held for verification, 2 with a return-link offer",
-  "07:37:15 pitch writer: 0 written by AI, 2 from the template (exchange_claims_placed x2)",
-  "07:37:15 pre-verify (nothing sent): 0 top inboxes checked, 0 verified, 0 held, 51 skipped (the day's sends are already covered)",
-  "07:37:15 link checks: 0 pages, 0 new links won, 0 lost",
-  "07:37:15 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined"
+  "09:37:34 connection dataforseo: connected",
+  "09:37:34 connection gmail: connected",
+  "09:37:35 crawl plantastichaven.com: 155/155 urls, fetched 2, 304 0, reused 153",
+  "09:37:38 crawl gearuptogrow.com: 103/103 urls, fetched 3, 304 0, reused 100",
+  "09:37:41 crawl mysticaldigits.com: 300/468 urls, fetched 18, 304 0, reused 282",
+  "09:37:41 crawl frenchyfab.com: 153/153 urls, fetched 3, 304 0, reused 150",
+  "09:37:42 crawl micegoneguide.com: 41/41 urls, fetched 0, 304 0, reused 41",
+  "09:37:42 crawl openclaw-skillshub.com: 97/97 urls, fetched 0, 304 0, reused 97",
+  "09:37:43 crawl gearuptofit.com: 300/525 urls, fetched 0, 304 0, reused 300",
+  "09:37:43 crawl imagealchemy.app: 28/28 urls, fetched 0, 304 0, reused 28",
+  "09:37:44 crawl signalroom.store: 142/142 urls, fetched 0, 304 0, reused 142",
+  "09:37:44 crawl stainsolver.shop: 67/67 urls, fetched 0, 304 0, reused 67",
+  "09:37:45 crawl borderwise.online: 300/574 urls, fetched 0, 304 0, reused 300",
+  "09:37:46 crawl checkthetag.shop: 125/125 urls, fetched 0, 304 0, reused 125",
+  "09:37:46 crawl solarpayback.shop: 44/44 urls, fetched 0, 304 0, reused 44",
+  "09:37:46 crawl efficientgptprompts.com: 300/487 urls, fetched 0, 304 0, reused 300",
+  "09:37:47 crawl stopthat.shop: 84/84 urls, fetched 0, 304 0, reused 84",
+  "09:37:47 crawl buyonce.site: 27/27 urls, fetched 0, 304 0, reused 27",
+  "09:37:47 crawl cabinvolt.shop: 48/48 urls, fetched 0, 304 0, reused 48",
+  "09:37:47 crawl bordercover.shop: 71/71 urls, fetched 0, 304 0, reused 71",
+  "09:37:47 crawl fixorrefund.shop: 11/11 urls, fetched 0, 304 0, reused 11",
+  "09:37:48 crawl affiliatemarketingforsuccess.com: 113/113 urls, fetched 10, 304 0, reused 103",
+  "09:38:18 crawl tenderatlas.shop: 300/5032 urls, fetched 230, 304 0, reused 70",
+  "09:38:18 - index_monitor: skipped (Search Console not connected (GSC_SERVICE_ACCOUNT_JSON))",
+  "09:38:18 - search_performance: skipped (Search Console not connected)",
+  "09:38:19 pitch policy: 98 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
+  "09:38:19 indexation: 1 sitemap URLs cannot be indexed, 1 need a look, 128 are thin (130 in all)",
+  "09:38:24 second look: 2 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
+  "09:38:24 our own citations (free): 1 pages our articles link to, for 1 sites with no email sent yet",
+  "09:38:28 link neighbourhood (free): 11 qualified pages mined, 14 recommended sites to evaluate",
+  "09:38:44 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 1 from our own citations; 14 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 15 candidates, 4 qualified (0 unlinked mentions), 0 with a usable email, 0 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
+  "09:38:44 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
+  "09:38:44 self-tuning: next cycle runs up to 20 searches",
+  "09:38:44 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
+  "09:38:46 replies: 12 scanned, 2 replies, 0 failures, 0 delays; ok",
+  "09:38:48 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them), 1 replies answered by you in Gmail",
+  "09:38:48 queue screening (free, nothing sent): 0 checked, 0 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
+  "09:38:48 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
+  "09:38:48 forms: 0 contact-form messages prepared for you to paste (never submitted automatically)",
+  "09:38:48 outreach: 0 sent, 0 follow-ups, 0 drafts, 0 held for verification",
+  "09:38:48 pre-verify (nothing sent): 0 top inboxes checked, 0 verified, 0 held, 53 skipped (the day's sends are already covered)",
+  "09:38:55 link checks: 9 pages, 0 new links won, 0 lost",
+  "09:38:55 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined"
  ],
  "exchanges": {
   "by_partner_site_count": 9,
@@ -7643,7 +7741,7 @@
   {
    "level": "action",
    "code": "owner_decision_pending",
-   "message": "2 publisher replies are waiting for your decision; the oldest has waited 4 days. Autopilot never answers these or agrees to terms by itself.",
+   "message": "1 publisher reply is waiting for your decision; the oldest has waited 2 days. Autopilot never answers these or agrees to terms by itself.",
    "fix": "Read the thread in Gmail, or in the dashboard's Prospects tab (unlock the vault; \"Needs your answer\" rows sort first, with what each one asks for), and answer it yourself in the same thread. A fee needs your explicit approval; a link swap or guest post is your call."
   },
   {
@@ -7680,6 +7778,6 @@
  "watchdog": {
   "quiet": false,
   "vault_open": true,
-  "send_attempted": true
+  "send_attempted": false
  }
 }
