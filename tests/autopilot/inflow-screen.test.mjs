@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RecipientVerifier,POLICY_VERSION} from '../../scripts/autopilot/recipient-policy.mjs';
+import {RecipientVerifier,POLICY_VERSION,PARSER_VERSION} from '../../scripts/autopilot/recipient-policy.mjs';
 import {screenQueue,publisherHold} from '../../scripts/autopilot/outreach.mjs';
 
 const enc=(e,key=0x33)=>key.toString(16).padStart(2,'0')+[...e].map(c=>(c.charCodeAt(0)^key).toString(16).padStart(2,'0')).join('');
@@ -46,13 +46,13 @@ test('after the parser improves, retired never-emailed prospects are re-screened
   assert.deepEqual(r.asked.sort(),['cf','down','empty'],'only never-emailed, uncontacted, unsuppressed parser retirements are re-screened');
   assert.equal(out.rescreened,3);assert.equal(out.recovered,1);assert.equal(r.paid.length,0,'no verification credit is spent');
   const cfp=r.st.prospects.cf;
-  assert.equal(cfp.status,'ready');assert.equal(cfp.email,'editor@cf.example');assert.equal(cfp.screen_v,POLICY_VERSION);assert.equal(cfp.reason,undefined);assert.equal(cfp.contact_quality,undefined);
-  assert.equal(r.st.prospects.empty.status,'contact_unverifiable');assert.equal(r.st.prospects.empty.screen_v,POLICY_VERSION,'settled for this parser version');
+  assert.equal(cfp.status,'ready');assert.equal(cfp.email,'editor@cf.example');assert.equal(cfp.screen_v,PARSER_VERSION);assert.equal(cfp.reason,undefined);assert.equal(cfp.contact_quality,undefined);
+  assert.equal(r.st.prospects.empty.status,'contact_unverifiable');assert.equal(r.st.prospects.empty.screen_v,PARSER_VERSION,'settled for this parser version');
   assert.equal(r.st.prospects.down.screen_v,undefined);assert.equal(r.st.prospects.down.rescreen_tries,1,'an unreachable publisher is tried again');
   for(const id of ['sent','contacted','supp','catch'])assert.equal(r.st.prospects[id].status,'contact_unverifiable',id);
   // Next cycles: only the unreachable one is tried again, twice more at most.
   r.asked.length=0;await screenQueue({state:r.st,mailer:r.mailer});await screenQueue({state:r.st,mailer:r.mailer});await screenQueue({state:r.st,mailer:r.mailer});
-  assert.deepEqual(r.asked,['down','down']);assert.equal(r.st.prospects.down.screen_v,POLICY_VERSION);
+  assert.deepEqual(r.asked,['down','down']);assert.equal(r.st.prospects.down.screen_v,PARSER_VERSION);
 });
 
 test('the free re-screen is bounded per cycle, best score first',async()=>{

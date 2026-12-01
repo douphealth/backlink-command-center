@@ -10,6 +10,7 @@ import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {runAutopilot} from '../../scripts/autopilot/run.mjs';
 import {sealJson} from '../../scripts/autopilot/vault.mjs';
+import {ownerActionToken} from '../../scripts/autopilot/owner-actions.mjs';
 import {QUALIFY_VERSION,CONTACT_VERSION} from '../../scripts/autopilot/prospect.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
 
@@ -50,7 +51,7 @@ test('"Is a cycle due?": a run with owner actions is always due; without them th
     writeFileSync(join(dir,'public/data/autopilot.json'),JSON.stringify({generated_at:iso(Date.parse(now)-ago*H),sender:{saturday:true}}));
     writeFileSync(join(dir,'out'),'');
     const r=spawnSync('bash',['-e','-c',script],{cwd:dir,encoding:'utf8',env:{PATH:`${dirname(process.execPath)}:/usr/bin:/bin`,GITHUB_OUTPUT:join(dir,'out'),
-      WORKFLOW_STATE:'active',EVENT:event,DRY_RUN:'0',MIN_HOURS:'5',OWNER_ACTIONS:owner,FAKE_NOW:now,NODE_OPTIONS:`--require ${join(dir,'clock.cjs')}`}});
+      WORKFLOW_STATE:'active',EVENT:event,DRY_RUN:'0',MIN_HOURS:'5',REF:'refs/heads/main',OWNER_ACTIONS:owner,FAKE_NOW:now,NODE_OPTIONS:`--require ${join(dir,'clock.cjs')}`}});
     assert.equal(r.status,0,r.stderr);return {out:readFileSync(join(dir,'out'),'utf8').trim(),log:r.stdout};
   };
   const acts=JSON.stringify([{id:'abc123',a:'skip'},{site:SITES[0].domain,a:'pause_site'}]);
@@ -132,7 +133,7 @@ test('ownerActions refuses a bad list before calling GitHub',async()=>{
     await assert.rejects(control.ownerActions(bad,{key:KEYV}),/Nothing to send|not one Autopilot knows|At most 50/);
   assert.equal(gh.calls.length,0);
   // GitHub's own refusal comes back as the usual clear message.
-  globalThis.fetch=async(url,init={})=>new URL(url).pathname.endsWith('/dispatches')?new Response(JSON.stringify({message:'nope'}),{status:403,headers:{'content-type':'application/json'}})
+  globalThis.fetch=async(url,init={})=>new URL(url).pathname.endsWith('/dispatches')?new Response(JSON.stringify({message:'Resource not accessible by personal access token'}),{status:403,headers:{'content-type':'application/json'}})
     :new Response(JSON.stringify({state:'active',workflow_runs:[]}),{status:200,headers:{'content-type':'application/json'}});
   await assert.rejects(control.ownerActions([{id:'a',a:'skip'}],{key:KEYV}),/missing a permission/);
 });
@@ -158,7 +159,7 @@ test('a cycle applies owner actions before any stage and publishes counts plus o
     const prospects={f1:formProspect('f1'),f2:formProspect('f2'),wait:formProspect('wait',{status:'positive',needs_owner:true,awaiting_us:true,condition:'paid'})};
     await writeFile(paths.vault,JSON.stringify(await sealJson(JSON.stringify({v:1,created_at:iso(Date.now()-30*DAY),prospects,domains:{},suppression:{},contacted:{},queries:{},ledger:[]}),KEY)));
     const env={LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'draft',
-      OWNER_ACTIONS:JSON.stringify([{site:SITE,a:'pause_site'},{id:'wait',a:'decided'},{id:'f2',a:'skip'},{id:'nobody',a:'skip'},{site:'f1pub.example',a:'pause_site'}])};
+      OWNER_ACTIONS:JSON.stringify([{site:SITE,a:'pause_site'},{t:ownerActionToken(KEY,'wait'),a:'decided'},{t:ownerActionToken(KEY,'f2'),a:'skip'},{t:ownerActionToken(KEY,'nobody'),a:'skip'},{site:'f1pub.example',a:'pause_site'}])};
     const c=await runAutopilot({env,argv:[],fetchImpl:web,mailer:gmail(),useCache:false,paths});
     assert.deepEqual(c.summary.owner_actions.applied,3);assert.equal(c.summary.owner_actions.rejected,2);
     assert.deepEqual(c.summary.owner_actions.rejected_by,{unknown_id:1,unknown_site:1});assert.ok(Date.parse(c.summary.owner_actions.at)>0);
@@ -176,9 +177,15 @@ test('a cycle applies owner actions before any stage and publishes counts plus o
     assert.equal(next.summary.stages.forms.result.skipped_by?.site_paused,1);
     const resumed=await runAutopilot({env:{...env,OWNER_ACTIONS:JSON.stringify([{site:SITE,a:'resume_site'}])},argv:[],fetchImpl:web,mailer:gmail(),useCache:false,paths});
     assert.deepEqual(resumed.summary.paused_sites,[]);assert.equal(resumed.summary.stages.forms.result.prepared,1);assert.equal(resumed.state.prospects.f1.status,'form_ready');
-    // A vault that cannot be opened applies nothing and says so in counts.
-    const closed=await runAutopilot({env:{...env,LINKFORGE_DATA_KEY:'wrong-key-'.repeat(3),OWNER_ACTIONS:JSON.stringify([{site:SITE2,a:'pause_site'}])},argv:[],fetchImpl:web,mailer:gmail(),write:false,useCache:false,paths});
-    assert.deepEqual(closed.summary.owner_actions.rejected_by,{vault_closed:1});assert.deepEqual(closed.summary.paused_sites,[],'republished from the last real cycle');
+    // A vault that cannot be opened applies nothing. The list is held, not acknowledged (DOA-2): its digest is published under
+    // `held`, never in `recent`, so the dashboard keeps the tap; the last real result stays.
+    const closedInput=JSON.stringify([{site:SITE2,a:'pause_site'}]);
+    const closed=await runAutopilot({env:{...env,LINKFORGE_DATA_KEY:'wrong-key-'.repeat(3),OWNER_ACTIONS:closedInput},argv:[],fetchImpl:web,mailer:gmail(),write:false,useCache:false,paths});
+    const {ownerInputDigest}=await import('../../scripts/autopilot/owner-actions.mjs');
+    assert.deepEqual(closed.summary.owner_actions.held.map(x=>[x.input,x.why]),[[ownerInputDigest(closedInput),'vault_closed']]);
+    assert.ok(!closed.summary.owner_actions.recent.some(r=>r.input===ownerInputDigest(closedInput)),'not acknowledged');
+    assert.equal(closed.summary.owner_actions.at,resumed.summary.owner_actions.at);assert.equal(closed.summary.owner_actions.rejected_by,undefined);
+    assert.deepEqual(closed.summary.paused_sites,[],'republished from the last real cycle');
   }finally{await rm(dir,{recursive:true,force:true})}
 });
 

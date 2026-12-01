@@ -22,6 +22,13 @@ import {runAutopilot} from '../../scripts/autopilot/run.mjs';
 import {sealJson,open} from '../../scripts/autopilot/vault.mjs';
 import {QUALIFY_VERSION} from '../../scripts/autopilot/prospect.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
+import {ownerActionToken as _oat} from '../../scripts/autopilot/owner-actions.mjs';
+// Owner actions name a prospect only by a keyed token (R4R2-P-1): these tests write ids and key them here.
+const TKEY='test-owner-actions-key-0123456789';
+const keyed=list=>{let a=list;if(typeof a==='string'){try{a=JSON.parse(a)}catch{return list}}
+  if(!Array.isArray(a)||!a.some(x=>x&&typeof x==='object'&&typeof x.id==='string'))return list;
+  const out=a.map(x=>x&&typeof x==='object'&&typeof x.id==='string'?(({id,...r})=>({...r,t:_oat(TKEY,id)}))(x):x);return typeof list==='string'?JSON.stringify(out):out};
+
 const DAY=864e5,iso=(ms=Date.now())=>new Date(ms).toISOString(),ago=d=>iso(Date.now()-d*DAY);
 /** A time `ms` ago, but never before the start of the current UTC day: sentToday counts today's UTC calendar day (R6E-3). */
 const todayAgo=ms=>Math.max(Date.now()-ms,Date.parse(iso().slice(0,10)+'T00:00:00Z'));
@@ -38,11 +45,11 @@ test('R5E-1: REPLY_MODE=send never answers by itself with a return link from a p
       history:[{type:'initial',mode:'send',to:'jo@blogger.example',at:ago(4),message_id:'<lf-111@me.example>',sender_name:'Pat',subject:'Hi'},
         {type:'reply',at:iso(),from:'jo@blogger.example',sentiment:'positive',exchange:'accepted',question:false,message_id:'<r1@blogger.example>',in_reply_to:'<lf-111@me.example>',subject:'Re: Hi',excerpt:'Deal, sounds good.'}]};
     const state={prospects:{p1:p},suppression:{},contacted:{},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso()};
-    if(pauseC){assert.equal(applyOwnerActions(state,[{site:C,a:'pause_site',at:iso()}],{sites:SITES}).applied,1);assert.equal(ownerHold(state,p),'','A and the publisher are not held')}
+    if(pauseC){assert.equal(applyOwnerActions(state,keyed([{site:C,a:'pause_site',at:iso()}]),{key:TKEY,sites:SITES}).applied,1);assert.equal(ownerHold(state,p),'','A and the publisher are not held')}
     const mail={drafts:[],sent:[],draft:async r=>mail.drafts.push(r),send:async x=>mail.sent.push(x),
       authorizeRecipient:async q=>{const t=Date.now(),email=q.email;return {ok:true,email,evidence:{source:`https://${q.domain}/contact/`,email,rank:95,observed_at:iso(t)},
         verification:hunterVerdict({data:{email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},email,t)}}};
-    const stats=await answerReplies({state,mailer:mail,writer:null,assets:[asset],sites:SITES,config:{replyMode:'send',mode:'send',fromAddress:'me@me.example',senderName:'Pat',failingSites:failing}});
+    const stats=await answerReplies({state,mailer:mail,writer:null,assets:[asset],sites:SITES,config:{replyMode:'send',mode:'send',fromAddress:'me@me.example',senderName:'Pat',sendWindow:false,failingSites:failing}});
     return {stats,p,sent:mail.sent.map(x=>body(x.raw)),drafts:mail.drafts.map(body)};
   };
   const active=await run();
@@ -127,12 +134,12 @@ test('R5E-3: replies are stamped with when they reached the dashboard; a tap aft
     assert.equal(r2.shown_at,c2.summary.generated_at);assert.equal(s.prospects.pub1.history.filter(h=>h.type==='reply')[0].shown_at,c1.summary.generated_at,'an earlier stamp is kept');
     // The owner, still looking at the $45 reply, taps "Mark handled" after r2 was read but before cycle 2 published.
     const tap=Math.floor((Date.parse(r2.at)+pub2)/2);assert.ok(Date.parse(r2.at)<tap&&tap<pub2);
-    const c3=await cycle({OWNER_ACTIONS:JSON.stringify([{id:'pub1',a:'decided',at:iso(tap)}])});
+    const c3=await cycle({OWNER_ACTIONS:JSON.stringify([{t:_oat(KEY,'pub1'),a:'decided',at:iso(tap)}])});
     s=await vault();
     assert.deepEqual([c3.summary.owner_actions.applied,c3.summary.owner_actions.rejected_by],[0,{superseded:1}]);
     assert.equal(s.prospects.pub1.awaiting_us,true,'the $300 condition still waits for the owner');assert.equal(s.prospects.pub1.owner_decided_at,undefined);
     // Once the owner has seen it (a tap after cycle 2 published), it is settled.
-    const c4=await cycle({OWNER_ACTIONS:JSON.stringify([{id:'pub1',a:'decided',at:iso(pub2+1000)}])});
+    const c4=await cycle({OWNER_ACTIONS:JSON.stringify([{t:_oat(KEY,'pub1'),a:'decided',at:iso(pub2+1000)}])});
     assert.equal(c4.summary.owner_actions.applied,1);assert.equal((await vault()).prospects.pub1.awaiting_us,false);
   }finally{await rm(dir,{recursive:true,force:true})}
 });
@@ -141,13 +148,13 @@ test('R5E-3: the dashboard says which published data it showed (seen): a reply p
   const mkState=()=>({prospects:{p1:{id:'p1',site:SITES[0].domain,domain:'pub.example',status:'positive',awaiting_us:true,needs_owner:true,condition:'paid',last_reply_at:iso(G1-60*60e3),
     history:[{type:'reply',at:iso(G1-5*60e3),shown_at:iso(G1),condition:'paid',excerpt:'We charge $45'},{type:'reply',at:iso(G2-20*60e3),shown_at:iso(G2),condition:'paid',excerpt:'now $300'}]}}});
   // Tapped 10:30 (after cycle 2 published at 10:25), but the page still showed cycle 1's data (not reloaded since).
-  let s=mkState();let r=applyOwnerActions(s,[{id:'p1',a:'decided',at:iso(G2+5*60e3),seen:iso(G1)}],{sites:SITES,now:()=>new Date(G2+40*60e3)});
+  let s=mkState();let r=applyOwnerActions(s,keyed([{id:'p1',a:'decided',at:iso(G2+5*60e3),seen:iso(G1)}]),{key:TKEY,sites:SITES,now:()=>new Date(G2+40*60e3)});
   assert.deepEqual([r.applied,r.rejected_by],[0,{superseded:1}]);assert.equal(s.prospects.p1.awaiting_us,true);
   // The page showed cycle 2's data: settled.
-  s=mkState();r=applyOwnerActions(s,[{id:'p1',a:'decided',at:iso(G2+5*60e3),seen:iso(G2)}],{sites:SITES,now:()=>new Date(G2+40*60e3)});
+  s=mkState();r=applyOwnerActions(s,keyed([{id:'p1',a:'decided',at:iso(G2+5*60e3),seen:iso(G2)}]),{key:TKEY,sites:SITES,now:()=>new Date(G2+40*60e3)});
   assert.equal(r.applied,1);assert.equal(s.prospects.p1.awaiting_us,false);
   // A `seen` later than the tap never widens it.
-  s=mkState();r=applyOwnerActions(s,[{id:'p1',a:'decided',at:iso(G2-60e3),seen:iso(G2+60*60e3)}],{sites:SITES,now:()=>new Date(G2+40*60e3)});
+  s=mkState();r=applyOwnerActions(s,keyed([{id:'p1',a:'decided',at:iso(G2-60e3),seen:iso(G2+60*60e3)}]),{key:TKEY,sites:SITES,now:()=>new Date(G2+40*60e3)});
   assert.equal(r.applied,0);
   // markRepliesShown stamps only replies without a stamp.
   const st={prospects:{x:{history:[{type:'reply',at:'a',shown_at:'old'},{type:'reply',at:'b'},{type:'initial',at:'c'}]}}};
@@ -174,7 +181,7 @@ test('R5E-4: an answer draft that can still be sent keeps its partner page and i
   p.exchange_draft={partner_site:'lang.example',partner_page:PAGE,partner_title:'How to make flashcards for vocabulary',their_url:p.page_url,their_title:p.title,score:9,message_id:'<lf-d1@x>',at:ago(2)};
   const q1=B('q1','stains.example','pub1.example'),q2=B('q2','stains.example','pub2.example'),same=B('same','other.example','langblog.example');same.page_url='https://langblog.example/other-article/';
   const state={prospects:{p,q1,q2,same},suppression:{},contacted:{}};
-  applyOwnerActions(state,[{site:'study.example',a:'pause_site'}],{sites});
+  applyOwnerActions(state,keyed([{site:'study.example',a:'pause_site'}]),{key:TKEY,sites});
   assert.equal(ownerHold(state,p),'site_paused');
   assert.equal(exchangeTally(state).page.get(PAGE),1,'the held draft still holds its page');
   assert.equal(publisherFootprint(state,'langblog.example',{except:same}).running,true,'and its publisher');

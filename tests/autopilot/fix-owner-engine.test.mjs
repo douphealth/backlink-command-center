@@ -13,6 +13,13 @@ import {inSendWindow,diagnose} from '../../scripts/autopilot/health.mjs';
 import {outreachStatus,setSendPolicy} from '../../scripts/autopilot/outreach.mjs';
 import {planWake} from '../../scripts/autopilot/waker.mjs';
 import {hashId,normUrl,topTerms} from '../../scripts/autopilot/util.mjs';
+import {ownerActionToken as _oat} from '../../scripts/autopilot/owner-actions.mjs';
+// Owner actions name a prospect only by a keyed token (R4R2-P-1): these tests write ids and key them here.
+const TKEY='test-owner-actions-key-0123456789';
+const keyed=list=>{let a=list;if(typeof a==='string'){try{a=JSON.parse(a)}catch{return list}}
+  if(!Array.isArray(a)||!a.some(x=>x&&typeof x==='object'&&typeof x.id==='string'))return list;
+  const out=a.map(x=>x&&typeof x==='object'&&typeof x.id==='string'?(({id,...r})=>({...r,t:_oat(TKEY,id)}))(x):x);return typeof list==='string'?JSON.stringify(out):out};
+
 
 const DAY=864e5,iso=t=>new Date(t).toISOString(),NOW=Date.parse('2026-11-30T15:00:00Z');
 const OURS=[{domain:'gearuptofit.com'},{domain:'gearuptogrow.com'}],KEY='vault-key-for-tests-0123456789';
@@ -26,27 +33,27 @@ test('prospect actions travel as keyed tokens: the public input cannot be matche
   // An observer who hashes every backlink of ours finds the id, never the token.
   assert.notEqual(hashId(`gearuptofit.com|${normUrl(page)}`),t);
   const input=JSON.stringify([{t,a:'link_placed'}]);
-  assert.deepEqual(applyOwnerActions(state,input,{sites:OURS,...at(NOW),key:KEY}),{applied:1,rejected:0,actions:{link_placed:1}});
+  assert.deepEqual(applyOwnerActions(state,keyed(input),{sites:OURS,...at(NOW),key:KEY}),{applied:1,rejected:0,actions:{link_placed:1}});
   assert.equal(state.prospects[id].exchange.verify_now,true);
-  assert.equal(applyOwnerActions(structuredClone(state),input,{sites:OURS,...at(NOW),key:'wrong-key-0123456789'}).rejected_by.unknown_id,1,'the wrong key maps to nobody');
-  assert.equal(applyOwnerActions(structuredClone(state),JSON.stringify([{t:'zz',a:'skip'}]),{sites:OURS,key:KEY}).rejected_by.unknown_id,1);
+  assert.equal(applyOwnerActions(structuredClone(state),keyed(input),{sites:OURS,...at(NOW),key:'wrong-key-0123456789'}).rejected_by.unknown_id,1,'the wrong key maps to nobody');
+  assert.equal(applyOwnerActions(structuredClone(state),keyed(JSON.stringify([{t:'zz',a:'skip'}])),{sites:OURS,key:KEY}).rejected_by.unknown_id,1);
   assert.equal(ownerInputDigest(input),ownerInputDigest(` ${input}\n`));assert.match(ownerInputDigest(input),/^[0-9a-f]{16}$/);
 });
 
 test('a pause or resume replayed from an offline device never undoes a newer one; an old "decided" never settles a newer reply',()=>{
   const state={prospects:{w:{id:'w',site:'gearuptofit.com',domain:'w.example',status:'positive',needs_owner:true,condition:'paid',awaiting_us:true,last_reply_at:iso(NOW-1*36e5)}}};
   // 08:00 phone: resume (never delivered). 10:00 desktop: pause (applied). 13:00 the phone sends its old resume again.
-  applyOwnerActions(state,[{site:'gearuptofit.com',a:'pause_site',at:iso(NOW-5*36e5)}],{sites:OURS,...at(NOW-5*36e5+60e3)});
-  const r=applyOwnerActions(state,[{site:'gearuptofit.com',a:'resume_site',at:iso(NOW-7*36e5)}],{sites:OURS,...at(NOW)});
+  applyOwnerActions(state,keyed([{site:'gearuptofit.com',a:'pause_site',at:iso(NOW-5*36e5)}]),{key:TKEY,sites:OURS,...at(NOW-5*36e5+60e3)});
+  const r=applyOwnerActions(state,keyed([{site:'gearuptofit.com',a:'resume_site',at:iso(NOW-7*36e5)}]),{key:TKEY,sites:OURS,...at(NOW)});
   assert.deepEqual(r.rejected_by,{superseded:1});assert.ok(state.paused_sites['gearuptofit.com'],'still paused');
-  assert.ok(applyOwnerActions(state,[{site:'gearuptofit.com',a:'resume_site',at:iso(NOW-60e3)}],{sites:OURS,...at(NOW)}).applied===1&&!state.paused_sites['gearuptofit.com'],'a newer resume applies');
+  assert.ok(applyOwnerActions(state,keyed([{site:'gearuptofit.com',a:'resume_site',at:iso(NOW-60e3)}]),{key:TKEY,sites:OURS,...at(NOW)}).applied===1&&!state.paused_sites['gearuptofit.com'],'a newer resume applies');
   // A device clock hours ahead cannot outrank later actions: its tap counts as "now".
-  applyOwnerActions(state,[{site:'gearuptofit.com',a:'pause_site',at:iso(NOW+5*36e5)}],{sites:OURS,...at(NOW)});
+  applyOwnerActions(state,keyed([{site:'gearuptofit.com',a:'pause_site',at:iso(NOW+5*36e5)}]),{key:TKEY,sites:OURS,...at(NOW)});
   assert.equal(state.site_actions['gearuptofit.com'].at,iso(NOW));
   // The fee request arrived 1 h ago; the dashboard's "decided" was tapped 3 h ago, for an earlier reply.
-  assert.deepEqual(applyOwnerActions(state,[{id:'w',a:'decided',at:iso(NOW-3*36e5)}],{sites:OURS,...at(NOW)}).rejected_by,{superseded:1});
+  assert.deepEqual(applyOwnerActions(state,keyed([{id:'w',a:'decided',at:iso(NOW-3*36e5)}]),{key:TKEY,sites:OURS,...at(NOW)}).rejected_by,{superseded:1});
   assert.equal(state.prospects.w.owner_decided_at,undefined);assert.equal(state.prospects.w.awaiting_us,true,'the new fee request stays on the to-do');
-  assert.equal(applyOwnerActions(state,[{id:'w',a:'decided',at:iso(NOW-60e3)}],{sites:OURS,...at(NOW)}).applied,1);assert.equal(state.prospects.w.awaiting_us,false);
+  assert.equal(applyOwnerActions(state,keyed([{id:'w',a:'decided',at:iso(NOW-60e3)}]),{key:TKEY,sites:OURS,...at(NOW)}).applied,1);assert.equal(state.prospects.w.awaiting_us,false);
 });
 
 test('"Never contact" covers the publisher\'s subdomains and its parent, like an opt-out, on every path',()=>{
@@ -54,7 +61,7 @@ test('"Never contact" covers the publisher\'s subdomains and its parent, like an
     f:{id:'f',site:'gearuptogrow.com',domain:'blog.example.com',status:'form_ready',form_message:{body:'hi'}},
     r:{id:'r',site:'gearuptogrow.com',domain:'blog.example.com',status:'ready'},o:{id:'o',site:'gearuptofit.com',domain:'notexample.com',status:'form_ready'}},
     suppression:{},contacted:{},domains:{}};
-  applyOwnerActions(state,[{id:'s',a:'skip'}],{sites:OURS,...at(NOW)});
+  applyOwnerActions(state,keyed([{id:'s',a:'skip'}]),{key:TKEY,sites:OURS,...at(NOW)});
   for(const d of ['example.com','blog.example.com','www.example.com','a.b.example.com'])assert.equal(ownerSkippedDomain(state,d),true,d);
   for(const d of ['notexample.com','example.org',''])assert.equal(ownerSkippedDomain(state,d),false,d);
   assert.equal(ownerHold(state,{site:'gearuptogrow.com',domain:'blog.example.com'}),'owner_skipped');
@@ -63,7 +70,7 @@ test('"Never contact" covers the publisher\'s subdomains and its parent, like an
   assert.equal(state.prospects.r.status,'ready','other prospects stay as they are, held by ownerHold');assert.equal(state.prospects.o.status,'form_ready');
   // Skipping a subdomain holds the parent too (the same publisher).
   const st2={prospects:{b:{id:'b',site:'gearuptofit.com',domain:'blog.pub.example',status:'ready'}}};
-  applyOwnerActions(st2,[{id:'b',a:'skip'}],{sites:OURS,...at(NOW)});
+  applyOwnerActions(st2,keyed([{id:'b',a:'skip'}]),{key:TKEY,sites:OURS,...at(NOW)});
   assert.equal(ownerSkippedDomain(st2,'pub.example'),true);assert.equal(ownerSkippedDomain(st2,'shop.pub.example'),false,'a sibling is another site');
   // The deep-dive never picks it either.
   const dd={owner_skipped:{'example.com':iso(NOW)},domains:{'gearuptofit.com|blog.example.com':'x'},prospects:{},
@@ -81,7 +88,7 @@ test('a paused site is never promised as the 3-way partner, in a pitch, a form o
     fit_section:'Flashcard apps compared',fit_excerpt:'Anki and other flashcard apps schedule reviews with spaced repetition so vocabulary sticks.',excerpt:'Spaced repetition apps like Anki show each flashcard just before you forget it.'};
   const state={prospects:{b1:{...B}}},index=buildPartnerIndex(crawl,SITES);
   assert.equal(pickPartner(B,{domain:'study.example'},{index,state,cfg:CFG,now:NOW})?.partner_site,'lang.example');
-  applyOwnerActions(state,[{site:'lang.example',a:'pause_site'}],{sites:SITES,...at(NOW)});
+  applyOwnerActions(state,keyed([{site:'lang.example',a:'pause_site'}]),{key:TKEY,sites:SITES,...at(NOW)});
   assert.equal(pickPartner(B,{domain:'study.example'},{index,state,cfg:CFG,now:NOW}),null);
   // A deal already made stands (the obligation exists); only new offers avoid the paused site.
   const made={...B,exchange:{partner_site:'lang.example',partner_page:'https://lang.example/flashcards-for-vocabulary/',status:'accepted'}};
@@ -91,7 +98,7 @@ test('a paused site is never promised as the 3-way partner, in a pitch, a form o
 test('"I placed it": the run records that it checked; a failed fetch keeps the check the owner asked for',async()=>{
   const x=()=>({partner_site:'lang.example',partner_page:'https://lang.example/flashcards/',their_url:'https://pub.example/a',status:'their_link_live',owed_by:iso(NOW-DAY)});
   const state={prospects:{p:{id:'p',site:'study.example',domain:'pub.example',status:'won',exchange:x()}}};
-  applyOwnerActions(state,[{id:'p',a:'link_placed',at:iso(NOW-60e3)}],{sites:[{domain:'study.example'}],...at(NOW)});
+  applyOwnerActions(state,keyed([{id:'p',a:'link_placed',at:iso(NOW-60e3)}]),{key:TKEY,sites:[{domain:'study.example'}],...at(NOW)});
   assert.equal(state.prospects.p.exchange.owner_placed_at,iso(NOW-60e3));
   await trackExchanges({state,cfg:{fulfilDays:7},now:new Date(NOW),fetchImpl:async()=>new Response('',{status:503})});
   assert.equal(state.prospects.p.exchange.verify_now,true,'not read: asked again next cycle');assert.equal(state.prospects.p.exchange.verify_checked_at,undefined);

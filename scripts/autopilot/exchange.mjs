@@ -23,6 +23,12 @@ export const EXCHANGE_PAUSE_AT=3;
 export const LAPSE_DAYS=60,STALE_DAYS=120;
 /** A partner page must be a real article: words, and the thresholds a topical match must reach. */
 const MIN_WORDS=500,MIN_SHARED=3,MIN_SCORE=8,CTX_BODY_MAX=3;
+/**
+ * A publisher who asked for a fee gets the exchange offered with a wider (still topical) match: two shared subject words, i.e.
+ * two words of C's title found in their article, or words of their title found in C's (minSubject). One shared title word plus
+ * incidental section words ("Mouse" + "Battery life", "Price") is a homonym, never a related page (R4X2-3).
+ */
+export const LOOSE={minShared:2,minScore:5,minSubject:2};
 // Counted against the caps: offers still open, obligations and links already given. Declined and lapsed free them.
 const ACTIVE=new Set(['offered','accepted','their_link_live','fulfilled']),OPEN=new Set(['offered','accepted']);
 /** A promise still running with a publisher: one at a time per publisher domain (across all its prospects). */
@@ -91,14 +97,14 @@ function context(p){
  * body do not make it related), and a minimum score: title-to-title matches weigh most, incidental body words count at most
  * CTX_BODY_MAX, and a shared two-word phrase adds 2 unless both its words were already counted as title matches.
  */
-export function relevance(c,{head,ctx,pairs}){
+export function relevance(c,{head,ctx,pairs},{minShared=MIN_SHARED,minScore=MIN_SCORE,minSubject=1}={}){
   const shared=new Set([...c.head,...c.body].filter(w=>ctx.has(w))),titled=c.head.filter(w=>ctx.has(w));
-  if(shared.size<MIN_SHARED||!titled.length)return 0;
+  if(shared.size<minShared||!titled.length)return 0;
   let s=0,subject=0,incidental=0;
   for(const w of c.head){if(head.has(w)){s+=3;subject++}else if(ctx.has(w)){s+=2;subject++}}
   for(const w of c.body){if(head.has(w)){s+=2;subject++}else if(ctx.has(w)&&incidental<CTX_BODY_MAX){s++;incidental++}}
   s+=2*c.phrases.filter(x=>pairs.has(x)&&!x.split(' ').every(w=>titled.includes(w))).length;
-  return subject&&s>=MIN_SCORE?s:0;
+  return subject>=Math.max(1,minSubject)&&s>=minScore?s:0;
 }
 
 /**
@@ -123,6 +129,23 @@ export function exchangeTally(state,now=Date.now()){
     if(x.status==='their_link_live'&&Date.parse(x.owed_by)<t)overdue++;
   }
   return {site,page,overdue};
+}
+/**
+ * An offer saved in an earlier answer draft (p.exchange_draft) may be reused for an answer that can go out by itself only while it
+ * passes what a fresh pick passes now (R4X2-2): new offers not paused for overdue return links, its partner site under the monthly
+ * cap and its page under the page cap (that draft itself aside), the site neither paused nor failing, and no other exchange
+ * running with this publisher. A draft for the owner may reuse it regardless: the owner decides there.
+ */
+export function draftOfferOpen(state,p,d,{cfg={},now=Date.now(),failing=[]}={}){
+  if(!d||!p)return false;
+  const siteCap=Math.max(0,Math.floor(Number(cfg.perPartnerSiteMonth??6))),pageCap=Math.max(0,Math.floor(Number(cfg.perPartnerPage??2)));
+  if(!siteCap||!pageCap)return false;
+  const others={...state,prospects:Object.fromEntries(Object.entries(state?.prospects||{}).filter(([,q])=>q!==p))};
+  const tally=exchangeTally(others,now),c=rootDomain(d.partner_site||''),u=normUrl(d.partner_page||'');
+  if(!c||!u||tally.overdue>=EXCHANGE_PAUSE_AT)return false;
+  if([...failing].map(rootDomain).includes(c)||Object.hasOwn(state?.paused_sites||{},c))return false;
+  if((tally.site.get(c)||0)>=siteCap||(tally.page.get(u)||0)>=pageCap)return false;
+  return !publisherFootprint(state,p.domain||hostOf(p.page_url),{except:p}).running;
 }
 const offerOf=x=>({partner_site:x.partner_site,partner_page:x.partner_page,partner_title:x.partner_title,their_url:x.their_url,their_title:x.their_title,score:x.score});
 /**
@@ -156,7 +179,7 @@ export function publisherFootprint(state,domain,{except=null}={}){
  * site B already links to or already gets a return link from (publisherFootprint), so no C<->B swap and no A<->B swap from
  * an earlier exchange. Ties: higher score, then the partner site and page with the fewest exchanges, then the URL.
  */
-export function pickPartner(p,targetSite,{index,state={},cfg={},now=new Date(),failing}={}){
+export function pickPartner(p,targetSite,{index,state={},cfg={},now=new Date(),failing,loose=false}={}){
   if(!p||!index?.sites||(cfg.mode&&cfg.mode!=='abc'))return null;
   if(p.exchange&&ACTIVE.has(p.exchange.status))return offerOf(p.exchange);
   const a=rootDomain(typeof targetSite==='string'?targetSite:targetSite?.domain||p.site),b=rootDomain(p.domain||hostOf(p.page_url));
@@ -174,7 +197,7 @@ export function pickPartner(p,targetSite,{index,state={},cfg={},now=new Date(),f
     for(const c of list){
       const used=tally.page.get(c.url)||0;
       if(used>=pageCap||c.hosts.some(h=>related(h,b))||UNLINKABLE.has(state.index_status?.[c.url]?.class))continue;
-      const score=relevance(c,want);if(!score)continue;
+      const score=relevance(c,want,loose?LOOSE:undefined);if(!score)continue;
       if(!best||score>best.score||score===best.score&&(load<best.load||load===best.load&&(used<best.used||used===best.used&&c.url<best.c.url)))best={c,score,load,used};
     }
   }
@@ -264,11 +287,13 @@ export async function trackExchanges({state,index=null,cfg={},fetchImpl=fetch,no
 
 /**
  * Funnel counts (public): offers ever made, accepted (said yes or linked), owed (their link is live, ours not yet found),
- * overdue (owed past owed_by) and fulfilled (our return link verified).
+ * overdue (owed past owed_by) and fulfilled (our return link verified). Offers are also split by how they were made:
+ * in an email (exchanges_offered_email) or in a contact-form message prepared for the owner to paste
+ * (exchanges_offered_form), which reaches the publisher only once the owner pastes it.
  */
 export function exchangeCounts(state,now=Date.now()){
-  const t=ms(now),c={exchanges_offered:0,exchanges_accepted:0,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:0};
-  for(const p of Object.values(state?.prospects||{})){const x=p?.exchange;if(!x?.status)continue;c.exchanges_offered++;
+  const t=ms(now),c={exchanges_offered:0,exchanges_offered_email:0,exchanges_offered_form:0,exchanges_accepted:0,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:0};
+  for(const p of Object.values(state?.prospects||{})){const x=p?.exchange;if(!x?.status)continue;c.exchanges_offered++;if(x.via==='form')c.exchanges_offered_form++;else c.exchanges_offered_email++;
     if(x.accepted_at||['accepted','their_link_live','fulfilled'].includes(x.status))c.exchanges_accepted++;
     if(x.status==='their_link_live'){c.exchanges_owed++;if(Date.parse(x.owed_by)<t)c.exchanges_overdue++}
     if(x.status==='fulfilled')c.exchanges_fulfilled++}

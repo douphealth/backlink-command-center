@@ -1,7 +1,10 @@
 /**
  * Contact-form queue (stage "forms"). Publishers whose only published route is a contact form get a ready-to-paste
  * message that the owner submits by hand. Nothing is ever submitted automatically and nothing here sends email.
- *  - Up to config.daily NEW messages per UTC day (cfg.forms.daily), best prospects first (link likelihood, then fit).
+ *  - Up to config.daily NEW messages per UTC day (cfg.forms.daily), best prospects first (link likelihood, then fit), and never
+ *    more than config.backlog (FORM_QUEUE_BACKLOG, default twice the daily number) waiting for the owner to paste at once.
+ *    Preparing a message retires that publisher for 90 days, so while the owner has not pasted the waiting ones, no more of
+ *    the best form-only publishers are used up (held: owner_queue_full). An expired, pasted or skipped message frees its room.
  *  - The email rules apply where they can: suppressed publishers, publishers contacted in the last 90 days, publishers
  *    that also have a queued email route, DE/AT/CH (unless OUTREACH_DACH=YES) and forms on pages that ask not to be
  *    pitched or that only take sales or support requests are skipped. The form page is fetched at most once per prospect
@@ -158,6 +161,17 @@ export async function composeForm(p,asset,site,{writer=null,senderName,from,offe
 }
 
 /* ---------- The queue ---------- */
+/**
+ * Messages that wait for the owner to paste them: the dashboard's paste queue. A paused site's, a skipped publisher's and one
+ * whose 3-way offer names a paused partner site are not shown there (public/autopilot-view.js formQueueView), so they hold no room.
+ */
+export function formBacklog(state){
+  let n=0;const paused=state?.paused_sites||{},off=d=>!!d&&Object.hasOwn(paused,String(d).toLowerCase().replace(/^www\./,''));
+  for(const p of Object.values(state?.prospects||{}))if(p?.status==='form_ready'&&!ownerHold(state,p)&&!(p.exchange?.via==='form'&&p.exchange.status==='offered'&&off(p.exchange.partner_site)))n++;
+  return n;
+}
+/** Prospects that publish only a contact form whose form is still usable: not a cached failed check (an unreachable page may recover). */
+export const formUnusable=p=>{const fc=p?.form_check;return !!fc&&fc.v===FORM_CHECK_VERSION&&fc.url===p.contact_form&&fc.ok===false&&fc.why!=='unreachable'};
 /** Public counts only: messages waiting for the owner to paste, prepared this UTC day, and expired without a reply. */
 export function formQueue(state,now=new Date()){
   const today=new Date(now).toISOString().slice(0,10);let ready=0,prepared_today=0,expired=0;
@@ -172,9 +186,12 @@ function mailboxHold(state,ms){
   return '';
 }
 const repliedAfter=(p,t)=>!!p.replied_at||(p.history||[]).some(h=>h.type==='reply'&&!(Date.parse(h.at)<t));
+/** The most prepared messages that may wait for the owner at once: config.backlog, else twice the daily number. */
+export const formBacklogCap=(config={},daily=0)=>{const b=Number(config.backlog);return Math.max(0,Math.floor(config.backlog!==undefined&&config.backlog!==null&&config.backlog!==''&&Number.isFinite(b)?b:2*daily))};
 /**
- * One cycle of the queue. `config`: {daily, fromAddress, senderName, senderNames, allowDach, exchangeMode, pickAsset,
- * blockedAssets, hold, maxChecks, requireMailbox}. `hold` (a reason code) stops new messages but not expiry.
+ * One cycle of the queue. `config`: {daily, backlog, fromAddress, senderName, senderNames, allowDach, exchangeMode, pickAsset,
+ * blockedAssets, hold, maxChecks, requireMailbox}. `hold` (a reason code) stops new messages but not expiry. A full backlog
+ * (config.backlog messages waiting to be pasted) holds new ones too: stats.held 'owner_queue_full', stats.waiting.
  * `exchangePartner(p,site)` returns a 3-way offer or null. Returns counts only.
  */
 export async function prepareForms({state,writer=null,config={},exchangePartner=null,sites=[],assets=[],fetchImpl=fetch,log=()=>{},now=()=>new Date(),deadline=Infinity}){
@@ -192,11 +209,17 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
   const senderFor=p=>String(config.senderNames?.[String(p.site||'').toLowerCase()]||config.senderName||'').trim();
   const done=()=>{const why=Object.entries(stats.skipped_by||{}).map(([k,n])=>`${k} x${n}`).join(', ');
     log(`forms: ${stats.prepared} contact-form messages prepared for you to paste (never submitted automatically)${stats.exchange_offers?`, ${stats.exchange_offers} with a 3-way exchange offer`:''}`+
-      `${stats.skipped?`; ${stats.skipped} skipped (${why})`:''}${stats.expired?`; ${stats.expired} expired after ${FORM_EXPIRE_DAYS} days without a reply`:''}${stats.held?`; new messages held (${stats.held})`:''}`);return stats};
+      `${stats.skipped?`; ${stats.skipped} skipped (${why})`:''}${stats.expired?`; ${stats.expired} expired after ${FORM_EXPIRE_DAYS} days without a reply`:''}`+
+      `${stats.held==='owner_queue_full'?`; new messages held (owner_queue_full): ${stats.waiting} waiting for you to paste, none prepared until you mark some sent or skipped`:stats.held?`; new messages held (${stats.held})`:''}`);return stats};
   const held=String(config.hold||'')||(!daily?'daily_limit_0':'')||(!from?'no_reply_address':'')||(!config.senderName&&!Object.keys(config.senderNames||{}).length?'no_sender_name':'')||
     (config.requireMailbox===false?'':mailboxHold(state,ms));
   if(held){stats.held=held.replace(/[^a-z0-9_:-]/gi,'_').slice(0,60);return done()}
-  let budget=Math.max(0,daily-formQueue(state,t).prepared_today);
+  // Pull, not push: at most `backlog` messages wait for the owner. Each one retires its publisher for 90 days, so while the
+  // owner does not paste them, the best form-only publishers are not used up at `daily` a day (expiry after 21 days, a pasted
+  // or a skipped message frees its room).
+  const waiting=formBacklog(state),room=formBacklogCap(config,daily)-waiting;
+  if(room<=0){stats.held='owner_queue_full';stats.waiting=waiting;return done()}
+  let budget=Math.min(room,Math.max(0,daily-formQueue(state,t).prepared_today));
   if(!budget){stats.daily_limit_reached=true;return done()}
   const siteBy=new Map(sites.map(s=>[s.domain,s])),assetBy=new Map(assets.map(a=>[a.url,a])),learned=assetStats(state);
   // A publisher with a queued email route is emailed (verified, automatic), not sent to the form queue.
@@ -250,7 +273,7 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
     let offer=null;
     // One exchange per publisher domain at a time (another prospect of the same publisher may hold one already).
     const busy=exchangeOn&&publisherFootprint(state,p.domain,{except:p}).running;if(busy)stats.offers_publisher_busy=(stats.offers_publisher_busy||0)+1;
-    if(exchangeOn&&!busy){let raw=null;try{raw=await exchangePartner(p,site)}catch{raw=null}offer=validOffer(raw,p,sites);if(raw&&!offer)stats.offers_rejected=(stats.offers_rejected||0)+1}
+    if(exchangeOn&&!busy){let raw=null;try{raw=await exchangePartner(p,site)||await exchangePartner(p,site,{loose:true})}catch{raw=null}offer=validOffer(raw,p,sites);if(raw&&!offer)stats.offers_rejected=(stats.offers_rejected||0)+1}
     const msg=await composeForm(p,asset,site,{writer,senderName,from,offer,optOut,stats});
     if(!msg){skip('copy_rejected');continue}
     if(repaired){p.asset_repaired_from=p.asset_url;p.asset_url=repaired.url;p.asset_title=repaired.title;stats.repaired=(stats.repaired||0)+1}

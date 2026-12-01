@@ -5,8 +5,9 @@
  * run.mjs applies them right after the vault opens, before any stage. The input is public (visible in the Actions UI and the
  * run log). A prospect id is NOT opaque (an unsalted hash of our site and the publisher's page URL, so anyone can confirm a
  * guessed page), so the dashboard sends a token instead: HMAC-SHA256(LINKFORGE_DATA_KEY, 'linkforge-owner-action|'+id), the
- * first 16 hex characters, which only the vault key can map back (ownerActionToken). `{id}` items from an older dashboard are
- * still read. `at` is when the owner tapped (ISO): an action older than the state it would change is not applied
+ * first 16 hex characters, which only the vault key can map back (ownerActionToken). A bare `{id}` item (the dashboard before
+ * 2026-11-30) is rejected as 'legacy_id' without looking it up, so nobody without the vault key can learn from the published
+ * counts whether a guessed page is one of our prospects (R4R2-P-1). `at` is when the owner tapped (ISO): an action older than the state it would change is not applied
  * ('superseded'): a pause or resume older than the site's last applied one, a "decided" older than the publisher's last reply
  * as the dashboard showed it. `seen` (a "decided" only): the generated_at of the published data the dashboard showed.
  * Nothing here logs or returns ids, tokens or domains.
@@ -22,6 +23,18 @@
  *  - pause_site / resume_site  a paused site sends nothing (pitches, follow-ups, forms, automatic answers) and gets no
  *                verification credits; its replies are still read and opt-outs still honoured.
  * Invalid input is counted as rejected, never thrown. Applying the same list twice changes nothing more.
+ *
+ * Kept on GitHub (DOA-1): a dispatch can be lost (a tap made while Autopilot is stopped, a dispatch that failed, a waiting run
+ * GitHub replaced, a page closed or its site data cleared before its run). So the dashboard also keeps each device's full list
+ * of actions no run has acknowledged in one of four repository secrets, PENDING_SLOTS (one slot per device, picked at random
+ * and kept in that browser; written with the control token's Secrets permission, sealed in the browser like any secret). The
+ * slot holds the same validated payload as the input above: keyed tokens and our own domains only. The workflow passes the
+ * slots to the cycle step only (never to the due check: a slot never starts a run, makes one due, or runs while Autopilot is
+ * stopped). applyOwnerInputs applies the input, then each slot, right after the vault opens and before any stage; the vault
+ * remembers each list's digest (state.owner_inputs), so a slot still on GitHub is applied once, not every cycle. Each list
+ * applied is published as {input:digest, at, applied, rejected, src:'pending' for a slot} in owner_actions.recent; the
+ * dashboard then clears its slot. With the vault closed nothing is applied: the digests are published as held (DOA-2), so
+ * the dashboard keeps its marks, and the slots are applied by the first cycle that opens the vault.
  */
 import {createHmac} from 'node:crypto';
 import {SITES} from '../../functions/_lib/sites.js';
@@ -113,10 +126,10 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
   // When the owner tapped (never later than now: a device clock ahead must not outrank newer actions); else now.
   const tapped=x=>{const v=Date.parse(typeof x?.at==='string'?x.at:'');return Number.isFinite(v)?new Date(Math.min(v,Date.parse(at))).toISOString():at};
   let byToken=null;
+  // Only a keyed token names a prospect. A bare id is never looked up (R4R2-P-1): its outcome must not depend on the vault.
   const idOf=x=>{
-    if(typeof x.t==='string'){if(!key||!/^[0-9a-f]{16}$/.test(x.t))return null;
-      byToken??=new Map(Object.keys(state.prospects||{}).map(id=>[ownerActionToken(key,id),id]));return byToken.get(x.t)??null}
-    return typeof x.id==='string'?x.id:null;
+    if(typeof x.t!=='string'||!key||!/^[0-9a-f]{16}$/.test(x.t))return null;
+    byToken??=new Map(Object.keys(state.prospects||{}).map(id=>[ownerActionToken(key,id),id]));return byToken.get(x.t)??null;
   };
   // Only the last pause/resume per site counts, so a list that pauses and resumes a site ends the same however often it runs.
   const siteOf=x=>String(x?.site??'').trim().toLowerCase(),lastFor=new Map();
@@ -136,6 +149,7 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
       if(!own(state.paused_sites,d))return note(false);delete state.paused_sites[d];return note(true);
     }
     if(!PROSPECT_ACTIONS.has(a)){reject('unknown_action');return}
+    if(typeof x.t!=='string'&&x.id!==undefined){reject('legacy_id');return}
     const pid=idOf(x);
     if(typeof pid!=='string'||!own(state.prospects,pid)||!state.prospects[pid]||typeof state.prospects[pid]!=='object'){reject('unknown_id');return}
     const p=state.prospects[pid];
@@ -150,6 +164,8 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
       if(shown>ref){reject('superseded');return}
       let changed=false;
       if(!p.owner_decided_at){p.owner_decided_at=at;p.owner_decision='dashboard';changed=true}
+      // Kept when a later message re-opens the flag: no automatic fee answer steps into a conversation the owner settled (R4X-1).
+      p.owner_settled_at??=at;
       if(p.awaiting_us!==false){p.awaiting_us=false;changed=true}
       return ok(a,changed);
     }
@@ -188,6 +204,52 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
     p.exchange.verify_now=true;p.exchange.owner_placed_at=tapped(x);return ok(a,true);
   });
   return done();
+}
+/** The repository secrets the dashboard keeps its unacknowledged actions in (one per device; see the header). */
+export const PENDING_SLOTS=['LINKFORGE_OWNER_PENDING_1','LINKFORGE_OWNER_PENDING_2','LINKFORGE_OWNER_PENDING_3','LINKFORGE_OWNER_PENDING_4'];
+/** A list's digest is forgotten once no cycle has seen it for this long (a slot still on GitHub is seen every cycle). */
+export const INPUT_MEMORY_DAYS=30,INPUT_MEMORY_MAX=300;
+/**
+ * Apply one cycle's owner lists: the workflow input first, then each non-empty slot, each list on its own (applyOwnerActions:
+ * tap times decide between a pause and a resume, whichever list carries them). A slot whose exact content was applied before
+ * (or already this cycle, as the input or another slot) is not applied again: `already` counts those.
+ * Returns null when there is nothing, else {lists:[{...counts, input:digest, at, src:'input'|'pending', slot?}], held, already, at, done}.
+ * `done`: the slot numbers whose content this cycle applied or found already applied (the dashboard may then free them, RC-1).
+ * `state` null (the vault closed): nothing is applied or remembered; every list is `held` ({input:digest, at, why}).
+ */
+export function applyOwnerInputs(state,{input='',slots=[],key='',sites=SITES,now=()=>new Date()}={}){
+  const text=v=>typeof v==='string'?v.trim():'';
+  const lists=[...(text(input)?[{src:'input',value:text(input)}]:[]),
+    ...(Array.isArray(slots)?slots:[]).map((v,i)=>({src:'pending',slot:i+1,value:text(v)})).filter(x=>x.value)];
+  if(!lists.length)return null;
+  const t=typeof now==='function'?now():now,at=new Date(t??Date.now()).toISOString(),out={lists:[],held:[],already:0,at,done:[]};
+  if(!state||typeof state!=='object'){
+    for(const x of lists)out.held.push({input:ownerInputDigest(x.value),at,why:'vault_closed',...(x.src==='pending'?{src:'pending'}:{})});
+    return out;
+  }
+  const memo=state.owner_inputs&&typeof state.owner_inputs==='object'&&!Array.isArray(state.owner_inputs)?state.owner_inputs:(state.owner_inputs={});
+  const thisCycle=new Set();
+  for(const x of lists){
+    const d=ownerInputDigest(x.value),known=own(memo,d)&&memo[d]&&typeof memo[d]==='object';
+    if(x.src==='pending'&&(known||thisCycle.has(d))){out.already++;out.done.push(x.slot);if(known)memo[d]={...memo[d],seen:at};continue}
+    out.lists.push({...applyOwnerActions(state,x.value,{sites,now:()=>new Date(at),key}),input:d,at,src:x.src,...(x.slot?{slot:x.slot}:{})});
+    if(x.slot)out.done.push(x.slot);
+    memo[d]={at:known&&typeof memo[d].at==='string'?memo[d].at:at,seen:at};thisCycle.add(d);
+  }
+  // Forget lists no cycle has seen for INPUT_MEMORY_DAYS; keep the most recently seen INPUT_MEMORY_MAX.
+  const seenAt=v=>Date.parse(v?.seen||v?.at||'')||0,cut=Date.parse(at)-INPUT_MEMORY_DAYS*DAY;
+  for(const [d,v] of Object.entries(memo))if(seenAt(v)<cut)delete memo[d];
+  const keys=Object.keys(memo);
+  if(keys.length>INPUT_MEMORY_MAX)for(const d of keys.sort((a,b)=>seenAt(memo[b])-seenAt(memo[a])).slice(INPUT_MEMORY_MAX))delete memo[d];
+  return out;
+}
+/** The counts of several applied lists added up (the shape applyOwnerActions returns), or null for none. */
+export function sumOwnerResults(lists){
+  if(!lists?.length)return null;
+  const out={applied:0,rejected:0},by={},acts={};let unchanged=0;
+  for(const r of lists){out.applied+=r.applied||0;out.rejected+=r.rejected||0;unchanged+=r.unchanged||0;
+    for(const [k,n] of Object.entries(r.rejected_by||{}))by[k]=(by[k]||0)+n;for(const [k,n] of Object.entries(r.actions||{}))acts[k]=(acts[k]||0)+n}
+  return {...out,...(unchanged?{unchanged}:{}),...(Object.keys(by).length?{rejected_by:by}:{}),...(Object.keys(acts).length?{actions:acts}:{})};
 }
 /**
  * Stamp the replies read by this cycle (read at or after `since`, its start) with when they reach the dashboard: `at`, the

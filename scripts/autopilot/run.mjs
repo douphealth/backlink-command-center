@@ -6,8 +6,9 @@
  *   -> find & qualify link prospects -> find contacts -> pitch (send or draft)
  *   -> handle replies/bounces/opt-outs -> follow up -> verify won backlinks
  *
- * Runs in GitHub Actions twice a day. Each stage is isolated: a failing stage is
- * reported and the rest still run. Public results go to public/data/autopilot.json
+ * Runs in GitHub Actions (.github/workflows/autopilot.yml), started by the send-window waker (autopilot-waker.yml) at each
+ * recipient send window and within 5 hours of the last cycle, with GitHub's own schedule as the backup (scheduleText, waker.mjs).
+ * Each stage is isolated: a failing stage is reported and the rest still run. Public results go to public/data/autopilot.json
  * (served by Cloudflare Pages); private state is AES-GCM sealed in public/data/vault.json.
  */
 import {readFile,writeFile,mkdir,stat} from 'node:fs/promises';
@@ -29,23 +30,28 @@ import {submitToBing} from './bing.mjs';
 import {PitchWriter,aiProviders} from './pitch.mjs';
 import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,gmailTransport,dailyCap,outreachStatus} from './outreach.mjs';
 import {assetStats,learningSummary} from './learn.mjs';
-import {answerReplies} from './replies.mjs';
+import {answerReplies,ownerDecisionPending,answerDue} from './replies.mjs';
 import {sealJson,open,vaultFormat} from './vault.mjs';
 import {requireRebuild,rebuildHold,rebuildFromMailbox,linkRestoredSends,pruneRestoredSends} from './rebuild.mjs';
 import {verifyLedger,mxClassStats} from './recipient-policy.mjs';
 import {buildPartnerIndex,pickPartner,failingSites,trackExchanges,exchangeCounts,exchangeSummary} from './exchange.mjs';
 import {NOW,ageDays,normUrl} from './util.mjs';
-import {applyOwnerActions,pausedSites,ownerInputDigest,ownerHold,markRepliesShown,syncOwnerSkippedEmails} from './owner-actions.mjs';
-/** Exchange states whose publisher stays out of the public list of won links (they show in the vault's Exchanges view only). */
-const EXCHANGE_SHOWN=new Set(['offered','accepted','their_link_live','fulfilled']);
+import {formUnusable} from './forms.mjs';
+import {applyOwnerInputs,sumOwnerResults,PENDING_SLOTS,pausedSites,ownerHold,markRepliesShown,syncOwnerSkippedEmails} from './owner-actions.mjs';
+import {scheduleText} from './waker.mjs';
 
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 const PATHS={summary:resolve(ROOT,'public/data/autopilot.json'),vault:resolve(ROOT,'public/data/vault.json'),cache:resolve(ROOT,'.autopilot-cache/crawl.json')};
 const readJson=async(f,fallback)=>{try{return JSON.parse(await readFile(f,'utf8'))}catch{return fallback}};
 const num=(v,d)=>Number.isFinite(Number(v))&&String(v).trim()!==''?Number(v):d;
+/** Contact-form queue settings: messages a day (FORM_QUEUE_DAILY, 0-20, default 5) and the most waiting at once (FORM_QUEUE_BACKLOG, 1-40, default twice the daily number). */
+export function formsConfig(env={}){
+  const daily=Math.max(0,Math.min(20,Math.floor(num(env.FORM_QUEUE_DAILY,5))));
+  return {daily,backlog:Math.max(1,Math.min(40,Math.floor(num(env.FORM_QUEUE_BACKLOG,2*daily))))};
+}
 
 // The verifier opt-in and budget are read by the recipient gate (recipient-policy.mjs).
-const DASHBOARD_SETTINGS=['SENDER_NAME','SENDER_NAMES','SENDER_POSTAL_ADDRESS','OUTREACH_MODE','OUTREACH_DAILY_LIMIT','REPLY_MODE','EMAIL_VERIFICATION_ENABLED','EMAIL_VERIFY_DAILY_LIMIT','HUNTER_DAILY_LIMIT','OUTREACH_DACH','LINK_EXCHANGE','EXCHANGE_PER_SITE_MONTH','LIST_UNSUBSCRIBE_HEADER','SATURDAY_SENDS','FORM_QUEUE_DAILY'];
+export const DASHBOARD_SETTINGS=['SENDER_NAME','SENDER_NAMES','SENDER_POSTAL_ADDRESS','OUTREACH_MODE','OUTREACH_DAILY_LIMIT','REPLY_MODE','EMAIL_VERIFICATION_ENABLED','EMAIL_VERIFY_DAILY_LIMIT','HUNTER_DAILY_LIMIT','OUTREACH_DACH','LINK_EXCHANGE','EXCHANGE_REPLIES','EXCHANGE_PER_SITE_MONTH','LIST_UNSUBSCRIBE_HEADER','SATURDAY_SENDS','FORM_QUEUE_DAILY','FORM_QUEUE_BACKLOG'];
 /** The dashboard saves these as one JSON secret; it takes precedence over older repo variables. */
 export function withDashboardSettings(env){
   let s={};try{s=JSON.parse(env.LINKFORGE_SETTINGS||'{}')}catch{}
@@ -53,14 +59,19 @@ export function withDashboardSettings(env){
   return {...env,...picked};
 }
 /**
- * Saving a Verifalia login is the opt-in: in free-credits-only mode verification cannot cost money,
- * so it starts at 25 checks/day (the Verifalia free plan's daily credits) unless the dashboard explicitly set a limit (0 = off).
+ * Saving a Verifalia login is the opt-in: in free-credits-only mode verification cannot cost money, so it starts at 25
+ * checks/day (the Verifalia free plan's daily credits) unless the owner said otherwise: a YES or NO saved in ⚙ Settings or set
+ * as the EMAIL_VERIFICATION_ENABLED variable decides (YES without a daily limit: 25), and a daily limit set on its own decides
+ * too (0 = verification, and so sending, off). Only when neither is set does the default apply; an empty value is unset
+ * (R2E2E-1: the setup script's "0 = off" writes these variables). With VERIFALIA_ALLOW_PAID=YES there is no default at all.
  */
 export function verifierDefaults(env){
-  let s={};try{s=JSON.parse(env.LINKFORGE_SETTINGS||'{}')}catch{}
-  const explicit=['YES','NO'].includes(s.EMAIL_VERIFICATION_ENABLED)||env.EMAIL_VERIFICATION_ENABLED==='YES';
-  if(explicit||!(env.VERIFALIA_USERNAME&&env.VERIFALIA_PASSWORD)||env.VERIFALIA_ALLOW_PAID==='YES')return env;
-  return {...env,EMAIL_VERIFICATION_ENABLED:'YES',EMAIL_VERIFY_DAILY_LIMIT:Number(env.EMAIL_VERIFY_DAILY_LIMIT)>0?env.EMAIL_VERIFY_DAILY_LIMIT:'25'};
+  if(!(env.VERIFALIA_USERNAME&&env.VERIFALIA_PASSWORD)||env.VERIFALIA_ALLOW_PAID==='YES')return env;
+  const flag=String(env.EMAIL_VERIFICATION_ENABLED??'').trim().toUpperCase(),limit=String(env.EMAIL_VERIFY_DAILY_LIMIT??'').trim();
+  if(flag==='NO')return {...env,EMAIL_VERIFICATION_ENABLED:'NO'};
+  if(flag==='YES')return {...env,EMAIL_VERIFICATION_ENABLED:'YES',EMAIL_VERIFY_DAILY_LIMIT:limit||'25'};
+  if(limit)return {...env,EMAIL_VERIFICATION_ENABLED:Number(limit)>0?'YES':'NO'};
+  return {...env,EMAIL_VERIFICATION_ENABLED:'YES',EMAIL_VERIFY_DAILY_LIMIT:'25'};
 }
 /**
  * Per-site sender names, so a pitch for one site is never signed with another site's name.
@@ -73,17 +84,33 @@ export function parseSenderNames(value){
   for(const line of text.split(/\r?\n|;/)){const m=line.replace(/^\s*https?:\/\//i,'').match(/^\s*([^=:]+?)\s*[=:]\s*(.+?)\s*$/);if(m)put(m[1],m[2])}
   return out;
 }
+/**
+ * The cycle's configuration. Where each value comes from, highest precedence first:
+ *  1. OUTREACH_HOLD=YES (repository variable): the workflow forces OUTREACH_MODE=off in LINKFORGE_SETTINGS before this
+ *     runs. It is the emergency brake and wins over everything below.
+ *  2. Dashboard ⚙ Settings: the LINKFORGE_SETTINGS secret (JSON), only the keys in DASHBOARD_SETTINGS. Once saved there, a
+ *     repository variable of the same name is ignored. Credentials, spend caps (DATAFORSEO_*_USD, BRAVE_MONTHLY_REQUESTS),
+ *     paid verification (VERIFALIA_ALLOW_PAID) and the AUTOPILOT_* knobs can never come from it.
+ *  3. Repository secrets and variables, as the workflow's "Run Autopilot cycle" step passes them. A value the workflow does
+ *     not pass has no effect, however it is set in GitHub.
+ *  4. The defaults below. An empty or unreadable value falls back to its default; every number is clamped to its range.
+ * Verification: saving a Verifalia login is the opt-in, at 25 checks a day unless a limit was set (verifierDefaults).
+ * Sizes and pacing that only tests ever changed (cycle minutes, crawl and query volumes, SERP depth, send windows) are
+ * fixed here and no longer read from the environment: the cycle must fit the job's 35-minute timeout with the guard and
+ * the hand-over to the publish job after it, and sending always waits for the recipient's business hours.
+ */
 export function loadConfig(env=process.env,argv=process.argv){
   env=verifierDefaults(withDashboardSettings(env));
+  // A whole number in [min,max], or the default when empty or unreadable; an amount is any number from `min` up.
+  const int=(v,d,min,max)=>Math.max(min,Math.min(max,Math.floor(num(v,d)))),amount=(v,d,min=0)=>Math.max(min,num(v,d));
   const gmail=!!(env.GMAIL_ADDRESS&&env.GMAIL_APP_PASSWORD);
   const dryRun=argv.includes('--dry-run')||env.AUTOPILOT_DRY_RUN==='1';
   const mode=['off','draft','send'].includes(env.OUTREACH_MODE)?env.OUTREACH_MODE:gmail?'draft':'off';
   return {
     dryRun,
-    minutes:num(env.AUTOPILOT_MINUTES,22),maxUrlsPerSite:num(env.AUTOPILOT_MAX_URLS_PER_SITE,300),
-    assetsPerSite:num(env.AUTOPILOT_ASSETS_PER_SITE,3),queriesPerAsset:num(env.AUTOPILOT_QUERIES_PER_ASSET,3),maxNewProspects:num(env.AUTOPILOT_MAX_NEW_PROSPECTS,60),
+    minutes:22,maxUrlsPerSite:300,assetsPerSite:3,queriesPerAsset:3,maxNewProspects:60,
     dataKey:env.LINKFORGE_DATA_KEY||'',vaultResetAt:env.LINKFORGE_VAULT_RESET_AT||'',
-    dfs:{login:env.DATAFORSEO_LOGIN||'',password:env.DATAFORSEO_PASSWORD||'',dailyUsd:num(env.DATAFORSEO_DAILY_USD,0.5),monthlyUsd:num(env.DATAFORSEO_MONTHLY_USD,10)},
+    dfs:{login:env.DATAFORSEO_LOGIN||'',password:env.DATAFORSEO_PASSWORD||'',dailyUsd:amount(env.DATAFORSEO_DAILY_USD,0.5),monthlyUsd:amount(env.DATAFORSEO_MONTHLY_USD,10)},
     outreach:{mode,gmail,fromAddress:env.GMAIL_ADDRESS||(dryRun?'dry-run@linkforge.invalid':''),senderName:env.SENDER_NAME||'',postalAddress:String(env.SENDER_POSTAL_ADDRESS||'').trim(),senderNames:parseSenderNames(env.SENDER_NAMES),
       // Replies: 'draft' (default) saves an answer in Gmail Drafts for the owner; 'send' may auto-answer only unconditional replies; 'off' does neither.
       replyMode:['off','draft','send'].includes(env.REPLY_MODE)?env.REPLY_MODE:'draft',
@@ -94,24 +121,69 @@ export function loadConfig(env=process.env,argv=process.argv){
       listUnsubscribe:env.LIST_UNSUBSCRIBE_HEADER==='on',
       // Saturday morning (recipient's local time) is a send window too: solo bloggers read mail then. 'NO' turns it off.
       saturday:env.SATURDAY_SENDS!=='NO',
-      dailyLimit:num(env.OUTREACH_DAILY_LIMIT,12),followupDays:num(env.FOLLOWUP_DAYS,6),sendWindow:env.AUTOPILOT_SEND_WINDOW!=='off',gapMs:()=>15000+Math.floor(Math.random()*30000)},
-    brave:{apiKey:env.BRAVE_SEARCH_API_KEY||'',monthlyRequests:num(env.BRAVE_MONTHLY_REQUESTS,900)},neighborPages:Math.max(0,Math.min(40,num(env.AUTOPILOT_NEIGHBOR_PAGES,12))),
+      // At most 100 a day: every email needs its own mailbox check, and checks stop at 100 a day (EMAIL_VERIFY_DAILY_LIMIT).
+      // A follow-up goes out FOLLOWUP_DAYS after the first email and never more than FOLLOWUP_MAX_DAYS after it (default 21;
+      // at least a week after it falls due, outreach.mjs followupMaxDays; at most 90, the publisher's contact window).
+      dailyLimit:int(env.OUTREACH_DAILY_LIMIT,12,0,100),followupDays:int(env.FOLLOWUP_DAYS,6,2,30),followupMaxDays:int(env.FOLLOWUP_MAX_DAYS,21,1,90),sendWindow:true,gapMs:()=>15000+Math.floor(Math.random()*30000)},
+    brave:{apiKey:env.BRAVE_SEARCH_API_KEY||'',monthlyRequests:int(env.BRAVE_MONTHLY_REQUESTS,900,0,Infinity)},neighborPages:int(env.AUTOPILOT_NEIGHBOR_PAGES,12,0,40),
     claude:{apiKey:env.ANTHROPIC_API_KEY||'',model:env.LINKFORGE_CLAUDE_MODEL||'claude-opus-5-5',
       providers:aiProviders(env)},
     // 3-way (ABC) link exchange: publisher B links to our site A; in return one of our OTHER sites (C, never A) links to B
     // from a genuinely related page. Capped per partner site and page so no site turns into a link farm. 'off' disables it.
-    exchange:{mode:env.LINK_EXCHANGE==='off'?'off':'abc',perPartnerSiteMonth:Math.max(0,Math.min(20,Math.floor(num(env.EXCHANGE_PER_SITE_MONTH,6)))),perPartnerPage:2,fulfilDays:7},
+    exchange:{mode:env.LINK_EXCHANGE==='off'?'off':'abc',replies:['send','draft','off'].includes(env.EXCHANGE_REPLIES)?env.EXCHANGE_REPLIES:'send',perPartnerSiteMonth:int(env.EXCHANGE_PER_SITE_MONTH,6,0,20),perPartnerPage:2,fulfilDays:7},
     // Contact-form-only publishers: messages prepared per day for the owner to paste (never submitted automatically). 0 = off.
-    forms:{daily:Math.max(0,Math.min(20,Math.floor(num(env.FORM_QUEUE_DAILY,5))))},
-    linkGapCalls:Math.max(0,Math.min(4,num(env.AUTOPILOT_LINKGAP_CALLS,2))),secondLook:Math.max(0,Math.min(200,num(env.AUTOPILOT_SECOND_LOOK,60))),
-    gsc:!!env.GSC_SERVICE_ACCOUNT_JSON,bing:!!env.BING_WEBMASTER_API_KEY,preverifyMax:num(env.AUTOPILOT_PREVERIFY,10),serpDepth:Math.min(100,Math.max(10,num(env.AUTOPILOT_SERP_DEPTH,50))),maxQueries:num(env.AUTOPILOT_MAX_QUERIES,null),
+    // `backlog`: at most this many wait unpasted at once (FORM_QUEUE_BACKLOG, default twice the daily number), since each one
+    // retires its publisher for 90 days.
+    // backlogSet: whether FORM_QUEUE_BACKLOG was given, or is the default derived from the daily number (R1UX-6).
+    forms:{...formsConfig(env),backlogSet:String(env.FORM_QUEUE_BACKLOG??'').trim()!==''&&Number.isFinite(Number(env.FORM_QUEUE_BACKLOG))},
+    linkGapCalls:int(env.AUTOPILOT_LINKGAP_CALLS,2,0,4),secondLook:int(env.AUTOPILOT_SECOND_LOOK,60,0,200),
+    // maxQueries null: the search volume tunes itself (health.mjs autotune).
+    gsc:!!env.GSC_SERVICE_ACCOUNT_JSON,bing:!!env.BING_WEBMASTER_API_KEY,preverifyMax:int(env.AUTOPILOT_PREVERIFY,10,0,50),serpDepth:50,maxQueries:null,
     verifier:{providers:[...(env.VERIFALIA_USERNAME&&env.VERIFALIA_PASSWORD?['verifalia']:[]),...(env.HUNTER_API_KEY&&env.HUNTER_API_KEY!=='test-api-key'?['hunter']:[])],
-      enabled:env.EMAIL_VERIFICATION_ENABLED==='YES',dailyLimit:Math.min(100,Math.max(0,Math.floor(num(env.EMAIL_VERIFY_DAILY_LIMIT,0)))),
+      enabled:env.EMAIL_VERIFICATION_ENABLED==='YES',dailyLimit:int(env.EMAIL_VERIFY_DAILY_LIMIT,0,0,100),
       // Hunter has its own budget (default 0 = never used): a second opinion, never a shared counter with Verifalia.
-      hunterDailyLimit:Math.min(50,Math.max(0,Math.floor(num(env.HUNTER_DAILY_LIMIT,0))))},
+      hunterDailyLimit:int(env.HUNTER_DAILY_LIMIT,0,0,50)},
   };
 }
 const verifierReady=cfg=>cfg.verifier.providers.length>0&&cfg.verifier.enabled&&cfg.verifier.dailyLimit>0;
+
+/**
+ * The settings the engine runs with, for the public summary: flags, fixed modes and numbers only, never a name or an address.
+ * Identity fields say only whether they are set (self-diagnosis flags a missing one). The numbers let Settings on any device
+ * show and keep the live value, so a change made from another device never resets the others (DASH-5).
+ */
+export function senderSummary(cfg,{hold=false,configuredMode=null}={}){
+  const o=cfg.outreach;
+  return {sender_name:!!o.senderName,postal_address:!!o.postalAddress,per_site_names:Object.keys(o.senderNames||{}).length,reply_mode:o.replyMode,allow_dach:o.allowDach,
+    list_unsubscribe:o.listUnsubscribe,saturday:o.saturday,link_exchange:cfg.exchange.mode,exchange_replies:cfg.exchange.replies,form_queue_daily:cfg.forms.daily,form_queue_backlog:cfg.forms.backlog,
+    // The configured values next to the effective ones (R1UX-6), so Settings never saves what the engine only derived: the outreach
+    // mode the owner chose (OUTREACH_HOLD forces the effective one, capabilities.outreach_mode, to off) and whether the backlog
+    // was set or is twice the daily number.
+    outreach_mode:['off','draft','send'].includes(configuredMode)?configuredMode:o.mode,...(hold?{hold:true}:{}),form_queue_backlog_set:cfg.forms.backlogSet!==false,
+    outreach_daily_limit:Math.max(0,Math.floor(Number(o.dailyLimit)||0)),exchange_per_site_month:cfg.exchange.perPartnerSiteMonth};
+}
+/**
+ * The outreach mode the owner configured, before the OUTREACH_HOLD brake: the workflow keeps the saved Settings value in
+ * LINKFORGE_HELD_OUTREACH_MODE when it forces the mode off; else the repository variable; else the default (drafts with Gmail).
+ */
+export function configuredOutreachMode(env={}){
+  const ok=m=>['off','draft','send'].includes(m);
+  if(env.OUTREACH_HOLD!=='YES')return ok(withDashboardSettings(env).OUTREACH_MODE)?withDashboardSettings(env).OUTREACH_MODE:(env.GMAIL_ADDRESS&&env.GMAIL_APP_PASSWORD?'draft':'off');
+  return ok(env.LINKFORGE_HELD_OUTREACH_MODE)?env.LINKFORGE_HELD_OUTREACH_MODE:ok(env.OUTREACH_MODE)?env.OUTREACH_MODE:env.GMAIL_ADDRESS&&env.GMAIL_APP_PASSWORD?'draft':'off';
+}
+/**
+ * Backlinks for the public summary (SEC-1, counts only): links won after outreach and pages that already linked to us, in all
+ * and per site of ours. No publisher, page, title, anchor or target: those stay in the vault.
+ */
+export function backlinkCounts(state,sites=SITES){
+  const ours=new Set((sites||[]).map(s=>s?.domain).filter(Boolean)),by_site={};let won=0,already=0;
+  for(const p of Object.values(state?.prospects||{})){
+    const k=p?.status==='won'?'won':p?.status==='already_linked'?'already_linking':null;if(!k)continue;
+    if(k==='won')won++;else already++;
+    if(ours.has(p.site))(by_site[p.site]??={won:0,already_linking:0})[k]++;
+  }
+  return {won,already_linking:already,by_site};
+}
 
 export function setupChecklist(cfg){
   const items=[
@@ -224,11 +296,14 @@ export function funnel(state){
   const contacted=ps.filter(p=>(p.history||[]).some(h=>h.type==='initial')).length;
   // Cumulative: keys whose rejection expired (prospect.mjs expireRejections) were still evaluated once.
   return {prospects_evaluated:Object.keys(state.domains||{}).length+(Number(state.evaluated_expired)||0),qualified:ps.filter(p=>!['rejected','already_linked'].includes(p.status)).length,
-    ready:by(['ready']),broken_link_ready:ps.filter(p=>p.status==='ready'&&p.broken_link).length,contact_form_only:by(['contact_form']),no_contact:by(['no_contact']),contacted,
+    ready:by(['ready']),broken_link_ready:ps.filter(p=>p.status==='ready'&&p.broken_link).length,contact_form_only:by(['contact_form']),
+    // Of those, the ones whose form can still be used: not a cached failed form check (no form, a sales form, a do-not-pitch notice).
+    contact_form_usable:ps.filter(p=>p.status==='contact_form'&&!formUnusable(p)).length,no_contact:by(['no_contact']),contacted,
     replied:ps.filter(p=>p.replied_at).length,positive:by(['positive']),won:by(['won']),existing_links:by(['already_linked']),
     declined:by(['declined']),bounced:by(['bounced']),
     // Counts only (public): replies that wait for the owner's decision, and replies nobody has answered yet.
-    needs_owner:ps.filter(p=>p.needs_owner&&!p.owner_decided_at).length,awaiting_reply:ps.filter(p=>p.awaiting_us).length,
+    // A reply whose automatic answer only waits for the send window or tomorrow's credits is not the owner's (R4R1-E2E-3).
+    needs_owner:ps.filter(p=>ownerDecisionPending(p)).length,fee_requests_countered:ps.filter(p=>p.paid_counter_at).length,awaiting_reply:ps.filter(p=>p.awaiting_us&&!answerDue(p)).length,answers_due:ps.filter(p=>p.awaiting_us&&answerDue(p)).length,
     // 3-way link exchanges (counts only): offered, accepted, return links owed / overdue, and return links verified.
     ...exchangeCounts(state)};
 }
@@ -236,6 +311,7 @@ export function funnel(state){
 export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=fetch,mailer:injectedMailer,write=true,useCache=true,paths={}}={}){
   const cfg=loadConfig(env,argv),started=Date.now(),deadline=started+cfg.minutes*60e3;
   const P={...PATHS,...paths}; // summary, vault and crawl-cache files (tests run whole cycles against a temporary folder)
+  const rawEnv=env; // before the dashboard settings are merged in: the configured outreach mode under OUTREACH_HOLD (senderSummary)
   env=verifierDefaults(withDashboardSettings(env)); // the recipient verifier reads its opt-in and budget from here
   (await import('./outreach.mjs')).setSendPolicy({saturday:cfg.outreach.saturday}); // Saturday-morning send windows follow the owner's setting, for every stage
   // Logs are published in the public summary: never let an address through.
@@ -265,14 +341,18 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // A new vault knows nobody who was emailed or opted out: sending waits for the mailbox rebuild (stage 'rebuild').
   if(freshVault){requireRebuild(state,freshVault);log('vault: new vault, so outreach and automatic replies are held until contact history and opt-outs are restored from Gmail')}
   const privateWhy=!cfg.dataKey?'LINKFORGE_DATA_KEY not set':'vault could not be opened';
-  // Owner actions from the dashboard (workflow_dispatch input owner_actions), before any stage. Counts only: the input is
-  // public and carries keyed prospect tokens (the vault key maps them back) and our own domains, which are never logged.
-  // `input`: a digest of the input string, so the dashboard can tell that this run applied its dispatch (not a cancelled one).
-  let ownerActions=null;
-  if(String(env.OWNER_ACTIONS||'').trim()){
-    ownerActions={...applyOwnerActions(vaultOk?state:null,env.OWNER_ACTIONS,{sites:SITES,now:()=>new Date(),key:cfg.dataKey}),at:NOW(),input:ownerInputDigest(env.OWNER_ACTIONS)}; // a closed vault rejects them all (vault_closed)
-    log(`owner actions: ${ownerActions.applied} applied${ownerActions.unchanged?` (${ownerActions.unchanged} already in effect)`:''}, ${ownerActions.rejected} rejected${ownerActions.rejected_by?` (${Object.entries(ownerActions.rejected_by).map(([k,n])=>`${k} x${n}`).join(', ')})`:''}`);
-  }
+  // Owner actions from the dashboard, before any stage: the workflow_dispatch input owner_actions, then each list the dashboard
+  // keeps on GitHub (the LINKFORGE_OWNER_PENDING_1..4 secrets, one per device), each applied once (owner-actions.mjs). Counts
+  // only: the lists carry keyed prospect tokens (the vault key maps them back) and our own domains, which are never logged.
+  // `input`: a digest of each list, so the dashboard can tell that a run applied its dispatch or its slot. With the vault
+  // closed nothing is applied: the digests are published as held (DOA-2), and the slots wait on GitHub for the vault.
+  const ownerRun=applyOwnerInputs(vaultOk?state:null,{input:env.OWNER_ACTIONS,slots:PENDING_SLOTS.map(n=>env[n]),key:cfg.dataKey,sites:SITES,now:()=>new Date()});
+  const ownerActions=ownerRun?.lists.length?{...sumOwnerResults(ownerRun.lists),at:ownerRun.at,...(ownerRun.lists[0].src==='input'?{input:ownerRun.lists[0].input}:{})}:null;
+  const byWhy=r=>r.rejected_by?` (${Object.entries(r.rejected_by).map(([k,n])=>`${k} x${n}`).join(', ')})`:'';
+  for(const r of ownerRun?.lists||[])if(r.src==='input')log(`owner actions: ${r.applied} applied${r.unchanged?` (${r.unchanged} already in effect)`:''}, ${r.rejected} rejected${byWhy(r)}`);
+  const slotLists=ownerRun?.lists.filter(r=>r.src==='pending')||[],fromSlots=sumOwnerResults(slotLists);
+  if(fromSlots||ownerRun?.already)log(`owner actions kept on GitHub: ${fromSlots?`${slotLists.length} list${slotLists.length===1?'':'s'} applied (${fromSlots.applied} applied, ${fromSlots.rejected} rejected${byWhy(fromSlots)})`:''}${fromSlots&&ownerRun.already?'; ':''}${ownerRun.already?`${ownerRun.already} already applied`:''}`);
+  if(ownerRun?.held.length)log(`owner actions: ${ownerRun.held.length} list${ownerRun.held.length===1?'':'s'} held until the vault opens (nothing applied)`);
   if(vaultOk)syncOwnerSkippedEmails(state); // every cycle: a skipped publisher's address is held on any domain
   const paused=vaultOk?pausedSites(state,{sites:SITES}):null;
   if(paused?.length)log(`paused from the dashboard: ${paused.join(', ')} (nothing is sent for ${paused.length===1?'this site':'these sites'}; replies and opt-outs are still read)`);
@@ -385,7 +465,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // forms and outreach stages; null when exchanges are off or the vault is closed.
   const partnerIndex=buildPartnerIndex(crawl.length?crawl:cache,SITES,{failing:failingSites(indexation)});
   // Never for a prospect the owner holds (its site paused, or its publisher skipped): no stage offers it an exchange.
-  const exchangePartner=vaultOk&&cfg.exchange.mode==='abc'?(p,site)=>ownerHold(state,p)?null:pickPartner(p,site,{index:partnerIndex,state,cfg:cfg.exchange,now:new Date()}):null;
+  const exchangePartner=vaultOk&&cfg.exchange.mode==='abc'?(p,site,o={})=>ownerHold(state,p)?null:pickPartner(p,site,{index:partnerIndex,state,cfg:cfg.exchange,now:new Date(),loose:!!o?.loose}):null;
   // ---- 5. Mail ----
   // The production transport demands verified-mailbox proof for every recipient: without a verifier nothing could go out.
   const noVerifier=typeof mailer?.authorizeRecipient==='function'&&!verifierReady(cfg);
@@ -414,9 +494,9 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // too, before any answer, form, pitch or verification this cycle (R6E-2).
     if(vaultOk)syncOwnerSkippedEmails(state);
     const writer=new PitchWriter({...cfg.claude,senderName:cfg.outreach.senderName||'The editorial team',fetchImpl,log});
-    await stage('reply_drafts',vaultOk&&gmailOk&&cfg.outreach.replyMode!=='off'&&typeof mailer?.draft==='function',()=>answerReplies({state,writer,mailer,config:{...cfg.outreach,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,failingSites:failingSites(indexation)},exchangePartner,assets:ranked,deadline:deadline-4*60e3,log}),!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error:cfg.outreach.replyMode==='off'?'REPLY_MODE=off':'transport cannot save drafts',{until:deadline-3.5*60e3});
+    await stage('reply_drafts',vaultOk&&gmailOk&&cfg.outreach.replyMode!=='off'&&typeof mailer?.draft==='function',()=>answerReplies({state,writer,mailer,config:{...cfg.outreach,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,failingSites:failingSites(indexation),sentIndex},exchangePartner,assets:ranked,deadline:deadline-4*60e3,log}),!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error:cfg.outreach.replyMode==='off'?'REPLY_MODE=off':'transport cannot save drafts',{until:deadline-3.5*60e3});
     // Contact-form-only publishers: messages for the owner to paste by hand (never submitted), counted as contacted (forms.mjs).
-    await stage('forms',vaultOk,()=>import('./forms.mjs').then(m=>m.prepareForms({state,writer,exchangePartner,sites:SITES,assets:ranked,fetchImpl,log,deadline:deadline-3.5*60e3,config:{...cfg.outreach,daily:cfg.forms.daily,exchangeMode:cfg.exchange.mode,pickAsset,blockedAssets,hold:!gmailOk?'gmail_not_connected':cfg.outreach.mode==='off'?'outreach_off':env.OUTREACH_HOLD==='YES'?'outreach_hold':sentUnknown?'sent_check_failed':state.rebuild_required?'mailbox_rebuild_pending':''}})),privateWhy,{until:deadline-3*60e3});
+    await stage('forms',vaultOk,()=>import('./forms.mjs').then(m=>m.prepareForms({state,writer,exchangePartner,sites:SITES,assets:ranked,fetchImpl,log,deadline:deadline-3.5*60e3,config:{...cfg.outreach,daily:cfg.forms.daily,backlog:cfg.forms.backlog,exchangeMode:cfg.exchange.mode,pickAsset,blockedAssets,hold:!gmailOk?'gmail_not_connected':cfg.outreach.mode==='off'?'outreach_off':env.OUTREACH_HOLD==='YES'?'outreach_hold':sentUnknown?'sent_check_failed':state.rebuild_required?'mailbox_rebuild_pending':''}})),privateWhy,{until:deadline-3*60e3});
     await stage('outreach',vaultOk&&gmailOk&&cfg.outreach.mode!=='off'&&!noVerifier&&!!cfg.outreach.senderName&&!sentUnknown&&!state.rebuild_required,()=>runOutreach({state,assets:ranked,sites:SITES,writer,mailer,config:{...cfg.outreach,blockedAssets,pickAsset,sentIndex,demand,exchange:cfg.exchange,exchangePartner,failingSites:failingSites(indexation)},deadline:deadline-2*60e3,log}),mailWhy||rebuildHold(state,stages.rebuild)||(sentUnknown?'Sent-folder check failed, so nothing is sent this cycle (prevents duplicate emails)':'SENDER_NAME not set'));
     if(stages.outreach?.ok)stages.outreach.writer={claude:writer.used,free_ai:writer.usedAi,template_fallbacks:writer.fallbacks,...(writer.aiModel?{ai_provider:writer.aiProvider,ai_model:writer.aiModel}:{}),...(Object.keys(writer.reasons||{}).length?{fallback_reasons:writer.reasons}:{})};
     aiWriter=writer.ai;
@@ -431,7 +511,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // address is sent to the verifier without the intent to email it.
     const braked=cfg.outreach.mode==='off'||env.OUTREACH_HOLD==='YES';
     await stage('preverify',vaultOk&&!braked&&!noVerifier&&typeof mailer?.authorizeRecipient==='function'&&!state.rebuild_required,
-      ()=>preverify({state,mailer,max:cfg.preverifyMax,followups:cfg.outreach.mode==='send',followupDays:cfg.outreach.followupDays,drafts:cfg.outreach.mode==='draft',sentIndex,
+      ()=>preverify({state,mailer,max:cfg.preverifyMax,followups:cfg.outreach.mode==='send',followupDays:cfg.outreach.followupDays,maxFollowupDays:cfg.outreach.followupMaxDays,drafts:cfg.outreach.mode==='draft',sentIndex,
         cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit,deadline:deadline-90e3,log}),
       !vaultOk?privateWhy:noVerifier?'mailbox verifier not configured':braked?'outreach is off, so no inbox is verified':!mailer?.authorizeRecipient?'no Gmail transport':rebuildHold(state,stages.rebuild),{until:deadline-30e3});
   }finally{await mailer?.close?.().catch(()=>{})}
@@ -467,7 +547,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const vLedger=vaultOk?verifyLedger(state):{ledger:previous.capabilities?.verifier?.ledger||[],credits_per_email:previous.capabilities?.verifier?.credits_per_email??null};
   const summary={
     schema:'linkforge-autopilot/1',generated_at:NOW(),duration_s:Math.round((Date.now()-started)/1000),dry_run:cfg.dryRun,
-    schedule:"Hourly check starts a cycle when the last one is 5+ hours old (about 4 a day); sends only in recipients' business hours",
+    schedule:scheduleText(),
     capabilities:{ai_writer:aiWriter,vault:vaultOk,dataforseo:dfs.enabled,gmail:cfg.outreach.gmail&&gmailOk,connections,outreach_mode:cfg.outreach.mode,claude:!!cfg.claude.apiKey,gsc:cfg.gsc,
       daily_send_cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit,
       verifier:{ready:verifierReady(cfg),providers:cfg.verifier.providers,key:cfg.verifier.providers.length>0,enabled:cfg.verifier.enabled,daily_limit:cfg.verifier.dailyLimit,
@@ -477,8 +557,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
         by_mx_class:vaultOk?mxClassStats(state):previous.capabilities?.verifier?.by_mx_class||{}},
       // Pages whose search demand was recorded when their first email went out (the "before" for traffic around won links).
       asset_baselines:vaultOk?Object.keys(state.asset_baseline||{}).length:previous.capabilities?.asset_baselines??0},
-    // Booleans only, never the values: lets self-diagnosis flag a missing sender identity.
-    sender:{sender_name:!!cfg.outreach.senderName,postal_address:!!cfg.outreach.postalAddress,per_site_names:Object.keys(cfg.outreach.senderNames).length,reply_mode:cfg.outreach.replyMode,allow_dach:cfg.outreach.allowDach,list_unsubscribe:cfg.outreach.listUnsubscribe,saturday:cfg.outreach.saturday,link_exchange:cfg.exchange.mode,form_queue_daily:cfg.forms.daily},
+    sender:senderSummary(cfg,{hold:rawEnv.OUTREACH_HOLD==='YES',configuredMode:configuredOutreachMode(rawEnv)}),
     setup:setupChecklist(cfg),stages,
     totals:{sites:SITES.length,pages_crawled:crawl.reduce((n,s)=>n+s.pages.length,0),urls_discovered:crawl.reduce((n,s)=>n+(s.discovered||0),0),
       promotable:ranked.length,internal_suggestions:internal.length,promoting_now:chosen.length},
@@ -496,21 +575,30 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     internal_links:internal.slice(0,200),indexation,search_performance:search,
     google_index:vaultOk&&state.index_status?indexReport(state,SITES,ranked):previous.google_index||null,
     bing:vaultOk&&state.bing?{submitted_total:Object.keys(state.bing.submitted||{}).length,last_run:stages.bing_submit?.result||null,errors:state.bing.errors||{}}:previous.bing||null,tuning:vaultOk?state.tuning||null:previous.tuning||null,
-    // A publisher in a 3-way exchange is left out of the public list (it is in the vault's Exchanges view): with the public
-    // exchange counts, a won link listed here would name a link-exchange partner.
-    wins:Object.values(state.prospects).filter(p=>(p.status==='won'||p.status==='already_linked')&&!EXCHANGE_SHOWN.has(p.exchange?.status)&&!p.exchange_draft).map(p=>({site:p.site,publisher:p.domain,page_url:p.page_url,title:p.title,
-      kind:p.status==='won'?'won':'existing',target:p.won?.target||p.existing_link?.url||null,anchor:p.won?.anchor||p.existing_link?.anchor||'',rel:p.won?.rel||p.existing_link?.rel||'',found_at:p.won?.found_at||p.found_at})).sort((a,b)=>String(b.found_at).localeCompare(String(a.found_at))).slice(0,200),
+    // Backlinks in public are counts only (SEC-1): which publisher, page, title, anchor and target stay in the vault, where the
+    // unlocked dashboard lists each link. Republished from an earlier cycle when the vault cannot be opened.
+    backlinks:vaultOk?backlinkCounts(state,SITES):previous.backlinks||null,
     log:logs.slice(-80),
   };
   // Exchanges in public: how many of our sites are partners (a count) and whether new offers are paused; details stay in the vault.
   summary.exchanges=vaultOk?exchangeSummary(state,{cfg:cfg.exchange}):previous.exchanges||null;
   // Remote control (public, counts and our own domains only): what the latest owner actions did (kept until the next ones, with
   // their time), and which of our sites are paused.
-  // `recent`: the last 30 dispatches applied (input digest, time, counts), so a dashboard sees whether its own dispatch ran.
-  if(ownerActions||previous.owner_actions){
-    const prev=previous.owner_actions,recent=[...(Array.isArray(prev?.recent)?prev.recent:[]).filter(r=>/^[0-9a-f]{16}$/.test(r?.input||'')&&Date.parse(r.at)),
-      ...(ownerActions?[{input:ownerActions.input,at:ownerActions.at,applied:ownerActions.applied,rejected:ownerActions.rejected}]:[])].slice(-30);
-    summary.owner_actions={...(ownerActions||prev),recent};
+  // `recent`: the last 30 lists applied (input digest, time, counts; src 'pending' for a slot kept on GitHub), so a dashboard
+  // sees whether its own dispatch or slot ran. `held`: lists a cycle could not apply because the vault was closed (DOA-2): not
+  // applied, so not acknowledged; kept while the vault stays closed, gone once a cycle opens it.
+  if(ownerRun||previous.owner_actions){
+    const prev=previous.owner_actions&&typeof previous.owner_actions==='object'?previous.owner_actions:{},ok=r=>/^[0-9a-f]{16}$/.test(r?.input||'')&&Date.parse(r.at);
+    const recent=[...(Array.isArray(prev.recent)?prev.recent:[]).filter(ok),
+      ...(ownerRun?.lists||[]).map(r=>({input:r.input,at:r.at,applied:r.applied,rejected:r.rejected,...(r.src==='pending'?{src:'pending'}:{})}))].slice(-30);
+    const held=vaultOk?[]:[...(Array.isArray(prev.held)?prev.held:[]).filter(ok),...(ownerRun?.held||[])].reverse().filter((r,i,a)=>a.findIndex(x=>x.input===r.input)===i).reverse().slice(-30);
+    const {recent:_r,held:_h,slots:_s,...last}=ownerActions||prev;
+    // `slots` (RC-1): the slots whose content this cycle applied (or found applied), and when the run started (GitHub's
+    // run_started_at, from the workflow): a slot GitHub last wrote before that holds exactly what this cycle read, so a dashboard
+    // may delete it, whichever device wrote it. Slot numbers and a time only. Never from a dry run (nothing is committed).
+    const started=String(env.LINKFORGE_RUN_STARTED_AT||''),done=[...new Set(ownerRun?.done||[])].filter(n=>Number.isInteger(n)&&n>=1&&n<=PENDING_SLOTS.length).sort();
+    const slots=vaultOk&&write&&!cfg.dryRun&&done.length&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(started)?{read_before:started,done}:null;
+    summary.owner_actions={...last,recent,...(held.length?{held}:{}),...(slots?{slots}:{})};
   }
   summary.paused_sites=paused??(Array.isArray(previous.paused_sites)?previous.paused_sites.filter(d=>SITES.some(s=>s.domain===d)):[]);
   // Inflow by source over the last 7 days, from the daily history (counts only): which free and paid sources still find

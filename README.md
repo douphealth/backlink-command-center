@@ -1,145 +1,270 @@
 # LinkForge v7 — Autopilot
 
-**An autonomous backlink and organic-growth engine for the 21-site portfolio.** It runs in GitHub Actions (an hourly check starts a full cycle whenever the last one is 5+ hours old, about 4 a day), publishes its results to the existing Cloudflare Pages dashboard, and needs **no Cloudflare setup, no server, and no database**.
+**An autonomous backlink and organic-growth engine for the 21 sites in `functions/_lib/sites.js`.** Every cycle it crawls the owner's sites, ranks the pages worth promoting, finds publishers who would link to them, verifies each editor's published inbox, writes and sends one page-specific pitch and at most one follow-up, reads the replies, and checks the live pages for the links it earned.
 
-### How it gets smarter
+It runs in GitHub Actions and publishes to the Cloudflare Pages dashboard by committing two files: a counts-only public summary (`public/data/autopilot.json`) and the encrypted vault that holds every prospect, address and conversation (`public/data/vault.json`). There is no server and no database. Cloudflare only hosts the dashboard and a free AI pitch writer.
 
-- **Publisher deep-dive (free, Nov 2026):** most of the 7,000+ publishers evaluated were rejected for the *page* a source happened to find, not for what the publisher is. Each cycle up to 15 of them (60 requests in all; publishers another niche editor recommends go first) get robots.txt read first, then at most 3 sitemap files, and the 2 pages whose slugs best match what that site can pitch. Those pages go through the same qualification, language, contact and send-gate path as any other candidate; a publisher is dived at most once per 90 days, never for a paused site, and never when it was contacted, suppressed, skipped by the owner or rejected as a publisher. robots.txt Disallow is honoured as RFC 9309 reads it (500 KiB read; CR, LF or CRLF line ends; our group by its exact product token; rules and paths compared in one percent-encoded form, so "/my page/" matches /my%20page/ and "/~joe/" matches /%7Ejoe/), for the URL as the sitemap lists it (a trailing '/' matters) and again for every redirect the qualification fetch follows; an unreadable robots.txt counts as "disallow all". One that timed out or answered 429/5xx, or sitemaps that all failed that way, is tried again after 7 days instead of 90, and a publisher the request budget or the deadline cut short before any page was picked is tried again next cycle. Slugs are ranked by the site's topic words and the pitchable page's own specific words (light stemming; common words of tagline titles never count). Sitemaps and robots.txt are parsed in linear time with bounded sizes, scoring yields to the event loop and stops at the deadline, and robots rules are matched only for the 20 best-scored URLs, so a hostile file cannot hang the cycle. Every publisher page (and reply) is parsed in linear time too (`scripts/autopilot/html-blocks.mjs`): unclosed comments, scripts or tags never make a parser rescan the page. Code: `scripts/autopilot/deepdive.mjs`.
-- **Hacker News stories (free, no key):** up to 8 searches a cycle on the public HN Search API (Algolia) for what each site's pitchable pages cover; the linked articles (never Show/Ask HN posts, code hosts, big media or platforms) become candidates for the same qualification path. No more searches run than the cycle's room can take (about 5 candidates each), usable stories beyond the room (at most half a cycle's new candidates, and none when the cycle started from a long queue) are queued for the next cycle, and tagline or brand titles give no search. Each search waits 30 days before it is repeated, and a site whose last 6 searches (or all of them, when it has fewer) found nothing rests for 30 days. Code: `scripts/autopilot/hn.mjs`.
-- **Remote control from the dashboard:** the dashboard starts the workflow with `owner_actions` (at most 50; the input is public, and a prospect id is an unsalted hash anyone can recompute from a backlink list, so a prospect travels as a 16-hex token keyed with the vault key, which only the run maps back; our own domains go as they are): `decided` (a reply you settled; it never settles a reply published after the data the dashboard showed, which the action names), `skip` (never contact this publisher again, by any path, its subdomains and parent included, nor any address it published or was written at, on any domain; it is also never found again by discovery, and its prepared contact-form messages leave the paste queue), `form_sent` / `form_skip` (a prepared contact-form message), `link_placed` (the return link of a 3-way exchange is in place: checked first, and the dashboard then says whether the check found it), and `pause_site` / `resume_site`. Each action carries when it was tapped, so one replayed from an offline device never undoes a newer pause, resume or reply. They are applied right after the vault opens, before any stage. A paused site gets no pitch, follow-up, form message, automatic answer, verification credit, paid search or 3-way partner role (an automatic answer never promises a return link from it either: that answer waits as a draft); its replies and opt-outs are still read, and its inboxes never count as sendable for the watchdog or the waker. The public summary carries `owner_actions` (counts, plus a digest of each recent input so the dashboard knows its own dispatch ran; GitHub cancels a run that waits behind another, and the dashboard sends a lost one again) and `paused_sites`. While Autopilot is stopped (■ Stop), one-tap actions are kept on the device (up to 30 days, however long the stop) and travel with the next ▶ Run pressed on that device, as do actions whose run ■ Stop cancelled before it applied them (wherever Stop was pressed: on that device, another one or GitHub's own page); if Autopilot is switched on from elsewhere, that device sends them by itself once it sees it on (an open page checks every minute). They never switch the schedule back on. Code: `scripts/autopilot/owner-actions.mjs`.
-- **Inflow by source:** every cycle publishes counts per source (`neighbour`, `cited`, `deepdive`, `hn`, `search`, `linkgap`; `stages.prospects.result.sources`), the day's history adds them up (plus `second_look`), and `sources7d` sums the last 7 days, so the dashboard shows which free and paid sources still produce publishers with a usable address. Counts only. The prospects stage runs whenever the vault is open: without DataForSEO or Brave credentials only the paid sources are skipped.
-- **3-way link exchange, owner-approved (Nov 2026; replaces the old "never offer an exchange" rule):** a pitch may ask publisher B to link to our site A and offer, in return, a contextual link to one of B's articles from a genuinely related page on one of the owner's *other* sites, C. C is never A (no A↔B swaps), is always one of the sites in `functions/_lib/sites.js`, and every email says plainly that it is "a separate site I run". No payment is ever offered or accepted automatically. Offers are capped per partner site (`EXCHANGE_PER_SITE_MONTH`, default 6 a month) and per partner page (2), and pause while 3 or more return links are overdue. The owner places the return link (Autopilot cannot write to the sites); Autopilot records the obligation, verifies both links from crawls and never claims a link is in place. A reply that accepts ("sure, if you link back", "deal", "happy to swap") becomes a positive conversation with no owner flag, and the answer confirms the exact deal: their article, our page and link text, and the page on C that links to their article once theirs is live. A fee, a guest post, or a request for the link back from A itself or another site still goes to the owner. `LINK_EXCHANGE=off` asks for the link only. Exchange details stay in the vault (the dashboard's unlocked Prospects tab lists them under "Exchanges" with each due date); public files show counts. Code: `scripts/autopilot/exchange.mjs`, `processReplies()` in `outreach.mjs`, `replies.mjs`.
-- **Contact-form-only publishers (manual queue):** up to `FORM_QUEUE_DAILY` (default 5) ready-to-paste messages a day appear on the dashboard for publishers that publish only a contact form. Forms are never submitted automatically. Preparing one counts as contacting that domain for the 90-day rule, and a reply from an address at that domain is matched to it. The unlocked Prospects tab shows the form link and the text to paste. Code: `scripts/autopilot/forms.mjs`.
-- **Reads prospect pages like a reader (open-source libraries):** every page that passes qualification is parsed with [Mozilla Readability](https://github.com/mozilla/readability) (the Firefox reader-mode extractor, 11.5k stars) on [jsdom](https://github.com/jsdom/jsdom) (21.7k stars; no scripts run, no sub-resources loaded), and its language is detected with [franc](https://github.com/wooorm/franc) (4.4k stars). The pitch writer gets the article's own text instead of menus and footers, the editor is greeted by the byline name when it is clearly a person's name, and pages in another language are dropped before any contact lookup or verification credit. Star counts as of 2026-11-26. Code: `scripts/autopilot/article.mjs`.
-- **Only link-worthy pages are pitched (`scripts/autopilot/assets.mjs`):** by 2026-11-26 Autopilot had sent 97 pitches for 0 links, partly because it had rotated into thin city pages, affiliate reviews, product-vs-product pages and one of 299 templated pages. Now only flagship pages (`assets` in `functions/_lib/sites.js`), free tools, original methods/data and in-depth guides are promoted, and every queued prospect is re-paired with the best such page for that editor's topic before an email is written. A tool site's homepage counts when it is a configured flagship. The dashboard warns when a site has no page worth pitching.
-- **Second look at qualified pages without an address (free):** more than half of all qualified pages end as "contact form only" or "no contact". Each cycle up to 60 of them (best score first; `AUTOPILOT_SECOND_LOOK`) are fetched again whenever contact discovery improves, and otherwise every 60 days. Contact discovery now also reads schema.org `email` in structured data, the article's author page, and impressum / imprint / team pages. A page is only ever promoted to ready here, never rejected, and the address still has to pass the inbox rules and mailbox verification before anything is sent. Code: `recontact()` in `scripts/autopilot/prospect.mjs`.
-- **Dashboard:** the sidebar opens the engine's own sections (Overview, Best pages, Indexation, Prospects & links, Your sites, Learning & log), each with live counts; the older manual tracker, which only holds records typed or imported in that browser, is folded under "Manual tracker". The Autopilot page shows the same six sections as tabs under a status header that shows the four things deciding how many pitches go out: ready prospects, inbox checks used today, the pitch writer in use, and search spend.
-- **Free AI pitch writer with no key (Cloudflare Workers AI):** inside GitHub Actions the engine writes each pitch through the dashboard's own endpoint (`/api/ai/v1`, `functions/_lib/ai-writer.js`), which runs a text model on Cloudflare Workers AI. Workers Free includes 10,000 Neurons a day, roughly 100 pitches; past that the free plan refuses calls instead of charging. No secret is stored: the workflow asks GitHub for a short-lived identity token (`id-token: write`), and the endpoint accepts only tokens GitHub signed for this repository's `autopilot.yml` (`functions/_lib/actions-oidc.js`). `wrangler.toml` binds Workers AI to the Pages project and is now the source of truth for that project's bindings and plain variables. A saved Groq or Gemini key is tried first; an Anthropic key still takes precedence over everything. `LINKFORGE_AI_WRITER=off` disables all of it.
-- **Free AI pitch writer (Groq or Gemini key):** with no Anthropic key, each pitch is written by a model on a free API plan, from the editor's page title, section and excerpt plus verified facts about our page. Save a `GROQ_API_KEY` or `GEMINI_API_KEY` under ⚙ Settings (both free to create; when both are saved Groq is tried first and Gemini takes over when Groq cannot answer). The model is picked from the provider's own live model list, so a renamed model does not break the writer; `LINKFORGE_GROQ_MODEL` / `LINKFORGE_GEMINI_MODEL` pin one. Any other OpenAI-compatible service works through `LINKFORGE_AI_BASE_URL` (variable), `LINKFORGE_AI_KEY` (secret) and `LINKFORGE_AI_MODEL` (variable). Output must carry exactly one URL (ours), stay within length, and contain no number that is not in the supplied facts; otherwise the template is used, and the run log and `writer.fallback_reasons` say why. Set repository variable `LINKFORGE_AI_WRITER=off` to disable it. An Anthropic key, when set, takes precedence. (The earlier GitHub Models writer was removed: GitHub retired that service on 2026-07-30.)
-- **A stalled mailbox no longer costs a cycle:** the reply scan is retried once on a fresh connection, and if it still fails the next cycle starts after 2 h instead of 5 h.
-- **Free prospecting from the link neighbourhood:** every cycle mines up to 12 pages Autopilot has already qualified (resource lists and roundups first, two per site) and evaluates the sites those pages recommend, with plain page fetches and no paid lookup. New prospects become sources themselves, so discovery compounds. Only links that share a word with a page the site can pitch are fetched; the page we pitch is chosen once their page has been read, and a recommended homepage leads to that site's own resource or links page (at most two extra fetches). Sites with no email sent and nothing ready start from the pages their own articles cite (marked `cited_by_us`), through the same qualification and verification. It runs after the paid sources and keeps finding prospects when the DataForSEO balance is empty. `AUTOPILOT_NEIGHBOR_PAGES` (0-40, default 12) sets the volume.
-- **Optional fallback search (Brave Search API):** with `BRAVE_SEARCH_API_KEY` set, topic and brand-mention searches switch to Brave only when DataForSEO cannot pay for a search. Brave returns real result URLs (no Google redirect wrapping). Requests are capped per month (`BRAVE_MONTHLY_REQUESTS`, default 900) to stay inside the credit Brave includes with a plan, and paced per day (what is left divided by the days left in the month); check the current terms at brave.com/search/api. There is no free competitor-backlink API of comparable coverage, so link-gap mining stays on DataForSEO.
-- **The scheduler chain no longer stops after one cycle:** a cycle started by the waker does not fire GitHub's `workflow_run` event, so the waker now starts its own successor. Cycles it starts are at least 2 h apart even if one fails, and Stop still ends the chain.
-- **An empty DataForSEO balance no longer switches prospecting off for a week:** on 2026-11-26 the balance reached zero and every lookup was "parked 7 days" as if the account lacked the subscription. Now an empty balance stops lookups for that cycle only, the dashboard shows a "top up" action, and prospecting resumes by itself after a top-up. The balance is shown with the spend figures.
-- **Spending outside Autopilot is measured:** each cycle compares the provider's balance with Autopilot's own cost ledger (they match to the cent on quiet days). A larger drop is reported as spending by another tool on the same DataForSEO account.
-- **Verification credits go where they can win:** inboxes whose cached answer is "inconclusive" are skipped until that answer can change (they used to take half the slots of every cycle, leaving free credits unused); an address that stays "unknown" waits 3, 6, 12, then 24 days; and the queue is ordered by (learned chance that this kind of mail host verifies) x (chance of a link), learned from Autopilot's own results per mail host (Google Workspace, Microsoft 365, forwarders, self-hosted...).
-- **Never the same email twice:** every cycle reads Gmail's own Sent folder (read-only, To/Date headers) before sending. A pitch that is in Sent but missing from the record is restored and never repeated; a failed check blocks sending for that cycle. The workflow always starts from the newest commit and a started run never follows another cycle by under 10 minutes. (On 2026-11-25 a run that had queued behind another started from the older state file and re-sent 4 pitches and 1 follow-up.)
-- **3× more usable prospects per paid link-gap pull:** DataForSEO now filters for in-content links on pages with 3+ outbound links before billing rows (100 of 100 rows usable instead of 33, measured on cleaninginstitute.org).
-- **Verification credits are not wasted:** when the day's free credits are gone, verification stops instead of marking the rest of the queue as held.
-- **Only real mentions get a "thanks for mentioning us" email:** auto-generated pages about a domain (website worth/traffic estimates, whois, "is X legit/a scam", "sites like X") are rejected, since they mention every new site and have no editor. Google redirect lookups that are throttled (HTTP 429) get one paced retry, and every unresolved result is counted by reason (`unresolved_why` in the prospects stage).
-- **Fewer lost search results:** a wrapped Google result whose page could not be found was paid for and thrown away (31 of 58 in one cycle). The URL matcher now ignores the site name Google appends to titles ("… - Homegrown Futures"), which had dropped real pages to a score of 25 (accept is 40), and falls back to the publisher's WordPress search API (`/wp-json/wp/v2/search`).
-- **Most valuable prospects first:** with more pitch-ready prospects than daily sends, the queue is ordered by link likelihood *and* link value: DataForSEO domain authority for link-gap pages, and a bonus for pages already ranking in Google's top 10 for the topic.
-- **21 sites, each in its own market:** the 11 tool sites (TenderAtlas, Signalroom, Stain Solver, Borderwise, Check The Tag, SolarPayback, STOP THAT!, BuyOnce, CabinVolt, BorderCover, Fix or Refund) are in `functions/_lib/sites.js` with domains, topics and flagship pages taken from their own repositories, and competitors only where DataForSEO ranking data supports them. A site's optional `market` (DataForSEO location/language, e.g. UK `2826`) is used for its Google searches and for sizing publisher audiences, so UK/EU-focused sites find UK/EU publishers and are not judged on US traffic.
-- **Send-window waker (the primary scheduler):** GitHub runs the hourly schedule only 2–3 times a day at random hours, and on 2026-11-25 skipped it for over 10 hours. After every cycle `.github/workflows/autopilot-waker.yml` waits (free on public repos) until the next recipient send window (Saturday mornings included), or at most 5 h (keep-alive), with cycles at least 2 h apart, and starts the next cycle; on Sundays it adds verification cycles at 11, 15 and 19 UTC for Monday's windows. Three cron slots per hour are the backup that restarts the chain. ■ Stop disables Autopilot, so nothing can start then.
-- **Pre-verification every cycle:** leftover free Verifalia credits verify the best queued inboxes whose window opens within 20 h, so in-window cycles send immediately.
-- **More contacts found:** contact pages linked from the homepage menu, plus `/contact-me`, `/about-me` and `/work-with-me`.
-- **Competitor link gap (new, first source every cycle):** one DataForSEO Backlinks call returns up to 200 pages that already link to a competitor *from inside their content* (dofollow, English, not sidebar/footer, spam score ≤ 30, links out to 3+ sites). Each one is paired with the owned page that shares a specific subject with that link, and the pitch names the exact link the editor already chose and offers ours as a second option. It never claims ours is better. Competitors come from `functions/_lib/sites.js` plus domains that keep ranking in each site's own searches; big profiles are paged across runs. Set `AUTOPILOT_LINKGAP_CALLS` (0–4, default 2) to change the volume.
-- **Google redirect links handled:** since 2026-11-06 DataForSEO returns every Google result as `google.com/goto?url=…`. The publisher is recovered from the breadcrumb and its page from the redirect, the exact breadcrumb path, or the publisher's sitemap (`scripts/autopilot/serp-unwrap.mjs`). Searches burned during the outage were reopened once, and a `serp_format` alert now fires if ≥ 90% of results are ever discarded again.
-- **Outcome watchdog and owner alerts:** besides checking settings, every cycle compares outcomes over time and raises what it cannot fix itself: `sending_stalled` (no new publisher emailed on 2 weekdays with open send windows while prospects are ready), `low_throughput` (under 40% of the daily cap over 5 weekdays), `paid_discovery_dead` (3 cycles of paid searches finding 0 new sites; paid search pauses 3 days, free sources continue), `prospect_inflow_low`, `owner_decision_pending` (a conditional yes waits for you), `replies_waiting`, `vault_locked`, `mailbox_rebuild_pending` (a new vault holds sending until contact history and opt-outs are read back from Gmail; an action when the mailbox cannot be read or it takes 2+ days), `gmail_send_blocked`, `vault_size` and `sender_identity_incomplete`. Weekends, deliberate holds (`OUTREACH_HOLD`, outreach off) and dry runs never raise the stall rules. Each `action` (plus the vault-size and inflow warnings) opens one GitHub issue labelled `linkforge-alert`, so GitHub emails you; it is updated in place, gets one comment if it escalates, and closes itself after 2 cycles without the problem. Issues carry counts only, never prospect data. Optional repository variable `LINKFORGE_ALERT_MENTION` (a GitHub login) is @mentioned when an alert opens.
-- **Honest descriptions:** a page is called "a free interactive tool" only if it is one (software reviews carrying `SoftwareApplication` schema and guides with an embedded widget no longer qualify).
-- **Broken-link building:** every qualified prospect page is checked for dead outbound links (HTTP 404/410 or a domain that no longer exists, never 403/5xx/timeouts) that match the promoted page's topic. The pitch tells the editor which link is dead and offers your page as the replacement. That is a concrete favour, so it converts far better than a cold ask. The dead link is re-checked seconds before the email is written, and the claim is dropped if it was fixed. Queued prospects are back-filled once every 30 days.
-- **Link roundups and curated pages:** searches now include `"link roundup"`, `"weekly roundup"`, `"best of the web"`, `"further reading"`, `"helpful resources"` and `"recommended tools"` pages, which exist to link out. Pages whose searches are all on their 45-day cooldown are rotated out, so prospecting no longer stalls at 0 queries.
-- **Google index monitor (Search Console URL Inspection API):** the real index status of every important page, re-checked every 3 to 14 days (60 per site per day, well inside Google's 2,000/day quota). Pages Google ignores go first in the internal-link plan and Bing submission, and the dashboard shows each one with its fix. Pages Google cannot index as themselves (noindex, canonical elsewhere, redirect, 404) are never promoted or pitched until fixed.
-- **Measurable results:** 7-day clicks, impressions, average position and striking-distance pages per site, tracked daily in the dashboard history.
-- **Bing URL submission:** once a day per site, up to the site's quota, most valuable first.
-- **Indexation health:** every crawled sitemap URL is classified (404/410, 5xx, noindex, canonical elsewhere, redirect, unreachable, bot-blocked, missing canonical, thin), with the exact fix shown on the dashboard. These pages are never promoted, because a link to a page Google can't index is wasted.
-- **Unlinked brand mentions first:** pages that already name one of your sites but don't link are found every 14 days per site. They get a short "thanks for mentioning us, could you link it?" email, which converts far better than a cold pitch.
-- **Link likelihood:** the send queue is ordered by evidence. That covers topical fit, whether the page is a resource page, the site's real audience size (independent sites over giants), whether the address is the article's author, how recently the page was updated, and how well the promoted page has performed so far.
-- **Learning loop:** every search pattern's yield (pitchable prospects per search) and every page's reply and link rate are tracked. The best patterns run first and well-performing pages get more prospecting. See "What Autopilot is learning" on the dashboard.
-- **Right time:** pitches and follow-ups go out only during the recipient region's business hours, Monday to Friday, plus Saturday 09:00–13:00 in their own time zone, daylight saving included (in winter: UK 09–13, Germany 08–12, US 17–18 UTC, the hour that is Saturday morning on both coasts; `SATURDAY_SENDS=NO` makes it weekdays only). Sunday never sends. Days and hours are judged in the recipient's time zone.
-- **Self-healing schedule:** if GitHub's scheduler runs late and the last cycle is more than 7 hours old, opening the dashboard starts a catch-up run (never after you press Stop).
+Other documents:
+
+- [`OPERATIONS.md`](OPERATIONS.md): the runbook. Daily use from a phone, ▶ Run and ■ Stop, keys and tokens, recovering from a failed cycle, every alert code, repository size.
+- [`RECIPIENT-SAFETY.md`](RECIPIENT-SAFETY.md): every rule that decides who may be emailed, with the code and the test that enforce it.
+- [`SECURITY.md`](SECURITY.md): what is public, where each secret lives, and what each token and workflow may do.
+- [`DIRECT-GSC-OUTREACH.md`](DIRECT-GSC-OUTREACH.md): the optional standalone Python Search Console script, which is not part of Autopilot.
+
+## What one cycle does
 
 ```
 crawl every owned page ─► measure real demand ─► rank the best URLs ─► plan internal links
-        │                                                                     │
-        └─► find link prospects in Google ─► qualify each page ─► find the editor's email
+        │
+        └─► find publishers (free sources first, paid search within caps) ─► qualify each page ─► find the editor's published address
                  │
-                 └─► write a page-specific pitch ─► Gmail draft or send ─► one follow-up
+                 └─► verify the inbox (< 24 h) ─► write a page-specific pitch ─► send or save a Gmail draft ─► one follow-up
                           │
-                          └─► read replies, bounces & opt-outs ─► re-check pages ─► verified backlinks
+                          └─► read replies, bounces and opt-outs ─► answer or draft ─► re-check pages ─► verified backlinks
 ```
 
-| | Before (v5/v6) | Autopilot (v7) |
-| --- | --- | --- |
-| Pages audited per run | 124 (12 per site, HTTP status only) | ~1,900 (all sitemaps, 300/site, full on-page features), ~20 s incremental |
-| "Best URL" ranking | URL keyword heuristics | Content depth, tools/quizzes, data tables, citations, freshness, internal inlinks, **GSC or DataForSEO demand**, de-duplicated templates |
-| Internal links | none | ~300 concrete "add this anchor on this page" fixes |
-| Prospecting | paused, $1/month cap | Intent + resource-page searches per asset, platform/gov/UGC filters, live page qualification |
-| Contacts | none | Editor emails from page, contact/about pages, Cloudflare-obfuscated addresses, author names |
-| Outreach | disabled | Claude-written or template pitch, Gmail Drafts or hands-free sending, warm-up ramp, one follow-up |
-| Results | none | Replies, opt-outs, bounces handled automatically; won links verified on the live page |
-| Deployment | Worker + D1 + Access + secrets | **GitHub Actions + Cloudflare Pages only** (each run's commit redeploys Pages) |
+`scripts/autopilot/run.mjs` runs these stages in order. Each one is isolated: a stage that fails or runs out of time is reported, and the rest still run.
 
-## Turn it on from the dashboard (one time, ~5 minutes)
+| Stage | What it does |
+| --- | --- |
+| `rebuild` | Only after a new vault: reads Gmail's Sent folder and All Mail back to restore who was contacted, bounces and opt-outs. Sending waits until it has finished. |
+| `crawl` | Reads every sitemap of the 21 sites (up to 300 pages each, incremental), with full on-page features. |
+| `demand` | Search Console impressions and positions, or DataForSEO traffic estimates (refreshed at most weekly per site). |
+| `index_monitor`, `search_performance` | Google's URL Inspection status of the important pages, and 7-day clicks and impressions per site (Search Console). |
+| `requalify`, `second_look` | Re-checks prospects found under older qualification rules before anyone is emailed, and fetches qualified pages that had no address again (when contact discovery has improved, else every 60 days). |
+| `prospects` | Finds new publishers from every source below and qualifies each page (topic, page type, language, contact). |
+| `bing_submit` | Submits new, changed and Google-ignored pages to Bing, once a day per site. |
+| `broken_links` | Finds dead outbound links on qualified pages that our page can replace. |
+| `replies` | Reads replies, bounces and opt-outs from Gmail (oldest first, resumable). |
+| `sent_check` | Reads Gmail's Sent folder for the last 90 days, so nobody is emailed twice. |
+| `screen` | Re-checks the ready queue against the free rules (published address, suppression) without spending a credit. |
+| `reply_drafts` | Answers replies: a draft in Gmail Drafts for the owner, or, with `REPLY_MODE=send`, an automatic answer to a plain yes. With `EXCHANGE_REPLIES=send` (default) a fee request gets the no-fee 3-way offer, and a plain yes to an offer its confirmation, automatically. Automatic answers go out only in the recipient's business hours (else they wait) and never for a reply more than 14 days old. `REPLY_MODE=off` turns all of this off, `EXCHANGE_REPLIES` answers included. |
+| `forms` | Prepares ready-to-paste messages for publishers that publish only a contact form. Nothing is ever submitted. |
+| `outreach` | Follow-ups first, then first pitches: each inbox gets a fresh mailbox proof, then the email is sent (or saved as a draft). |
+| `preverify` | Spends the day's leftover free verification credits on the best inboxes whose send window opens within 20 hours. |
+| `link_checks`, `exchanges` | Looks for won links on the live pages, and tracks 3-way exchange obligations. |
 
-1. Open the dashboard → **Autopilot** → **Create control token**. GitHub opens with the name and permissions pre-filled (Actions and Secrets: read & write). Pick **Only select repositories → backlink-command-center**, generate it, and paste it into the dashboard. It stays in that browser only.
-2. Fill in **DataForSEO login + API password**, **Gmail address + app password**, your name and the outreach mode, then press **Save & run now**. Values are encrypted in the browser with the repository's public key (libsodium sealed box) and stored as GitHub secrets. Nobody can read them back.
-3. From then on, use **▶ Run** (starts a cycle and re-enables the schedule) and **■ Stop** (pauses the schedule and cancels every run that has not finished, one waiting behind a cycle included; a run that starts anyway while Autopilot is stopped does nothing). The page refreshes itself while a run is in progress.
+## Schedule, as it really runs
 
-### Or from a terminal
+- **The send-window waker is the primary scheduler** (`.github/workflows/autopilot-waker.yml`, `scripts/autopilot/waker.mjs`). After every cycle it waits (free on a public repository) and starts the next one: when the next recipient send window opens, at least 2 h after the last cycle (15 min when the window opens after that cycle finished), and otherwise 5 h after the last cycle as a keep-alive. On Sundays with inboxes queued it adds verification cycles at 11, 15 and 19 UTC, so Monday's windows start with verified inboxes. It starts its own successor, so the chain does not depend on GitHub's schedule.
+- **GitHub's schedule is the backup**: three cron slots an hour (`:07`, `:23`, `:41`). Its "Is a cycle due?" step starts a cycle only when the last one is `AUTOPILOT_MIN_HOURS` (default 5) hours old, or 2 hours old during the busy hours (weekdays 07–21 UTC, Saturdays 07–18 UTC while Saturday sending is on).
+- **The dashboard** starts a cycle with ▶ Run now, Save & run now, and every one-tap action (a run that carries owner actions is always due; any other started run needs 10 minutes since the last cycle). Opening the dashboard on a device with a working control token also starts a catch-up run when the last cycle is more than 7 hours old (at most once per 30 minutes per device, and never while Autopilot is stopped).
+- **■ Stop** disables the Autopilot workflow and cancels every run that has not finished. Nothing starts until ▶ Run: the cron backup is disabled with it, the waker ends its chain when it next tries to start a cycle, and a run GitHub had already queued does nothing.
 
-```powershell
-npm install
-gh auth login          # once, if the GitHub CLI isn't signed in
-npm run autopilot:setup
+In practice that is 5 to 10 cycles a day (measured 26 November to 1 December 2026). A cycle takes at most about 25 minutes. Emails go out only inside the recipient's business hours: Monday to Friday by region (Europe and the UK 07–16 UTC, US and other generic domains 13–21 UTC, Australia and New Zealand 21–06 UTC, India 03–12 UTC, East Asia 00–09 UTC), plus Saturday 09:00–13:00 in the recipient's own time zone, daylight saving included (`SATURDAY_SENDS`). Sunday never sends.
+
+Manual runs: **Actions → LinkForge Autopilot → Run workflow**, on `main` (on any other branch only a dry run runs; nothing is published or alerted from it). The workflow's inputs are `dry_run` (nothing is sent or committed; see OPERATIONS.md before using it, because paid searches still run), `ai_endpoint` (only `https://backlink-command-center.pages.dev/...`; any other host stops the run) and `owner_actions` (set by the dashboard).
+
+## The dashboard
+
+Open `https://backlink-command-center.pages.dev`. The sidebar opens the engine's sections: **Today**, **Prospects & links**, **Sites**, **Best pages**, **Indexation** and **Learning**, each with a live count. The old manual tracker, which only holds records typed into that browser, is folded under "Legacy tools".
+
+Everything on the page comes from the public summary, which carries counts only. Names, addresses, pages and replies come from the vault, which is decrypted in the browser once the vault key (`LINKFORGE_DATA_KEY`) has been pasted on that device ("Unlock"). The key never leaves the device; a bookmark of `https://…pages.dev/#key=YOUR_KEY` unlocks too, because the part after `#` is never sent to a server.
+
+Buttons that change something (▶ Run, ■ Stop, one-tap actions, Settings) need the GitHub control token, pasted once per device under ⚙ Settings, step 1. Without a token the page is read-only; contact-form messages can then only be hidden on that device.
+
+### Today
+
+1. **The status hero** says, from the public summary alone: "Running a cycle now", "Stopped", "The last run failed" (with a link to the run log), "No cycle for N hours", "Working, N problems to fix" or "Working on its own". Its four facts are the last cycle, when pitches next go out (or "Drafts only", "Off", "Stopped", "After the credits reset"), emails sent today against today's cap, and engine health. Its buttons are **▶ Run now**, **■ Stop** and **⚙ Settings**.
+2. **Your to-do**, most important first: alerts that need action, a control-token problem, publishers who said yes with a condition, overdue return links, replies waiting for an answer, contact-form messages to paste (one optional task in all), return links due within 7 days, how to fund discovery (top up DataForSEO or add a Brave key), missing required setup, other alerts, and pages that cannot be indexed. Without the vault key the list shows counts and an Unlock form; with it, each reply, return link and form message is its own card.
+3. **This week**: emails sent, replies, positive replies, links won and exchanges offered against the previous 7 days; 14-day charts of emails per day (first pitches and follow-ups, with the daily cap) and of new prospects with a usable address; all-time totals.
+4. **Prospect pipeline**: how many days of pitches the ready queue holds at the daily cap, how many usable prospects arrive a day, and the last 7 days per source, each tagged free or paid.
+5. **Engine room** (folded): health notes with their fixes, sending and the verification ledger, the outreach funnel, each stage of the last cycle, search spend, and the last run log.
+
+### One-tap actions
+
+While Autopilot is on, each tap starts a cycle that applies it first, right after the vault opens and before any stage (`scripts/autopilot/owner-actions.mjs`). A prospect travels as a 16-hex token keyed with the vault key, so the public run input names nobody; our own site domains travel as they are.
+
+| Button | Where | Action | What the next cycle does |
+| --- | --- | --- | --- |
+| Mark handled | A reply card, or a "said yes, with a condition" card (next to "Open in Gmail" / "Open the draft") | `decided` | Records that you settled it and stops the "waiting for you" reminder. A reply published after the data you were looking at is never settled by that tap. |
+| I placed it | A return-link card (next to "Copy HTML & open your page") | `link_placed` | Checks that page of your site for the return link first; the card then says whether it was found. |
+| Mark sent | A contact-form message (next to "Copy message & open form") | `form_sent` | The publisher counts as contacted from now, and its page is checked for a link like after an email. |
+| Skip | A contact-form message | `form_skip` | Drops the message; a 3-way offer it carried lapses. The publisher stays contacted for 90 days. |
+| Never contact | Prospects & links, on each publisher that can still be contacted | `skip` | The publisher (its domain, parents and subdomains) and every address it published or was written at are never contacted again by any path, never found again by discovery, and its prepared form messages leave the queue. |
+| ❚❚ Pause / ▶ Resume | Sites, on each site | `pause_site` / `resume_site` | A paused site gets no pitch, follow-up, form message, automatic answer, verification credit, paid search or 3-way partner role; its replies and opt-outs are still read. |
+
+Each action carries the time it was tapped, so one replayed from a device that was offline never undoes a newer pause, resume or decision. While Autopilot is stopped, taps are kept on the device (up to 30 days) and go out with the next ▶ Run pressed there, or by themselves once Autopilot is switched on elsewhere (an open page checks every minute); they never switch Autopilot back on. Each device also keeps its unacknowledged taps in a repository secret (`LINKFORGE_OWNER_PENDING_1` to `LINKFORGE_OWNER_PENDING_4`), which every cycle applies once, so a tap is not lost when the page is closed. With four slots, at most four devices can hold unapplied taps at once; once a cycle has applied a slot, the next dashboard that opens deletes it, whichever device wrote it.
+
+### The other sections
+
+- **Prospects & links**: every publisher with its page, address, our page and status (unlocked), the 3-way exchanges with their due dates, the contact-form queue, and the backlinks (counts when locked, each link when unlocked). "Copy vault key" and "Create a new vault key" are here.
+- **Sites**: one row per site: ready, sent, replies, prospects, the page we pitch, and Pause / Resume.
+- **Best pages**: the ranked pages worth promoting, with the reasons, and the internal-link plan.
+- **Indexation**: sitemap URLs that cannot be indexed (404, server error, noindex, wrong canonical), Google's own index status, Search Console performance and Bing submissions.
+- **Learning**: which search patterns, pages and pitch variants earn replies and links.
+
+## Sources, free and paid
+
+| Source | Cost | Needs | Limits |
+| --- | --- | --- | --- |
+| Link neighbourhood: sites that pages we already qualified recommend | Free | nothing | `AUTOPILOT_NEIGHBOR_PAGES` pages a cycle (default 12), two per site |
+| Pages our own articles cite | Free | nothing | only for sites with no email sent and nothing ready yet |
+| Publisher deep-dive: a better page on a publisher rejected only for the page a source found | Free | nothing | 15 publishers and 60 requests a cycle; robots.txt honoured; once per 90 days per publisher |
+| Hacker News stories (Algolia search API) | Free | nothing | 8 searches a cycle; each search repeated after 30 days at the earliest |
+| Second look at qualified pages without an address | Free | nothing | 60 a cycle (fixed), every 60 days or when contact discovery improves |
+| Broken-link building on qualified pages | Free | nothing | dead links re-checked seconds before the email |
+| Google searches for topic, resource and roundup pages; unlinked brand mentions (every 14 days per site) | Paid | DataForSEO | `DATAFORSEO_DAILY_USD` / `DATAFORSEO_MONTHLY_USD` caps; search volume tunes itself between 8 and 40 a cycle |
+| Brave Search, only when DataForSEO cannot run a search | Paid plan with an included monthly credit | `BRAVE_SEARCH_API_KEY` | `BRAVE_MONTHLY_REQUESTS` a month (default 900), paced per day |
+| Competitor link gap: pages that link to a competitor from their content | Paid | DataForSEO Backlinks API | 2 calls a cycle (fixed), up to 200 rows each, within the DataForSEO caps |
+| Page demand: DataForSEO traffic estimates | Paid | DataForSEO | refreshed at most weekly per site, only for sites without Search Console |
+| Search Console demand, URL Inspection and performance | Free | `GSC_SERVICE_ACCOUNT_JSON` | 60 inspections per site per day |
+| Bing URL submission | Free | `BING_WEBMASTER_API_KEY` | once a day per site, within the site's quota |
+| Mailbox verification: Verifalia | Free credits only by default | `VERIFALIA_USERNAME` / `VERIFALIA_PASSWORD` | 25 Standard checks a day (the free plan's daily credits); paid packs only with `VERIFALIA_ALLOW_PAID=YES` |
+| Mailbox verification: Hunter (second opinion and fallback) | Hunter plan | `HUNTER_API_KEY` | `HUNTER_DAILY_LIMIT` a day, default 0 = never called |
+| Pitch writer: Cloudflare Workers AI behind the dashboard | Free on the Workers Free plan | nothing (GitHub identity token) | 10,000 Neurons a day, about 100 pitches; the free plan refuses calls beyond that instead of billing |
+| Pitch writer: Groq or Gemini | Free plans | `GROQ_API_KEY` / `GEMINI_API_KEY` | the provider's free-plan limits |
+| Pitch writer: Claude | Paid | `ANTHROPIC_API_KEY` | takes precedence over every free writer while a key is saved |
+| Gmail: sending, drafts, replies, Sent folder | Free | `GMAIL_ADDRESS` / `GMAIL_APP_PASSWORD` | `OUTREACH_DAILY_LIMIT` a day after the warm-up ramp |
+
+Every discovery source feeds the same qualification, address and send rules; see `RECIPIENT-SAFETY.md`. The writers are tried in this order: Claude when a key is saved; otherwise Groq, Gemini, a custom OpenAI-compatible service, then Workers AI. Output must carry exactly one URL (ours), stay within length and contain no number that is not in the supplied facts; otherwise the template is used and `writer.fallback_reasons` says why.
+
+## Setup
+
+### From the dashboard (about 5 minutes)
+
+1. **⚙ Settings → step 1 → Create control token.** GitHub opens with the name, a 366-day expiry and the permissions pre-filled (Actions and Secrets: read and write). Set **Repository access → Only select repositories → backlink-command-center**, generate it and paste it into the dashboard. It stays in that browser.
+2. **Fill in step 2**: DataForSEO login and API password, Gmail address and app password, your name, a Verifalia login (needed to send anything), and the outreach mode. Press **Save & run now**. Every value is encrypted in the browser with the repository's public key (a libsodium sealed box) and stored as a GitHub Actions secret; nobody can read it back. Settings travel together as one encrypted secret, `LINKFORGE_SETTINGS`.
+3. **The vault key**: when no key exists yet, use **Create a new vault key** (Prospects & links). It is saved on GitHub and in that browser; "Copy vault key" moves it to other devices.
+
+The Settings panel shows a setup checklist: what is done, what is needed, and what each optional item unlocks. Without any secrets the engine still crawls, ranks pages and builds the internal-link plan; each credential unlocks the next stage.
+
+### From a terminal
+
+```bash
+npm ci
+gh auth login             # once, if the GitHub CLI is not signed in
+npm run autopilot:setup   # scripts/autopilot/setup.mjs
 ```
 
-The setup script stores everything as **encrypted GitHub Actions secrets** (values are piped to `gh`, never written to disk) and starts the first run. It asks for:
+The script creates `LINKFORGE_DATA_KEY` when none exists (and saves it to `.linkforge/autopilot-unlock-key.txt`, which git ignores), asks for the credentials and stores them as secrets (values go to `gh` on stdin, never to disk), then starts the first run. It stores your name, the outreach mode, the daily limit and the mailbox checks per day as **repository variables** (`SENDER_NAME`, `OUTREACH_MODE`, `OUTREACH_DAILY_LIMIT`, `EMAIL_VERIFY_DAILY_LIMIT`, `EMAIL_VERIFICATION_ENABLED`). Those work, but the dashboard cannot list variables with its token, so ⚙ Settings shows your name as missing until you save the Settings form once; from then on the saved Settings take precedence over those variables.
 
-| Secret / variable | Needed for | Where to get it |
-| --- | --- | --- |
-| `LINKFORGE_DATA_KEY` | Encrypting prospects & outreach history (repo is public) | Generated automatically; saved to `.linkforge/autopilot-unlock-key.txt` |
-| `DATAFORSEO_LOGIN` / `DATAFORSEO_PASSWORD` | Google prospect searches, page-traffic estimates | DataForSEO dashboard → API Access |
-| `GMAIL_ADDRESS` / `GMAIL_APP_PASSWORD` | Drafts, sending, reply & bounce detection | myaccount.google.com/apppasswords (2-Step Verification required) |
-| `SENDER_NAME` (variable) | Signing pitches | Your own name, e.g. "Alex Papas" (a person, not a site name). Per-site sign-offs go in `SENDER_NAMES` (one `domain = Name` per line) |
-| `OUTREACH_MODE` (variable) | `draft` (default) or `send` for hands-free | — |
-| `VERIFALIA_USERNAME` / `VERIFALIA_PASSWORD` + mailbox checks per day | **Required to send anything.** Every inbox gets a fresh positive mailbox verification before an email goes out | verifalia.com free plan: 25 credits **every day** (Standard quality = 1 credit, so about 24 checks/day by default). Only free credits are used unless `VERIFALIA_ALLOW_PAID=YES`. Set on the dashboard (⚙ Settings); a daily limit above 0 is the opt-in |
-| `HUNTER_API_KEY` *(optional)* | Second-opinion and fallback verifier, only within its own `HUNTER_DAILY_LIMIT` (default 0 = never called) | hunter.io → API keys |
-| `ANTHROPIC_API_KEY` *(optional)* | Unique, page-specific pitches written by Claude | console.anthropic.com |
-| `GROQ_API_KEY` or `GEMINI_API_KEY` *(optional)* | Free AI-written pitches when no Anthropic key is set | console.groq.com/keys or aistudio.google.com/apikey |
-| `GSC_SERVICE_ACCOUNT_JSON` *(optional)* | Exact impressions/positions → striking-distance targeting | Google Cloud service account with Search Console access |
-| `BRAVE_SEARCH_API_KEY` *(optional)* | Fallback search when DataForSEO cannot run one (balance or cap used up) | brave.com/search/api |
-| `BING_WEBMASTER_API_KEY` *(optional)* | Daily submission of new, changed and Google-ignored pages to Bing (Bing also feeds Copilot, DuckDuckGo, Yahoo and ChatGPT search) | Bing Webmaster Tools → Settings → API access. Sites must be added/verified in Bing (import from Search Console works) |
-| `SENDER_POSTAL_ADDRESS` *(optional)* | CAN-SPAM footer | — |
-| `LINK_EXCHANGE`, `EXCHANGE_PER_SITE_MONTH`, `SATURDAY_SENDS`, `LIST_UNSUBSCRIBE_HEADER`, `FORM_QUEUE_DAILY` (settings) | 3-way exchange (`abc` default, `off`), offers per partner site a month (default 6), Saturday-morning sending (default on), the bulk-mail header (default off), contact-form messages prepared a day (default 5) | Dashboard ⚙ Settings |
+## Configuration reference
 
-You can also add them by hand under **GitHub → Settings → Secrets and variables → Actions**. The dashboard's Autopilot page shows exactly which ones are still missing.
+Where a value comes from, highest precedence first (`loadConfig()` in `scripts/autopilot/run.mjs`):
 
-Without any secrets the engine still runs: it crawls, ranks the best URLs and produces the internal-link plan. Each connected credential unlocks the next stage.
+1. **`OUTREACH_HOLD=YES`** (repository variable) is the emergency brake. The workflow then forces the outreach mode to `off` before the cycle starts, whatever else is set.
+2. **⚙ Settings** (the `LINKFORGE_SETTINGS` secret) for the keys marked ⚙ Settings below. A variable of the same name is ignored once a value is saved there, and nothing warns you that it is. Credentials, spend caps, paid verification and the `AUTOPILOT_*` sizes can never come from it.
+3. **Repository secrets and variables**, as the workflow's "Run Autopilot cycle" step passes them. A value the workflow does not pass has no effect, however it is set in GitHub.
+4. **The defaults below.** An empty or unreadable value falls back to the default, and every number is clamped to its range.
 
-## Dashboard
+Mailbox verification has its own default: saving a Verifalia login is the opt-in, at 25 checks a day on free credits only, unless the owner said otherwise in ⚙ Settings or with the variables: `EMAIL_VERIFICATION_ENABLED` `YES` or `NO` decides (`YES` without a daily limit: 25), and a daily limit on its own decides too (0 turns verification, and so sending, off). An empty variable counts as unset, and a field emptied in ⚙ Settings goes back to this default. With `VERIFALIA_ALLOW_PAID=YES` there is no default: verification runs only with an explicit daily limit.
 
-Open your Pages URL (for example `https://backlink-command-center.pages.dev`). **Autopilot** is the first view: last/next run, setup checklist, funnel, best URLs with reasons, internal-link plan, verified backlinks and stage health.
+Secrets and variables live under **GitHub → Settings → Secrets and variables → Actions**.
 
-Prospect details (emails, conversations) are decrypted **in your browser** after you paste `LINKFORGE_DATA_KEY` once. You can also bookmark `https://…pages.dev/#key=YOUR_KEY`; the part after `#` is never sent to a server.
+| Name | Set where | Default | Range or values | What it does |
+| --- | --- | --- | --- | --- |
+| `LINKFORGE_DATA_KEY` | Secret · written by the dashboard ("Create a new vault key") or the setup script | none | at least 16 characters | The vault key. Without it the private stages (prospects, mail, link checks) are skipped. |
+| `LINKFORGE_VAULT_RESET_AT` | Secret · written by "Create a new vault key" (a variable also works) | none | ISO time | A vault that the saved key cannot open and that was sealed before this time is replaced by a fresh vault, which holds sending until the mailbox is read back. |
+| `LINKFORGE_SETTINGS` | Secret · written by the dashboard's Settings form | none | JSON | Carries the ⚙ Settings values below. |
+| `LINKFORGE_OWNER_PENDING_1`, `LINKFORGE_OWNER_PENDING_2`, `LINKFORGE_OWNER_PENDING_3`, `LINKFORGE_OWNER_PENDING_4` | Secret · written by the dashboard, one per device | none | keyed tokens and our own domains | One-tap actions no cycle has acknowledged yet; each cycle applies each list once. |
+| `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` | Secret · saved by the dashboard | none | API login and API password | Paid Google searches, link gap and traffic estimates. |
+| `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` | Secret · saved by the dashboard | none | 16-letter app password (2-Step Verification on) | Sending, drafts, replies, bounces and the Sent-folder check. |
+| `VERIFALIA_USERNAME`, `VERIFALIA_PASSWORD` | Secret · saved by the dashboard | none | a dedicated Verifalia user without two-factor login | The mailbox verifier. Nothing can be sent without a verifier. |
+| `HUNTER_API_KEY` | Secret · saved by the dashboard | none | a real key (Hunter's public test key is ignored) | Second-opinion and fallback verifier, only within `HUNTER_DAILY_LIMIT`. |
+| `ANTHROPIC_API_KEY` | Secret · saved by the dashboard | none | | Claude writes each pitch (paid; takes precedence over the free writers). |
+| `GROQ_API_KEY`, `GEMINI_API_KEY` | Secret · saved by the dashboard | none | | Free AI pitch writers (Groq first when both are saved). |
+| `GSC_SERVICE_ACCOUNT_JSON` | Secret · saved by the dashboard | none | the whole service-account JSON key | Search Console demand, URL Inspection and performance. Add its `client_email` as a user on each property. |
+| `BING_WEBMASTER_API_KEY` | Secret · saved by the dashboard | none | | Daily Bing URL submission. |
+| `BRAVE_SEARCH_API_KEY` | Secret · saved by the dashboard | none | | Fallback search when DataForSEO cannot run one. |
+| `LINKFORGE_AI_KEY` | Secret · by hand | none | | With `LINKFORGE_AI_BASE_URL` and `LINKFORGE_AI_MODEL`: any other OpenAI-compatible writer. All three are needed. |
+| `SENDER_NAME` | ⚙ Settings or variable | none | a person's name | Signs every email. Required: without it the outreach stage does not run. |
+| `SENDER_NAMES` | ⚙ Settings | none | one `domain = Name` per line | A sign-off per site; other sites use `SENDER_NAME`. |
+| `SENDER_POSTAL_ADDRESS` | ⚙ Settings or secret | none | a P.O. box or mailbox service works | The postal footer commercial-email rules expect. |
+| `OUTREACH_MODE` | ⚙ Settings or variable | `draft` with Gmail connected, else `off` | `off`, `draft`, `send` | `send` emails hands-free; `draft` writes pitches into Gmail Drafts; `off` is research only. The variable is ignored once ⚙ Settings are saved; the brake that always wins is `OUTREACH_HOLD`. |
+| `OUTREACH_HOLD` | Variable | not set | `YES` | Emergency brake: no pitch, follow-up, automatic answer, form message or verification credit; research, reply reading and link checks continue. |
+| `OUTREACH_DAILY_LIMIT` | ⚙ Settings or variable | `12` | 0–100 | New emails a day (pitches and follow-ups together). The warm-up ramp starts at 5 a day, adds 2 a day, and starts again at 5 after a week without sending. |
+| `REPLY_MODE` | ⚙ Settings | `draft` | `off`, `draft`, `send` | `draft` writes an answer to each reply into Gmail Drafts; `send` may answer a plain yes automatically; `off` only alerts you (and also stops the `EXCHANGE_REPLIES` answers). |
+| `EMAIL_VERIFY_DAILY_LIMIT` | ⚙ Settings or variable | `25` once a Verifalia login is saved | 0–100 | Mailbox checks a day, never more than Verifalia's live free credits (unless paid credits are allowed). 0 turns verification and sending off, in ⚙ Settings or as a variable (the setup script's answer 0 included). |
+| `EMAIL_VERIFICATION_ENABLED` | ⚙ Settings (derived from the daily limit) or variable | on once a Verifalia login is saved | `YES`, `NO` | The verification opt-in. The Settings form sets it from the daily limit; the setup script writes the variable. `NO` turns verification and sending off. |
+| `HUNTER_DAILY_LIMIT` | ⚙ Settings | `0` | 0–50 | Hunter's own daily budget; 0 means Hunter is never called. |
+| `VERIFALIA_QUALITY` | Variable | `Standard` | `Standard` (1 credit), `High` (2), `Extreme` (4) | Verifalia result quality; a higher one halves or quarters the daily checks. |
+| `VERIFALIA_ALLOW_PAID` | Variable | not set: free credits only | `YES` | Lets send-time checks use purchased Verifalia credit packs. Screening never does. |
+| `OUTREACH_DACH` | ⚙ Settings | `NO` | `YES`, `NO` | Germany, Austria and Switzerland need prior consent: held unless you opt in. |
+| `LINK_EXCHANGE` | ⚙ Settings | `abc` | `abc`, `off` | The owner-approved 3-way exchange offer; `off` asks for the link only. |
+| `EXCHANGE_REPLIES` | ⚙ Settings | `send` | `send`, `draft`, `off` | Answers that make the 3-way offer: to a fee request (no fee, the exchange instead), to a link-back request, and the confirmation of a plain yes. `send` lets them go out by themselves under every recipient gate, even with `REPLY_MODE=draft`; `draft` saves them in Gmail Drafts; `off` leaves fee requests to you. |
+| `EXCHANGE_PER_SITE_MONTH` | ⚙ Settings | `6` | 0–20 | Exchange offers per partner site per month (and 2 per partner page, fixed). |
+| `LIST_UNSUBSCRIBE_HEADER` | ⚙ Settings | `off` | `off`, `on` | The bulk-mail header. Every email says in plain words that one reply stops all email either way. |
+| `SATURDAY_SENDS` | ⚙ Settings | on | `NO` turns it off | Saturday 09:00–13:00 in the recipient's time zone is a send window. |
+| `FORM_QUEUE_DAILY` | ⚙ Settings | `5` | 0–20 | Contact-form messages prepared a day for you to paste. |
+| `FORM_QUEUE_BACKLOG` | ⚙ Settings | twice `FORM_QUEUE_DAILY` | 1–40 | The most prepared messages that may wait unpasted; none is prepared while that many wait. |
+| `FOLLOWUP_DAYS` | Variable | `6` | 2–30 | Days after the first email before the one follow-up. |
+| `FOLLOWUP_MAX_DAYS` | Variable | `21` | 1–90, and never less than `FOLLOWUP_DAYS` + 7 | No follow-up goes out later than this after the first email. |
+| `DATAFORSEO_DAILY_USD` | Variable | `0.50` USD | 0 or more | Hard daily cap on DataForSEO spend (provider-reported cost ledger). |
+| `DATAFORSEO_MONTHLY_USD` | Variable | `10` USD | 0 or more | Hard monthly cap on DataForSEO spend. |
+| `BRAVE_MONTHLY_REQUESTS` | Variable | `900` | 0 or more | Brave requests a month, paced per day. |
+| `AUTOPILOT_NEIGHBOR_PAGES` | Variable | `12` | 0–40 | Qualified pages mined for the link neighbourhood each cycle. |
+| `AUTOPILOT_MIN_HOURS` | Variable | `5` hours | | When a cron backup slot starts a cycle outside the busy hours. |
+| `AUTOPILOT_LINKGAP_CALLS` | Fixed (the workflow does not pass it) | `2` | 0–4 | Link-gap calls a cycle. Read by `run.mjs` for local runs and tests; changing it in production means adding it to the workflow. |
+| `AUTOPILOT_SECOND_LOOK` | Fixed (the workflow does not pass it) | `60` | 0–200 | Second-look fetches a cycle, as above. |
+| `AUTOPILOT_PREVERIFY` | Fixed (the workflow does not pass it) | `10` | 0–50 | Verification credits pre-verification may spend in one cycle, as above. |
+| `AUTOPILOT_DRY_RUN` | Set by the workflow from the dry run input | off | `1` | Nothing is sent or committed (see OPERATIONS.md: paid searches still run). |
+| `LINKFORGE_AI_WRITER` | Variable | on | `off` | Turns off the free and custom writers (Workers AI, Groq, Gemini, custom). A saved Anthropic key is still used. |
+| `LINKFORGE_AI_ENDPOINT` | Variable (the `ai_endpoint` run input overrides it) | `https://backlink-command-center.pages.dev/api/ai/v1` | an https URL | The Workers AI writer endpoint, called with the run's GitHub identity token. |
+| `LINKFORGE_CLOUDFLARE_MODEL`, `LINKFORGE_GROQ_MODEL`, `LINKFORGE_GEMINI_MODEL` | Variable | picked from the provider's live model list | a model id | Pins a model for that writer. |
+| `LINKFORGE_AI_BASE_URL`, `LINKFORGE_AI_MODEL` | Variable | none | an https URL; a model id | The custom OpenAI-compatible writer, with `LINKFORGE_AI_KEY`. |
+| `LINKFORGE_CLAUDE_MODEL` | Variable | `claude-opus-5-5` | a model id | The Claude model, when an Anthropic key is saved. |
+| `LINKFORGE_ALERT_MENTION` | Variable | none | a GitHub login | @mentioned when an alert issue opens. |
+| `LINKFORGE_REPO` | `wrangler.toml` | `douphealth/backlink-command-center` | owner/name | The only repository whose Autopilot workflow may call the dashboard's AI writer. |
 
-Run a cycle on demand: **Actions → LinkForge Autopilot → Run workflow** (tick *dry run* to preview without sending or committing).
+## Guardrails
 
-## Guardrails (built in, not optional)
+- **Recipients**: a literally published, first-party address (never a guessed or generated one), with a positive mailbox verification under 24 hours old before every first pitch and follow-up. Catch-all and unknown never pass. Suppressions and opt-outs are honoured; one publisher (a domain, its parents and subdomains) is contacted at most once per 90 days; nobody is emailed twice; contact forms are never submitted automatically. The full list, with the code and tests behind each rule, is in `RECIPIENT-SAFETY.md`.
+- **Spend**: DataForSEO stays within `DATAFORSEO_DAILY_USD` and `DATAFORSEO_MONTHLY_USD`, with the provider-reported cost of every call in a ledger; an empty balance pauses paid search for that cycle only. Verifalia uses free credits only unless `VERIFALIA_ALLOW_PAID=YES`; Hunter is called only within its own daily budget (0 by default); Brave stays within `BRAVE_MONTHLY_REQUESTS`. Spending on the same DataForSEO account by other tools is measured and reported.
+- **Deliverability**: plain-text mail, 15–45 s apart, the warm-up ramp, at most 2 first emails a day per pitched page, no bulk-mail header by default.
+- **Honesty**: pitches state only facts from the crawled page; no email claims a link is already placed, invents traffic or authority figures, calls a 3-way partner site independent, or promises anything Autopilot cannot track. A backlink counts only when the link is found on the live page. No fee is ever paid or agreed by Autopilot: the first fee request in a conversation gets the owner's standing no-fee 3-way answer (`EXCHANGE_REPLIES=send`, the default, automatically under every recipient gate); a second fee request, one in a conversation you answered or settled yourself, one whose publisher rules out swaps, one with no related page to offer, and every other paid offer go to you.
+- **Privacy**: the public summary, the run logs, the workflow inputs and the alert issues carry counts only: no prospect addresses, domains, page URLs or names. The summary is checked for email addresses twice before it is published. See `SECURITY.md`.
 
-- **Spend:** DataForSEO daily/monthly caps (`DATAFORSEO_DAILY_USD`, default $0.50; `DATAFORSEO_MONTHLY_USD`, default $10), provider-reported cost ledger, endpoints the account can't access are parked for 7 days.
-- **Deliverability:** every recipient is a literally published first-party editorial address with a positive mailbox verification under 24 h old (see `RECIPIENT-SAFETY.md`); warm-up ramp (5/day, +2/day, restarting at 5/day after a week without sending) up to `OUTREACH_DAILY_LIMIT` (default 12), 15–45 s spacing, plain-text mail. No `List-Unsubscribe` header by default, since it marks one-to-one mail as bulk; `LIST_UNSUBSCRIBE_HEADER=on` adds it back (a mailto whose subject carries the email's own id, so a client-button opt-out still matches).
-- **Respect:** one contact per publisher per 90 days (a domain, its parent and its subdomains are one publisher; a prepared contact-form message counts), one follow-up only, follow-ups stop on any reply. Every pitch and follow-up ends with one plain sentence on how to stop all email (for example "If it's not a fit, just say so and I won't follow up.", replacing the old P.S. 'reply "no"' line); an opt-out reply ("no", "not a fit", "please stop", "unsubscribe") suppresses the domain permanently and declines any open exchange offer. A bounce suppresses the address and stops; nobody else at that publisher is tried automatically.
-- **Honesty:** pitches only state facts from the crawled asset; Claude output is rejected if it adds URLs, placeholders or runs long. A backlink counts only when the anchor is found on the live page. No email claims a link is already placed, invents traffic or authority figures for our sites, implies that an exchange partner site is independent of us, or promises anything Autopilot cannot track; paid offers always go to the owner.
-- **Privacy:** the public summary is checked in CI to contain no email addresses; private state is AES-256-GCM (PBKDF2-SHA256, 210k iterations).
+## What needs the owner
+
+Autopilot does the rest by itself. These need you:
+
+- **Accounts and keys**: the GitHub control token (renewed yearly; it expires after 366 days), a Gmail app password, a Verifalia user, and optionally DataForSEO, Search Console, Bing, Brave, Hunter and AI keys. How to rotate each is in `OPERATIONS.md`.
+- **Decisions in replies**: a publisher who said yes with a condition (a fee, a guest post, a link back from a site we did not offer). Autopilot never agrees to terms by itself.
+- **Sending drafts**: answers in Gmail Drafts (with `REPLY_MODE=draft`) and every pitch in `draft` mode.
+- **Contact forms**: pasting the prepared messages, which Autopilot never submits.
+- **Return links**: placing the link you promised in a 3-way exchange, on the page of your other site that the card names.
+- **Funding**: DataForSEO top-ups within the caps, a Brave key, a larger verification budget, paid Verifalia credits (`VERIFALIA_ALLOW_PAID`), Hunter's budget, and emailing DACH publishers (`OUTREACH_DACH`) are your decisions.
+- **Your sites**: fixing a failing site or unindexable pages, and listing each site's best tools, data and guides under `assets` in `functions/_lib/sites.js`.
+- **Alerts**: each `linkforge-alert` GitHub issue says what to do (OPERATIONS.md, "Alerts").
 
 ## How "best URL" is decided
 
-`promotion = 0.55 × linkability + 0.45 × demand` (linkability alone when no demand data), plus a bonus for flagship assets and under-linked pages.
+`promotion = 0.55 × linkability + 0.45 × demand` (linkability alone when there is no demand data), plus a bonus for flagship assets and under-linked pages.
 
-- **Linkability:** page type (tool, methodology, data, comparison, guide), depth, structure, tables, embedded tools/quizzes, authoritative citations, rich schema, freshness. Thin pages are penalised, and templated siblings (e.g. `/compare/x-vs-y`) are capped at two per template.
+- **Linkability:** page type (tool, methodology, data, comparison, guide), depth, structure, tables, embedded tools and quizzes, authoritative citations, rich schema, freshness. Thin pages are penalised, and templated siblings (such as `/compare/x-vs-y`) are capped at two per template.
 - **Demand:** Search Console impressions with a striking-distance bonus (positions 4–20), or DataForSEO estimated traffic and keyword counts.
+
+Only link-worthy pages are pitched (`scripts/autopilot/assets.mjs`): flagship pages (`assets` in `functions/_lib/sites.js`), free tools, original methods or data, and in-depth guides. Pages Google cannot index as themselves are never promoted or pitched until fixed.
+
+## One Cloudflare deployment
+
+The dashboard is a Git-connected Cloudflare Pages project. Autopilot runs in GitHub Actions and publishes by committing, which redeploys Pages about half a minute after each cycle. There is no D1 database, Access application, Worker, server or administrator password to set up.
+
+- **Pages build settings**: production branch `main`, framework None, root `/`, build command `npm run build`, output directory `public`.
+- **`wrangler.toml`** at the repository root is the Pages project's own configuration and the source of truth for its bindings and plain variables: the Workers AI binding (`AI`) for the free pitch writer, and `LINKFORGE_REPO`. Bindings and variables can no longer be edited in the Cloudflare dashboard once it is deployed. Never add a `wrangler.jsonc` (CI checks that none exists).
+- **Functions**: `functions/api/[[path]].js` answers every `/api/*` route with JSON, never the HTML page (`public/_routes.json` limits Functions to `/api/*`). `functions/api/ai/v1/` is the AI writer.
+- **Check a deployment**: `/api/setup` returns JSON with `mode: browser_workspace`. `/api/ai/v1/models` without a token answers 401 with `service.ai_bound: true` when the Workers AI binding is in place.
+- **The earlier Worker was removed**: the single-Worker + D1 backend was never deployed from this repository and was removed in December 2026. If a `linkforge-command-center` Worker or a `linkforge-db` D1 database exists in your Cloudflare account from a manual deploy, delete both under Workers & Pages: that Worker's hourly cron had its own DataForSEO path outside Autopilot's caps.
+
+The legacy manual tracker under "Legacy tools" stores its records in that browser's IndexedDB, tied to the browser profile and the Pages hostname. Export a backup before clearing site data or moving to another domain.
 
 ## Development
 
 ```bash
-npm test                # 200 tests: Pages routing, legacy Worker, Autopilot engine (mocked network, SMTP/IMAP fakes)
-npm run build
-npm run autopilot:dry   # full cycle locally, nothing sent or written
+npm ci
+npm test                # Pages Functions, the workflows' shape, the dashboard and the engine (network, SMTP and IMAP are faked); about a minute
+npm run build           # Pages assets plus syntax checks
+npm run autopilot:dry   # a whole cycle locally: nothing is sent, and only .autopilot-cache is written
+python3 -m unittest discover -s tests/gsc -p 'test_*.py'   # the standalone Python GSC script
 ```
 
-Engine code is in `scripts/autopilot/` (`run.mjs` orchestrates; `crawl`, `score`, `indexation`, `demand`, `prospect`, `broken`, `pitch`, `mail`, `outreach`, `replies`, `exchange`, `forms`, `recipient-policy`, `dataforseo`, `vault`). The workflow is in `.github/workflows/autopilot.yml`.
+The engine is `scripts/autopilot/`:
 
-## Legacy optional Worker
+- Orchestration: `run` (the cycle and the public summary), `waker` (when the next cycle starts), `setup` (terminal setup), `notify` (alert issues).
+- Pages and ranking: `crawl`, `score`, `assets`, `indexation`, `demand`, `searchconsole`, `bing`, `html-blocks`, `article`, `util`.
+- Discovery: `prospect`, `deepdive`, `hn`, `search`, `dataforseo`, `serp-unwrap`, `broken`, `learn`.
+- Recipients and mail: `recipient-policy`, `outreach`, `mail`, `pitch`, `replies`, `forms`, `exchange`, `rebuild`.
+- State and control: `vault`, `owner-actions`, `health`.
 
-The earlier single-Worker + D1 backend (`src/`, `functions/_lib/`, `worker.wrangler.jsonc`, `npm run deploy`) still builds and is still tested, but Autopilot does not need it. See `DEPLOYMENT.md`, `SECURITY.md` and `OPERATIONS.md`.
+The Pages Functions and shared configuration are in `functions/` (`_lib/sites.js`, `_lib/ai-writer.js`, `_lib/actions-oidc.js`, `_lib/gsc.js` with `_lib/db.js`), the dashboard in `public/` (`autopilot-view.js`, `github-control.js`, `sealed-box.js`, `app.js`), and the workflows in `.github/workflows/` (`autopilot.yml`, `autopilot-waker.yml`, `ci.yml`).

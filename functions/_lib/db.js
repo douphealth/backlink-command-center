@@ -1,5 +1,6 @@
-/* One Cloudflare D1 database shared by Pages Functions and the scheduled Worker.
- * No fake seed activity and no runtime provider credentials in this module.
+/* D1 helpers from the removed single-Worker backend. Kept only because functions/_lib/gsc.js imports them, and
+ * Autopilot uses gsc.js (getToken, in scripts/autopilot/demand.mjs and searchconsole.mjs). Nothing binds a D1
+ * database any more. No fake seed activity and no runtime provider credentials in this module.
  */
 export const CONTROL_DEFAULTS = Object.freeze({research_paused:false, outreach_paused:true, dataforseo_paused:true});
 export const ACTIONS = Object.freeze({

@@ -2,11 +2,19 @@
 import {createHash} from 'node:crypto';
 import {Resolver} from 'node:dns/promises';
 import {stripComments,blocks,replaceBlocks} from './html-blocks.mjs';
-import {dropTags} from './util.mjs';
+import {dropTags,spellOut,hasSpelled,SPELLED_PROSE} from './util.mjs';
 // v2 (Nov 2026): the gate reads what discovery reads (Cloudflare-protected links, schema.org email, contact.html/contactus/
 // our-team/meet-the-team/masthead pages) and takes an address's context from the page text a reader sees. Bumping it
 // re-screens retired prospects for free and makes older mailbox proofs re-verify under the current rules.
 export const POLICY_VERSION=2;
+/**
+ * The address parser's own version (screen_v on a prospect): bumped when the parser reads more published addresses without any
+ * rule changing, so retired prospects are re-screened for free (outreach.mjs screenQueue) while live mailbox proofs, which carry
+ * POLICY_VERSION, stay valid and no verification credit is spent again. Always >= POLICY_VERSION.
+ * v3 (Dec 2026): contact pages named /contacts/, /contact-form/, /contact-page/, /contact-info/, /say-hello/, and addresses
+ * written out as "name (at) site (dot) com" ([at], {at}) on the publisher's own host.
+ */
+export const PARSER_VERSION=3;
 const DAY=86400000;
 const HREF=/href=["']([^"']+)["']/gi;
 // Addresses in publisher text, exactly as /[local]+@[a-z0-9.-]+\.[a-z]{2,63}/gi finds them, in linear time. That regex retried
@@ -56,7 +64,7 @@ const denied=t=>DENIED.test(String(t||'').replace(/[\u2018\u2019]|&rsquo;|&lsquo
 // contact/about page, only when no editorial or named-author address exists, and only after a
 // Deliverable mailbox check (catch-all never). Sales/support/privacy etc. stay excluded via BAD_LOCAL.
 /** The publisher's own contact/about pages, including the names indie blogs use (/contact-me, /about-me, /work-with-me). */
-export const CONTACT_PAGE=/\/(?:contact(?:[-_]?us|-me)?|about(?:[-_]?us|-me)?|work-with-me|get-in-touch|editorial(?:-team)?|editors|team|our-team|meet-the-team|the-team|masthead|write-for-us|contribute)(?:\.(?:html?|php|aspx?))?(?:\/|$)/i;
+export const CONTACT_PAGE=/\/(?:contact(?:s|[-_]?(?:us|me|form|page|info))?|about(?:[-_]?us|-me)?|work-with-me|get-in-touch|say-hello|editorial(?:-team)?|editors|team|our-team|meet-the-team|the-team|masthead|write-for-us|contribute)(?:\.(?:html?|php|aspx?))?(?:\/|$)/i;
 /**
  * What kind of first-party page a URL is, for the address rules. One definition for the send gate and contact discovery:
  * 'author' (an author's own profile page), 'contact' (contact, about, team and masthead pages) or 'page' (anything else).
@@ -65,8 +73,7 @@ export function pageKind(url){
   let path='';try{path=new URL(url).pathname}catch{return 'page'}
   return /\/(?:author|authors|writers?|contributors?)\/[^/]+/i.test(path)?'author':CONTACT_PAGE.test(path)?'contact':'page';
 }
-const GENERIC_INBOX=/^(?:hello|hi|contact|info|team|mail|office|enquiries|enquiry|inquiries)$/;
-const FREEMAIL=/^(?:gmail|outlook|hotmail|yahoo|protonmail|proton|icloud)\.(?:com|me)$/;
+export const GENERIC_INBOX=/^(?:hello|hi|contact|info|team|mail|office|enquiries|enquiry|inquiries)$/;
 const decode=s=>String(s||'').replace(/&#x([0-9a-f]+);/gi,(_,v)=>String.fromCodePoint(Math.min(0x10ffff,parseInt(v,16))))
  .replace(/&#([0-9]+);/g,(_,v)=>String.fromCodePoint(Math.min(0x10ffff,Number(v))))
  .replace(/&commat;/gi,'@').replace(/&period;/gi,'.').replace(/&amp;/gi,'&').replace(/&quot;/gi,'"').replace(/&nbsp;/gi,' ');
@@ -114,16 +121,19 @@ const CF_LINK=/href\s*=\s*["'][^"']*\/cdn-cgi\/l\/email-protection#([0-9a-f]+)["
 export function extractEditorialCandidates(html,url,{domain,author='',source='page',now=Date.now()}={}){
   if(!samePublisher(url,domain))return [];
   const found=new Map();
-  const add=(email,context,method,{ownDomain=false}={})=>{
+  // Only an address on the publisher's own host is ever a candidate (RECIPIENT-SAFETY rules 1 and 2): free-webmail and third-party
+  // addresses are never used, whatever the page or the words around them say. A "useful contacts" directory (/contacts/) lists
+  // other organisations' editors with "editor" next to their webmail address: none of them is this publisher (R4R1-S2).
+  const add=(email,context,method)=>{
     const e=normalizeEmail(email);if(!e)return;
     const [local,d]=e.split('@');if(BAD_LOCAL.test(local)||PLACEHOLDER.test(d)||/\.(png|jpg|gif|svg|webp)$/.test(d))return;
-    if(host(d)!==host(domain)&&(ownDomain||!FREEMAIL.test(d)))return;if(denied(context))return;
+    if(host(d)!==host(domain))return;if(denied(context))return;
     const names=author.toLowerCase().split(/[^a-z]+/).filter(x=>x.length>=3),named=names.length>=2&&names.every(x=>local.includes(x));
     const purpose=PURPOSE.test(context),official=source==='contact'||source==='author';let rank=0,role='';
     if(named&&(purpose||source==='author'||/\b(?:author|writer)\b/i.test(context))){rank=100;role='named_author'}
     else if(EDITOR.test(local)&&purpose){rank=official?95:85;role='editorial'}
     else if(official&&purpose){rank=70;role='published_editorial_route'}
-    else if(source==='contact'&&GENERIC_INBOX.test(local)&&host(d)===host(domain)){rank=60;role='contact_page_inbox'}
+    else if(source==='contact'&&GENERIC_INBOX.test(local)){rank=60;role='contact_page_inbox'}
     if(!rank)return;
     const c={email:e,rank,role,source:url,source_type:source,method,observed_at:new Date(now).toISOString(),context:context.slice(0,300)};
     if(!found.has(e)||found.get(e).rank<rank)found.set(e,c);
@@ -135,17 +145,23 @@ export function extractEditorialCandidates(html,url,{domain,author='',source='pa
   let marked=replaceBlocks(cleanPublisherHtml(html).replace(/\u0001/g,' '),{names:['a'],attr:CF_LINK},b=>{const e=decodeCloudflare(capture(CF_LINK,b.attrs)?.[1]);return e?mark(e,'cloudflare_published',e):' '});
   marked=replaceBlocks(marked,{attr:CF_DATA},b=>{const e=decodeCloudflare(capture(CF_DATA,b.attrs)?.[1]);return e?mark(e,'cloudflare_published',e):' '});
   marked=replaceBlocks(marked,{names:['a'],attr:MAILTO},b=>{let e;try{e=decodeURIComponent(decode(capture(MAILTO,b.attrs)[1]).split('?')[0])}catch{return ' '}return mark(e,'mailto',b.inner)});
-  const text=plain(marked).replace(/\s*\[at\]\s*/gi,'@').replace(/\s*\[dot\]\s*/gi,'.');
+  const text=plain(marked);
   // A contact, about, team or write-for-us page that asks not to be pitched anywhere on it: no address from that page is used.
   if(source==='contact'&&denied(text.replace(/\u0001\d+\u0001/g,' ')))return [];
   const shown=s=>s.replace(/\u0001(\d+)\u0001/g,(_,n)=>marks[n]?.e||' ');
   for(const m of text.matchAll(/\u0001(\d+)\u0001/g)){const k=marks[m[1]];if(k)add(k.e,shown(text.slice(Math.max(0,m.index-180),m.index+m[0].length+180)),k.method)}
   // A protected address whose element could not be delimited (broken markup) is still read, with the text around it as context.
   for(const m of marked.matchAll(/data-cfemail\s*=\s*["']([0-9a-f]+)["']/gi)){const e=decodeCloudflare(m[1]);if(e)add(e,plain(marked.slice(Math.max(0,m.index-600),m.index+600)).replace(/\u0001\d+\u0001/g,' '),'cloudflare_published')}
-  const visible=text.replace(/\u0001\d+\u0001/g,' ');
-  for(const m of VISIBLE_EMAIL(visible))add(m[0],visible.slice(Math.max(0,m.index-180),m.index+m[0].length+180),'visible_text');
+  const visible=text.replace(/\u0001\d+\u0001/g,' '),literal=new Set();
+  for(const m of VISIBLE_EMAIL(visible)){literal.add(m[0].toLowerCase());add(m[0],visible.slice(Math.max(0,m.index-180),m.index+m[0].length+180),'visible_text')}
+  // An address the publisher wrote out ("hello (at) site (dot) com", [at]/{at}, (dot)/[dot]/{dot}) is its published address too.
+  // Only those delimited forms are read (never a bare " at "/" dot " in prose, nor "find us (at) site (dot) com"), and only a
+  // result on the publisher's own host is kept: decoding never yields a third-party or webmail address. Linear (util.mjs spellOut).
+  if(hasSpelled(visible)){const spelled=spellOut(visible);
+    for(const m of VISIBLE_EMAIL(spelled)){const e=m[0].toLowerCase();if(literal.has(e)||SPELLED_PROSE.test(e.split('@')[0]))continue;
+      add(m[0],spelled.slice(Math.max(0,m.index-180),m.index+m[0].length+180),'written_out')}}
   // Structured data counts only for the publisher's own domain, and never on a page that asks not to be pitched.
-  if(!denied(visible))for(const x of structuredEmails(html,domain))add(x.email,x.context,'structured_data',{ownDomain:true});
+  if(!denied(visible))for(const x of structuredEmails(html,domain))add(x.email,x.context,'structured_data');
   return [...found.values()].sort((a,b)=>b.rank-a.rank||a.email.localeCompare(b.email));
 }
 export function isSuppressed(state,email,domain){
@@ -163,11 +179,17 @@ export function hunterVerdict(data,email,now=Date.now()){
     checked_at:new Date(now).toISOString(),expires_at:new Date(now+DAY).toISOString(),smtp_check:valid,accept_all:d?.accept_all!==false,block:d?.block!==false,disposable:d?.disposable!==false,catch_all:d?.accept_all===true};
 }
 /**
- * An "unknown" caused by the mail server itself (SMTP/DNS timeout, connection failure, server unavailable, greylisting),
- * not by the mailbox: any other address on that server would get the same answer, so it gets no credit this cycle.
+ * An "unknown" caused by the mail server itself (SMTP/DNS timeout, connection failure, server unavailable, greylisting, a
+ * catch-all probe that could not connect or timed out, our verifier's endpoint refused by the server), not by the mailbox:
+ * any other address on that server would get the same answer, so it gets no credit this cycle.
  */
-const SERVER_UNKNOWN=/^(?:Smtp\w+|Dns\w+|ServerTemporaryUnavailable|ServerDoesNotSupportInternationalMailboxes|LocalSenderAddressRejected|MailboxConnectionFailure|MailboxValidationTimeout|\w*Greylist\w*|hunter_smtp_server_unreachable)$/i;
+const SERVER_UNKNOWN=/^(?:Smtp\w+|Dns\w+|ServerTemporaryUnavailable|ServerDoesNotSupportInternationalMailboxes|LocalSenderAddressRejected|LocalEndPointRejected|MailboxConnectionFailure|MailboxValidationTimeout|CatchAllConnectionFailure|CatchAllValidationTimeout|\w*Greylist\w*|hunter_smtp_server_unreachable)$/i;
 export const serverUnknown=v=>v?.status==='unknown'&&!v.catch_all&&!v.reason&&SERVER_UNKNOWN.test(String(v.provider_status||''));
+/**
+ * How long a stored inconclusive answer stands before another credit may go to that inbox: catch-all 30 days; "unknown" 3 days,
+ * doubling for each further unknown (3, 6, 12, 24). A second unknown retires the prospect (verify: mailbox_unknown_repeated).
+ */
+export const unknownWait=v=>v?.catch_all?30*DAY:v?.status==='unknown'?3*DAY*Math.min(8,2**((v.unknown_count||1)-1)):0;
 /**
  * DE/AT/CH: unsolicited business email generally needs prior consent there. A .de/.at/.ch publisher or address, or an
  * address taken from an Impressum/imprint/Kontakt page, is held before any credit is spent unless the owner opts in (OUTREACH_DACH=YES).
@@ -177,9 +199,13 @@ export function jurisdictionHold({domain='',email='',source=''}={}){
   let path='';try{path=new URL(source).pathname}catch{}
   return [domain,String(email||'').split('@')[1]].some(d=>!!d&&DACH_DOMAIN.test(host(d)))||IMPRINT_PAGE.test(path);
 }
-const CATCH_ALL_OUT=/^(?:catch_all_domain|mailbox_accept_all)$/;
-/** Daily verification ledger: counts only (never addresses), so it is safe to publish. */
-export const LEDGER_KEYS=['checks','credits','valid','invalid','catch_all','unknown','hunter_checks','screen_only','emails_sent'];
+const CATCH_ALL_OUT=/^(?:catch_all_domain|mailbox_accept_all)$/,FINAL_OUT=/^(?:catch_all_domain|mailbox_accept_all|mailbox_unknown_repeated)$/;
+/**
+ * Daily verification ledger: counts only (never addresses), so it is safe to publish. unknown_server: the "unknown" verdicts
+ * the mail server caused (timeouts, unavailable, greylisting), counted within unknown. no_answer: checks that bought no
+ * verdict at all (the job was still pending, or the provider failed after the submission), never counted as unknown.
+ */
+export const LEDGER_KEYS=['checks','credits','valid','invalid','catch_all','unknown','unknown_server','no_answer','hunter_checks','screen_only','emails_sent'];
 const ledgerEntry=date=>({date,...Object.fromEntries(LEDGER_KEYS.map(k=>[k,0]))});
 /**
  * Refresh state.verify_ledger (30 days kept; emails_sent recomputed from send history, so it is always the truth) and return
@@ -322,7 +348,7 @@ export class RecipientVerifier{
     // Don't buy the same inconclusive answer again: unknown for 3 days, catch-all for 30.
     // An address that stays "unknown" waits twice as long each time (3, 6, 12, 24 days) instead of costing a credit every 3 days.
     const age=cached?nowMs-Date.parse(cached.checked_at):Infinity;
-    const wait=cached?.catch_all?30*DAY:cached?.status==='unknown'?3*DAY*Math.min(8,2**((cached.unknown_count||1)-1)):0;
+    const wait=unknownWait(cached);
     if(wait&&age<wait)return {...cached,reason:'recently_inconclusive',retry_after:new Date(Date.parse(cached.checked_at)+wait).toISOString()};
     const ps=this.providers,before=this.requests;let v=null,vReason=null,hReason=null;
     if(ps.includes('verifalia')){const r=await this.verifalia(email,{screen});if(r.verdict)v=r.verdict;else vReason=r.reason}
@@ -333,7 +359,7 @@ export class RecipientVerifier{
       const r=await this.hunter(email);
       if(r.verdict){if(!v||r.verdict.status!=='unknown'||r.verdict.catch_all)v=r.verdict}else hReason=r.reason;
     }
-    if(this.requests>before)this.tally({[!v?'unknown':v.status==='valid'?'valid':v.status==='invalid'?'invalid':v.catch_all?'catch_all':'unknown']:1});
+    if(this.requests>before)this.tally({[!v?'no_answer':v.status==='valid'?'valid':v.status==='invalid'?'invalid':v.catch_all?'catch_all':'unknown']:1,...(serverUnknown(v)?{unknown_server:1}:{})});
     // Out of credits on Verifalia wins over a Hunter error, so the caller stops for the day instead of trying every inbox.
     if(!v)return {status:'unknown',reason:vReason&&(/credits_used_up|budget_exhausted/.test(vReason)||!hReason)?vReason:hReason||vReason||'verification_unavailable'};
     if(screen)v.screen_only=true;
@@ -399,7 +425,9 @@ export class RecipientVerifier{
       if(this.verifaliaFree<cost)return {reason:'verifalia_free_credits_used_up'};
     }
     if(!this.spend('verifalia',{cost,screen}))return {reason:'verification_budget_exhausted',stop:true};
-    if(!paid){this.verifaliaFree-=cost;if(this.state.verifier_balance)this.state.verifier_balance.free_credits=this.verifaliaFree}
+    // Verifalia spends its free daily credits first, also with paid credits allowed: the known free balance goes down either way,
+    // so a screen (free credits only) never runs on a paid credit.
+    if(this.verifaliaFree!=null){this.verifaliaFree=Math.max(0,this.verifaliaFree-cost);if(this.state.verifier_balance)this.state.verifier_balance.free_credits=this.verifaliaFree}
     const res=await this.vcall('POST','/email-validations?waitTime=30000',{entries:[{inputData:email}],quality});
     if(!res)return {reason:'verification_unavailable'};
     if(res.status===401||res.status===403)return this.verifaliaDenied(res.status,'submit_validation');
@@ -455,26 +483,36 @@ export class RecipientVerifier{
     const st=this.missed?.get(p.email_source),sourceMissed=!!p.email_source&&this.missed?.has(p.email_source)&&(st===0||st===429||st>=500);
     if(!ranked.length)return fail('no_published_editorial_contact',!fetched?'publisher_pages_unreachable':published.size?'only_non_editorial_inbox_published':sourceMissed?'email_source_unreachable':'no_email_published');
     if(screenOnly){const c=ranked.find(x=>!isSuppressed(this.state,x.email,p.domain));return c?{ok:true,screened:true,email:c.email,evidence:c}:fail('no_published_editorial_contact','suppressed')}
-    let attempted=0,retryAfter=null;const outcomes=[];
-    for(const c of ranked){if(++attempted>3||this.now()>=deadline)break;if(isSuppressed(this.state,c.email,p.domain)){outcomes.push('suppressed');continue}
+    // retries[i]: when the inbox behind outcomes[i] can give a different answer (null: it may be checked again next cycle).
+    let attempted=0;const outcomes=[],retries=[],out=(o,retry=null)=>{outcomes.push(o);retries.push(retry)};
+    for(const c of ranked){if(++attempted>3||this.now()>=deadline)break;if(isSuppressed(this.state,c.email,p.domain)){out('suppressed');continue}
       const d=c.email.split('@')[1];
-      if(!this.allowDach&&jurisdictionHold({email:c.email,source:c.source})){outcomes.push('jurisdiction_consent_required');continue} // costs no credit
+      if(!this.allowDach&&jurisdictionHold({email:c.email,source:c.source})){out('jurisdiction_consent_required');continue} // costs no credit
       // A catch-all mail server accepts every address, so no provider can prove this inbox: don't spend a credit.
-      const seenCatchAll=this.state.catch_all_domains?.[d];if(seenCatchAll&&this.now()-Date.parse(seenCatchAll)<90*DAY){outcomes.push('catch_all_domain');continue}
+      const seenCatchAll=this.state.catch_all_domains?.[d];if(seenCatchAll&&this.now()-Date.parse(seenCatchAll)<90*DAY){out('catch_all_domain');continue}
       // This cycle the server already timed out or was unavailable: another address there would get the same answer.
-      if(this.serverDown.has(d)){outcomes.push('mailbox_unknown_server');continue}
-      const mx=await checkMx(d,this.resolveMx);if(!mx.ok){outcomes.push('mx_'+mx.reason);continue}
+      if(this.serverDown.has(d)){out('mailbox_unknown_server');continue}
+      const mx=await checkMx(d,this.resolveMx);if(!mx.ok){out('mx_'+mx.reason);continue}
       const v=await this.mailbox(c.email,{mxClass:mx.class,screen:prescreen});
       if(prescreen&&v.status==='valid'&&!v.reason)return {ok:false,reason:'screen_only',screened:'valid',email:c.email,outcomes:[...outcomes,'mailbox_valid']};
       if(!prescreen&&usableVerification(v,c.email,this.now()))return {ok:true,email:c.email,evidence:c,verification:v};
-      if(v.retry_after&&!outcomes.length)retryAfter=v.retry_after;
-      if(serverUnknown(v)){this.serverDown.add(d);outcomes.push('mailbox_unknown_server');continue}
-      outcomes.push(v.status==='unknown'?'mailbox_'+(v.reason||'unknown'):'mailbox_'+v.status);
+      if(v.reason==='recently_inconclusive'){out('mailbox_recently_inconclusive',v.retry_after||null);continue}
+      // A fresh "unknown" from this inbox itself. The second one (the stored answer keeps them at least 3 days apart), server-level
+      // or mailbox-level, means this inbox will not be verified: it retires the prospect instead of costing a credit every 3-24 days.
+      const fresh=v.status==='unknown'&&!v.reason&&!v.catch_all,server=serverUnknown(v);
+      if(server)this.serverDown.add(d);
+      if(fresh&&(v.unknown_count||1)>=2){out('mailbox_unknown_repeated');continue}
+      // A first one waits like the stored answer does, so the prospect is not visited again for a cached answer (no credit, no use).
+      if(fresh){const at=Date.parse(v.checked_at)+unknownWait(v);out(server?'mailbox_unknown_server':'mailbox_unknown',Number.isFinite(at)?new Date(at).toISOString():null);continue}
+      out(v.status==='unknown'?'mailbox_'+(v.reason||'unknown'):'mailbox_'+v.status);
     }
-    // A catch-all answer retires the prospect at once, so it is the reason only when every inbox tried was catch-all.
-    const other=CATCH_ALL_OUT.test(outcomes[0]||'')?outcomes.find(o=>!CATCH_ALL_OUT.test(o)&&o!=='suppressed'):null,detail=other||outcomes[0]||'time_budget';
+    // A catch-all answer or a repeated unknown retires the prospect at once, so it is the reason only when every inbox tried ended that way.
+    const other=FINAL_OUT.test(outcomes[0]||'')?outcomes.find(o=>!FINAL_OUT.test(o)&&o!=='suppressed'):null,detail=other||outcomes[0]||'time_budget';
     if(prescreen){const tried=outcomes.filter(o=>o!=='suppressed');
       return {ok:false,reason:'screen_only',detail,outcomes,screened:!tried.length?'held':tried.every(o=>o==='mailbox_invalid')?'invalid':tried.every(o=>CATCH_ALL_OUT.test(o)||o==='mailbox_invalid')?'catch_all':'unknown'}}
-    return fail('no_verified_mailbox',detail,retryAfter&&outcomes.every(o=>o==='mailbox_recently_inconclusive')?{retry_after:retryAfter}:null);
+    // Every inbox that may still pass is waiting for a stored answer to expire: the prospect waits until the first of them can change.
+    const open=retries.filter((r,i)=>!FINAL_OUT.test(outcomes[i])&&!['suppressed','mailbox_invalid'].includes(outcomes[i]));
+    const retryAfter=open.length&&open.every(Boolean)?open.reduce((a,b)=>Date.parse(a)<=Date.parse(b)?a:b):null;
+    return fail('no_verified_mailbox',detail,retryAfter?{retry_after:retryAfter}:null);
   }
 }

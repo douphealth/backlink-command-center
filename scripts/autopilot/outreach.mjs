@@ -1,13 +1,15 @@
 /** Outreach state machine with mandatory recipient preflight and reply-health gate. */
 import {createHash} from 'node:crypto';
-import {buildMessage,newMessageId,smtpSend,Imap,classifyReply,replyCondition,replyText,isQuestion,optOutSubject,lfIds,baseSubject,decodeWords} from './mail.mjs';
+import {buildMessage,newMessageId,lfKind,smtpSend,Imap,classifyReply,replyCondition,replyText,isQuestion,optOutSubject,lfIds,baseSubject,decodeWords} from './mail.mjs';
 import {readSent,publisherDomain} from './rebuild.mjs';
 import {followupPitch,reSubject} from './pitch.mjs';
-import {fetchPage,links,hostOf,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys} from './util.mjs';
+import {fetchPage,links,hostOf,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent} from './util.mjs';
 import {QUALIFY_VERSION} from './prospect.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
 import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate} from './recipient-policy.mjs';
-import {checkDead} from './broken.mjs';
+import {checkDead,contentHtml} from './broken.mjs';
+import {deepdiveAllow} from './deepdive.mjs';
+import {wordpressSearchUrls} from './serp-unwrap.mjs';
 import {normUrl as normUrlKey} from './util.mjs';
 import {formQueue} from './forms.mjs';
 import {publisherFootprint} from './exchange.mjs';
@@ -112,22 +114,50 @@ export function sendStats(state,now=Date.now()){
  const top=m=>Object.fromEntries(Object.entries(m).sort((a,b)=>b[1].sent-a[1].sent).slice(0,20).map(fmt));
  return {by_writer:top(by.writer),by_variant:top(by.variant),by_week:Object.fromEntries(Object.entries(by.week).sort((a,b)=>a[0].localeCompare(b[0])).slice(-12).map(fmt))};
 }
-/** Holds no wait can fix: the publisher's mail server accepts everything, the inbox is gone or has no usable MX. */
-const PERMANENT_HOLD=/^(?:catch_all_domain|mailbox_accept_all|mailbox_invalid|suppressed|mx_(?:null_mx|no_explicit_mx|unusable_mx))$/;
+/**
+ * Holds no wait can fix: the publisher's mail server accepts everything, the inbox is gone, answered "unknown" twice, or has
+ * no usable MX.
+ */
+const PERMANENT_HOLD=/^(?:catch_all_domain|mailbox_accept_all|mailbox_invalid|mailbox_unknown_repeated|suppressed|mx_(?:null_mx|no_explicit_mx|unusable_mx))$/;
+/** Holds caused by access to the verifier itself (login, permission, credits, provider outage): fixed on our side. */
+const VERIFIER_ACCESS=/^mailbox_(?:verifalia_|verifier_|verification_unavailable|verification_budget_exhausted)/;
+/** The address parser's verdicts that the published address is gone from the publisher's pages (or the page is not theirs). */
+const ADDRESS_GONE=new Set(['no_email_published','only_non_editorial_inbox_published','publisher_mismatch']);
+/**
+ * One rule for every follow-up check (pre-verification and the send loop): only an answer no wait can change (a permanent hold,
+ * a second "unknown" from the inbox, or the address no longer published) ends the follow-up. One "unknown", a DNS timeout or
+ * a page that did not load only holds it; the 3-day publisher hold or the stored answer's wait times the next check, and the
+ * follow-up still needs its own fresh positive check before it goes out. Returns whether it was retired.
+ */
+export function retireFollowup(p,detail){
+ const d=String(detail||'').slice(0,60);if(!PERMANENT_HOLD.test(d)&&!ADDRESS_GONE.has(d))return false;
+ p.no_followup=true;p.no_followup_reason=`Recipient no longer verifiable (${d})`;p.no_followup_detail=d;return true;
+}
+/** How many days after the first email a follow-up may still go out: FOLLOWUP_MAX_DAYS (default 21), never under a week after it falls due. */
+export const followupMaxDays=(followupDays=6,configured)=>{const c=Number(configured);return Math.max(Math.max(0,Number(followupDays)||0)+7,Number.isFinite(c)&&c>0?c:21)};
+/** Weeks after the pitch a follow-up reads as a new cold email: the conversation is left alone (counts as a retirement). */
+const expireFollowup=p=>{p.no_followup=true;p.no_followup_reason='followup_window_passed';p.no_followup_detail='followup_window_passed'};
 export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date()}){
  const ready=Object.values(state.prospects||{}).filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=qualifyVersion);
  const cap=mode==='send'?dailyCap(state,limit):limit,sent=sentToday(state);
  const from=sent>=cap?new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1)):now;
  // Only inboxes that may be emailed set the next send time (a paused site's or a skipped publisher's never will be).
  const free=ready.filter(p=>!ownerHold(state,p));
- const next=free.map(p=>nextSendWindow(p.domain,from)).filter(Boolean).sort((a,b)=>a-b)[0]||null;
+ // A page gets at most PER_ASSET_DAILY first emails a day (runOutreach): an inbox whose page is full today sends tomorrow at the
+ // earliest, so it never makes "sending now" true or the next send "now" (R2E2E-4).
+ const day=now.toISOString().slice(0,10),perAsset=new Map();
+ for(const p of Object.values(state.prospects||{}))if(p?.asset_url&&(p.history||[]).some(h=>h.type==='initial'&&String(h.at).startsWith(day)))perAsset.set(p.asset_url,(perAsset.get(p.asset_url)||0)+1);
+ const pageFull=p=>(perAsset.get(p.asset_url)||0)>=PER_ASSET_DAILY,tomorrow=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1));
+ const next=free.map(p=>nextSendWindow(p.domain,pageFull(p)&&from<tomorrow?tomorrow:from)).filter(Boolean).sort((a,b)=>a-b)[0]||null;
  const isVerified=p=>usableVerification(p.recipient_proof?.verification,p.email)&&!suppressed(state,p.email,p.domain);
  const verified=ready.filter(isVerified);
  // Why queued inboxes are held, by reason only (no addresses): drives the dashboard and self-diagnosis.
- // Our-side holds older than the verifier's latest successful answer are stale (e.g. a login that has since been fixed).
+ // A verifier-access hold (login, permission, credits, provider outage) older than the verifier's latest successful answer is
+ // stale (e.g. a login that has since been fixed). Every other hold is shown, and so is any hold still waiting for its retry
+ // time: inboxes cooling on a stored inconclusive answer are part of "retry later" and must not vanish from the reasons.
  const fixedAt=state.verifier_balance&&!state.verifier_balance.error?Date.parse(state.verifier_balance.checked_at):0;
- const holds={};for(const p of ready)if(p.contact_quality?.status==='held'){const k=p.contact_quality.detail||p.contact_quality.reason||'unknown';
-  if(!publisherHold(k)&&Date.parse(p.contact_quality.checked_at)<fixedAt)continue;holds[k]=(holds[k]||0)+1}
+ const holds={};for(const p of ready)if(p.contact_quality?.status==='held'){const q=p.contact_quality,k=q.detail||q.reason||'unknown';
+  if(VERIFIER_ACCESS.test(k)&&!(Date.parse(q.retry_after||'')>now.getTime())&&Date.parse(q.checked_at)<fixedAt)continue;holds[k]=(holds[k]||0)+1}
  // The ready queue split by what can happen next (counts only): sendable now (verified, or free to be verified this cycle),
  // waiting for a publisher-side re-check or a cached answer to expire, or held for good (catch-all, invalid, no MX,
  // suppressed, or the publisher was emailed in the last 90 days), or held by the owner (a paused site, a skipped publisher).
@@ -142,11 +172,16 @@ export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date()})
  }
  // Prospects the free screening retired, by the exact reason (counts only), so parser gaps show up as numbers.
  const retired={};for(const p of Object.values(state.prospects||{}))if(p.status==='contact_unverifiable'){const k=String(p.contact_quality?.detail||'unrecorded').replace(/[^a-z0-9:_-]/gi,'_').slice(0,60);retired[k]=(retired[k]||0)+1}
+ // Follow-ups ended by a check (or by FOLLOWUP_MAX_DAYS), by the answer that ended them (counts only; older records from their reason).
+ const fuRetired={};for(const p of Object.values(state.prospects||{}))if(p?.no_followup){
+  const k=p.no_followup_detail||(String(p.no_followup_reason||'').match(/^Recipient no longer verifiable \(([a-z0-9_]+)\)$/)||[])[1];
+  if(k){const key=String(k).replace(/[^a-z0-9:_-]/gi,'_').slice(0,60);fuRetired[key]=(fuRetired[key]||0)+1}}
  return {mode,ready:ready.length,verified_ready:verified.length,pending_verification:ready.length-verified.length,holds,
   form_queue:formQueue(state,now), // contact-form messages for the owner (counts only): ready to paste, prepared today, expired
-  ...split,to_verify:toVerify,retired_by_reason:retired,...sendStats(state,now.getTime()),
+  unmatched_replies:unmatchedReplyCounts(state,now.getTime()), // answers to our outreach that match no prospect (counts only)
+  ...split,to_verify:toVerify,retired_by_reason:retired,followups_retired_by_detail:fuRetired,...sendStats(state,now.getTime()),
   sent_today:sent,drafted_today:draftedToday(state),cap_today:cap,next_send_at:mode==='off'?null:next?.toISOString()||null,
-  sending_now:mode==='send'&&sent<cap&&verified.some(p=>!ownerHold(state,p)&&sendWindowOpen(p.domain,now)),reply_health:state.reply_health?.status||'unverified'};
+  sending_now:mode==='send'&&sent<cap&&verified.some(p=>!ownerHold(state,p)&&!pageFull(p)&&sendWindowOpen(p.domain,now)),reply_health:state.reply_health?.status||'unverified'};
 }
 /** A later message can raise, never lower, how far a conversation got: declined (opt-out) > won/lost > positive > replied. */
 const SETTLED=new Set(['positive','won','lost','declined']);
@@ -171,6 +206,9 @@ export function applyOptOut(state,p,from){
 export function noteCondition(p,condition,{at=null}={}){
  if((CONDITION_RANK[condition]||0)>(CONDITION_RANK[p.condition]||0))p.condition=condition;
  if(at&&Date.parse(p.owner_decided_at)>=Date.parse(at))return false;
+ // The owner settling the conversation themselves (dashboard "Mark handled", an answer in Gmail) is remembered when a new
+ // condition re-opens the flag: Autopilot never steps into a negotiation the owner is handling (R4X-1).
+ if(p.owner_decided_at&&['dashboard','answered_in_gmail'].includes(p.owner_decision))p.owner_settled_at??=p.owner_decided_at;
  p.needs_owner=true;delete p.owner_decided_at;delete p.owner_decision;return true;
 }
 import {replyConditions,exchangeIntent} from './mail.mjs';
@@ -202,14 +240,34 @@ function suppressFamily(state,domains,{byDomain,me='',reason,at=NOW(),addresses=
  */
 export function promoteExchangeDraft(p,at=NOW(),{state=null,pageCap=2}={}){
  const d=p.exchange_draft;if(!d||p.exchange)return false;
- const {message_id,at:drafted,...offer}=d,u=normUrlKey(offer.partner_page||'');
+ const {message_id,at:drafted,kind,...offer}=d,u=normUrlKey(offer.partner_page||'');
  const load=state&&u?Object.values(state.prospects||{}).filter(q=>q!==p&&['offered','accepted','their_link_live','fulfilled'].includes(q?.exchange?.status)&&normUrlKey(q.exchange.partner_page||'')===u).length:0;
  p.exchange={...offer,status:'offered',offered_at:at,via:'email',...(load>=Math.max(1,Number(pageCap)||2)?{over_cap:true}:{})};delete p.exchange_draft;
- settleLinkBack(p,'exchange_offer_sent',at);return true;
+ settleLinkBack(p,'exchange_offer_sent',at);
+ // The no-fee counter-offer the owner sent from Drafts answers the fee request it was written for, as an automatic one does
+ // (R4X-5); a fee request that arrived after the draft was written is not answered by it and stays with the owner.
+ if(kind==='paid_counter'&&p.needs_owner&&!p.owner_decided_at&&p.condition==='paid'&&
+   !(p.history||[]).some(h=>h?.type==='reply'&&h.condition==='paid'&&Date.parse(h.at)>Date.parse(drafted))){p.owner_decided_at=at;p.owner_decision='fee_declined_exchange_offered';p.exchange.paid_counter_at=p.paid_counter_at||at}
+ return true;
 }
 /** A pending owner flag raised only by a link-back request is settled once our own 3-way offer answers it (a fee or guest post is not). */
 function settleLinkBack(p,decision,at=NOW()){if(p.needs_owner&&!p.owner_decided_at&&p.condition==='reciprocal'){p.owner_decided_at=at;p.owner_decision=decision}}
 const ADDRESS=/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
+/**
+ * How a message that matches no prospect is tied to our outreach, strongest first: an id from our Sent folder restored
+ * after a vault change, one of our Message-IDs (In-Reply-To, References, subject or quoted), our exact subject, the sender's
+ * publisher (its domain, a parent or a subdomain) being one we emailed; then the weak ties an opt-out may still use: an
+ * "unsubscribe" subject, any Re:/Fwd: subject, our own address in the body. '' = not about our outreach.
+ */
+export const STRONG_TIES=new Set(['restored_sent_id','our_message_id','our_subject','publisher_family']);
+/** Replies (positive or neutral) that match no prospect, kept in the vault for 60 days (state.unmatched_replies). Public counts only. */
+export const UNMATCHED_KEEP_DAYS=60;
+export function unmatchedReplyCounts(state,now=Date.now()){
+  const out={last_7d:0,last_60d:0,by_tie:{}};
+  for(const r of Array.isArray(state?.unmatched_replies)?state.unmatched_replies:[]){const age=now-Date.parse(r?.at||'');if(!(age>=0&&age<UNMATCHED_KEEP_DAYS*DAY))continue;
+    out.last_60d++;if(age<7*DAY)out.last_7d++;const k=STRONG_TIES.has(r.tie)?r.tie:'other';out.by_tie[k]=(out.by_tie[k]||0)+1}
+  return out;
+}
 const REPLY_SUBJECT=/^\s*(?:re|aw|sv|antw|fwd?|fw|wg|tr)\s*(?:\[\d+\])?\s*:/i;
 /** When their message was written (Date header), never in the future; null when missing or implausible. */
 function sentAt(m,now=Date.now()){const t=Date.parse(m?.date||'');return Number.isFinite(t)&&t>now-90*DAY?new Date(Math.min(t,now)).toISOString():null}
@@ -325,6 +383,25 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
   const viaForm=!p&&kind!=='bounce'&&kind!=='auto'&&!!(p=formMatch(from,m));
   const indirect=!!p&&!viaForm&&!ids.some(i=>byMsg.get(i)===p)&&byEmail.get(from)!==p&&kind!=='bounce';
   if(!p){
+   const restored=ids.map(i=>state.restored_ids?.[i]).find(x=>x?.to),family=fromDomain?contactedKeys(state,fromDomain):[];
+   const tie=restored?'restored_sent_id':ids.length?'our_message_id':bySubj.length?'our_subject':family.length?'publisher_family':optOutSubject(m.subject)?'unsubscribe_subject':
+    REPLY_SUBJECT.test(String(m.subject||''))?'reply_subject':me&&String(m.body||'').toLowerCase().includes(me)?'our_address':'';
+   // A human answer (positive or neutral) that matches no prospect: someone answered our outreach from another address, or a
+   // colleague did. Kept only with a strong tie (never a bare Re:/Fwd: subject or our address quoted: other mail has those too),
+   // in the vault only and for 60 days, counted in public by tie type, and the publisher it is tied to gets no follow-up.
+   if((kind==='positive'||kind==='neutral')&&STRONG_TIES.has(tie)){
+    const seenKey='unmatched|'+(m.messageId||createHash('sha256').update(JSON.stringify([from,m.subject,m.body,m.uid])).digest('hex'));
+    if(!state.seen_replies[seenKey]){state.seen_replies[seenKey]=NOW();const written=sentAt(m);
+     stats.unmatched_replies=(stats.unmatched_replies||0)+1;(stats.unmatched_replies_by_tie??={})[tie]=(stats.unmatched_replies_by_tie[tie]||0)+1;
+     (state.unmatched_replies??=[]).push({at:NOW(),...(written?{written_at:written}:{}),from_domain:String(from.split('@')[1]||'').slice(0,100),sentiment:kind,tie,
+      subject:String(m.subject||'').slice(0,140),excerpt:replyText(m).replace(/\s+/g,' ').slice(0,300)});
+     // Every prospect the tie names (R4R1-S3): the sender's publisher, the prospects that got our exact subject (all of them:
+     // stopping is the safe side), the prospects holding one of our ids, and the publisher of a restored Sent-folder id.
+     const named=new Set([...family.flatMap(h=>byDomain.get(h)||[]),...bySubj,...ids.map(i=>byMsg.get(i)).filter(Boolean),
+      ...(restored?.to?[byEmail.get(String(restored.to).toLowerCase()),...contactedKeys(state,publisherDomain(restored.to)).flatMap(h=>byDomain.get(h)||[])]:[])].filter(Boolean));
+     for(const q of named)if(!q.no_followup){q.no_followup=true;q.no_followup_reason='unmatched_reply';stats.followups_stopped=(stats.followups_stopped||0)+1}}
+    continue;
+   }
    // An opt-out we cannot tie to a prospect (forwarded inbox, state lost, an email sent before the vault was replaced):
    // never silently dropped when it answers our outreach. Counted (no addresses in logs); the sender's address is
    // suppressed, and so are the recipient and publisher an id restored from the Sent folder names, and every host of the
@@ -333,11 +410,10 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
    // wrote to there. Not the parent itself when only a subdomain of it was emailed: on a hosting platform the parent is not
    // the blogger. Sibling subdomains stay other publishers.
    if(kind==='negative'){
-    const restored=ids.map(i=>state.restored_ids?.[i]).find(x=>x?.to);
-    const family=fromDomain?contactedKeys(state,fromDomain):[];
-    const ours=ids.length>0||optOutSubject(m.subject)||!!restored||bySubj.length>0||REPLY_SUBJECT.test(String(m.subject||''))||family.length>0||(me&&String(m.body||'').toLowerCase().includes(me));
-    if(ours){
-     stats.unmatched_optouts=(stats.unmatched_optouts||0)+1;const at=NOW(),reason='Opt-out (not matched to a prospect)',theirs=publisherDomain(restored?.to||'');
+    // Every tie counts for an opt-out (it only ever stops email); counted by tie type, so weak ties can be told from real answers.
+    if(tie){
+     stats.unmatched_optouts=(stats.unmatched_optouts||0)+1;(stats.unmatched_optouts_by_tie??={})[tie]=(stats.unmatched_optouts_by_tie[tie]||0)+1;
+     const at=NOW(),reason='Opt-out (not matched to a prospect)',theirs=publisherDomain(restored?.to||'');
      suppressFamily(state,[fromDomain,theirs],{byDomain,me,reason,at,addresses:[from,restored?.to]});
      if(theirs)state.suppression[theirs]??={reason,at};
     }
@@ -377,8 +453,10 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
    const condition=(intent==='owner'?conds.find(c=>c!=='reciprocal'):conds[0])||(mark==='counter'?'reciprocal':null),owned=condition&&!['accepted','agreed','question','declined'].includes(mark);
    const written=sentAt(m);
    // Stored only in the encrypted vault: the dashboard shows what they asked for without opening Gmail.
+   // Our ids their reply names (In-Reply-To, References): an email of ours it names was sent before it (reconcileSent, R4R2-S2).
+   const named=[...new Set([...replyTo,...refs])].slice(0,12);
    p.history.push({type:'reply',at:NOW(),...(written?{written_at:written}:{}),from,sentiment:kind,...(condition?{condition}:{}),...(mark?{exchange:mark}:{}),question,message_id:theirId,in_reply_to:answers,
-    subject:String(m.subject||'').slice(0,140),excerpt:replyText(m).replace(/\s+/g,' ').slice(0,600)});
+    ...(named.length?{lf_refs:named}:{}),subject:String(m.subject||'').slice(0,140),excerpt:replyText(m).replace(/\s+/g,' ').slice(0,600)});
    if(!(Date.parse(p.last_reply_at)>=Date.parse(written||NOW())))p.last_reply_at=written||NOW();
    // A new condition re-opens the owner's decision even if an earlier one was already answered.
    if(owned){noteCondition(p,condition);stats.conditional=(stats.conditional||0)+1}
@@ -404,8 +482,9 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
   state.seen_replies[key]=NOW();
  }
  if(msgs.cursor)state.mail_cursor=msgs.cursor;
+ if(Array.isArray(state.unmatched_replies))state.unmatched_replies=state.unmatched_replies.filter(r=>ageDays(r?.at)<UNMATCHED_KEEP_DAYS).slice(-200);
  state.reply_health={status:msgs.complete===false?'backlog':'ok',checked_at:NOW(),scanned:msgs.length};
- log(`replies: ${stats.scanned} scanned, ${stats.replies} replies, ${stats.bounces} failures, ${stats.delays} delays; ${state.reply_health.status}${stats.unmatched_optouts?`; ${stats.unmatched_optouts} opt-outs not matched to a prospect (sender suppressed)`:''}${stats.exchange_accepted?`; ${stats.exchange_accepted} 3-way exchanges accepted`:''}${stats.form_replies?`; ${stats.form_replies} replies to contact-form messages`:''}`);
+ log(`replies: ${stats.scanned} scanned, ${stats.replies} replies, ${stats.bounces} failures, ${stats.delays} delays; ${state.reply_health.status}${stats.unmatched_optouts?`; ${stats.unmatched_optouts} opt-outs not matched to a prospect (sender suppressed)`:''}${stats.unmatched_replies?`; ${stats.unmatched_replies} replies to our outreach not matched to a prospect (kept for you; ${stats.followups_stopped||0} follow-ups stopped)`:''}${stats.exchange_accepted?`; ${stats.exchange_accepted} 3-way exchanges accepted`:''}${stats.form_replies?`; ${stats.form_replies} replies to contact-form messages`:''}`);
  return stats;
 }
 /** Accept a recipient proof only if it is complete, current, first-party and unsuppressed; record the outcome on the prospect. */
@@ -419,8 +498,9 @@ export function applyProof(state,p,proof,{followup=false}={}){
    ...(Date.parse(proof?.retry_after||'')>Date.now()?{retry_after:proof.retry_after}:{})};delete p.recipient_proof;
   // Two publisher-side failures in a row: this publisher has no verifiable editorial inbox. Retire it from the
   // ready queue (record kept) so each cycle's checks go to prospects that can actually be emailed. A catch-all server
-  // can never give a positive answer (the recipient rules hold it for good), so a catch-all hold retires on the first strike.
-  if(!followup&&p.status==='ready'&&(CATCH_ALL_HOLD.test(detail||'')||publisherHold(detail)&&prev?.status==='held'&&publisherHold(prev.detail))){p.status='contact_unverifiable';p.reason=`No verifiable editorial inbox (${detail})`}
+  // can never give a positive answer (the recipient rules hold it for good), and an inbox that answered "unknown" twice will
+  // not either: those retire on the first strike.
+  if(!followup&&p.status==='ready'&&(RETIRE_AT_ONCE.test(detail||'')||publisherHold(detail)&&prev?.status==='held'&&publisherHold(prev.detail))){p.status='contact_unverifiable';p.reason=`No verifiable editorial inbox (${detail})`}
   return false;
  }
  p.email=e;p.email_source=proof.evidence.source;p.email_rank=proof.evidence.rank;
@@ -435,7 +515,9 @@ export const OUR_SIDE_HOLD=/^(?:mailbox_(?:verifalia_|verification_|verifier_|re
 export const publisherHold=detail=>!!detail&&!OUR_SIDE_HOLD.test(detail);
 /** Holds that mean "this mail server accepts every address": no check can ever pass there. */
 export const CATCH_ALL_HOLD=/^(?:mailbox_accept_all|catch_all_domain)$/;
-import {POLICY_VERSION} from './recipient-policy.mjs';
+/** Holds that retire a ready prospect on the first strike: catch-all, or a second "unknown" from the same inbox (VC-2). */
+export const RETIRE_AT_ONCE=/^(?:mailbox_accept_all|catch_all_domain|mailbox_unknown_repeated)$/;
+import {PARSER_VERSION} from './recipient-policy.mjs';
 /** Retirements decided by the address parser (not by a mailbox check): the only ones a parser improvement can change. */
 const PARSER_RETIREMENT=new Set(['no_email_published','only_non_editorial_inbox_published','publisher_pages_unreachable','email_source_unreachable']);
 const retiredDetail=p=>p.contact_quality?.detail||(String(p.reason||'').match(/\(([a-z_]+)\)$/)||[])[1]||'';
@@ -444,7 +526,7 @@ const retiredDetail=p=>p.contact_quality?.detail||(String(p.reason||'').match(/\
  * first-party recipient rules once every 14 days. A publisher-side failure is held and screened again a day
  * later; two in a row retire the prospect from the ready queue. Passing prospects carry their best strictly
  * qualified address, so outreach's checks go only to sendable inboxes. After the address parser improves
- * (POLICY_VERSION), retired prospects that were never emailed get one free re-screen and return to 'ready' if they pass.
+ * (PARSER_VERSION), retired prospects that were never emailed get one free re-screen and return to 'ready' if they pass.
  */
 export async function screenQueue({state,mailer,max=40,rescreenMax=30,deadline=Infinity,log=()=>{}}){
  const stats={screened:0,kept:0,held:0,retired:0,address_updated:0,rescreened:0,recovered:0};
@@ -466,7 +548,7 @@ export async function screenQueue({state,mailer,max=40,rescreenMax=30,deadline=I
    else{p.screen_strike={detail:r.detail,at:NOW()};stats.held++}
   }
  });
- const retired=Object.values(state.prospects||{}).filter(p=>p.status==='contact_unverifiable'&&(p.screen_v||1)<POLICY_VERSION&&p.page_url&&PARSER_RETIREMENT.has(retiredDetail(p))&&
+ const retired=Object.values(state.prospects||{}).filter(p=>p.status==='contact_unverifiable'&&(p.screen_v||1)<PARSER_VERSION&&p.page_url&&PARSER_RETIREMENT.has(retiredDetail(p))&&
    !(p.history||[]).some(h=>h.type==='initial'||h.type==='followup')&&!wasContacted(state,p.domain)&&!suppressed(state,p.email,p.domain))
   .sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,Math.max(0,rescreenMax));
  await pool(retired,4,async p=>{
@@ -475,12 +557,12 @@ export async function screenQueue({state,mailer,max=40,rescreenMax=30,deadline=I
   stats.rescreened++;
   const e=r?.ok?normalizeEmail(r.email):'';
   if(e&&!suppressed(state,e,p.domain)){
-   Object.assign(p,{status:'ready',email:e,email_source:r.evidence?.source,email_rank:r.evidence?.rank,screened_at:NOW(),screen_v:POLICY_VERSION,recovered_at:NOW()});
+   Object.assign(p,{status:'ready',email:e,email_source:r.evidence?.source,email_rank:r.evidence?.rank,screened_at:NOW(),screen_v:PARSER_VERSION,recovered_at:NOW()});
    delete p.reason;delete p.contact_quality;delete p.screen_strike;stats.recovered++;return;
   }
   // An unreachable publisher gets two more tries in later cycles before this parser version is settled for it.
   if(!theirs(r)&&(p.rescreen_tries=(p.rescreen_tries||0)+1)<3)return;
-  p.screen_v=POLICY_VERSION;delete p.rescreen_tries;
+  p.screen_v=PARSER_VERSION;delete p.rescreen_tries;
  });
  log(`queue screening (free, nothing sent): ${stats.screened} checked, ${stats.kept} sendable, ${stats.held} held for a second look, ${stats.retired} retired, ${stats.address_updated} switched to a better published address`+
   (stats.rescreened?`; ${stats.rescreened} retired prospects re-screened under the improved address rules, ${stats.recovered} back in the queue`:''));
@@ -540,10 +622,46 @@ export async function reconcileSent({state,imap,days=90,index=null,now=()=>Date.
   const offerSent=sentById.get(p.exchange_draft?.message_id);
   if(offerSent&&promoteExchangeDraft(p,new Date(offerSent).toISOString(),{state}))stats.exchange_offers_sent=(stats.exchange_offers_sent||0)+1;
   const addrs=new Set([p.email,...(p.history||[]).map(h=>h.to)].map(x=>normalizeEmail(x||'')).filter(Boolean));
-  if(p.awaiting_us&&Date.parse(p.last_reply_at)){
+  const people=new Set([...addrs,...(p.history||[]).filter(h=>h.type==='reply').map(h=>normalizeEmail(h.from||''))].filter(Boolean));
+  // Mail a cycle sent but never published (■ Stop, a failed push or publish job, the leak guard, the time limit; R4R1-E2E-1,
+  // R4R2-S1, R4R2-S2): an email with one of our own <lf-...> ids that no record holds (nor a draft we saved), sent to this
+  // conversation's people after the last email we have on record for it. It is recorded now, so it is never sent a second time.
+  // Judged by our own clock only (the Date of our own mail against our own records), never by the time their reply was read: a
+  // reply read again after an unpublished cycle gets a later time, and their Date header may be ahead of ours or missing. Its id
+  // says what it was ('a' an answer, 'p' a pitch or follow-up); an older id without a mark is an answer when a reply is on record
+  // that does not name it. An answer closes the conversation (it is not the owner's); anything else is the follow-up.
+  let lostAnswer=false;
+  const pitched=(p.history||[]).find(h=>h.type==='initial'&&h.mode!=='draft');
+  if(pitched){
+   const lastOut=lastOutboundAt(p),pitchedAt=Date.parse(pitched.at);
+   const lost=[...people].flatMap(e=>(sentFor.get(e)||[]).map(m=>[e,m])).filter(([,m])=>{const id=lfId(m),t=Date.parse(m.at);return id&&!idOwner.has(id)&&!draftIds.has(id)&&Number.isFinite(t)&&t>lastOut})
+    .sort((a,b)=>Date.parse(a[1].at)-Date.parse(b[1].at));
+   for(const [e,m] of lost){
+    const id=lfId(m);if(idOwner.has(id))continue; // one email to several of its people
+    const t=Date.parse(m.at),when=new Date(t).toISOString(),k=lfKind(id),replies=(p.history||[]).filter(h=>h.type==='reply');
+    const answer=k==='a'||!k&&replies.length>0&&!replies.some(r=>r.in_reply_to===id||(r.lf_refs||[]).includes(id));
+    // A follow-up never goes out within FOLLOWUP_DAYS (at least 2) of the first pitch: an email sooner than that is not this
+    // prospect's follow-up but a sibling's lost pitch to the same address, restored on that sibling below (R5E-5).
+    if(!answer&&!(t-pitchedAt>=2*DAY))continue;
+    idOwner.set(id,p);recorded.push([e,t,p,id]);
+    if(answer){
+     (p.history??=[]).push({type:'answer',at:when,message_id:id,to:e,via:'send',reconciled:true});
+     if(p.awaiting_us){p.awaiting_us=false;lostAnswer=true}
+     // Whatever it said, a fee request it answered counts as countered: a second automatic counter never follows.
+     if(p.condition==='paid'&&p.needs_owner&&!p.owner_decided_at)p.paid_counter_at??=when;
+     stats.answers_restored=(stats.answers_restored||0)+1;
+    }else{
+     (p.history??=[]).push({type:'followup',at:when,message_id:id,to:e,mode:'send',reconciled:true});
+     if(p.status==='sent')p.status='followed_up';
+     // Only one follow-up is ever sent (RECIPIENT-SAFETY rule 7).
+     if(!p.no_followup){p.no_followup=true;p.no_followup_reason='Follow-up restored from the Sent folder (its cycle was never published)'}
+     stats.followups_restored=(stats.followups_restored||0)+1;
+    }
+   }
+  }
+  if(p.awaiting_us&&Date.parse(p.last_reply_at)&&!lostAnswer){
    // Mail Autopilot sent itself (pitches, follow-ups, automatic answers) is in the history: it is not the owner's answer.
    const ours=(p.history||[]).filter(h=>h.to&&(['initial','followup'].includes(h.type)?h.mode!=='draft':h.via==='send')).map(h=>[normalizeEmail(h.to),Date.parse(h.at)]);
-   const people=new Set([...addrs,...(p.history||[]).filter(h=>h.type==='reply').map(h=>normalizeEmail(h.from||''))].filter(Boolean));
    const after=Date.parse(p.last_reply_at);
    const hit=[...people].flatMap(e=>(ownBy.get(e)||[]).map(t=>[e,t])).find(([e,t])=>t>after&&!ours.some(([oe,ot])=>oe===e&&Math.abs(ot-t)<15*60e3));
    if(hit){p.awaiting_us=false;p.owner_answered_at=new Date(hit[1]).toISOString();if(p.needs_owner&&!p.owner_decided_at){p.owner_decided_at=NOW();p.owner_decision='answered_in_gmail'}answered++}
@@ -579,10 +697,18 @@ export async function reconcileSent({state,imap,days=90,index=null,now=()=>Date.
  }
  if(answered)stats.owner_answered=answered;
  state.sent_reconciled_at=NOW();
- log(`sent-folder check (last ${days} days, complete): ${stats.restored} unrecorded pitches restored to the record, ${stats.duplicates} recipients found with a duplicate email (no further email to them)${answered?`, ${answered} replies answered by you in Gmail`:''}`);
+ log(`sent-folder check (last ${days} days, complete): ${stats.restored} unrecorded pitches restored to the record, ${stats.duplicates} recipients found with a duplicate email (no further email to them)${answered?`, ${answered} replies answered by you in Gmail`:''}${stats.answers_restored?`, ${stats.answers_restored} automatic answers from an unpublished cycle restored to the record`:''}${stats.followups_restored?`, ${stats.followups_restored} follow-ups from an unpublished cycle restored to the record`:''}`);
  return stats;
 }
 const NO_CREDITS=/credits_used_up|budget_exhausted/;
+/** When we last emailed this prospect by our own records (ms, 0 if never): a pitch or follow-up sent, or an automatic answer. */
+export const lastOutboundAt=p=>Math.max(0,...(p?.history||[]).filter(h=>(['initial','followup'].includes(h?.type)&&h.mode!=='draft')||(h?.type==='answer'&&h.via==='send')).map(h=>Date.parse(h.at)).filter(Number.isFinite));
+/**
+ * This cycle's Sent-folder index shows an email to `email` more than 15 minutes after the last one on record for `p` (R4R2-S1,
+ * R4R2-S2): sent by hand from Gmail, or by a cycle whose results were never published. No follow-up and no automatic answer
+ * goes out then. Our own clock against our own records: never the time their reply was read.
+ */
+export const sentSinceRecord=(sentIndex,p,email)=>{if(!(sentIndex instanceof Map))return false;const t=sentIndex.get(normalizeEmail(String(email||'').toLowerCase()));return Number.isFinite(t)&&t>lastOutboundAt(p)+15*60e3};
 /** The verifier already holds an inconclusive answer for this inbox that cannot change yet: asking again only wastes a slot. */
 export const coolingDown=(p,now=Date.now())=>p.contact_quality?.status==='held'&&Date.parse(p.contact_quality.retry_after||'')>now;
 /** A publisher-side hold (screen or mailbox check) waits 3 days: the same pages and mailbox give the same answer before then. */
@@ -641,12 +767,21 @@ const utcDay=ms=>new Date(ms).toISOString().slice(0,10);
  *
  * When nothing can be sent before today's credits reset (no queued inbox's window opens within the horizon of any moment
  * before the reset: Saturday afternoon and evening once the last Saturday window has closed, or Friday night and all of
- * Saturday with Saturday sending off), the leftover credits screen the best queued inboxes instead: "invalid" and
- * catch-all retire the inbox, "valid" only raises its rank (p.prescreen); a screen is never a send proof. Sunday's credits
- * are never screened away: Monday's windows come within the horizon later that day.
+ * Saturday with Saturday sending off), the leftover credits screen the best queued inboxes instead: "invalid",
+ * catch-all and a repeated unknown retire the inbox, "valid" only raises its rank (p.prescreen); a screen is never a send
+ * proof. Sunday's credits go to Monday's windows first, once those are within the horizon.
+ *
+ * Pacing (VC-1): `max` counts the visits that spent a credit, so cached answers never use up a cycle; visits that cost
+ * nothing are bounded at 2 x max. From 7 h before the reset the cap is the free credits left (they expire at midnight UTC),
+ * and from 5 h before it, credits no send can use any more (every inbox left is covered: its day's sends are full, or its
+ * page has its first emails that day) screen the queue instead of expiring, on any day of the week.
+ *
+ * Follow-ups past FOLLOWUP_MAX_DAYS (`maxFollowupDays`) leave the queue without a credit, and a follow-up whose check gives
+ * an answer no wait can change is retired here, by the send loop's rule (retireFollowup).
  */
-export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,cap=Infinity,drafts=false,sentIndex=null,log=()=>{}}){
- const stats={checked:0,verified:0,held:0},extra={followups_checked:0,followups_verified:0,reserved_for_followups:0,capacity_full:0,catch_all_retired:0,screened:0,prescreen_valid:0,prescreen_retired:0,owner_held:0};
+export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,maxFollowupDays,cap=Infinity,drafts=false,sentIndex=null,log=()=>{}}){
+ const stats={checked:0,verified:0,held:0},extra={followups_checked:0,followups_verified:0,followups_retired:0,followups_expired:0,followups_sent_elsewhere:0,reserved_for_followups:0,capacity_full:0,catch_all_retired:0,screened:0,prescreen_valid:0,prescreen_retired:0,owner_held:0};
+ const fuRetiredBy={},heldBy={};
  if(typeof mailer?.authorizeRecipient!=='function')return stats;
  syncOwnerSkippedEmails(state); // no credit for an address of a skipped publisher, as it is now
  const t=now(),nowMs=t.getTime(),horizon=withinHours*36e5,today=utcDay(nowMs),all=Object.values(state.prospects||{});
@@ -660,12 +795,18 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  const emailed=emailedAddresses(state,{sentIndex});
  const proofUntil=p=>usableVerification(p.recipient_proof?.verification,p.email)?Date.parse(p.recipient_proof.verification.expires_at):0; // proofs are judged on the real clock, as at send time
  // Due follow-ups: the first email went out and the follow-up is due by the time its send window opens.
+ const fmax=followupMaxDays(followupDays,maxFollowupDays);
  const fus=[];if(followups)for(const p of all){
   if(p.status!=='sent'||p.replied_at||p.no_followup||!p.email||(p.qv||1)<QUALIFY_VERSION||suppressed(state,p.email,p.domain))continue;
+  const initial=(p.history||[]).find(h=>h.type==='initial'&&h.mode!=='draft'),first=Date.parse(initial?.at)||nowMs;
+  // Past FOLLOWUP_MAX_DAYS no follow-up goes out: it leaves the follow-up queue, with no credit and no reservation.
+  if(initial&&nowMs-first>fmax*DAY){expireFollowup(p);extra.followups_expired++;continue}
   if(ownerHold(state,p)){extra.owner_held++;continue} // a paused site or a publisher the owner skipped gets no credit
   // A follow-up only goes in the same thread: a pitch restored from the Sent folder (no message id) is never followed up.
-  const initial=(p.history||[]).find(h=>h.type==='initial'&&h.mode!=='draft');if(!initial?.message_id)continue;
-  const w=nextSendWindow(p.domain,new Date(Math.max(nowMs,(Date.parse(initial.at)||nowMs)+followupDays*DAY)));if(w)fus.push({p,w:w.getTime()});
+  if(!initial?.message_id)continue;
+  // The Sent folder shows mail to them that no record holds (by hand, or an unpublished cycle's follow-up): no follow-up, no credit.
+  if(sentSinceRecord(sentIndex,p,p.email)){p.no_followup=true;p.no_followup_reason='The Sent folder shows an email to them after the last one on record';extra.followups_sent_elsewhere++;continue}
+  const w=nextSendWindow(p.domain,new Date(Math.max(nowMs,first+followupDays*DAY)));if(w&&w.getTime()-first<=fmax*DAY)fus.push({p,w:w.getTime()});
  }
  const fresh=all.filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION&&!suppressed(state,p.email,p.domain)&&!ownerHold(state,p)&&!contactedWithin(state,p.domain,90)&&!emailedWithin(emailed,p.email))
   .map(p=>({p,w:nextSendWindow(p.domain,t)?.getTime()})).filter(x=>x.w);
@@ -687,46 +828,70 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  const credits=typeof mailer.verifierCredits==='function'?async screen=>{try{const n=await mailer.verifierCredits({state,screen});return Number.isFinite(n)?n:Infinity}catch{return Infinity}}:async()=>Infinity;
  const ranked=async list=>{await classifyQueue(state,mailer,list.map(x=>x.p));
   return list.map(x=>({...x,v:creditValue(state,x.p,linkLikelihood(x.p,{assets:learned}),nowMs)})).sort((a,b)=>b.v-a.v)};
- const resetAt=Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()+1);
+ const resetAt=Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()+1),toReset=resetAt-nowMs;
  // Today's credits can still back a send if a queued inbox's window comes within the horizon before they reset.
  const backable=x=>x.w-resetAt<horizon;
- let n=0;
- if([...fus,...fresh].some(backable)){
-  // Credits are the scarce resource: follow-ups first, then where (chance to verify) x (chance of a link) is highest.
-  const due=fus.filter(x=>inH(x)&&!proofUntil(x.p)&&!waiting(x.p)).sort((a,b)=>a.w-b.w);
-  const queue=[...due.map(x=>({...x,followup:true})),...await ranked(fresh.filter(x=>inH(x)&&!proofUntil(x.p)&&!waiting(x.p)))];
-  for(const x of queue){
-   if(n>=max)break;
-   const w=slot(x);if(!w){extra.capacity_full++;continue} // the sends it could go out with are already covered
-   if(!x.followup&&aLeft(utcDay(w),x.p.asset_url)<=0){extra.asset_full=(extra.asset_full||0)+1;continue} // its page already has its first emails for that day
-   if(!x.followup&&(await credits(false))-reserved<=0){stats.out_of_credits=true;break} // the rest is kept for follow-ups due later today
-   // A single slow mail server can take ~2 minutes to verify: never start one without that much time left.
-   if(deadline-Date.now()<150e3)break;n++;stats.checked++;if(x.followup)extra.followups_checked++;
-   let proof;try{proof=await mailer.authorizeRecipient(x.p,{state,followup:!!x.followup,deadline})}catch{proof={ok:false,reason:'verification_error'}}
-   // Out of credits for today: stop, and leave the remaining inboxes untouched instead of marking each one "held".
-   if(!proof?.ok&&NO_CREDITS.test(`${proof?.reason||''} ${proof?.detail||''}`)){stats.checked--;if(x.followup)extra.followups_checked--;stats.out_of_credits=true;break}
-   if(applyProof(state,x.p,proof,{followup:!!x.followup})){stats.verified++;if(x.followup)extra.followups_verified++;take(utcDay(w));if(!x.followup)aTake(utcDay(w),x.p.asset_url)}else stats.held++;
-  }
- }else if(typeof mailer.prescreenRecipient==='function'){
-  const list=await ranked(fresh.filter(x=>!proofUntil(x.p)&&!waiting(x.p)&&!(nowMs-Date.parse(x.p.prescreen?.at||'')<7*DAY)));
-  for(const x of list){
-   if(n>=max||deadline-Date.now()<150e3)break;
-   if((await credits(true))<=0){stats.out_of_credits=true;break}
-   n++;let r;try{r=await mailer.prescreenRecipient(x.p,{state,deadline})}catch{r=null}
+ // The last hours before the free credits reset (from 17:00 UTC, once the next day's US windows are inside the horizon): a free
+ // credit not spent now expires, so the cap becomes the free credits left. Earlier cycles keep the configured pacing (`max`).
+ if(toReset<=7*36e5){const free=await credits(true);if(Number.isFinite(free)&&free>max)max=free}
+ // `n` counts the visits that spent a credit (every visit when the transport cannot read its credits). Visits that cost nothing
+ // (a cached answer, a page-level hold) never use up the cap; they are bounded on their own, at twice the cap.
+ let n=0,zero=0,cut=false,spent=0,measured=false;const visited=new Set();
+ const count=(before,after)=>{const cost=Number.isFinite(before)&&Number.isFinite(after)?Math.max(0,before-after):null;
+  if(cost===null){n++;return}measured=true;spent+=cost;if(cost>0)n++;else zero++};
+ const full=()=>n>=max||zero>=2*max;
+ // Screens with free credits that would otherwise expire: "invalid", catch-all and a repeated unknown retire the inbox, "valid"
+ // only raises its rank (p.prescreen). A screen is never a send proof; follow-ups are never screened.
+ const screenable=()=>fresh.filter(x=>!visited.has(x.p)&&!proofUntil(x.p)&&!waiting(x.p)&&!(nowMs-Date.parse(x.p.prescreen?.at||'')<7*DAY));
+ const runScreens=async list=>{for(const x of list){
+   if(full()||deadline-Date.now()<150e3){cut=true;break}
+   const before=await credits(true);if(before-reserved<=0){stats.out_of_credits=true;break}
+   visited.add(x.p);let r;try{r=await mailer.prescreenRecipient(x.p,{state,deadline})}catch{r=null}
+   count(before,await credits(true));
    if(!r||r.ok)continue; // a screen never authorises anything
    if(NO_CREDITS.test(`${r.reason||''} ${r.detail||''}`)){stats.out_of_credits=true;break}
    if(!r.screened){applyProof(state,x.p,r);continue} // failed a free rule before any check (DE/AT/CH, no published inbox...): an ordinary hold
    if(/^(?:mailbox_(?:verifalia_|verification_|verifier_)|time_budget$|verification_error$)/.test(r.detail||''))continue; // no answer (our side): screen it again later
    extra.screened++;const at=NOW();x.p.prescreen={result:r.screened||'unknown',at};
    if(r.screened==='valid')extra.prescreen_valid++;
-   else if(x.p.status==='ready'&&(r.screened==='invalid'||r.screened==='catch_all')){
+   else if(x.p.status==='ready'&&(r.screened==='invalid'||r.screened==='catch_all'||RETIRE_AT_ONCE.test(r.detail||''))){
     x.p.status='contact_unverifiable';x.p.reason=`No verifiable editorial inbox (${r.detail})`;x.p.contact_quality={status:'held',reason:'no_verified_mailbox',detail:r.detail,checked_at:at};extra.prescreen_retired++}
+  }};
+ if([...fus,...fresh].some(backable)){
+  // Credits are the scarce resource: follow-ups first, then where (chance to verify) x (chance of a link) is highest.
+  const due=fus.filter(x=>inH(x)&&!proofUntil(x.p)&&!waiting(x.p)).sort((a,b)=>a.w-b.w);
+  const queue=[...due.map(x=>({...x,followup:true})),...await ranked(fresh.filter(x=>inH(x)&&!proofUntil(x.p)&&!waiting(x.p)))];
+  for(const x of queue){
+   if(full()){cut=true;break}
+   const w=slot(x);if(!w){extra.capacity_full++;continue} // the sends it could go out with are already covered
+   if(!x.followup&&aLeft(utcDay(w),x.p.asset_url)<=0){extra.asset_full=(extra.asset_full||0)+1;continue} // its page already has its first emails for that day
+   const before=await credits(false); // the cached balance: no network request after the first
+   if(!x.followup&&before-reserved<=0){stats.out_of_credits=true;break} // the rest is kept for follow-ups due later today
+   // A single slow mail server can take ~2 minutes to verify: never start one without that much time left.
+   if(deadline-Date.now()<150e3){cut=true;break}
+   visited.add(x.p);stats.checked++;if(x.followup)extra.followups_checked++;
+   let proof;try{proof=await mailer.authorizeRecipient(x.p,{state,followup:!!x.followup,deadline})}catch{proof={ok:false,reason:'verification_error'}}
+   // Out of credits for today: stop, and leave the remaining inboxes untouched instead of marking each one "held".
+   if(!proof?.ok&&NO_CREDITS.test(`${proof?.reason||''} ${proof?.detail||''}`)){stats.checked--;if(x.followup)extra.followups_checked--;stats.out_of_credits=true;break}
+   count(before,await credits(false));
+   if(applyProof(state,x.p,proof,{followup:!!x.followup})){stats.verified++;if(x.followup)extra.followups_verified++;take(utcDay(w));if(!x.followup)aTake(utcDay(w),x.p.asset_url)}
+   else{stats.held++;const k=String(x.p.contact_quality?.detail||x.p.contact_quality?.reason||'unrecorded').replace(/[^a-z0-9:_-]/gi,'_').slice(0,60);heldBy[k]=(heldBy[k]||0)+1;
+    // The send loop's rule, here too: an answer no wait can change ends the follow-up now (it would otherwise come back first at every retry).
+    if(x.followup&&retireFollowup(x.p,x.p.contact_quality?.detail)){extra.followups_retired++;const d=x.p.no_followup_detail;fuRetiredBy[d]=(fuRetiredBy[d]||0)+1}}
   }
- }
+  // The last hours before the reset: every inbox left is covered (its day's sends are full, its page has its first emails that
+  // day) or beyond the horizon, so the free credits still left would expire unused. They screen the queue instead.
+  if(toReset<=5*36e5&&!cut&&!stats.out_of_credits&&typeof mailer.prescreenRecipient==='function'){const list=screenable();if(list.length)await runScreens(await ranked(list))}
+ }else if(typeof mailer.prescreenRecipient==='function')await runScreens(await ranked(screenable()));
+ if(measured)stats.credits=spent;
  for(const [k,v] of Object.entries(extra))if(v)stats[k]=v; // only what happened (keeps the published stage result small)
- log(`pre-verify (nothing sent): ${stats.checked} top inboxes checked${extra.followups_checked?` (${extra.followups_checked} due follow-ups first)`:''}, ${stats.verified} verified, ${stats.held} held`+
+ if(Object.keys(fuRetiredBy).length)stats.followups_retired_by=fuRetiredBy;
+ if(stats.held)stats.held_by=heldBy; // why, by reason code (counts only)
+ const why=Object.entries(heldBy).sort((a,b)=>b[1]-a[1]).map(([k,c])=>`${k.replaceAll('_',' ')} ${c}`).join(', ');
+ log(`pre-verify (nothing sent): ${stats.checked} inboxes visited${measured?`, ${spent} credits spent`:''}${extra.followups_checked?` (${extra.followups_checked} due follow-ups first)`:''}, ${stats.verified} verified, ${stats.held} held${why?` (${why})`:''}`+
+  `${extra.followups_retired?`, ${extra.followups_retired} follow-ups retired (address can no longer pass)`:''}${extra.followups_expired?`, ${extra.followups_expired} follow-ups past their window`:''}`+
   `${reserved?`, ${reserved} credits kept for follow-ups due later today`:''}${extra.capacity_full?`, ${extra.capacity_full} skipped (the day's sends are already covered)`:''}${extra.asset_full?`, ${extra.asset_full} skipped (their page already has its first emails for that day)`:''}${extra.catch_all_retired?`, ${extra.catch_all_retired} catch-all holds retired`:''}`+
-  `${extra.screened?`; no send window before the credits reset, so ${extra.screened} inboxes screened (${extra.prescreen_valid} deliverable, ${extra.prescreen_retired} retired; a screen is never a send proof)`:''}`);
+  `${extra.screened?`; ${extra.screened} inboxes screened with free credits no send could use before they reset (${extra.prescreen_valid} deliverable, ${extra.prescreen_retired} retired; a screen is never a send proof)`:''}`);
  return stats;
 }
 /**
@@ -785,7 +950,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  const senderFor=p=>config.senderNames?.[String(p.site||'').toLowerCase()]||config.senderName;
  const deliver=async(p,pitch,type,{inReplyTo,senderName=config.senderName}={})=>{
   if(suppressed(state,p.email,p.domain)||ownerHold(state,p)||(requiresProof&&!usableVerification(p.recipient_proof?.verification,p.email))){const e=Error('Recipient verification no longer valid');e.stage='precheck';throw e}
-  const messageId=newMessageId(config.fromAddress.split('@')[1]),{subject,body}=pitch;
+  const messageId=newMessageId(config.fromAddress.split('@')[1],'p'),{subject,body}=pitch;
   // List-Unsubscribe marks mail as bulk: off unless the owner turns it on (LIST_UNSUBSCRIBE_HEADER=on). The body's closing
   // sentence (pitch.mjs OPT_OUT) is the opt-out either way.
   const raw=buildMessage({from:config.fromAddress,fromName:senderName,to:p.email,subject,text:body+emailFooter(config.postalAddress,p.email_source),messageId,inReplyTo,references:inReplyTo,unsubscribe:config.listUnsubscribe===true});
@@ -823,23 +988,31 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   return true;
  };
  let fuChecks=0,stop=false;
+ const maxAge=followupMaxDays(config.followupDays,config.followupMaxDays);
  const bare=d=>String(d||'').trim().toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/^www\./,'').replace(/[/?#:].*$/,''),ours=new Set(sites.map(s=>bare(s.domain)));
  const failingSites=new Set([...(config.failingSites||[])].map(bare));
  if(config.mode==='send')for(const p of Object.values(state.prospects||{})){
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
   if(p.status!=='sent'||p.replied_at||p.no_followup||(p.qv||1)<QUALIFY_VERSION||suppressed(state,p.email,p.domain))continue;
   const initial=p.history.find(h=>h.type==='initial'&&h.mode!=='draft');if(!initial||ageDays(initial.at)<config.followupDays)continue;
+  // Weeks after the first email a follow-up reads as a new cold pitch: past FOLLOWUP_MAX_DAYS the conversation is left alone.
+  if(ageDays(initial.at)>maxAge){expireFollowup(p);stats.followups_expired=(stats.followups_expired||0)+1;continue}
   if(ownerHold(state,p)){stats.owner_held=(stats.owner_held||0)+1;continue} // paused site, or a publisher the owner skipped (dashboard)
   // A follow-up goes in the same thread. A pitch restored from the Sent folder has no message id to reply to.
   if(!initial.message_id){p.no_followup=true;p.no_followup_reason='Original email not on record, so it cannot be followed up in the same thread';stats.followups_unthreaded=(stats.followups_unthreaded||0)+1;continue}
+  // Defence in depth (R4R2-S2): the Sent folder shows mail to them after the last email on record (sent by hand, or an
+  // unpublished cycle's follow-up reconcileSent could not tie to this prospect): no follow-up, and no verification credit.
+  if(sentSinceRecord(config.sentIndex,p,p.email)){p.no_followup=true;p.no_followup_reason='The Sent folder shows an email to them after the last one on record';stats.followups_sent_elsewhere=(stats.followups_sent_elsewhere||0)+1;continue}
   if(outOfHours(p)){stats.deferred++;continue}
+  // The first pitch's cooldown: a publisher-side hold under 3 days old, or a stored inconclusive answer that cannot change yet,
+  // gets no re-check (the same pages and mailbox give the same answer, or only the cached one, and a check slot is lost).
+  if(requiresProof&&(heldByPublisher(p)||coolingDown(p))&&!usableVerification(p.recipient_proof?.verification,p.email)){stats.followup_cooling=(stats.followup_cooling||0)+1;continue}
   // Follow-ups get at most 8 of the run's 24 verification checks, so new pitches always get a turn.
   if(++fuChecks>8)break;
   if(!await prepare(p,true)){
-   // The original address no longer passes the recipient rules (most were sent before they existed):
-   // retire the follow-up for good instead of re-checking it every cycle.
+   // Only an answer no wait can change ends the follow-up (retireFollowup); one "unknown" or a DNS timeout waits.
    const d=p.contact_quality?.detail;
-   if(publisherHold(d)&&d!=='publisher_pages_unreachable'){p.no_followup=true;p.no_followup_reason=`Recipient no longer verifiable (${d})`;stats.followups_retired=(stats.followups_retired||0)+1}
+   if(retireFollowup(p,d)){stats.followups_retired=(stats.followups_retired||0)+1;const k=p.no_followup_detail;(stats.followups_retired_by??={})[k]=(stats.followups_retired_by[k]||0)+1}
    continue;
   }
   const asset=assetByUrl.get(p.asset_url)||{url:p.asset_url,title:p.asset_title};
@@ -882,7 +1055,10 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(config.exchange?.mode!=='abc'||typeof config.exchangePartner!=='function'||p.kind==='mention')return null;
   if(p.exchange&&!['declined','lapsed'].includes(p.exchange.status))return null; // one open promise per prospect
   if(publisherFootprint(state,p.domain,{except:p}).running){stats.exchange_publisher_busy=(stats.exchange_publisher_busy||0)+1;return null} // and per publisher domain
+  // The closest related page first; else one with the wider topical match (two shared subject words, exchange.mjs LOOSE), so
+  // more first pitches lead with something in return instead of a bare ask.
   let o=null;try{o=config.exchangePartner(p,site)||null}catch{o=null}
+  if(!o){try{o=config.exchangePartner(p,site,{loose:true})||null}catch{o=null}if(o)stats.exchange_loose=(stats.exchange_loose||0)+1}
   if(!o)return null;
   const c=bare(o.partner_site);
   if(!c||!ours.has(c)||c===bare(site.domain)||!String(o.partner_title||'').trim()||!sameSite(hostOf(o.partner_page),c)||!sameSite(hostOf(o.their_url),bare(p.domain))){stats.exchange_refused=(stats.exchange_refused||0)+1;return null}
@@ -936,6 +1112,52 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  log(`outreach: ${stats.sent} sent, ${stats.followups} follow-ups, ${stats.drafted} drafts, ${stats.verification_held} held for verification${stats.followups_retired?`, ${stats.followups_retired} follow-ups retired (address no longer verifiable)`:''}${stats.exchange_offered?`, ${stats.exchange_offered} with a return-link offer`:''}${stats.send_blocked?`; sending stopped (${stats.send_blocked})`:''}`);return stats;
 }
 /**
+ * When a page says it was last changed (else first published): schema.org dateModified/datePublished, article:modified_time,
+ * og:updated_time, article:published_time. NaN when the page states none.
+ */
+export function pageChangedAt(html){
+  const t=v=>{const n=Date.parse(typeof v==='string'?v:'');return Number.isFinite(n)?n:NaN},max=a=>{const v=a.filter(Number.isFinite);return v.length?Math.max(...v):NaN};
+  const ld=jsonLd(html);
+  const mod=max([...ld.map(x=>t(x?.dateModified)),t(metaContent(html,'article:modified_time')),t(metaContent(html,'og:updated_time'))]);
+  return Number.isFinite(mod)?mod:max([...ld.map(x=>t(x?.datePublished)),t(metaContent(html,'article:published_time'))]);
+}
+/** Engaged with our outreach: a positive or neutral reply, a 3-way exchange they accepted, or a contact-form message the owner pasted. */
+export const engaged=p=>(p?.history||[]).some(h=>(h.type==='reply'&&(h.sentiment==='positive'||h.sentiment==='neutral'))||h.type==='form_submitted')||
+  p?.exchange?.status==='accepted'||p?.status==='form_submitted';
+const linkTo=(html,url,site)=>links(contentHtml(html),url).find(l=>sameSite(hostOf(l.url),site))||null;
+/**
+ * Site-wide look for an engaged publisher whose pitched page shows no link (CONV-3): editors sometimes add the link to another
+ * of their pages. Free and bounded: pages on their own site named in their replies (at most 2), then one request to their own
+ * WordPress search for the pitched site's domain (/wp-json/wp/v2/search) and at most 3 of its results, every request within
+ * their robots.txt (read once per publisher per cycle). A page counts only with a link to the pitched site A in its content and
+ * a stated change date on or after our first contact; an older or undated page with that link is recorded as existing.
+ */
+async function lookElsewhere(p,{state,fetchImpl,since,deadline,stats}){
+  let origin='';try{origin=new URL(p.page_url).origin}catch{return null}
+  const key=u=>normUrlKey(u||'').replace(/^https?:\/\/(?:www\.)?/i,'').toLowerCase(),seen=new Set([key(p.page_url)]);
+  const own=u=>{try{const x=new URL(u);return /^https?:$/.test(x.protocol)&&sameSite(hostOf(u),p.domain)&&!seen.has(key(u))}catch{return false}};
+  const named=[];
+  for(const h of p.history||[])if(h.type==='reply'&&(h.sentiment==='positive'||h.sentiment==='neutral'))
+    for(const m of String(h.excerpt||'').matchAll(/https?:\/\/[^\s<>"'()\[\]]+/g)){const u=m[0].replace(/[.,;:!?]+$/,'');if(named.length<2&&own(u)){seen.add(key(u));named.push(u)}}
+  stats.site_checks=(stats.site_checks||0)+1;
+  const allow=await deepdiveAllow(state,p.domain,{fetchImpl});let existing=null;
+  const look=async u=>{
+    if(Date.now()>deadline)return null;stats.site_requests=(stats.site_requests||0)+1;
+    const res=await fetchPage(u,{fetchImpl,timeout:12000,maxBytes:800000,allow});
+    if(res.status!==200||!res.body||!sameSite(hostOf(res.url),p.domain))return null;
+    const hit=linkTo(res.body,res.url,p.site);if(!hit)return null;
+    const changed=pageChangedAt(res.body),page=normUrlKey(res.url)||u;
+    if(Number.isFinite(changed)&&changed>=since)return {page,hit};
+    existing??={page_url:page,target:hit.url,anchor:hit.anchor,rel:hit.rel||'follow',checked_at:NOW()};return null;
+  };
+  for(const u of named){const r=await look(u);if(r)return r}
+  if(Date.now()>deadline)return {existing};
+  stats.site_requests=(stats.site_requests||0)+1;
+  const found=(await wordpressSearchUrls(origin,p.site,{fetchImpl,timeout:9000,perPage:5,allow})).filter(own).slice(0,3);
+  for(const u of found){seen.add(key(u));const r=await look(u);if(r)return r}
+  return {existing};
+}
+/**
  * Won and lost links from the live page (attribution hardening remains in PR 25). 3-way exchanges (exchange.mjs): a link to
  * the pitched site A on a page with an open offer starts our return-link obligation in the same cycle (owed within
  * `fulfilDays`), and its removal before our link is up cancels it. Prospects reached through a prepared contact-form message
@@ -943,9 +1165,13 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  * A page that answers 404/410 is unverifiable once; answering 404/410 again at least 7 days later, it is gone, and so is the
  * link on it: a won link is lost, and a return link owed for it is no longer owed. Which links belong to an exchange is never
  * published (counts in the vault-free stats would name the partner next to the public list of won links).
+ * A publisher engaged with our outreach (see `engaged`) whose pitched page shows no link gets a site-wide look (lookElsewhere,
+ * at most `siteWide` publishers a cycle): a link to A found on another of their pages, changed since our first contact, is won
+ * there (p.won.kind 'won_elsewhere', p.won.page_url), and that page is the one re-checked from then on.
  */
-export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadline=Infinity,fulfilDays=7,pageCap=2,log=()=>{}}){
- const stats={checked:0,won:0,lost:0,unverifiable:0};
+export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadline=Infinity,fulfilDays=7,pageCap=2,siteWide=5,log=()=>{}}){
+ const stats={checked:0,won:0,lost:0,unverifiable:0};let wide=0;
+ const firstAt=p=>Math.min(...(p.history||[]).filter(h=>h.type==='initial'||h.type==='form_prepared').map(h=>Date.parse(h.at)).filter(Number.isFinite),...[Date.parse(p.exchange?.offered_at||'')].filter(Number.isFinite));
  const due=Object.values(state.prospects||{}).filter(p=>{
   if(p.status==='won')return ageDays(p.won?.checked_at)>14;
   // A contact-form message the owner was given to paste (forms.mjs, history 'form_prepared') counts as a first contact too.
@@ -954,7 +1180,9 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
  }).slice(0,max);
  const xch=due.some(p=>p.exchange)?await import('./exchange.mjs'):null;
  for(const p of due){if(Date.now()>deadline)break;
-  const res=await fetchPage(p.page_url,{fetchImpl,timeout:12000,maxBytes:800000});stats.checked++;p.next_link_check=new Date(Date.now()+4*DAY).toISOString();
+  // A link won on another of their pages is re-checked there (only a link to the pitched site counts on that page).
+  const elsewhere=p.status==='won'&&p.won?.kind==='won_elsewhere'&&p.won.page_url?p.won.page_url:null;
+  const res=await fetchPage(elsewhere||p.page_url,{fetchImpl,timeout:12000,maxBytes:800000});stats.checked++;p.next_link_check=new Date(Date.now()+4*DAY).toISOString();
   // A page that does not answer 200 cannot show whether the link is there: recorded as unverifiable, never read as won or lost.
   p.link_check={status:res.status||0,at:NOW(),...(res.error?{error:String(res.error).slice(0,40)}:{})};
   if(res.status!==200){stats.unverifiable++;
@@ -967,13 +1195,23 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
    continue;
   }
   delete p.page_gone_since;
-  const all=links(res.body,res.url),hit=all.find(l=>ourDomains.some(d=>sameSite(hostOf(l.url),d)));
-  if(hit){if(p.status!=='won'){stats.won++;(p.history??=[]).push({type:'won',at:NOW(),url:hit.url})}p.status='won';p.won={target:hit.url,anchor:hit.anchor,rel:hit.rel||'follow',found_at:p.won?.found_at||NOW(),checked_at:NOW()}}
-  else if(p.status==='won'){stats.lost++;p.status='lost';(p.history??=[]).push({type:'lost',at:NOW()})}
+  const all=links(res.body,res.url),hit=elsewhere?all.find(l=>sameSite(hostOf(l.url),p.site)):all.find(l=>ourDomains.some(d=>sameSite(hostOf(l.url),d)));
+  if(hit){if(p.status!=='won'){stats.won++;(p.history??=[]).push({type:'won',at:NOW(),url:hit.url})}p.status='won';p.won={...(elsewhere?{page_url:p.won.page_url,kind:'won_elsewhere'}:{}),target:hit.url,anchor:hit.anchor,rel:hit.rel||'follow',found_at:p.won?.found_at||NOW(),checked_at:NOW()}}
+  else if(p.status==='won'){stats.lost++;p.status='lost';(p.history??=[]).push({type:'lost',at:NOW(),...(elsewhere?{page_url:elsewhere}:{})})}
+  // No link on the pitched page of a publisher who engaged with us: look for it on their other pages (bounded, free).
+  let away=null;
+  if(!hit&&!elsewhere&&p.site&&p.domain&&wide<siteWide&&engaged(p)&&Date.now()<deadline){wide++;
+   const since=firstAt(p);away=Number.isFinite(since)?await lookElsewhere(p,{state,fetchImpl,since,deadline,stats}).catch(()=>null):null;
+   if(away?.hit){stats.won++;stats.won_elsewhere=(stats.won_elsewhere||0)+1;const at=NOW();
+    (p.history??=[]).push({type:'won',at,url:away.hit.url,page_url:away.page,kind:'won_elsewhere'});p.status='won';
+    p.won={page_url:away.page,kind:'won_elsewhere',target:away.hit.url,anchor:away.hit.anchor,rel:away.hit.rel||'follow',found_at:at,checked_at:at};delete p.existing_elsewhere}
+   else if(away?.existing){p.existing_elsewhere=away.existing;stats.existing_elsewhere=(stats.existing_elsewhere||0)+1}
+  }
   // Only a link to A itself counts for an exchange (a link to C would make it a direct swap).
-  if(xch&&p.exchange){if(p.site&&all.some(l=>sameSite(hostOf(l.url),p.site)))xch.noteTheirLink(p,{fulfilDays,state,pageCap});else xch.noteTheirLinkLost(p)}
+  if(xch&&p.exchange){if(p.site&&(all.some(l=>sameSite(hostOf(l.url),p.site))||away?.hit))xch.noteTheirLink(p,{fulfilDays,state,pageCap});else xch.noteTheirLinkLost(p)}
  }
- log(`link checks: ${stats.checked} pages, ${stats.won} new links won, ${stats.lost} lost${stats.unverifiable?`, ${stats.unverifiable} pages did not load (unverifiable this time)`:''}`);return stats;
+ log(`link checks: ${stats.checked} pages, ${stats.won} new links won${stats.won_elsewhere?` (${stats.won_elsewhere} on another page of the publisher's site)`:''}, ${stats.lost} lost${stats.unverifiable?`, ${stats.unverifiable} pages did not load (unverifiable this time)`:''}`+
+  `${stats.site_checks?`; ${stats.site_checks} engaged publishers searched site-wide (${stats.site_requests||0} requests${stats.existing_elsewhere?`, ${stats.existing_elsewhere} older links found`:''})`:''}`);return stats;
 }
 /** A second guard at the real SMTP boundary prevents missing-proof sends. */
 export function gmailTransport(env,{connect}={}){

@@ -1,21 +1,193 @@
-# Operations — LinkForge v5
+# Operations: the Autopilot runbook
 
-## Browser workspace (automatically available on Cloudflare Pages)
+How to run LinkForge Autopilot day to day, keep its keys working, and recover when something goes wrong. What the system is and every setting are in [`README.md`](README.md); who may be emailed is in [`RECIPIENT-SAFETY.md`](RECIPIENT-SAFETY.md); the threat model is in [`SECURITY.md`](SECURITY.md).
 
-The dashboard opens without a backend and stores records in IndexedDB. Use Overview for actual portfolio counts, Prospects for manually sourced publishers and evidence links, Suppression for exclusions, and Portfolio sites for bounded public HTTP observations. Use **Import data**, **Export CSV**, and **Back up** to move or preserve records. No data is synchronized automatically to another device.
+## Daily use from a phone
 
-A local **Save plan** action records an action with status `planned`, not `completed` or `queued for autonomous execution`. The browser cannot verify backlinks or send emails while unattended. The DataForSEO and outreach controls remain disabled in browser mode to prevent unintended charges or outreach.
+1. Open `https://backlink-command-center.pages.dev`. It opens on **Today**.
+2. Read the status hero. "Working on its own" or "Running a cycle now" needs nothing. "Stopped" means nobody pressed ▶ Run since the last ■ Stop. "The last run failed" and "No cycle for N hours" are covered under "Recovering from a failed cycle" below.
+3. Work down **Your to-do**, most important first. Each card has its buttons:
+   - **A publisher said yes, with a condition**: read the quoted reply, answer in Gmail ("Open in Gmail", or "Open the draft" when Autopilot drafted one), then **Mark handled**.
+   - **A reply waits for your answer**: check the drafted answer ("Open the draft"), send it from Gmail, then **Mark handled**.
+   - **Add your return link**: "Copy HTML & open your page" copies the link to their article and opens the page of your other site that must carry it. Paste it into the body text, publish, then tap **I placed it**. The next cycle checks that page first and the card says whether the link was found.
+   - **Contact-form messages to paste** (optional): "Copy message & open form", paste and send it yourself, then **Mark sent**, or **Skip** it.
+   - **Alerts and setup**: each card says what to do and opens the right Settings field, Sites, Indexation, the run log or the alert's GitHub issue.
+4. On **Prospects & links**, **Never contact** stops every contact with a publisher for good. On **Sites**, **❚❚ Pause** holds all outreach for one site; **▶ Resume** lifts it.
 
-## Optional secured Cloudflare backend
+A phone needs the GitHub control token once (⚙ Settings, step 1) for any button to work, and the vault key once (Unlock) to see names, replies and form messages. To move the vault key, open Prospects & links on a device that has it, press **Copy vault key**, and paste it into Unlock on the phone, or open `https://backlink-command-center.pages.dev/#key=YOUR_KEY` there once (the part after `#` never reaches a server, and the page removes it from the address bar).
 
-The Worker entry in `src/index.js` still combines static assets, authenticated D1 API, and an hourly Cron Trigger. This is a separate deployment triggered by `npm run deploy`, not an ordinary Pages build. A Cloudflare-hosted service with durable data still needs Cloudflare account authorization and secrets. Do not assume the Pages origin shares D1 with the Workers origin.
+GitHub emails you about alerts: every alert that needs you opens one issue labelled `linkforge-alert` (see "Alerts" below). Keep GitHub notifications on for this repository; the optional variable `LINKFORGE_ALERT_MENTION` adds an @mention of that login when an issue opens.
 
-- Verify the secure session and D1 before enabling worker commands.
-- Observe a real worker heartbeat before concluding scheduled tasks run.
-- Keep DataForSEO paid requests disabled until free account endpoint, pricing and ledger ceilings are checked.
-- Keep email sending disabled pending independent Gmail OAuth, suppression import and duplicate-sender prevention.
-- Treat an unverified publisher or any uploaded CSV as a lead only. Only independently checked source-page links count as verified placements.
+## ▶ Run, ■ Stop and the brakes
+
+- **▶ Run now** switches the Autopilot workflow back on (if it was stopped) and starts a cycle, carrying every one-tap action this device kept. It is the only control that switches Autopilot on. Saving Settings, creating a vault key and one-tap actions only start a cycle while Autopilot is already on.
+- **■ Stop** disables `.github/workflows/autopilot.yml` and cancels every run that has not finished, twice over a few seconds, because a run waiting in the concurrency group starts the moment the cycle ahead of it is cancelled. If GitHub refuses a cancel or does not list the runs, the dashboard says so and keeps ■ Stop pressable: press it again until it reports Autopilot stopped. If GitHub limits the token's requests, fails with a server error or cannot be reached, the error links to GitHub's own Actions page, which works without API quota: ⋯ → Disable workflow there, then cancel the running run. A run that starts anyway sees the workflow disabled and does nothing. While stopped, the cron backup cannot run, the waker ends its chain the next time it tries to start a cycle, and the dashboard never starts a catch-up run. One-tap actions tapped meanwhile are kept on the device (up to 30 days) and in its slot on GitHub, and go out with the next ▶ Run.
+- **Stopping from GitHub**: Actions → LinkForge Autopilot → ⋯ → Disable workflow stops the schedule the same way, but does not cancel runs already in flight; cancel those on the same page. Enable workflow there, or ▶ Run, turns it back on.
+- **The emergency brake, `OUTREACH_HOLD=YES`** (GitHub → Settings → Secrets and variables → Actions → Variables): cycles keep running (research, reply reading, opt-outs, link checks), but nothing goes out: no pitch, follow-up, automatic answer, contact-form message or verification credit. It wins over ⚙ Settings. Delete the variable to send again. Gmail may still retry a message it had already accepted.
+- **Outreach mode `off` or `draft`** (⚙ Settings): `off` is research only; `draft` writes every pitch into Gmail Drafts for you to send. Setting the `OUTREACH_MODE` repository variable does nothing once ⚙ Settings have been saved: use the Settings form, or the brake.
+- **Pausing one site** (Sites tab): that site gets no pitch, follow-up, form message, automatic answer, verification credit, paid search or 3-way partner role; its replies and opt-outs are still read.
+
+## The scheduling chain
+
+1. The **send-window waker** (`.github/workflows/autopilot-waker.yml`) is started by every successful Autopilot run on `main` that was not itself started by the waker, and by the waker itself. It waits, re-planning every 10 minutes from the newest published results, then starts one Autopilot cycle and its own successor. It hands over to a successor after 4.5 hours, before its job limit. There is always exactly one waker chain; a second one waits as "pending" and replaces the chain only if the chain dies.
+2. The **Autopilot workflow** (`.github/workflows/autopilot.yml`) runs three jobs: `autopilot` (the cycle, read-only token), `publish` (the only job that may write: it re-checks the two files and commits them as `autopilot: <time> cycle`), and `alert` (opens, updates and closes the alert issues).
+3. The commit redeploys **Cloudflare Pages** about half a minute later, and the dashboard shows the new results.
+4. The **cron backup** (three slots an hour) starts a cycle when the waker has not: after `AUTOPILOT_MIN_HOURS` (default 5) hours, or 2 hours during the busy hours (weekdays 07–21 UTC, Saturdays 07–18 UTC).
+
+**Restarting a dead waker chain.** Actions → LinkForge Send-Window Waker should show one run in progress almost all the time. If none is running or pending, the next successful cron-started cycle restarts it by itself. To restart it at once:
+
+```bash
+gh workflow run autopilot-waker.yml --ref main
+```
+
+or Actions → LinkForge Send-Window Waker → Run workflow (leave "after" empty). A waker started while Autopilot is stopped ends its chain as soon as it tries to start a cycle.
+
+## Recovering from a failed cycle
+
+- **"The last run failed"** (hero, with "Open the run log"): the failed run published nothing, so the dashboard still shows the previous cycle. The next cycle (waker or cron) simply runs again. Any email the failed run sent before it stopped is found in Gmail's Sent folder by the next cycle and recorded, so nobody is emailed twice. Look at the failed step in the log; a stage that keeps failing also raises `stage_<name>`.
+- **"No cycle for N hours"**: GitHub skipped the schedule and the waker chain is dead, or Autopilot was disabled on GitHub. Press ▶ Run now, then restart the waker if Actions shows none running.
+- **The privacy guard failed** (`public_guard_failed`): the cycle's results contained an email address or an unsealed vault, so nothing was uploaded or committed. Its "Guard against leaking private data" step names the check. The next cycle tries again; the issue closes by itself after 2 clean cycles.
+- **The publish job could not push** after 3 rebase attempts: that cycle's results are lost, and the next cycle repeats the work. A warning "The state file on main changed while this cycle ran" means another commit changed the vault meanwhile; the cycle's own state is kept, and the next Sent-folder check restores any send record the other change held.
+- **A stage ran out of time**: stages that only read have their own time budget and say "stopped at its time budget; continues next cycle". Nothing needs doing.
+- **A credential was rejected** (`gmail_rejected`, `dataforseo_rejected`, `verifier_rejected`, `verifier_permission`, `gmail_send_blocked`): re-enter it under ⚙ Settings and press Save & run now. The stage's own alert says which.
+- **A manual dry run** (Actions → LinkForge Autopilot → Run workflow → dry run) sends and commits nothing and uses no verification credit, but it is not free: it runs the paid searches like a normal cycle (DataForSEO within the caps, Brave, and Claude when an Anthropic key is saved), and because its vault is not saved, that spend is missing from the cost ledger later cycles check their caps against. The next cycle counts it as spending outside Autopilot (external spend, and the `dataforseo_external` warning from 1 USD in 7 days). Use it rarely. A live (not dry) run started on any branch but `main` does nothing: only `main`'s vault holds the owner's pauses and Never-contact marks.
+
+## Keys and tokens
+
+### The GitHub control token
+
+A fine-grained personal access token for this repository only, with **Actions** and **Secrets** read and write (the dashboard's "Create control token" link pre-fills both and a 366-day expiry). Each device keeps its own copy in the browser. Autopilot keeps running without it; only the dashboard's buttons and Settings need it.
+
+- **Renew** before it expires (GitHub emails a reminder): Settings → Developer settings → Fine-grained tokens → the token → Regenerate, then paste the new value under ⚙ Settings, step 1 → Replace token, on every device. An expired token shows "GitHub rejected the token (expired or mistyped)" and a to-do card "Your GitHub control token needs a fix".
+- **Rotate or revoke**: create a new token, paste it on each device you keep, press **Forget token** on any device you no longer trust, then delete the old token on GitHub.
+- **Check it**: ⚙ Settings, step 1 → Check again tests both permissions without changing anything.
+
+### The vault key (`LINKFORGE_DATA_KEY`)
+
+The key that seals `public/data/vault.json`, where every prospect, address and conversation lives. It is a repository secret and is kept in each unlocked browser; the setup script also saved a copy to `.linkforge/autopilot-unlock-key.txt` on the computer that ran it.
+
+- **Lost on a device**: copy it from another device (Copy vault key) or from `.linkforge/autopilot-unlock-key.txt`.
+- **The secret on GitHub was overwritten** (`vault_locked`, while a device still opens the published vault): that device's to-do card offers **Save this device's vault key to GitHub**. Otherwise restore the old value under GitHub → Settings → Secrets and variables → Actions.
+- **Lost everywhere**: Prospects & links → **Create a new vault key**. It saves a new key and `LINKFORGE_VAULT_RESET_AT` on GitHub and in this browser. The next cycle cannot open the old vault, sees it was sealed before that time, and starts a fresh, empty vault. A fresh vault knows nobody who was emailed or opted out, so it sends nothing (no pitch, follow-up, automatic answer or verification credit) until Gmail's Sent folder (400 days, at least 90 read in full) and All Mail have been read back to restore contacted publishers, bounces and opt-outs (`mailbox_rebuild_pending`, an action if the mailbox cannot be read or it takes 2 days or more). The prospect list itself starts again from discovery.
+- **Rotating it while you still have it** (for example after it was exposed): there is no button for this. Re-seal the vault with a new key from a checkout of `main`:
+  1. ■ Stop Autopilot and wait until no run is in progress, then `git pull`.
+  2. Re-seal with the new key (at least 16 characters; the keys are read from the terminal, not typed into the command):
+
+     ```bash
+     read -rs -p 'Old vault key: ' OLD_KEY; echo; read -rs -p 'New vault key: ' NEW_KEY; echo
+     OLD_KEY="$OLD_KEY" NEW_KEY="$NEW_KEY" node --input-type=module -e "
+     import {readFileSync,writeFileSync} from 'node:fs';
+     import {open,sealJson} from './scripts/autopilot/vault.mjs';
+     const f='public/data/vault.json',state=await open(JSON.parse(readFileSync(f,'utf8')),process.env.OLD_KEY);
+     writeFileSync(f,JSON.stringify(await sealJson(JSON.stringify(state),process.env.NEW_KEY))+'\n');
+     console.log('Re-sealed with the new key.');"
+     ```
+
+  3. Save the new key as the `LINKFORGE_DATA_KEY` secret (`gh secret set LINKFORGE_DATA_KEY`, which reads it from the terminal), commit and push `public/data/vault.json`, paste the new key into Unlock on every device, then ▶ Run.
+  4. One-tap actions a device kept from before are keyed with the old key and are rejected by the next cycle: tap them again. Every older vault version in the git history can still be opened with the old key, so re-sealing protects only what is written from now on.
+
+### Provider credentials
+
+- **Gmail app password**: Google Account → Security → App passwords (2-Step Verification must be on), then ⚙ Settings → Gmail app password. Revoking the old one there stops it at once. IMAP must stay on, with the Sent Mail and All Mail folders visible to IMAP.
+- **Verifalia**: the free plan gives 25 credits a day, and a Standard check costs 1 credit, so 25 checks a day. Use a dedicated user without two-factor login that may view the credit balance and submit validations. Paid credit packs are used only with `VERIFALIA_ALLOW_PAID=YES`.
+- **DataForSEO**: top up at app.dataforseo.com (Billing) when `dataforseo_funds` or `dataforseo_low` says so. Spend stays within `DATAFORSEO_DAILY_USD` and `DATAFORSEO_MONTHLY_USD` whatever the balance. Give Autopilot its own account if `dataforseo_external` shows another tool spending from it.
+- **Everything else** (Hunter, Brave, Search Console, Bing, Groq, Gemini, Anthropic): save the new value under ⚙ Settings; an empty field keeps the saved one. Secrets cannot be read back, from GitHub or the dashboard.
+
+## Alerts
+
+Every cycle's self-diagnosis (`diagnose()` in `scripts/autopilot/health.mjs`) publishes its alerts in the public summary, counts only. Today shows the `action` and `warn` ones as to-do cards: replies, decisions, return links and form messages as their own cards, the DataForSEO funding alerts as one card, and `discovery_saturated`, `no_qualified` and `dataforseo_errors` only under Engine room, with the `info` notes. The `alert` job (`scripts/autopilot/notify.mjs`) opens one GitHub issue per code that needs you, titled "LinkForge: <code>" and labelled `linkforge-alert`: every `action`, plus the warnings `vault_size`, `prospect_inflow_low`, `replies_waiting`, `replies_unmatched`, `sender_identity_incomplete`, `exchange_owed` and `repo_size`. An issue is rewritten when its message changes, gets one comment when it escalates, and closes itself after 2 cycles without the problem (a rule the cycle could not evaluate, on a weekend or during a hold, does not count as a clear).
+
+| Code | Level | What it means | What to do | GitHub issue |
+| --- | --- | --- | --- | --- |
+| `owner_decision_pending` | action | A publisher said yes with a condition (a fee, a link back, a guest post) that Autopilot cannot settle: a second fee request, a fee request in a conversation you answered or settled yourself, a fee with no related page on your other sites to offer instead, a guest post, or a link back from a site we did not offer. A first fee request whose automatic answer only waits for tomorrow's credits or the recipient's business hours is not counted. Autopilot never agrees to terms. | Answer in the same Gmail thread, then Mark handled. A fee needs your explicit approval. | Yes |
+| `replies_waiting` | warn | Publisher replies wait for an answer: drafted in Gmail Drafts, or no draft could be written. | Send (or edit) the drafts in Gmail, then Mark handled. | Yes |
+| `replies_unmatched` | warn | Replies to your outreach in the last 7 days that match no prospect (a colleague or another address answered). Nothing answers them, and follow-ups to that publisher stopped. | Find them in Gmail (your subject lines, "Re:") and answer yourself. | Yes |
+| `exchange_owed` | warn, action | Return links you promised in a 3-way exchange are due within 7 days (warn) or overdue (action). | Today → Add your return link → Copy HTML & open your page, publish, then I placed it. | Yes |
+| `exchanges_paused` | info | New exchange offers pause while 3 or more return links are overdue; pitches still ask for the link alone. | Add the overdue links; offers resume by themselves. | No |
+| `forms_ready` | info | Contact-form messages wait for you to paste (no new ones while the queue is full). | Optional: paste them and Mark sent, or Skip. | No |
+| `vault_locked` | action | The vault could not be opened with the saved key: prospecting, outreach and reply reading are stopped, and the funnel shown is from an earlier cycle. | Restore the key that sealed it, or "Save this device's vault key to GitHub". Create a new vault key only if the key is lost ("The vault key" above). | Yes |
+| `mailbox_rebuild_pending` | action, info | A new vault holds every send until contact history and opt-outs are read back from Gmail. Info while it progresses; an action when the mailbox cannot be read or it takes 2+ days. | Check the Gmail login, IMAP, and that Sent Mail and All Mail are visible to IMAP, then Save & run now. Never skip it. | Only as an action |
+| `gmail_send_blocked` | action | Gmail refused to send (login refused or sending limit reached), so sending stopped for the rest of that cycle. | A new app password under ⚙ Settings, or wait for Gmail's limit; check the account for a security block. | Yes |
+| `gmail_rejected` | action | Gmail rejected the saved login: drafts, sending and reply reading are stopped. | Re-enter the Gmail address and app password under ⚙ Settings. | Yes |
+| `dataforseo_rejected` | action | DataForSEO rejected the saved login: paid search and link gap are stopped; free sources continue. | Re-enter the DataForSEO API login and password under ⚙ Settings. | Yes |
+| `verifier_off` | action | No mailbox verifier is connected, or its daily limit is 0, so no email can be sent. | Add a Verifalia login, or set "Mailbox checks per day" (blank means 25), under ⚙ Settings. | Yes |
+| `verifier_rejected` | action | Verifalia rejected the login (HTTP 401). | Confirm the account, save the Verifalia username (not the sign-up email) and password, and turn two-factor login off for that user. | Yes |
+| `verifier_permission` | action | Verifalia accepted the login but the user may not read the balance or submit checks (HTTP 403). | In app.verifalia.com → Users, allow both, or save the main account login. | Yes |
+| `hold_with_verified` | info, action | Verified inboxes wait while outreach is off; their proofs expire within 24 hours. Only a note while `OUTREACH_HOLD=YES` is on purpose. | Switch the outreach mode to hands-free, or leave it if the hold is deliberate. | Only as an action |
+| `sending_stalled` | action | No new publisher was emailed on the last 2 send days with open windows although prospects are ready. Never raised on weekends, holds or dry runs. | Open Sending (Engine room): the message says whether credits ran out, the outreach stage was skipped, or the inboxes failed verification. | Yes |
+| `low_throughput` | warn | Under 40% of the daily cap went out over the last 5 send days while prospects were ready. | Usually verification credits and pass rates set this ceiling; nothing to fix unless it persists. | No |
+| `paid_discovery_dead` | action | 3 cycles of paid searches found 0 new sites; paid search pauses 3 days, free sources continue. | Check one raw DataForSEO result against `scripts/autopilot/serp-unwrap.mjs` (a developer task). | Yes |
+| `serp_format` | action | 90% or more of search results were discarded as platforms: the provider's result format has probably changed. | A developer updates `scripts/autopilot/serp-unwrap.mjs`. | Yes |
+| `holds` | info | Several queued inboxes are held, with the most common reason. | Nothing; held inboxes are re-checked after 3 days. | No |
+| `prospect_inflow_low` | warn | No new publisher addresses for 3 cycles, or under 2 days of verification work left in the queue. | Free sources keep running. More inflow means funding discovery: a DataForSEO top-up within the caps, or a Brave key. | Yes |
+| `dataforseo_funds` | action | The DataForSEO balance is used up: paid search and link gap pause; free sources continue. | Top up at app.dataforseo.com within the caps; paid discovery resumes by itself. | Yes |
+| `dataforseo_low` | warn | The DataForSEO balance is under 1.50 USD. | Top up before it runs out. | No |
+| `dataforseo_external` | warn | 1 USD or more of the DataForSEO balance was spent outside Autopilot in 7 days (another tool, or a manual dry run). | Check the usage log at app.dataforseo.com, or give Autopilot its own account. | No |
+| `linkgap_unavailable` | info | The DataForSEO Backlinks API refused or failed. | Activate the Backlinks API if your plan lacks it; retried after 7 days. | No |
+| `spend_cap` | info | Today's DataForSEO cap is reached; prospecting resumes tomorrow. | Nothing, unless you want to raise `DATAFORSEO_DAILY_USD`. | No |
+| `discovery_saturated` | warn | Searches found no site that was not evaluated before. | Nothing: search volume halves and long-tail searches take priority. | No |
+| `no_qualified` | warn | Searches produced no qualified prospect this cycle. | Nothing unless it repeats. | No |
+| `dataforseo_errors` | warn | Many DataForSEO searches failed; they are retried next cycle. | Nothing unless it lasts a day. | No |
+| `queue_low` | info | Fewer than 20 pitch-ready prospects are queued. | Nothing; searches widen by themselves. | No |
+| `templates_only` | warn | No AI writer is connected now (20 or more pitches sent so far). The message says whether every pitch so far was a fixed template, or how many were written by AI before the writer went away (an expired key). | Save a free Groq or Gemini key (or an Anthropic key) under ⚙ Settings, or check the Workers AI writer. | No |
+| `no_pitchable_page` | warn | A site has no page worth pitching, so nothing is pitched for it. | List its best tool, data page or guide under `assets` in `functions/_lib/sites.js`, or publish one. | No |
+| `site_failing` | action | One of your sites answers with server errors on 10 or more sitemap URLs. | Fix the site (hosting, database, firewall); it is re-checked every cycle. | Yes |
+| `sender_identity_incomplete` | warn, action | Hands-free sending is on without a postal address (warn) or without a sender name (action: nothing is sent). | Add it under ⚙ Settings. | Yes |
+| `vault_size` | warn, action | The sealed vault is over 15 MiB (action from 22 MiB); Cloudflare Pages rejects files over 25 MiB. | A developer shrinks or moves `public/data/vault.json` before 25 MiB. | Yes |
+| `repo_size` | warn, action | The repository is over 1 GB (action from 4 GB). | See "Repository growth" below. | Yes |
+| `stage_<name>` | warn | A stage failed this cycle (the code names it, for example `stage_replies`). | Open the run log; it retries every cycle. A failing `replies` or `sent_check` stage holds sending. | No |
+| `public_guard_failed` | action | Raised by the workflow: the privacy guard stopped this cycle's results from being published. | Open the failed run's "Guard against leaking private data" step. | Yes |
+
+## Sites: adding, removing and pausing
+
+The portfolio is `functions/_lib/sites.js`, public configuration only. Each entry has:
+
+- `domain`: the bare domain (`example.com`).
+- `topic`: a few words for searches and topical matching.
+- `assets`: flagship pages worth pitching (full URLs); a tool site's homepage counts when listed.
+- `competitors`: domains whose backlinks the link gap mines (only where ranking data supports them; may be empty).
+- `market` (optional): `{"location": <DataForSEO location code>, "language": "en"}` for searches and audience sizing (the UK is `2826`; the default is the US, `2840`).
+- `brand` (optional): the brand word used for unlinked-mention searches, when the domain's first label is not it.
+
+Adding or removing a site is a commit to that file; the next cycle crawls it (or stops). Removing a site does not delete its prospects from the vault: they are no longer pitched, and an open 3-way offer that names it as the partner site is not restated and lapses. To stop outreach for a site without a code change, Pause it on the Sites tab.
+
+## Renaming or transferring the repository
+
+The repository name and the Pages hostname are written into the code. A rename or transfer needs all of these changed in one commit, then a new control token for the new repository on every device:
+
+- `public/github-control.js`: `REPO` (the dashboard's Run, Stop, secrets and slots).
+- `functions/_lib/ai-writer.js`: `DEFAULT_REPO`, and `LINKFORGE_REPO` in `wrangler.toml` (who may call the AI writer).
+- `.github/workflows/autopilot.yml`: the allowed `ai_endpoint` host and the `LINKFORGE_AI_ENDPOINT` default (a new Pages hostname only).
+- `public/autopilot-view.js`: the live dashboard link `LIVE` (a new Pages hostname only).
+- `scripts/autopilot/util.mjs`: the crawler's user agent, which names the dashboard URL.
+- `public/index.html`: the "Deployment instructions" link to this README.
+
+Then reconnect the Cloudflare Pages project to the new repository (production branch `main`), and check `/api/setup` and `/api/ai/v1/models` as in README, "One Cloudflare deployment".
+
+## Repository growth
+
+Every published cycle commits the sealed vault (about 2 MB; it is encrypted, so git cannot delta-compress it) and the public summary (about 250 KB). At about 8 cycles a day the repository grows by roughly 15 MB a day, or about 0.45 GB a month (estimates). GitHub recommends keeping a repository under 1 GB (and strongly under 5 GB), and every Cloudflare Pages build clones it.
+
+Before each cycle the workflow reads the size GitHub reports for the repository (a number only, passed on as `LINKFORGE_REPO_SIZE_KB`). From 1 GB the self-diagnosis raises `repo_size` as a warning, which also opens a GitHub issue. From 4 GB it becomes an action. Nothing stops working at either point. The remedy is a developer change:
+
+- Move the vault out of `main`'s history, either to a branch that each cycle replaces with a single commit, or into content-addressed shards that change only when their content does.
+- The existing history stays unless the owner approves a history rewrite. That is a separate, risky step: every clone and fork must clone again afterwards.
 
 ## Cost rules
 
-No paid DataForSEO calls originate from the Cloudflare Pages browser workspace or public site-check Function. Optional Worker hard caps: $0.06/request, $0.12/day, $1/month, 3 calls/day, 2 per site/day, no automatic retry of uncertain charges. Spending by other scripts in the same provider account lies outside this worker's caps.
+No paid search or verification call originates from the Cloudflare Pages dashboard or its Functions. The AI writer Function runs Workers AI, which the Workers Free plan includes (10,000 Neurons a day) and refuses beyond that instead of billing; on a paid Workers plan the excess would be billed. Autopilot's DataForSEO spend stays within `DATAFORSEO_DAILY_USD` and `DATAFORSEO_MONTHLY_USD`, Brave within `BRAVE_MONTHLY_REQUESTS`, Verifalia within its free daily credits (unless `VERIFALIA_ALLOW_PAID=YES`) and Hunter within `HUNTER_DAILY_LIMIT` (0 by default). Spending by other tools on the same DataForSEO account is measured each cycle and reported as external spend.
+
+## Local development
+
+```bash
+npm ci
+npm test               # every Node test, network and mail faked; about a minute
+npm run build          # Pages assets and syntax checks
+npm run autopilot:dry  # one cycle on this machine
+```
+
+`npm run autopilot:dry` crawls every site (up to about 22 minutes), sends nothing and writes only `.autopilot-cache/`. With no secrets in the environment it makes no paid or credentialed call; do not export production secrets into the shell you run it from (see the dry-run note above). The standalone Python GSC script has its own note, [`DIRECT-GSC-OUTREACH.md`](DIRECT-GSC-OUTREACH.md).
+
+## The legacy manual tracker
+
+The dashboard's "Legacy tools" are the old manual tracker. They run without a backend and store records in that browser's IndexedDB: nothing is synchronized to another device, sent or charged. "Save plan" records an action as `planned`, never as completed. Use Import data, Export CSV and Back up to move or keep those records.

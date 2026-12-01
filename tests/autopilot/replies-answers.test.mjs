@@ -14,7 +14,8 @@ const conv=(reply={},extra={})=>({id:'a',site:'owned.example',domain:'pub.exampl
     {type:'reply',at:iso(),from:'ed@pub.example',sentiment:'positive',question:false,message_id:'<their-1@pub.example>',in_reply_to:'<lf-1@owned.example>',subject:'Re: Resource for your page',excerpt:'Sure, happy to add it.',...reply}],...extra});
 const stateOf=(...ps)=>({prospects:Object.fromEntries(ps.map((p,i)=>[p.id+i,p])),suppression:{},contacted:{},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso()});
 const transport=(authorize=p=>proof(p))=>{const m={drafts:[],sent:[],checks:0};m.draft=async raw=>{m.drafts.push(raw)};m.send=async x=>{m.sent.push(x)};m.authorizeRecipient=async p=>{m.checks++;return authorize(p)};return m};
-const CONFIG={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',senderNames:{'owned.example':'Alex Site'},postalAddress:'PO Box 1, Town'};
+// sendWindow:false: these tests are about other gates (the send window has its own tests in fix-round1-engine.test.mjs).
+const CONFIG={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',sendWindow:false,senderNames:{'owned.example':'Alex Site'},postalAddress:'PO Box 1, Town'};
 const go=(state,mailer,config={},writer=null)=>answerReplies({state,mailer,writer,assets:[ASSET],config:{...CONFIG,...config}});
 
 test('a positive reply gets an in-thread draft with the exact URL, a natural anchor and the first email\'s sender name',async()=>{

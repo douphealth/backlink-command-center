@@ -134,9 +134,10 @@ test('queued prospects are back-filled with dead-link evidence once per 30 days'
   assert.deepEqual(await enrichBrokenLinks({state,assets:[asset],sites:[site],fetchImpl:f,resolveHost:resolves}),{checked:0,found:0});
 });
 
-test('a saved Verifalia login turns free verification on at 12/day unless the owner set a limit',async()=>{
+test('a saved Verifalia login turns free verification on at 25/day unless the owner set a limit',async()=>{
   const {verifierDefaults}=await import('../../scripts/autopilot/run.mjs');
-  const v={VERIFALIA_USERNAME:'u',VERIFALIA_PASSWORD:'p',EMAIL_VERIFICATION_ENABLED:'NO',EMAIL_VERIFY_DAILY_LIMIT:'0'};
+  // Unset variables reach the cycle as empty values (the workflow passes them with no fallback, R2E2E-1).
+  const v={VERIFALIA_USERNAME:'u',VERIFALIA_PASSWORD:'p',EMAIL_VERIFICATION_ENABLED:'',EMAIL_VERIFY_DAILY_LIMIT:''};
   assert.equal(loadConfig(v,[]).verifier.enabled,true);assert.equal(loadConfig(v,[]).verifier.dailyLimit,25);
   const off={...v,LINKFORGE_SETTINGS:JSON.stringify({EMAIL_VERIFICATION_ENABLED:'NO',EMAIL_VERIFY_DAILY_LIMIT:'0'})};
   assert.equal(loadConfig(off,[]).verifier.enabled,false);
@@ -212,8 +213,9 @@ test('sender names per site are read from JSON or "domain = Name" lines, and rep
 test('exchange, Saturday, unsubscribe-header and form-queue settings default to the owner\'s choices and can be switched off',async()=>{
   const {loadConfig:load}=await import('../../scripts/autopilot/run.mjs');
   const d=load({},[]);
-  assert.deepEqual(d.exchange,{mode:'abc',perPartnerSiteMonth:6,perPartnerPage:2,fulfilDays:7});
+  assert.deepEqual(d.exchange,{mode:'abc',replies:'send',perPartnerSiteMonth:6,perPartnerPage:2,fulfilDays:7});
   assert.equal(d.outreach.listUnsubscribe,false);assert.equal(d.outreach.saturday,true);assert.equal(d.forms.daily,5);
-  const o=load({LINKFORGE_SETTINGS:JSON.stringify({LINK_EXCHANGE:'off',SATURDAY_SENDS:'NO',LIST_UNSUBSCRIBE_HEADER:'on',FORM_QUEUE_DAILY:'0',EXCHANGE_PER_SITE_MONTH:'99'})},[]);
+  const o=load({LINKFORGE_SETTINGS:JSON.stringify({LINK_EXCHANGE:'off',SATURDAY_SENDS:'NO',LIST_UNSUBSCRIBE_HEADER:'on',FORM_QUEUE_DAILY:'0',EXCHANGE_PER_SITE_MONTH:'99',EXCHANGE_REPLIES:'draft'})},[]);
+  assert.equal(o.exchange.replies,'draft');assert.equal(load({EXCHANGE_REPLIES:'bogus'},[]).exchange.replies,'send');
   assert.equal(o.exchange.mode,'off');assert.equal(o.exchange.perPartnerSiteMonth,20);assert.equal(o.outreach.saturday,false);assert.equal(o.outreach.listUnsubscribe,true);assert.equal(o.forms.daily,0);
 });

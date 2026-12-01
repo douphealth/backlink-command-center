@@ -257,20 +257,42 @@ const JUNK_EMAIL=/^(?:no-?reply|donotreply|mailer-daemon|postmaster|abuse|privac
 export function decodeCfEmail(hex){
   try{const key=parseInt(hex.slice(0,2),16);let s='';for(let i=2;i<hex.length;i+=2)s+=String.fromCharCode(parseInt(hex.slice(i,i+2),16)^key);return s}catch{return ''}
 }
-export function extractEmails(html){
-  const found=new Set();
-  for(const m of html.matchAll(/data-cfemail\s*=\s*["']([0-9a-f]+)["']/gi))found.add(decodeCfEmail(m[1]));
-  for(const m of html.matchAll(/\/cdn-cgi\/l\/email-protection#([0-9a-f]+)/gi))found.add(decodeCfEmail(m[1]));
-  for(const m of html.matchAll(/mailto:([^"'?\s>]+)/gi)){try{found.add(decodeURIComponent(m[1]))}catch{found.add(m[1])}}
+/*
+ * Written-out addresses: "hello (at) site (dot) com", "hello [at] site [dot] com", "{at}" / "{dot}", "(@)". Only these delimited
+ * forms are read; a bare " at " or " dot " is prose ("reach me at home dot com") and is never turned into an address.
+ * Whitespace runs are collapsed first, so each optional space below matches at most one character and every character is
+ * read O(1) times (`\s*` around "[at]" rescanned a long run from each of its characters: quadratic).
+ */
+const SPELLED_AT=/ ?(?:\( ?(?:at|@) ?\)|\[ ?(?:at|@) ?\]|\{ ?(?:at|@) ?\}) ?/gi,SPELLED_DOT=/ ?(?:\( ?dot ?\)|\[ ?dot ?\]|\{ ?dot ?\}) ?/gi;
+export const spellOut=s=>String(s??'').replace(/\s+/g,' ').replace(SPELLED_AT,'@').replace(SPELLED_DOT,'.');
+/** Whether text holds a written-out address marker at all (cheap test before a second scan). */
+export const hasSpelled=s=>/[\(\[\{] ?(?:at|@|dot) ?[\)\]\}]/i.test(String(s??'').replace(/\s+/g,' '));
+/** Words a written-out "<word> (at) <domain>" sentence starts with that are prose, not a mailbox ("find us (at) site (dot) com"). */
+export const SPELLED_PROSE=/^(?:us|me|you|we|it|i|them|him|her|look|find|visit|see|go|here|there|online|out|up|home)$/i;
+/**
+ * Addresses a page shows, each with how it was found: 'cloudflare', 'mailto', 'structured_data', 'text', or 'written_out' (only
+ * through a written-out form, see spellOut). `domain`: a written-out address is kept only on exactly that host (the publisher's
+ * own): decoding never produces a third-party or webmail address, and never one from a prose word.
+ */
+export function findEmails(html,{domain=''}={}){
+  html=String(html??'');const found=new Map(),add=(e,via)=>{if(e&&!found.has(e))found.set(e,via)};
+  for(const m of html.matchAll(/data-cfemail\s*=\s*["']([0-9a-f]+)["']/gi))add(decodeCfEmail(m[1]),'cloudflare');
+  for(const m of html.matchAll(/\/cdn-cgi\/l\/email-protection#([0-9a-f]+)/gi))add(decodeCfEmail(m[1]),'cloudflare');
+  for(const m of html.matchAll(/mailto:([^"'?\s>]+)/gi)){try{add(decodeURIComponent(m[1]),'mailto')}catch{add(m[1],'mailto')}}
   // Structured data: many sites publish their contact address only as schema.org "email" (Organization, Person, ContactPoint).
   for(const block of blocks(html,{names:['script'],attr:LD_JSON,ws:false}))
-    for(const m of block.inner.matchAll(/"email"\s*:\s*"(?:mailto:)?([^"\s]+@[^"\s]+)"/gi))found.add(m[1]);
-  // Whitespace runs are collapsed first: `\s*` before "[at]" rescanned a long run from each of its characters (quadratic).
-  const text=decodeEntities(replaceBlocks(html,{names:['script','style'],after:'name',ws:false})).replace(/\s+/g,' ')
-    .replace(/\s*(?:\[|\()\s*at\s*(?:\]|\))\s*/gi,'@').replace(/\s*(?:\[|\()\s*dot\s*(?:\]|\))\s*/gi,'.');
-  for(const m of text.matchAll(EMAIL))found.add(m[0]);
-  return [...found].map(e=>e.trim().toLowerCase().replace(/^\.+|\.+$/g,'')).filter(e=>/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e)&&!/\.(png|jpe?g|gif|webp|svg|css|js)$/.test(e)&&!JUNK_EMAIL.test(e.split('@')[0])&&!/(sentry|wixpress|example\.|domain\.com|email\.com|yourdomain|godaddy|cloudflare)/.test(e));
+    for(const m of block.inner.matchAll(/"email"\s*:\s*"(?:mailto:)?([^"\s]+@[^"\s]+)"/gi))add(m[1],'structured_data');
+  const text=decodeEntities(replaceBlocks(html,{names:['script','style'],after:'name',ws:false})).replace(/\s+/g,' ');
+  for(const m of text.matchAll(EMAIL))add(m[0],'text');
+  if(hasSpelled(text)){const own=rootDomain(domain).replace(/\.$/,'');
+    for(const m of spellOut(text).matchAll(EMAIL)){const [local,h]=m[0].toLowerCase().split('@');
+      if(found.has(m[0])||SPELLED_PROSE.test(local)||(own&&rootDomain(h)!==own))continue;add(m[0],'written_out')}}
+  const out=new Map();
+  for(const [raw,via] of found){const e=raw.trim().toLowerCase().replace(/^\.+|\.+$/g,'');
+    if(/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e)&&!/\.(png|jpe?g|gif|webp|svg|css|js)$/.test(e)&&!JUNK_EMAIL.test(e.split('@')[0])&&!/(sentry|wixpress|example\.|domain\.com|email\.com|yourdomain|godaddy|cloudflare)/.test(e)&&!out.has(e))out.set(e,via)}
+  return [...out].map(([email,via])=>({email,via}));
 }
+export function extractEmails(html,opts){return findEmails(html,opts).map(x=>x.email)}
 /** Rank an email for editorial outreach on a given publisher domain (higher is better, <0 = reject). */
 // Inboxes that never handle editorial suggestions (sales, PR, support, admissions…).
 const WRONG_INBOX=/^(press|pr|media|newsroom|sales|plus|enterprise|support|help|helpdesk|customer\w*|care|service|billing|accounts?|invoices?|orders?|returns|inquir(y|ies)|enquir(y|ies)|international\w*|admissions|student\w*|careers|jobs|ads|advertis\w*|sponsor\w*|partner\w*|affiliates?|legal|privacy|compliance|investors?|ir|hr|security|abuse|donat\w*|giving|membership|events?)\b/;

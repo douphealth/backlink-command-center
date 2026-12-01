@@ -4,6 +4,11 @@
 //         (up to 30 days from the tap): the 36 h "dispatched but never applied" limit no longer drops it first.
 //  R7C-2  with the vault locked on this device, a site Pause is never held back by a prospect action still waiting for its run:
 //         only actions this device can send are carried, and a Pause that could not be sent never reads "sending…".
+//  DASH-2 the token check never writes to the workflow as a permission probe on page load (it used PUT /enable, which can undo
+//         a Stop pressed elsewhere between its read and its write): a page load reads the verdict cached for that token; only
+//         saving the token or Check again probes, by cancelling a run that finished over an hour ago (GitHub answers 409 to a
+//         token that may write Actions). A rate limit, a secondary limit, a 5xx or a dropped connection says nothing about the
+//         token: it never shows a permission as missing, locks Settings or caches a false verdict.
 // No network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -62,13 +67,13 @@ function github({wf='active'}={}){
       return new Response('',{status:404})}
     const u=new URL(url),p=u.pathname,body=init.body?JSON.parse(init.body):null;st.calls.push({method,path:p+(u.search||''),body});
     if(p==='/user')return json({login:'owner'});
-    if(p.endsWith('/actions/secrets'))return json({secrets:[{name:'LINKFORGE_DATA_KEY',updated_at:iso(Date.now()-48*H)}]});
+    if(p.endsWith('/actions/secrets')){if(st.secretsFail){const r=st.secretsFail();if(r)return r}return json({secrets:[{name:'LINKFORGE_DATA_KEY',updated_at:iso(Date.now()-48*H)}]})}
     if(p.endsWith('/workflows/autopilot.yml'))return json({state:st.wf});
     if(p.endsWith('/workflows/autopilot.yml/runs')){
       const s=u.searchParams.get('status'),n=Number(u.searchParams.get('per_page')||30);
       if(st.listFail){const r=st.listFail(s);if(r)return r}
       return json({workflow_runs:[...st.runs].sort((a,b)=>b.id-a.id).filter(r=>!s||r.status===s).slice(0,n).map(out)})}
-    if(p.endsWith('/disable')&&method==='PUT'){st.wf='disabled_manually';return new Response(null,{status:204})}
+    if(p.endsWith('/disable')&&method==='PUT'){if(st.disableFail){const r=st.disableFail();if(r)return r}st.wf='disabled_manually';return new Response(null,{status:204})}
     if(p.endsWith('/enable')&&method==='PUT'){st.wf='active';return new Response(null,{status:204})}
     if(p.endsWith('/dispatches')){if(st.wf!=='active')return json({message:"Cannot trigger a 'workflow_dispatch' on a disabled workflow"},422);
       st.create('workflow_dispatch',body.inputs||{});
@@ -237,4 +242,108 @@ test('R7C-2: with the vault locked, a prospect action not sent yet waits visibly
   const d=dispatches(gh);assert.equal(d.length,2);
   assert.deepEqual(carried(d.slice(1)).map(x=>x[1]),['skip','pause_site'],'oldest tap first');
   assert.equal(pending()['skip:p9'].sent,true);
+});
+
+// ---- DASH-2 ----
+const TOKEN='github_pat_dash2_0123456789abcdef',VERDICT='linkforge-actions-ok2:'+TOKEN.slice(-10);
+const json=(b,s=200)=>new Response(JSON.stringify(b),{status:s,headers:{'content-type':'application/json'}});
+const writesTo=gh=>gh.calls.filter(c=>c.method!=='GET').map(c=>c.method+' '+c.path);
+/** A device that has never checked this token: no diagnosis in memory, no cached verdict. */
+async function newDevice(){fresh();mem.clear();await click('forget');control.token.set(TOKEN)}
+/** A run that finished three hours ago: the only kind the probe touches. */
+const oldRun=gh=>gh.runs.push({id:400,status:'completed',conclusion:'success',event:'schedule',created:Date.now()-3*H,updated:Date.now()-3*H+150e3});
+async function saveToken(v=TOKEN){
+  const get=document.getElementById;document.getElementById=id=>id==='ap-token'?{value:v}:null;
+  try{for(const f of handlers.submit||[])await f({target:{id:'ap-token-form',matches:()=>false,closest:()=>null},preventDefault(){}})}finally{document.getElementById=get}
+  return lastRender;
+}
+const row=(html,label)=>(html.match(new RegExp(`<span>(.)</span><div><strong>${label}`))||[])[1];
+
+test('DASH-2: a page load with a saved token writes nothing to GitHub: no PUT /enable, no probe; the cached verdict is read',async()=>{
+  await newDevice();
+  const gh=github({wf:'active'});oldRun(gh);
+  await view.renderAutopilot(h);
+  assert.deepEqual(writesTo(gh),[],'no write of any kind on page load');
+  assert.ok(!gh.calls.some(c=>c.path.endsWith('/enable')));
+  // With a verdict cached for this token, the page shows it, still without writing.
+  mem.set(VERDICT,'true');await click('forget');control.token.set(TOKEN);
+  await click('open-connect');const html=await lastRender; // Settings shows the token's checks
+  assert.equal(row(html,'Can press Run / Stop'),'✓');assert.deepEqual(writesTo(gh),[]);
+  // A ■ Stop from another device is never undone by a page load (the old probe re-enabled an active workflow it had just read).
+  gh.wf='disabled_manually';await click('forget');control.token.set(TOKEN);await view.renderAutopilot(h);
+  assert.equal(gh.wf,'disabled_manually');assert.deepEqual(writesTo(gh),[]);
+});
+
+test('DASH-2: saving the token, and Check again, probe by cancelling a run that finished over an hour ago (409): never PUT /enable',async()=>{
+  await newDevice();
+  const gh=github({wf:'active'});oldRun(gh);
+  gh.create('schedule').status='in_progress'; // a cycle is running now: it is never the one probed
+  let html=await saveToken();
+  assert.deepEqual(writesTo(gh),['POST /repos/douphealth/backlink-command-center/actions/runs/400/cancel'],'one side-effect-free write');
+  assert.equal(gh.runs.find(r=>r.id===400).conclusion,'success','the finished run is unchanged');
+  assert.equal(gh.runs.find(r=>r.id===501).status,'in_progress','the running cycle is untouched');
+  assert.equal(row(html,'Can press Run / Stop'),'✓');assert.equal(mem.get(VERDICT),'true');
+  // A token without Actions: write: GitHub refuses the cancel as an access problem. Check again says so and remembers it.
+  gh.cancelFail=()=>json({message:'Resource not accessible by personal access token',documentation_url:'https://docs.github.com/rest'},403);
+  await click('recheck');html=await lastRender;
+  assert.equal(row(html,'Can press Run / Stop'),'✗');assert.equal(mem.get(VERDICT),'false');
+  assert.ok(!gh.calls.some(c=>c.path.endsWith('/enable')));
+  // No run old enough to probe: nothing is written and the cached verdict stands.
+  gh.runs=gh.runs.filter(r=>r.id!==400);gh.cancelFail=null;const n=writesTo(gh).length;
+  await click('recheck');html=await lastRender;
+  assert.equal(writesTo(gh).length,n);assert.equal(mem.get(VERDICT),'false');assert.equal(row(html,'Can press Run / Stop'),'✗');
+});
+
+test('DASH-2: a secondary rate limit on the secrets read and a 502 on the probe never mark the token invalid, lock Settings or cache a false verdict',async()=>{
+  await newDevice();
+  const gh=github({wf:'active'});oldRun(gh);mem.set(VERDICT,'true');
+  gh.secretsFail=()=>json({message:'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.',documentation_url:'https://docs.github.com/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits'},403);
+  gh.cancelFail=()=>err5();
+  const html=await saveToken();
+  assert.doesNotMatch(html,/Your GitHub control token needs a fix/);
+  assert.doesNotMatch(html,/<span>✗<\/span>/,'no permission is shown as missing');
+  assert.doesNotMatch(html,/ap-step-card ap-locked/,'step 2 stays open');
+  assert.equal(row(html,'Can press Run / Stop'),'✓','the cached verdict stands');assert.equal(mem.get(VERDICT),'true','nothing false is cached');
+  assert.match(html,/<span>✓<\/span><div><strong>Token saved in this browser and accepted by GitHub/);
+  assert.match(html,/<span>…<\/span><div><strong>Can save secrets \(DataForSEO, Gmail\): GitHub did not answer just now, so this is checked again in a minute/);
+  // The same answers straight from diagnose(): unknown, never false, and the message never blames the token.
+  let d=await control.diagnose({probeActions:true});
+  assert.equal(d.valid,true);assert.equal(d.secrets,null);assert.equal(d.unknown,true);assert.equal(d.actions,true);
+  assert.doesNotMatch(d.error,/missing a permission/);assert.match(d.error,/limiting requests from this token .*your token is fine/);
+  assert.equal(control.diagnosisOk(d),true,'a permission GitHub did not answer about is not a missing one');
+  for(const fail of [()=>err5(),()=>json({message:'API rate limit exceeded'},429),()=>{throw TypeError('Failed to fetch')}]){
+    gh.secretsFail=fail;d=await control.diagnose({probeActions:true});
+    assert.equal(d.secrets,null);assert.equal(d.unknown,true);assert.equal(mem.get(VERDICT),'true');
+  }
+  // GitHub's real refusal is still told apart: the token lacks the permission.
+  gh.secretsFail=()=>json({message:'Resource not accessible by personal access token'},403);
+  d=await control.diagnose();assert.equal(d.secrets,false);assert.ok(!d.unknown);assert.equal(control.diagnosisOk(d),false);
+  gh.secretsFail=null;gh.cancelFail=null;
+});
+
+test('DASH-2: a false verdict cached by the old probe (possibly a blip) is not trusted; a true one is kept',async()=>{
+  await newDevice();
+  const gh=github({wf:'active'});
+  mem.set('linkforge-actions-ok:'+TOKEN.slice(-10),'false');
+  assert.equal((await control.diagnose()).actions,null);
+  mem.set('linkforge-actions-ok:'+TOKEN.slice(-10),'true');
+  assert.equal((await control.diagnose()).actions,true);
+  assert.deepEqual(writesTo(gh),[]);
+});
+
+// ---- R2RC-3 (fix round 2): a ■ Stop that GitHub refuses or fails points to GitHub's own Disable workflow page ----
+test('R2RC-3: a Stop refused by a rate limit or a server error links to the Actions page, where the workflow can be disabled by hand',async()=>{
+  const actionsPage=/<a [^>]*href="https:\/\/github\.com\/douphealth\/backlink-command-center\/actions\/workflows\/autopilot\.yml"[^>]*>[^<]*Disable workflow/;
+  for(const [label,fail] of [
+    ['secondary rate limit',()=>new Response(JSON.stringify({message:'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.'}),{status:403,headers:{'content-type':'application/json','x-ratelimit-remaining':'4000','retry-after':'60'}})],
+    ['hourly rate limit',()=>new Response(JSON.stringify({message:'API rate limit exceeded'}),{status:403,headers:{'content-type':'application/json','x-ratelimit-remaining':'0','x-ratelimit-reset':String(Math.floor(Date.now()/1000)+1800)}})],
+    ['server error',()=>err5()],['dropped connection',()=>{throw TypeError('Failed to fetch')}]]){
+    fresh();const gh=github({wf:'active'});gh.disableFail=fail;
+    await view.renderAutopilot(h);await click('stop');const html=await view.renderAutopilot(h);
+    assert.equal(gh.wf,'active',label);
+    assert.match(html,actionsPage,label);
+  }
+  // A Stop GitHub accepted says nothing of the kind.
+  fresh();const gh=github({wf:'active'});await view.renderAutopilot(h);await click('stop');const html=await view.renderAutopilot(h);
+  assert.equal(gh.wf,'disabled_manually');assert.doesNotMatch(html,actionsPage);
 });

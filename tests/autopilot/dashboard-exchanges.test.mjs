@@ -126,7 +126,8 @@ test('the to-do list counts overdue and due return links and contact forms from 
 test('engine health leaves out what the to-do list shows; a due (not yet overdue) return link points to Exchanges',()=>{
   const html=view.healthPanel(summary(),h);
   assert.ok(!html.includes('return links you promised are overdue')&&!html.includes('contact-form messages are prepared'),'shown in the to-do list instead');
-  const due=view.healthPanel(summary({funnel:{exchanges_owed:1,exchanges_overdue:0},outreach:{},attention:[{level:'warn',code:'exchange_due',message:'1 publisher has linked to you.',fix:'Add the link.'}]}),h);
+  // A due link is exchange_owed at warn level (health.mjs never raises an "exchange_due" code: DASH-3 maps only raised codes).
+  const due=view.healthPanel(summary({funnel:{exchanges_owed:1,exchanges_overdue:0},outreach:{},attention:[{level:'warn',code:'exchange_owed',message:'1 publisher has linked to you.',fix:'Add the link.'}]}),h);
   assert.match(due,/1 publisher has linked to you\.[\s\S]*?<button class="outline-btn ap-fix" type="button" data-ap="goto-exchanges">Open Exchanges →<\/button>/);
   // When the to-do list has no forms (none left in this browser), the note stays in the health list.
   assert.ok(view.healthPanel(summary(),h,view.ownerTasks(summary(),{forms:0})).includes('contact-form messages are prepared'));
@@ -194,9 +195,9 @@ test('the whole page: to-do and funnel from public counts, Exchanges and Contact
   assert.deepEqual(JSON.parse(localStorage.getItem('linkforge-forms-pasted')),{f2:'2026-11-27T10:00:00Z'},'marks for messages no longer waiting are dropped');
   const pr=pane(open,'prospects');
   assert.ok(pr.indexOf('id="ap-private"')<pr.indexOf('id="ap-exchanges"')&&pr.indexOf('id="ap-exchanges"')<pr.indexOf('id="ap-forms"'));
-  assert.match(pr,/<h2>Exchanges<\/h2><p>2 return links to add \(1 overdue\)/,'one is overdue in the vault');
+  assert.match(pr,/<h2 id="ap-exchanges-title" tabindex="-1">Exchanges<\/h2><p>2 return links to add \(1 overdue\)/,'one is overdue in the vault (the heading takes focus on a jump: DASH-8)');
   assert.ok(pr.indexOf('late.example')<pr.indexOf('due.example'),'overdue first');
   assert.match(pr,/<summary>1 fulfilled<\/summary>/);
-  assert.match(pr,/<h2>Contact forms<\/h2><p>2 ready to paste \(1 hidden on this device\)/);
+  assert.match(pr,/<h2 id="ap-forms-title" tabindex="-1">Contact forms<\/h2><p>2 ready to paste \(1 hidden on this device\)/);
   localStorage.removeItem('linkforge-forms-pasted');localStorage.removeItem('linkforge-autopilot-key');
 });

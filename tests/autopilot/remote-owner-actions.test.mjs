@@ -3,6 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {applyOwnerActions,parseOwnerActions,ownerHold,pausedSites,MAX_OWNER_ACTIONS} from '../../scripts/autopilot/owner-actions.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
+import {ownerActionToken as _oat} from '../../scripts/autopilot/owner-actions.mjs';
+// Owner actions name a prospect only by a keyed token (R4R2-P-1): these tests write ids and key them here.
+const TKEY='test-owner-actions-key-0123456789';
+const keyed=list=>{let a=list;if(typeof a==='string'){try{a=JSON.parse(a)}catch{return list}}
+  if(!Array.isArray(a)||!a.some(x=>x&&typeof x==='object'&&typeof x.id==='string'))return list;
+  const out=a.map(x=>x&&typeof x==='object'&&typeof x.id==='string'?(({id,...r})=>({...r,t:_oat(TKEY,id)}))(x):x);return typeof list==='string'?JSON.stringify(out):out};
+
 
 const T='2026-11-30T15:00:00.000Z',T2='2026-11-30T18:00:00.000Z',DAY=864e5;
 const OURS=[{domain:'gearuptofit.com'},{domain:'gearuptogrow.com'}];
@@ -18,7 +25,7 @@ const fresh=()=>({prospects:{
   x2:mk('x2',{status:'positive',exchange:{status:'accepted'}}),
   x3:mk('x3',{status:'sent',exchange:{status:'offered'}}),
   w1:mk('w1',{status:'won'})},contacted:{},suppression:{}});
-const apply=(state,list,at=T)=>applyOwnerActions(state,list,{sites:OURS,now:()=>new Date(at)});
+const apply=(state,list,at=T)=>applyOwnerActions(state,keyed(list),{key:TKEY,sites:OURS,now:()=>new Date(at)});
 
 test('decided records the dashboard decision and clears awaiting_us; needs_owner stays as history',()=>{
   const s=fresh(),r=apply(s,[{id:'own',a:'decided'}]),p=s.prospects.own;
@@ -80,7 +87,7 @@ test('pause_site and resume_site: only our own sites; the last action per site d
   apply(q,list);const once=JSON.stringify(q);r=apply(q,list,T2);
   assert.equal(JSON.stringify(q),once,'nothing more changes');assert.equal(r.unchanged,2);assert.equal(q.paused_sites['gearuptofit.com'],T);
   // The real portfolio is the default.
-  const real=fresh();assert.equal(applyOwnerActions(real,[{site:SITES[0].domain,a:'pause_site'}]).applied,1);assert.ok(real.paused_sites[SITES[0].domain]);
+  const real=fresh();assert.equal(applyOwnerActions(real,keyed([{site:SITES[0].domain,a:'pause_site'}]),{key:TKEY}).applied,1);assert.ok(real.paused_sites[SITES[0].domain]);
   assert.deepEqual(pausedSites({paused_sites:{[SITES[0].domain]:T,'gone.example':T}}),[SITES[0].domain],'only domains still in the portfolio are published');
 });
 
@@ -94,7 +101,8 @@ test('validation: JSON array of at most 50 known actions on known prospects; not
   const r=apply(s,JSON.stringify([null,7,'skip',[],{a:'skip'},{id:'nope',a:'skip'},{id:'__proto__',a:'skip'},{id:'constructor',a:'decided'},{id:'toString',a:'decided'},
     {id:'r1',a:'delete'},{id:'r1',a:'pause_site'},{id:'r1'},{id:7,a:'skip'}]));
   assert.equal(r.applied,0);assert.equal(r.rejected,13);
-  assert.deepEqual(r.rejected_by,{malformed:5,unknown_id:6,unknown_site:1,unknown_action:1});
+  // A non-string id is a bare id like any other: rejected as legacy_id, never looked up (R4R2-P-1).
+  assert.deepEqual(r.rejected_by,{malformed:5,unknown_id:5,legacy_id:1,unknown_site:1,unknown_action:1});
   assert.equal(Object.prototype.status,undefined,'prototype keys are never treated as prospects');
   assert.equal(s.prospects.r1.status,'ready');assert.equal(s.owner_skipped,undefined);
   // At most 50: the rest are rejected and counted, the first 50 applied.
@@ -102,7 +110,7 @@ test('validation: JSON array of at most 50 known actions on known prospects; not
   const m=apply(fresh(),many);assert.equal(m.applied,50);assert.equal(m.rejected,3);assert.deepEqual(m.rejected_by,{too_many:3});
   // An already-parsed array works too; a closed vault rejects everything.
   assert.equal(apply(fresh(),[{id:'r1',a:'skip'}]).applied,1);
-  assert.deepEqual(applyOwnerActions(null,'[{"id":"r1","a":"skip"},{"site":"gearuptofit.com","a":"pause_site"}]',{sites:OURS}),{applied:0,rejected:2,rejected_by:{vault_closed:2}});
+  assert.deepEqual(applyOwnerActions(null,keyed('[{"id":"r1","a":"skip"},{"site":"gearuptofit.com","a":"pause_site"}]'),{key:TKEY,sites:OURS}),{applied:0,rejected:2,rejected_by:{vault_closed:2}});
   assert.deepEqual(parseOwnerActions(' [1] '),{list:[1]});
 });
 

@@ -11,6 +11,7 @@
 import {sendWindowOpen,sendPolicy} from './outreach.mjs';
 import {ownerHold} from './owner-actions.mjs';
 import {EXCHANGE_PAUSE_AT} from './exchange.mjs';
+import {ownerDecisionPending,answerDue} from './replies.mjs';
 
 export const TUNING={minQueries:8,maxQueries:40,step:4,start:24};
 const DAY=864e5,MiB=1048576;
@@ -24,6 +25,13 @@ export const isWeekday=t=>{const d=new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(t)
  */
 export const isSendDay=(t,saturday=sendPolicy().saturday)=>isWeekday(t)||saturday!==false&&new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(t))?`${t}T12:00:00Z`:t).getUTCDay()===6;
 const plural=(n,one,many)=>`${n} ${n===1?one:many}`;
+/** GitHub recommends keeping a repository under 1 GB, and strongly under 5 GB (KB, as GitHub reports a repository's size). */
+export const REPO_WARN_KB=1e6,REPO_ACTION_KB=4e6;
+/**
+ * The repository's size in KB as GitHub reports it (GET /repos/{repo}, field size), or null when unknown. The workflow
+ * measures it before the cycle ("Measure the repository size") and passes the number on as LINKFORGE_REPO_SIZE_KB.
+ */
+export function repoSizeKb(env=process.env){const v=String(env?.LINKFORGE_REPO_SIZE_KB??'').trim();return /^\d{1,12}$/.test(v)?Number(v):null}
 const sum=(xs,f)=>xs.reduce((n,x)=>n+(Number(f(x))||0),0);
 
 /** Next run's search budget from this run's prospect stage outcome. */
@@ -128,16 +136,21 @@ export function paidDiscoveryBreaker(state,{now=new Date(),cycles=3,pauseDays=3}
   state.paid_serp_paused={at:now.toISOString(),cycles:paid.length,queries:sum(paid,e=>e.paid_queries),spend_usd:Number(sum(paid,e=>e.spend).toFixed(2))};
   return {dead:true,paused_until:state.paid_serp_paused_until,...state.paid_serp_paused,paused_now:true};
 }
-/** Reply-side counts for the watchdog (no addresses, no text): decisions the owner owes, and replies nobody answered. */
+/**
+ * Reply-side counts for the watchdog (no addresses, no text): decisions the owner owes, replies nobody answered, and answers
+ * Autopilot will send by itself once the recipient's window opens or tomorrow's credits arrive (answers_due: not the owner's,
+ * R4R1-E2E-3; after a week of waiting such a reply is the owner's again).
+ */
 export function replySignals(state,now=new Date()){
-  const ps=Object.values(state.prospects||{}),pending=p=>p.needs_owner&&!p.owner_decided_at,owner=ps.filter(pending);
+  const t=now.getTime(),ps=Object.values(state.prospects||{}).filter(p=>p&&typeof p==='object'),pending=p=>ownerDecisionPending(p,t),owner=ps.filter(pending);
+  const due=ps.filter(p=>p.awaiting_us&&!pending(p)&&answerDue(p,t));
   const owner_conditions={};for(const p of owner){const k=/^[a-z_]{1,20}$/.test(p.condition||'')?p.condition:'other';owner_conditions[k]=(owner_conditions[k]||0)+1}
   const since=owner.map(p=>Date.parse(p.last_reply_at||p.replied_at||'')).filter(Number.isFinite);
-  const waiting=ps.filter(p=>p.awaiting_us&&!pending(p));
+  const waiting=ps.filter(p=>p.awaiting_us&&!pending(p)&&!answerDue(p,t));
   // Only an answer that really sits in Gmail Drafts counts as drafted (an automatic send that failed is not one).
   const drafted=waiting.filter(p=>p.reply_draft?.at&&(p.reply_draft.mode==='draft'||p.reply_draft.mode==='send'&&!p.reply_draft.reason)&&!(Date.parse(p.reply_draft.at)<Date.parse(p.last_reply_at||'')));
   return {owner_conditions,owner_oldest_days:since.length?Math.max(0,Math.floor((now.getTime()-Math.min(...since))/DAY)):null,
-    replies_unanswered:waiting.length,replies_drafted:drafted.length};
+    replies_unanswered:waiting.length,replies_drafted:drafted.length,answers_due:due.length};
 }
 
 // ---- Self-diagnosis ----
@@ -167,7 +180,7 @@ const sendDays=(history,today,saturday)=>history.filter(h=>h&&h.date<today&&isSe
  * {now, dry_run, hold, mode, reply_mode, vault:{key,open}, discovery:[...], paid_discovery, owner_conditions,
  *  owner_oldest_days, replies_unanswered, replies_drafted}. `sender` is summary.sender (booleans only).
  */
-export function diagnose({stages={},capabilities={},outreach={},funnel={},spend={},held=true,noPitchSites=[],indexation=null,history=[],signals={},sender=null}){
+export function diagnose({stages={},capabilities={},outreach={},funnel={},spend={},held=true,noPitchSites=[],indexation=null,history=[],signals={},sender=null,repoKb=repoSizeKb()}){
   const out=[],add=(level,code,message,fix)=>out.push({level,code,message:String(message).replace(EMAIL,'[email]'),fix:String(fix).replace(EMAIL,'[email]')});
   const now=signals.now?new Date(signals.now):new Date(),today=isoDay(now),mode=signals.mode??outreach.mode;
   const v=capabilities.verifier||{},c=capabilities.connections||{};
@@ -177,7 +190,7 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     // Count only: which condition a publisher attached (a fee, a link back) is their private negotiation, and joined with
     // the public list of won links it would name a publisher that sold a link. The kinds show only in the unlocked vault.
     const days=signals.owner_oldest_days;
-    add('action','owner_decision_pending',`${plural(owner,'publisher reply is','publisher replies are')} waiting for your decision${Number.isFinite(days)?`; the oldest has waited ${plural(days,'day','days')}`:''}. Autopilot never answers these or agrees to terms by itself.`,
+    add('action','owner_decision_pending',`${plural(owner,'publisher reply is','publisher replies are')} waiting for your decision${Number.isFinite(days)?`; the oldest has waited ${plural(days,'day','days')}`:''}. Autopilot never agrees to their terms by itself.`,
       'Read the thread in Gmail, or in the dashboard\'s Prospects tab (unlock the vault; "Needs your answer" rows sort first, with what each one asks for), and answer it yourself in the same thread. A fee needs your explicit approval; a link swap or guest post is your call.');
   }
   if(signals.vault?.key&&signals.vault.open===false)add('action','vault_locked','The private vault could not be opened with the saved key, so prospecting, outreach and reply reading are stopped, and the published funnel is from an earlier cycle.',
@@ -278,6 +291,11 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   const vb=Number(capabilities.vault_bytes);
   if(Number.isFinite(vb)&&vb>=15*MiB)add(vb>=22*MiB?'action':'warn','vault_size',`The sealed vault is ${(vb/MiB).toFixed(1)} MiB. Cloudflare Pages rejects any file over 25 MiB, so every dashboard deploy fails once it gets there.`,
     'Outreach keeps running either way. Old rejected prospects are pruned automatically; if the size keeps rising, a developer must shrink or move public/data/vault.json before it reaches 25 MiB.');
+  // Every cycle commits the sealed vault again (about 2 MB that git cannot compress against earlier versions), so the
+  // repository grows by roughly 15 MB a day, and every Cloudflare Pages build clones all of it (OPERATIONS.md).
+  if(Number.isFinite(repoKb)&&repoKb>=REPO_WARN_KB)add(repoKb>=REPO_ACTION_KB?'action':'warn','repo_size',
+    `The repository is ${(repoKb/1e6).toFixed(2)} GB. GitHub recommends staying under 1 GB (and strongly under 5 GB), and every Cloudflare Pages build clones all of it. Each cycle adds about 2 MB, because the sealed vault is committed again and git cannot compress it against earlier versions.`,
+    'Nothing breaks yet, and outreach keeps running. A developer should move public/data/vault.json out of main\'s history (OPERATIONS.md, "Repository growth"). Removing the history that is already there needs a history rewrite, which is your decision.');
   if(mode==='send'&&sender&&(!sender.postal_address||!sender.sender_name)){
     const missing=[!sender.sender_name&&'a sender name (SENDER_NAME), so nothing is sent',!sender.postal_address&&'a postal address for the email footer (SENDER_POSTAL_ADDRESS)'].filter(Boolean);
     add(sender.sender_name?'warn':'action','sender_identity_incomplete',`Hands-free sending is on without ${missing.join(' and without ')}.`,
@@ -293,6 +311,11 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     add('warn','replies_waiting',`${plural(waiting,'publisher reply is','publisher replies are')} waiting for an answer; ${why}${drafted&&drafted<waiting?` (${drafted} already drafted)`:''}.`,
       'Answer in the same Gmail thread (drafts Autopilot wrote are in Gmail Drafts), or see the dashboard\'s Prospects tab. A reply is the only step between a pitch and a link.');
   }
+  // Answers to our outreach that match no prospect (outreach.mjs processReplies, strong ties only: our message id, our subject,
+  // a publisher we emailed). Nothing answers them automatically, so the owner is told (counts only; the vault keeps the rest).
+  const unmatched=Number(outreach.unmatched_replies?.last_7d)||0;
+  if(unmatched>0)add('warn','replies_unmatched',`${plural(unmatched,'reply','replies')} to your outreach in the last 7 days could not be tied to a publisher Autopilot pitched (another address or a colleague answered), so nothing was drafted or sent for ${unmatched===1?'it':'them'}; follow-ups to a publisher ${unmatched===1?'it is':'they are'} tied to are stopped.`,
+    'Search Gmail for recent replies to your pitches (your subject lines, or "Re:") from addresses you did not write to, and answer them yourself in the same thread.');
   // 3-way exchanges: a publisher who linked to us is owed the return link the owner promised (counts only; which publisher
   // and which of our pages live in the vault). Offers pause by themselves while EXCHANGE_PAUSE_AT or more are overdue.
   // One code for every return link owed: a warning while they are only due, escalated to an action once any is overdue (notify.mjs
@@ -305,8 +328,10 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   if(xOverdue>=EXCHANGE_PAUSE_AT&&sender?.link_exchange!=='off')add('info','exchanges_paused',`New link-exchange offers are paused while ${plural(xOverdue,'promised return link is','promised return links are')} overdue; pitches still go out, asking for the link only.`,
     `Add the overdue return links (Prospects > Exchanges). Offers resume by themselves once fewer than ${EXCHANGE_PAUSE_AT} are overdue.`);
   // Contact-form-only publishers: messages prepared for the owner to paste (forms.mjs). Autopilot never submits a form.
-  const forms=Number(outreach.form_queue?.ready)||0;
-  if(forms>0)add('info','forms_ready',`${plural(forms,'contact-form message is','contact-form messages are')} prepared for you to paste (these publishers publish no email address).`,
+  // A full backlog (FORM_QUEUE_BACKLOG, forms.mjs) holds new messages until the owner marks some sent or skipped: said here, still
+  // at 'info' level (the queue is optional, and the cap already stops publishers being used up by messages nobody pastes).
+  const forms=Number(outreach.form_queue?.ready)||0,formsFull=stages.forms?.result?.held==='owner_queue_full';
+  if(forms>0)add('info','forms_ready',`${plural(forms,'contact-form message is','contact-form messages are')} prepared for you to paste (these publishers publish no email address).${formsFull?` The queue is full (${Number(stages.forms.result.waiting)||forms} waiting): no new messages until you mark some sent or skipped.`:''}`,
     'Optional: unlock the vault on the dashboard, where each message shows the publisher\'s contact-form link and the text to paste. Autopilot never submits a form itself.');
   if(noPitchSites.length)add('warn','no_pitchable_page',`${noPitchSites.length} site${noPitchSites.length>1?'s have':' has'} no page worth pitching (${noPitchSites.slice(0,6).join(', ')}), so nothing is pitched for ${noPitchSites.length>1?'them':'it'}.`,
     'Editors link to tools, original data and in-depth guides. List that site\'s best such page under "assets" in functions/_lib/sites.js, or publish one.');
@@ -326,7 +351,10 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     'Prospecting from searches is effectively stopped. Check one raw DataForSEO SERP response for the url/domain fields and update scripts/autopilot/serp-unwrap.mjs.');
   if(pr.linkgap_failed&&!pr.linkgap_calls)add('info','linkgap_unavailable','Competitor link-gap mining could not run (DataForSEO Backlinks API refused or failed).',
     'If your DataForSEO plan lacks the Backlinks API, activate it at app.dataforseo.com (it is retried automatically after 7 days).');
-  if(capabilities.claude===false&&!capabilities.ai_writer&&(funnel.contacted||0)>=20)add('warn','templates_only',`All ${funnel.contacted} pitches so far were fixed templates (${funnel.replied||0} replies).`,
+  // "All ... were templates" only when the send stats say so (outreach.by_writer): an AI writer that wrote earlier pitches and is
+  // gone now (an expired key) is reported as what it is (R2E2E-5).
+  const aiSent=Object.entries(outreach?.by_writer||{}).filter(([k])=>!['template','unrecorded'].includes(k)).reduce((n,[,r])=>n+(Number(r?.sent)||0),0);
+  if(capabilities.claude===false&&!capabilities.ai_writer&&(funnel.contacted||0)>=20)add('warn','templates_only',aiSent?`No AI writer is connected now, so new pitches use the fixed templates (${aiSent} emails so far were written by AI).`:`All ${funnel.contacted} pitches so far were fixed templates (${funnel.replied||0} replies).`,
     'Add an Anthropic API key, or a free Groq or Gemini API key, under ⚙ Settings so every pitch is written for that exact page and link.');
   if(p?.ok&&p.result?.queries>=8&&!p.result?.candidates&&!p.result?.from_queue)add('warn','discovery_saturated',`${p.result.queries} searches found no site that has not been evaluated already.`,'Handled automatically: search volume is halved and long-tail searches built from each page\'s own phrases take priority.');
   else if(p?.ok&&p.result?.queries>=8&&!p.result?.qualified&&!p.result?.deferred)add('warn','no_qualified',`${p.result.queries} searches produced 0 qualified prospects this cycle.`,'Usually transient; if it repeats, the promoted pages may need stronger topical matches.');

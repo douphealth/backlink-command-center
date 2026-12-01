@@ -99,7 +99,7 @@ test('R4S-1: "Is a cycle due?" never starts a cycle while the workflow is not ac
     // The cancelled cycle never published: the last summary is 3 h old.
     writeFileSync(join(dir,'public/data/autopilot.json'),JSON.stringify({generated_at:new Date(Date.now()-3*36e5).toISOString()}));
     const due=env=>{writeFileSync(join(dir,'out'),'');
-      const r=spawnSync('bash',['-e','-c',script],{cwd:dir,encoding:'utf8',env:{PATH:`${dirname(process.execPath)}:/usr/bin:/bin`,GITHUB_OUTPUT:join(dir,'out'),EVENT:'workflow_dispatch',DRY_RUN:'0',MIN_HOURS:'5',OWNER_ACTIONS:'',...env}});
+      const r=spawnSync('bash',['-e','-c',script],{cwd:dir,encoding:'utf8',env:{PATH:`${dirname(process.execPath)}:/usr/bin:/bin`,GITHUB_OUTPUT:join(dir,'out'),EVENT:'workflow_dispatch',DRY_RUN:'0',MIN_HOURS:'5',REF:'refs/heads/main',OWNER_ACTIONS:'',...env}});
       assert.equal(r.status,0,r.stderr);return {out:readFileSync(join(dir,'out'),'utf8').trim(),log:r.stdout}};
     const acts=JSON.stringify([{site:'gearuptofit.com',a:'pause_site'}]);
     const stopped=due({WORKFLOW_STATE:'disabled_manually',OWNER_ACTIONS:acts});
