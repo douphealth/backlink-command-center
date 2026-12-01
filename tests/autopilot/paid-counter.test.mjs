@@ -27,7 +27,8 @@ const decode=raw=>{const i=raw.indexOf('\r\n\r\n');return Buffer.from(raw.slice(
 function proof(q){const t=Date.now(),email=q.email;return {ok:true,email,evidence:{source:`https://${q.domain}/contact/`,email,rank:95,observed_at:iso(t)},
   verification:hunterVerdict({data:{email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},email,t)}}
 const transport=(auth=proof)=>{const m={drafts:[],sent:[],checks:0};m.draft=async r=>{m.drafts.push(r)};m.send=async x=>{m.sent.push(x)};m.authorizeRecipient=async q=>{m.checks++;return auth(q)};return m};
-const CFG={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',exchange:{mode:'abc',replies:'send',perPartnerPage:2}};
+// sendWindow:false: these tests are about other gates (the send window has its own tests in fix-round1-engine.test.mjs).
+const CFG={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',sendWindow:false,exchange:{mode:'abc',replies:'send',perPartnerPage:2}};
 const current=state=>Object.assign(state,{reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso()});
 const partner=(o=OFFER)=>{const calls=[];const f=async(p,site,opts)=>{calls.push(opts||{});return o?{...o}:null};f.calls=calls;return f};
 const answer=(state,m,{config={},exchangePartner=partner()}={})=>answerReplies({state:current(state),mailer:m,writer:null,assets:[ASSET],config:{...CFG,...config,exchange:{...CFG.exchange,...config.exchange}},exchangePartner});

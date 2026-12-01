@@ -162,6 +162,8 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
       if(shown>ref){reject('superseded');return}
       let changed=false;
       if(!p.owner_decided_at){p.owner_decided_at=at;p.owner_decision='dashboard';changed=true}
+      // Kept when a later message re-opens the flag: no automatic fee answer steps into a conversation the owner settled (R4X-1).
+      p.owner_settled_at??=at;
       if(p.awaiting_us!==false){p.awaiting_us=false;changed=true}
       return ok(a,changed);
     }
@@ -209,7 +211,8 @@ export const INPUT_MEMORY_DAYS=30,INPUT_MEMORY_MAX=300;
  * Apply one cycle's owner lists: the workflow input first, then each non-empty slot, each list on its own (applyOwnerActions:
  * tap times decide between a pause and a resume, whichever list carries them). A slot whose exact content was applied before
  * (or already this cycle, as the input or another slot) is not applied again: `already` counts those.
- * Returns null when there is nothing, else {lists:[{...counts, input:digest, at, src:'input'|'pending', slot?}], held, already, at}.
+ * Returns null when there is nothing, else {lists:[{...counts, input:digest, at, src:'input'|'pending', slot?}], held, already, at, done}.
+ * `done`: the slot numbers whose content this cycle applied or found already applied (the dashboard may then free them, RC-1).
  * `state` null (the vault closed): nothing is applied or remembered; every list is `held` ({input:digest, at, why}).
  */
 export function applyOwnerInputs(state,{input='',slots=[],key='',sites=SITES,now=()=>new Date()}={}){
@@ -217,7 +220,7 @@ export function applyOwnerInputs(state,{input='',slots=[],key='',sites=SITES,now
   const lists=[...(text(input)?[{src:'input',value:text(input)}]:[]),
     ...(Array.isArray(slots)?slots:[]).map((v,i)=>({src:'pending',slot:i+1,value:text(v)})).filter(x=>x.value)];
   if(!lists.length)return null;
-  const t=typeof now==='function'?now():now,at=new Date(t??Date.now()).toISOString(),out={lists:[],held:[],already:0,at};
+  const t=typeof now==='function'?now():now,at=new Date(t??Date.now()).toISOString(),out={lists:[],held:[],already:0,at,done:[]};
   if(!state||typeof state!=='object'){
     for(const x of lists)out.held.push({input:ownerInputDigest(x.value),at,why:'vault_closed',...(x.src==='pending'?{src:'pending'}:{})});
     return out;
@@ -226,8 +229,9 @@ export function applyOwnerInputs(state,{input='',slots=[],key='',sites=SITES,now
   const thisCycle=new Set();
   for(const x of lists){
     const d=ownerInputDigest(x.value),known=own(memo,d)&&memo[d]&&typeof memo[d]==='object';
-    if(x.src==='pending'&&(known||thisCycle.has(d))){out.already++;if(known)memo[d]={...memo[d],seen:at};continue}
+    if(x.src==='pending'&&(known||thisCycle.has(d))){out.already++;out.done.push(x.slot);if(known)memo[d]={...memo[d],seen:at};continue}
     out.lists.push({...applyOwnerActions(state,x.value,{sites,now:()=>new Date(at),key}),input:d,at,src:x.src,...(x.slot?{slot:x.slot}:{})});
+    if(x.slot)out.done.push(x.slot);
     memo[d]={at:known&&typeof memo[d].at==='string'?memo[d].at:at,seen:at};thisCycle.add(d);
   }
   // Forget lists no cycle has seen for INPUT_MEMORY_DAYS; keep the most recently seen INPUT_MEMORY_MAX.

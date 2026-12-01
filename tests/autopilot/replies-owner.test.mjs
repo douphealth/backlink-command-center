@@ -27,9 +27,15 @@ test('mail sent before their reply, our automatic sends and Autopilot ids are ne
   await reconcileSent({state,imap:{sentRecipients:async()=>[
     {to:'ed@pub.example',at:ago(6)},                                  // before their reply
     {to:'ed@pub.example',at:new Date(Date.parse(ago(1))-40e3).toISOString()}, // our automatic answer (Date header a few seconds earlier)
-    {to:'ed@pub.example',at:ago(0.5),message_id:'<lf-3@owned.example>'}, // carries an Autopilot id
+    {to:'ed@pub.example',at:ago(0.5),message_id:'<lf-2@owned.example>'}, // carries the id of our recorded automatic answer
     {to:'ed@pub.example',at:null}]}});                                 // no usable date
   assert.equal(p.awaiting_us,true);assert.equal(p.owner_decided_at,undefined);
+  // An Autopilot id on record nowhere, after their reply: an automatic answer from a cycle that was never published (R4R1-E2E-1).
+  // It closes the conversation (never answered twice), but it is not the owner's answer and decides nothing.
+  const q=waiting(),s2={prospects:{a:q}},when=ago(0.5);
+  const st=await reconcileSent({state:s2,imap:{sentRecipients:async()=>[{to:'ed@pub.example',at:when,message_id:'<lf-3@owned.example>'}]}});
+  assert.equal(q.awaiting_us,false);assert.equal(q.owner_decided_at,undefined);assert.equal(q.owner_answered_at,undefined);assert.equal(st.answers_restored,1);
+  assert.deepEqual(q.history.at(-1),{type:'answer',at:when,message_id:'<lf-3@owned.example>',to:'ed@pub.example',via:'send',reconciled:true});
 });
 
 test('two cold emails within a day before any reply are still a duplicate',async()=>{
@@ -52,8 +58,8 @@ test('the owner sending an answer Autopilot saved in Drafts counts as their answ
   const state={prospects:{a:p}};
   await reconcileSent({state,imap:{sentRecipients:async()=>[{to:'ed@pub.example',at:ago(1),message_id:'<lf-draft9@owned.example>'}]}});
   assert.equal(p.awaiting_us,false);assert.equal(p.owner_decision,'answered_in_gmail');
-  // An id we sent ourselves (not a saved draft) still never counts.
+  // An id we sent ourselves (not a saved draft) never counts as the owner's: it is an automatic answer restored to the record.
   const q=waiting();const s2={prospects:{a:q}};
   await reconcileSent({state:s2,imap:{sentRecipients:async()=>[{to:'ed@pub.example',at:ago(1),message_id:'<lf-other@owned.example>'}]}});
-  assert.equal(q.awaiting_us,true);
+  assert.equal(q.owner_decision,undefined);assert.equal(q.owner_answered_at,undefined);assert.equal(q.history.at(-1).reconciled,true);
 });

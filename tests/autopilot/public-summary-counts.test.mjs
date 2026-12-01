@@ -72,3 +72,37 @@ test('a whole cycle publishes backlink counts only: no publisher, page, title, a
     }
   }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test('R4P-1: a cycle that mines competitor link profiles logs counts only, and never mines a publisher we pitched',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'lf-public-linkgap-'));
+  const paths={vault:join(dir,'vault.json'),summary:join(dir,'autopilot.json'),cache:join(dir,'crawl.json')};
+  const PUB='janes-secret-garden-blog.example',RIVAL='rival-hidden-host.example',SITE=SITES.find(s=>(s.competitors||[]).length)?.domain||OWN[0];
+  // Every configured competitor was mined recently, so the automatic targets come next: a publisher we pitched (never a
+  // target) and a host that keeps ranking for our queries (mined, but never named in public).
+  const linkgap={};for(const s of SITES)for(const t of s.competitors||[])linkgap[`${s.domain}|${t}`]={at:new Date().toISOString(),offset:10,total:10};
+  const state0={v:1,created_at:ago(60),migrations:{linkgap_filter_v2:ago(5)},suppression:{},queries:{},ledger:[],contacted:{[PUB]:ago(3)},domains:{},linkgap,
+    serp_hosts:{[SITE]:{[PUB]:3,[RIVAL]:2}},
+    prospects:{p1:{id:'p1',site:SITE,domain:PUB,page_url:`https://${PUB}/guide/`,status:'sent',email:'jane@'+PUB,history:[{type:'initial',at:ago(3),to:'jane@'+PUB,mode:'send'}]}}};
+  await writeFile(paths.vault,JSON.stringify(await sealJson(JSON.stringify(state0),KEY)));
+  const mined=[];
+  const fetchImpl=async(url,o={})=>{const u=String(url);
+    if(u.startsWith('https://api.dataforseo.com/')){
+      const body=u.includes('user_data')?{status_code:20000,tasks:[{status_code:20000,result:[{money:{balance:50}}]}]}:{status_code:20000,cost:0.02,tasks:[{status_code:20000,result:[{total_count:0,items:[]}]}]};
+      if(u.includes('backlinks'))mined.push(String(o.body||''));
+      return new Response(JSON.stringify(body),{status:200,headers:{'content-type':'application/json'}})}
+    return new Response('',{status:404,headers:{'content-type':'text/html'}})};
+  const mailer={check:async()=>({status:'connected'}),close:async()=>{},send:async()=>{throw Error('nothing is sent in this test')},draft:async()=>{},
+    imap:{recentHeaders:async()=>Object.assign([],{complete:true}),sentRecipients:async()=>Object.assign([],{complete:true})}};
+  const printed=[],log=console.log;console.log=(...a)=>printed.push(a.join(' '));
+  try{
+    const {summary}=await runAutopilot({env:{LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'off',DATAFORSEO_LOGIN:'mock',DATAFORSEO_PASSWORD:'mock'},argv:[],fetchImpl,mailer,useCache:false,paths});
+    console.log=log;
+    assert.ok(summary.log.some(l=>/link gap: 1 competitor link profile mined/.test(l)),'the automatic target was mined');
+    assert.ok(mined.some(b=>b.includes(RIVAL)),'the ranking host is mined');assert.ok(!mined.some(b=>b.includes(PUB)),'a publisher we pitched is never a link-gap target');
+    const text=await readFile(paths.summary,'utf8');
+    for(const t of [JSON.stringify(summary),text,printed.join('\n')]){
+      assert.doesNotMatch(t,/janes-secret|rival-hidden/i,'no publisher or competitor host in public');
+      assert.deepEqual(foreignHosts(t),[],'no host other than our own sites');
+    }
+  }finally{console.log=log;await rm(dir,{recursive:true,force:true})}
+});

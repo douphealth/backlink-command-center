@@ -66,6 +66,8 @@ function github({wf='active'}={}){
     if(String(url).startsWith('/data/')){if(url==='/data/autopilot.json')return json(st.summary);return new Response('',{status:404})}
     const u=new URL(url),p=u.pathname,body=init.body?JSON.parse(init.body):null;st.calls.push({method,path:p+(u.search||''),body});
     if(init.headers?.Authorization!=='Bearer tok')return json({message:'Bad credentials'},401);
+    // A test may make GitHub fail one request (a 502 on a read-back, a listing): st.fault returns a Response or nothing.
+    if(st.fault){const r=st.fault(method,p,json);if(r)return r}
     if(p==='/user')return json({login:'owner'});
     if(p.endsWith('/actions/secrets/public-key'))return json({key_id:'k1',key:toB64(KP.publicKey)});
     if(p.endsWith('/actions/secrets'))return json({total_count:st.secrets.size,secrets:[...st.secrets].map(([name,x])=>({name,created_at:x.updated_at,updated_at:x.updated_at}))});
@@ -352,4 +354,120 @@ test('DOA-2: the dashboard keeps a mark whose list waits for the vault: never lo
   const card=view.todoPanel({items:[{key:'k',prio:20,tone:'urgent',kind:'decision',title:'t',count:1,actions:[],queued:pending()['site:'+SITE]}],count:0},h,{marks:pending(),now,keptAt:'sending',vaultOpen:true});
   assert.match(card,/Waiting for the vault: the last run could not open it, so the first run that can applies it/);
   assert.doesNotMatch(card,/not sent|sending it again|Send now/);
+});
+
+// ---- RC-1 / RC-2 (fix round 1): a slot is never orphaned and never written blind ----
+/** Fail the next `n` requests matching `match` with a 502; then GitHub answers normally again. */
+const failNext=(gh,match,n=1)=>{gh.fault=(method,p,json)=>{if(n>0&&match(method,p)){n--;return json({message:'Server Error'},502)}}};
+const slotNames=gh=>[...gh.secrets.keys()].filter(k=>SLOTS.includes(k));
+/** The summary a cycle publishes, as the dashboard reads it. */
+const publish=(gh,e)=>{gh.summary=JSON.parse(readFileSync(e.paths.summary,'utf8'))};
+
+test('RC-1: a write whose read-back GitHub did not answer is still this device\'s: no second slot, and it is cleared after acknowledgement',async()=>{
+  fresh();
+  const gh=github({wf:'disabled_manually'});
+  await view.renderAutopilot(h);
+  // Both read-backs after the PUT fail (a 502, then another): the slot's time is unknown.
+  let armed=false;gh.fault=(method,p,json)=>{if(method==='PUT'&&/OWNER_PENDING_\d$/.test(p)){armed=2;return}
+    if(armed>0&&method==='GET'&&/OWNER_PENDING_\d$/.test(p)){armed--;return json({message:'Server Error'},502)}};
+  await click('do',{act:'pause_site',site:SITE});await settled();gh.fault=null;
+  assert.equal(slotNames(gh).length,1);const n=slotState().n;
+  // Recorded as this device's (time unknown), or already confirmed by GitHub's time on the next read: never given up.
+  assert.ok(slotState().at===gh.secrets.get(SLOTS[n-1]).updated_at||typeof slotState().after==='string',JSON.stringify(slotState()));
+  assert.equal(slotState().d,ownerInputDigest(gh.value(SLOTS[n-1])));
+  // Routine renders and a second tap: never a second slot.
+  await view.renderAutopilot(h);await settled();
+  await click('do',{act:'pause_site',site:SITES[2].domain});await settled();
+  assert.deepEqual(slotNames(gh),[SLOTS[n-1]],'the device stayed in its own slot');
+  assert.deepEqual(JSON.parse(gh.value(SLOTS[n-1])).map(x=>x.site),[SITE,SITES[2].domain]);
+  const e=await engine();
+  try{
+    const c=await e.cycle(gh.slots());assert.deepEqual(c.summary.paused_sites,[SITE,SITES[2].domain].sort());
+    publish(gh,e);await view.renderAutopilot(h);await settled();await view.renderAutopilot(h);await settled();
+    assert.deepEqual(pending(),{},'acknowledged');assert.equal(slotNames(gh).length,0,'no orphaned slot on GitHub');
+  }finally{await e.done()}
+});
+
+test('RC-1: writePendingSlot keeps a write whose read-backs both failed as its own ({after}: GitHub\'s time before it), and clears it later',async()=>{
+  fresh();
+  const gh=github({wf:'disabled_manually'});
+  mem.set('linkforge-owner-slot',JSON.stringify({n:2}));
+  let armed=0;gh.fault=(method,p,json)=>{if(method==='PUT'&&/OWNER_PENDING_\d$/.test(p)){armed=2;return}
+    if(armed>0&&method==='GET'&&/OWNER_PENDING_\d$/.test(p)){armed--;return json({message:'Server Error'},502)}};
+  const list=[{site:SITE,a:'pause_site',at:iso(Date.now())}];
+  const r=await control.writePendingSlot(list);gh.fault=null;
+  assert.equal(r.slot,2);assert.deepEqual(slotState(),{n:2,after:'',d:r.digest},'this device\'s write, time unknown');
+  // The same list again: no move, no second slot; GitHub's time now confirms it.
+  await control.writePendingSlot(list);assert.deepEqual(slotNames(gh),[SLOTS[1]]);assert.equal(slotState().at,gh.secrets.get(SLOTS[1]).updated_at);
+  // Acknowledged: cleared.
+  await control.writePendingSlot([]);assert.equal(slotNames(gh).length,0);
+  // Unconfirmed at the time of the clear: still deleted (GitHub's time is after the older content's).
+  armed=0;gh.fault=(method,p,json)=>{if(method==='PUT'&&/OWNER_PENDING_\d$/.test(p)){armed=2;return}
+    if(armed>0&&method==='GET'&&/OWNER_PENDING_\d$/.test(p)){armed--;return json({message:'Server Error'},502)}};
+  await control.writePendingSlot(list);gh.fault=null;assert.equal(typeof slotState().after,'string');
+  assert.equal(await control.clearPendingSlot(),true);assert.equal(slotNames(gh).length,0);
+});
+
+test('RC-1: the slots a cycle applied are freed whoever wrote them (cleared site data); a slot written since stays',async()=>{
+  fresh();
+  const gh=github({wf:'disabled_manually'});
+  await view.renderAutopilot(h);
+  await click('do',{act:'pause_site',site:SITE});await settled();
+  const orphan=SLOTS[slotState().n-1];
+  // This browser's site data is cleared: the new page draws a fresh slot number and knows nothing of the old slot.
+  fresh();mem.set('linkforge-owner-slot',JSON.stringify({n:1+SLOTS.indexOf(SLOTS.find(x=>x!==orphan))}));
+  const e=await engine();
+  try{
+    // A cycle without the run's start time frees nothing (never guess).
+    await e.cycle(gh.slots());publish(gh,e);
+    assert.equal(gh.summary.owner_actions.slots,undefined);
+    await view.renderAutopilot(h);await settled();assert.ok(gh.secrets.has(orphan),'kept: no proof the cycle read it');
+    // The run started after the slot was written (GitHub's clock): it read that content, applied or already applied.
+    const started=gh.tick();
+    // Another device writes its slot after the run started: not read by this cycle, so it must stay.
+    const late=SLOTS.find(x=>x!==orphan);gh.secrets.set(late,{value:JSON.stringify([{site:SITES[3].domain,a:'pause_site',at:iso(Date.now())}]),updated_at:gh.tick()});
+    const c=await e.cycle({[orphan]:gh.value(orphan)},{env:{LINKFORGE_RUN_STARTED_AT:started}});
+    assert.deepEqual(c.summary.owner_actions.slots,{read_before:started,done:[SLOTS.indexOf(orphan)+1]},'numbers and a time only');
+    publish(gh,e);
+    await view.renderAutopilot(h);await settled();
+    assert.ok(!gh.secrets.has(orphan),'the applied slot is freed');assert.ok(gh.secrets.has(late),'a slot written after the run started is never freed');
+    assert.equal(gh.calls.filter(x=>x.method==='DELETE').length,1);
+    // A dry run publishes nothing to free.
+    const dry=await e.cycle({[late]:gh.value(late)},{env:{LINKFORGE_RUN_STARTED_AT:gh.tick(),AUTOPILOT_DRY_RUN:'1'},write:false});
+    assert.equal(dry.summary.owner_actions?.slots,undefined);
+  }finally{await e.done()}
+});
+
+test('RC-1: a closed vault applies nothing, so nothing is freed',async()=>{
+  const e=await engine();
+  try{
+    const slot=JSON.stringify([{site:SITE,a:'pause_site',at:iso(Date.now()-60e3)}]);
+    const c=await e.cycle({[SLOTS[0]]:slot},{env:{LINKFORGE_DATA_KEY:'wrong-key-'.repeat(3),LINKFORGE_RUN_STARTED_AT:'2026-12-01T10:30:00Z'}});
+    assert.equal(c.summary.owner_actions.slots,undefined);
+  }finally{await e.done()}
+});
+
+test('RC-2: when GitHub does not list the slots, nothing is written (never over another device\'s unapplied actions); the retry uses a free slot',async()=>{
+  fresh();
+  const gh=github({wf:'disabled_manually'});
+  // The phone's unapplied Pause in slot 3.
+  const phone=JSON.stringify([{site:SITE,a:'pause_site',at:iso(Date.now()-H)}]);gh.secrets.set(SLOTS[2],{value:phone,updated_at:gh.tick()});
+  mem.set('linkforge-owner-slot',JSON.stringify({n:3})); // a new laptop that drew the same number
+  await view.renderAutopilot(h);
+  // GitHub does not list the secrets (a 502) while the laptop taps: it cannot know whose slot 3 is.
+  gh.fault=(method,p,json)=>method==='GET'&&p.endsWith('/actions/secrets')?json({message:'Server Error'},502):undefined;
+  await click('do',{act:'pause_site',site:SITES[2].domain});await settled();gh.fault=null;
+  assert.equal(gh.value(SLOTS[2]),phone,'the phone\'s list is untouched');assert.equal(slotNames(gh).length,1,'nothing written blind');
+  assert.ok(!gh.calls.some(c=>c.method==='PUT'&&/OWNER_PENDING/.test(c.path)));
+  // The next tap (GitHub answers again): the laptop moves to a free slot.
+  await click('do',{act:'pause_site',site:SITES[3].domain});await settled();
+  assert.equal(gh.value(SLOTS[2]),phone);assert.notEqual(slotState().n,3);
+  assert.deepEqual(JSON.parse(gh.value(SLOTS[slotState().n-1])).map(x=>x.site),[SITES[2].domain,SITES[3].domain]);
+});
+
+test('RC-1: the workflow passes the run\'s start time to the cycle step through the environment, from GitHub\'s own API',()=>{
+  const step=stepBlock('When this run started');
+  assert.match(step,/gh api "repos\/\$REPO\/actions\/runs\/\$GITHUB_RUN_ID" --jq \.run_started_at/);assert.match(step,/LINKFORGE_RUN_STARTED_AT=\$t" >> "\$GITHUB_ENV"/);
+  assert.match(step,/continue-on-error: true/);assert.doesNotMatch(step,/secrets\./);
+  assert.ok(YML.indexOf('- name: When this run started')<YML.indexOf('- name: Run Autopilot cycle'));
 });

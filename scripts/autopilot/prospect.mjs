@@ -379,13 +379,16 @@ const CONTENT_LOCATIONS=new Set(['article','main','section','details','']);
 /**
  * Competitor targets due for mining: configured competitors first, then domains that keep ranking in
  * this site's own topic searches. Large link profiles are paged (offset) across runs.
+ * An automatic target is never a publisher we know as one (R4P-1): a prospect of any status (its domain, a parent or a
+ * subdomain of it), a publisher we contacted, suppressed or the owner skipped. Publishers are not competitors.
  */
 export function linkGapTargets(sites,state,{max=1,serpHostMin=2}={}){
   state.linkgap??={};
-  const out=[];
+  const out=[],publishers=[...new Set(Object.values(state.prospects||{}).map(p=>rootDomain(String(p?.domain||''))).filter(Boolean))];
+  const publisher=h=>publishers.some(d=>sameSite(h,d)||sameSite(d,h))||wasContacted(state,h)||isSuppressed(state,'',h)||ownerSkippedDomain(state,h);
   for(const s of sites){
     const auto=Object.entries(state.serp_hosts?.[s.domain]||{})
-      .filter(([h,n])=>n>=serpHostMin&&!BLOCKED.test(h)&&!GOVERNMENT.test(h)&&!ACADEMIC.test(h)&&!JUNK_HOST.test(h)&&!sites.some(x=>sameSite(h,x.domain)))
+      .filter(([h,n])=>n>=serpHostMin&&!BLOCKED.test(h)&&!GOVERNMENT.test(h)&&!ACADEMIC.test(h)&&!JUNK_HOST.test(h)&&!sites.some(x=>sameSite(h,x.domain))&&!publisher(h))
       .sort((a,b)=>b[1]-a[1]).slice(0,6).map(([h])=>h);
     for(const t of [...new Set([...(s.competitors||[]),...auto])]){
       const g=state.linkgap[`${s.domain}|${t}`];
@@ -596,7 +599,8 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
           competitor_link:{url:l.url_to,host:hostOf(l.url_to),anchor:String(l.anchor||'').slice(0,120),context:`${l.text_pre} … ${l.text_post}`.replace(/\s+/g,' ').trim().slice(0,300),dead:!!l.broken_to,match:pair.match}});
       }
       stats.linkgap_candidates+=fresh.length-before;
-      log(`link gap: ${job.target} (for ${job.site.domain}) ${r.items.length} referring pages from offset ${job.offset}/${r.total}, ${fresh.length-before} new candidates`);
+      // Counts only (the log is public): never the competitor's host, which for an automatic target could be any site (R4P-1).
+      log(`link gap: 1 competitor link profile mined for ${job.site.domain} (${job.configured?'a configured competitor':'an automatic target'}): ${r.items.length} referring pages from offset ${job.offset}/${r.total}, ${fresh.length-before} new candidates`);
     }
   }
   // ---- Our own citations (free, no fetch): for sites with no email sent and nothing ready, the editorial pages our own

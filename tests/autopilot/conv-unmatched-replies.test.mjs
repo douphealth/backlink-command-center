@@ -37,10 +37,11 @@ test('strong ties: a positive or neutral answer that matches no prospect is kept
   assert.equal(kept.from_domain,'pub.example');assert.equal(kept.tie,'publisher_family');assert.ok(kept.excerpt.length<=300);assert.ok(!('from' in kept),'no address kept');
   assert.equal(state.prospects.p1.no_followup,true);assert.equal(state.prospects.p1.no_followup_reason,'unmatched_reply');
   assert.equal(state.prospects.p2.no_followup,undefined,'another publisher keeps its follow-up');
-  assert.equal(state.prospects.p3.no_followup,undefined,'a subject tie names no publisher: nothing else changes');
+  // Our exact subject names every prospect that got it: all of them stop (stopping is the safe side, R4R1-S3).
+  for(const id of ['p3','p4']){assert.equal(state.prospects[id].no_followup,true,id);assert.equal(state.prospects[id].no_followup_reason,'unmatched_reply',id)}
   assert.equal(state.prospects.p1.status,'sent','not matched: the conversation itself is unchanged');
   assert.equal(Object.keys(state.suppression).length,0,'an answer is not an opt-out');
-  assert.match(logs[0],/3 replies to our outreach not matched to a prospect \(kept for you; 1 follow-ups stopped\)/);
+  assert.match(logs[0],/3 replies to our outreach not matched to a prospect \(kept for you; 3 follow-ups stopped\)/);
   assert.doesNotMatch(JSON.stringify([stats,logs]),/@|pub\.example|gmail/,'counts only');
   // The same messages read again (a cursor reset) are not kept twice.
   const again=await run(state,[colleague,forwarded,subj]);

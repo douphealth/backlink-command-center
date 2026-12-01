@@ -42,7 +42,7 @@ test('R5E-1: REPLY_MODE=send never answers by itself with a return link from a p
     const mail={drafts:[],sent:[],draft:async r=>mail.drafts.push(r),send:async x=>mail.sent.push(x),
       authorizeRecipient:async q=>{const t=Date.now(),email=q.email;return {ok:true,email,evidence:{source:`https://${q.domain}/contact/`,email,rank:95,observed_at:iso(t)},
         verification:hunterVerdict({data:{email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},email,t)}}};
-    const stats=await answerReplies({state,mailer:mail,writer:null,assets:[asset],sites:SITES,config:{replyMode:'send',mode:'send',fromAddress:'me@me.example',senderName:'Pat',failingSites:failing}});
+    const stats=await answerReplies({state,mailer:mail,writer:null,assets:[asset],sites:SITES,config:{replyMode:'send',mode:'send',fromAddress:'me@me.example',senderName:'Pat',sendWindow:false,failingSites:failing}});
     return {stats,p,sent:mail.sent.map(x=>body(x.raw)),drafts:mail.drafts.map(body)};
   };
   const active=await run();

@@ -243,3 +243,18 @@ test('README: names the sidebar, every one-tap action and every engine module; l
     if(/^[A-Z-]+\.md$/.test(p))assert.ok(existsSync(join(ROOT,p)),`${d}: ${p} exists`);
   }
 });
+
+// ---- R4X-10, R4R1-E2E-4: when an answer goes out by itself, as loadConfig's defaults decide ----
+test('RECIPIENT-SAFETY and README: every statement of when an answer goes out automatically names EXCHANGE_REPLIES, whose default sends',()=>{
+  const cfg=loadConfig({},[]);assert.equal(cfg.outreach.replyMode,'draft');assert.equal(cfg.exchange.replies,'send');
+  const rs=doc['RECIPIENT-SAFETY.md'],readme=read('README.md');
+  // A sentence that says REPLY_MODE=send lets an answer go out automatically also says what EXCHANGE_REPLIES (default send) does.
+  const said=rs.split(/(?<=[.!?])\s+/).filter(s=>/REPLY_MODE=send/.test(s)&&/automatic/i.test(s));
+  assert.ok(said.length>=2,'the policy says when answers go out automatically');
+  for(const s of said)assert.match(s,/EXCHANGE_REPLIES/,s.slice(0,200));
+  assert.doesNotMatch(rs,/Paid-placement offers \([^)]*\) get no draft, only the owner flag/,'the first fee request is answered under EXCHANGE_REPLIES');
+  assert.match(rs,/`REPLY_MODE=off` writes and sends no answer at all, the `EXCHANGE_REPLIES` ones included/);
+  assert.doesNotMatch(readme,/Paid offers always go to the owner\./);assert.match(readme,/first fee request in a conversation gets the owner's standing no-fee 3-way answer \(`EXCHANGE_REPLIES=send`, the default/);
+  // Automatic answers keep the send window (RECIPIENT-SAFETY says every rule holds for them alike).
+  assert.match(rs,/Automatic answers keep the same hours/);
+});

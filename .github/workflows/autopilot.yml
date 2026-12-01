@@ -152,6 +152,21 @@ jobs:
             ''|*[!0-9]*) echo "Repository size unknown" ;;
             *) echo "Repository size: $kb KB"; echo "LINKFORGE_REPO_SIZE_KB=$kb" >> "$GITHUB_ENV" ;;
           esac
+      # RC-1: the dashboard frees an owner-action slot once a cycle has applied it, whichever device wrote it. A slot GitHub last
+      # wrote before this run started holds exactly what this cycle reads, so the run's start time (GitHub's own clock) is
+      # published with the slot numbers this cycle applied (a time and numbers only). Unknown: no slot is freed.
+      - name: When this run started
+        if: steps.due.outputs.due == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          t="$(gh api "repos/$REPO/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at 2>/dev/null || true)"
+          case "$t" in
+            [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) echo "LINKFORGE_RUN_STARTED_AT=$t" >> "$GITHUB_ENV" ;;
+            *) echo "Run start time unknown" ;;
+          esac
       - name: Run Autopilot cycle
         if: steps.due.outputs.due == 'true'
         env:
@@ -217,7 +232,7 @@ jobs:
         run: |
           node --input-type=module -e "
           let settings={};try{settings=JSON.parse(process.env.LINKFORGE_SETTINGS||'{}')}catch{}
-          if(process.env.OUTREACH_HOLD==='YES'){process.env.LINKFORGE_SETTINGS=JSON.stringify({...settings,OUTREACH_MODE:'off'});console.log('OUTREACH_HOLD=YES: outbound email is held')}
+          if(process.env.OUTREACH_HOLD==='YES'){process.env.LINKFORGE_HELD_OUTREACH_MODE=String(settings.OUTREACH_MODE||'');process.env.LINKFORGE_SETTINGS=JSON.stringify({...settings,OUTREACH_MODE:'off'});console.log('OUTREACH_HOLD=YES: outbound email is held')}
           const {runAutopilot}=await import('./scripts/autopilot/run.mjs');
           await runAutopilot();"
       # The only privacy barrier before anything is published: no address in the public summary, and a sealed vault.

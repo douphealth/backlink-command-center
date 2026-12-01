@@ -201,6 +201,9 @@ export function applyOptOut(state,p,from){
 export function noteCondition(p,condition,{at=null}={}){
  if((CONDITION_RANK[condition]||0)>(CONDITION_RANK[p.condition]||0))p.condition=condition;
  if(at&&Date.parse(p.owner_decided_at)>=Date.parse(at))return false;
+ // The owner settling the conversation themselves (dashboard "Mark handled", an answer in Gmail) is remembered when a new
+ // condition re-opens the flag: Autopilot never steps into a negotiation the owner is handling (R4X-1).
+ if(p.owner_decided_at&&['dashboard','answered_in_gmail'].includes(p.owner_decision))p.owner_settled_at??=p.owner_decided_at;
  p.needs_owner=true;delete p.owner_decided_at;delete p.owner_decision;return true;
 }
 import {replyConditions,exchangeIntent} from './mail.mjs';
@@ -232,10 +235,15 @@ function suppressFamily(state,domains,{byDomain,me='',reason,at=NOW(),addresses=
  */
 export function promoteExchangeDraft(p,at=NOW(),{state=null,pageCap=2}={}){
  const d=p.exchange_draft;if(!d||p.exchange)return false;
- const {message_id,at:drafted,...offer}=d,u=normUrlKey(offer.partner_page||'');
+ const {message_id,at:drafted,kind,...offer}=d,u=normUrlKey(offer.partner_page||'');
  const load=state&&u?Object.values(state.prospects||{}).filter(q=>q!==p&&['offered','accepted','their_link_live','fulfilled'].includes(q?.exchange?.status)&&normUrlKey(q.exchange.partner_page||'')===u).length:0;
  p.exchange={...offer,status:'offered',offered_at:at,via:'email',...(load>=Math.max(1,Number(pageCap)||2)?{over_cap:true}:{})};delete p.exchange_draft;
- settleLinkBack(p,'exchange_offer_sent',at);return true;
+ settleLinkBack(p,'exchange_offer_sent',at);
+ // The no-fee counter-offer the owner sent from Drafts answers the fee request it was written for, as an automatic one does
+ // (R4X-5); a fee request that arrived after the draft was written is not answered by it and stays with the owner.
+ if(kind==='paid_counter'&&p.needs_owner&&!p.owner_decided_at&&p.condition==='paid'&&
+   !(p.history||[]).some(h=>h?.type==='reply'&&h.condition==='paid'&&Date.parse(h.at)>Date.parse(drafted))){p.owner_decided_at=at;p.owner_decision='fee_declined_exchange_offered';p.exchange.paid_counter_at=p.paid_counter_at||at}
+ return true;
 }
 /** A pending owner flag raised only by a link-back request is settled once our own 3-way offer answers it (a fee or guest post is not). */
 function settleLinkBack(p,decision,at=NOW()){if(p.needs_owner&&!p.owner_decided_at&&p.condition==='reciprocal'){p.owner_decided_at=at;p.owner_decision=decision}}
@@ -382,7 +390,11 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
      stats.unmatched_replies=(stats.unmatched_replies||0)+1;(stats.unmatched_replies_by_tie??={})[tie]=(stats.unmatched_replies_by_tie[tie]||0)+1;
      (state.unmatched_replies??=[]).push({at:NOW(),...(written?{written_at:written}:{}),from_domain:String(from.split('@')[1]||'').slice(0,100),sentiment:kind,tie,
       subject:String(m.subject||'').slice(0,140),excerpt:replyText(m).replace(/\s+/g,' ').slice(0,300)});
-     for(const h of family)for(const q of byDomain.get(h)||[])if(!q.no_followup){q.no_followup=true;q.no_followup_reason='unmatched_reply';stats.followups_stopped=(stats.followups_stopped||0)+1}}
+     // Every prospect the tie names (R4R1-S3): the sender's publisher, the prospects that got our exact subject (all of them:
+     // stopping is the safe side), the prospects holding one of our ids, and the publisher of a restored Sent-folder id.
+     const named=new Set([...family.flatMap(h=>byDomain.get(h)||[]),...bySubj,...ids.map(i=>byMsg.get(i)).filter(Boolean),
+      ...(restored?.to?[byEmail.get(String(restored.to).toLowerCase()),...contactedKeys(state,publisherDomain(restored.to)).flatMap(h=>byDomain.get(h)||[])]:[])].filter(Boolean));
+     for(const q of named)if(!q.no_followup){q.no_followup=true;q.no_followup_reason='unmatched_reply';stats.followups_stopped=(stats.followups_stopped||0)+1}}
     continue;
    }
    // An opt-out we cannot tie to a prospect (forwarded inbox, state lost, an email sent before the vault was replaced):
@@ -608,7 +620,20 @@ export async function reconcileSent({state,imap,days=90,index=null,now=()=>Date.
    const ours=(p.history||[]).filter(h=>h.to&&(['initial','followup'].includes(h.type)?h.mode!=='draft':h.via==='send')).map(h=>[normalizeEmail(h.to),Date.parse(h.at)]);
    const people=new Set([...addrs,...(p.history||[]).filter(h=>h.type==='reply').map(h=>normalizeEmail(h.from||''))].filter(Boolean));
    const after=Date.parse(p.last_reply_at);
-   const hit=[...people].flatMap(e=>(ownBy.get(e)||[]).map(t=>[e,t])).find(([e,t])=>t>after&&!ours.some(([oe,ot])=>oe===e&&Math.abs(ot-t)<15*60e3));
+   // An email with one of our own <lf-...> ids that is on record nowhere, sent to this conversation's people after their reply,
+   // is an automatic answer from a cycle whose results were never published (a failed push, the leak guard): the conversation
+   // was answered, so it is closed and the answer recorded, never answered a second time (R4R1-E2E-1). It is not the owner's.
+   const lost=[...people].flatMap(e=>(sentFor.get(e)||[]).map(m=>[e,m])).filter(([,m])=>{const id=lfId(m),t=Date.parse(m.at);return id&&!idOwner.has(id)&&!draftIds.has(id)&&t>after})
+    .sort((a,b)=>Date.parse(a[1].at)-Date.parse(b[1].at))[0];
+   if(lost){
+    const [e,m]=lost,id=lfId(m),when=new Date(Date.parse(m.at)).toISOString();
+    (p.history??=[]).push({type:'answer',at:when,message_id:id,to:e,via:'send',reconciled:true});idOwner.set(id,p);
+    p.awaiting_us=false;
+    // Whatever it said, a fee request it answered counts as countered: a second automatic counter never follows.
+    if(p.condition==='paid'&&p.needs_owner&&!p.owner_decided_at)p.paid_counter_at??=when;
+    stats.answers_restored=(stats.answers_restored||0)+1;
+   }
+   const hit=!lost&&[...people].flatMap(e=>(ownBy.get(e)||[]).map(t=>[e,t])).find(([e,t])=>t>after&&!ours.some(([oe,ot])=>oe===e&&Math.abs(ot-t)<15*60e3));
    if(hit){p.awaiting_us=false;p.owner_answered_at=new Date(hit[1]).toISOString();if(p.needs_owner&&!p.owner_decided_at){p.owner_decided_at=NOW();p.owner_decision='answered_in_gmail'}answered++}
   }
   const times=[...addrs].flatMap(e=>byTo.get(e)||[]).sort((a,b)=>a-b);if(!times.length)continue;
@@ -642,7 +667,7 @@ export async function reconcileSent({state,imap,days=90,index=null,now=()=>Date.
  }
  if(answered)stats.owner_answered=answered;
  state.sent_reconciled_at=NOW();
- log(`sent-folder check (last ${days} days, complete): ${stats.restored} unrecorded pitches restored to the record, ${stats.duplicates} recipients found with a duplicate email (no further email to them)${answered?`, ${answered} replies answered by you in Gmail`:''}`);
+ log(`sent-folder check (last ${days} days, complete): ${stats.restored} unrecorded pitches restored to the record, ${stats.duplicates} recipients found with a duplicate email (no further email to them)${answered?`, ${answered} replies answered by you in Gmail`:''}${stats.answers_restored?`, ${stats.answers_restored} automatic answers from an unpublished cycle restored to the record`:''}`);
  return stats;
 }
 const NO_CREDITS=/credits_used_up|budget_exhausted/;

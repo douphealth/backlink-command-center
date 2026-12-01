@@ -99,7 +99,7 @@ test('replies: a paused site or a skipped publisher gets a draft for the owner, 
       {type:'reply',at:iso(),from:`ed@${id}.example`,sentiment:'positive',question:false,message_id:`<their-${id}@x.example>`,in_reply_to:`<lf-${id}@owned.example>`,subject:'Re: Resource',excerpt:'Sure, happy to add it.'}],...o});
   const stateOf=ps=>({prospects:ps,suppression:{},contacted:{},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso()});
   const transport=()=>{const m={drafts:[],sent:[],checks:0};m.draft=async raw=>{m.drafts.push(raw)};m.send=async x=>{m.sent.push(x)};m.authorizeRecipient=async p=>{m.checks++;return hunterProof(p)};return m};
-  const go=(state,m)=>answerReplies({state,mailer:m,writer:null,assets:[ASSET],sites:OURS,config:{replyMode:'send',mode:'send',fromAddress:'me@owned.example',senderName:'Alex'}});
+  const go=(state,m)=>answerReplies({state,mailer:m,writer:null,assets:[ASSET],sites:OURS,config:{replyMode:'send',mode:'send',fromAddress:'me@owned.example',senderName:'Alex',sendWindow:false}});
   // Control: the same conversation, nothing held, is answered automatically.
   const free=stateOf({c:conv('c')}),mf=transport();assert.equal((await go(free,mf)).sent,1);
   for(const [list,reason] of [[[{site:'gearuptofit.com',a:'pause_site'}],'site_paused'],[[{id:'c',a:'skip'}],'owner_skipped']]){

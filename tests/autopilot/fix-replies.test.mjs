@@ -19,7 +19,7 @@ const msg=(body,extra={})=>({uid:'5',messageId:`<r${Math.random().toString(36).s
 function proof(q){const t=Date.now(),email=q.email;return {ok:true,email,evidence:{source:`https://${q.domain}/contact/`,email,rank:95,observed_at:iso(t)},
   verification:hunterVerdict({data:{email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},email,t)}}
 const transport=()=>{const m={drafts:[],sent:[]};m.draft=async r=>{m.drafts.push(r)};m.send=async x=>{m.sent.push(x)};m.authorizeRecipient=async q=>proof(q);return m};
-const sendCfg={replyMode:'send',mode:'send',fromAddress:'me@owned.example',senderName:'Sam'};
+const sendCfg={replyMode:'send',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',sendWindow:false}; // (the send window has its own tests)
 const ready=state=>Object.assign(state,{reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso()});
 
 test('F1: "no" with a signature, "no, thanks", "remove us", "opt me out" and similar are opt-outs; a negated yes is never positive',()=>{

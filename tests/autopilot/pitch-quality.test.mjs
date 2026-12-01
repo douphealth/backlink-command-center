@@ -220,13 +220,13 @@ test('every template fallback records why, so a failing writer explains itself',
   assert.deepEqual(gone.reasons,{no_usable_model:2});assert.match(logs.join('\n'),/Groq: no usable model found \(HTTP 404 for llama-3\.1-8b-instant/);
 });
 
-test('a "success" with no completion in it is reported with provider, model, status, content type and body',async()=>{
+test('a "success" with no completion in it is reported with provider, model, status, content type and length (never the body: R4P-2)',async()=>{
   const logs=[];
   const mk=fetchImpl=>new PitchWriter({senderName:'Alex',providers:groq(),log:m=>logs.push(m),fetchImpl});
   // What the retired GitHub Models host answered on 2026-11-26: "200 OK" as plain text, to every request.
   const okText=mk(async()=>new Response('OK',{status:200,headers:{'content-type':'text/plain'}}));
   await okText.write(prospect,asset,site);
-  assert.deepEqual(okText.reasons,{answer_not_json:1});assert.match(logs.at(-1),/answer_not_json: Groq openai\/gpt-oss-120b: HTTP 200 text\/plain: OK/);
+  assert.deepEqual(okText.reasons,{answer_not_json:1});assert.match(logs.at(-1),/answer_not_json: Groq openai\/gpt-oss-120b: HTTP 200 text\/plain, 2 characters/);
   const moved=mk(async(u,o)=>{assert.equal(o.redirect,'manual');return new Response('',{status:302,headers:{location:'https://example.com/login'}})});
   await moved.write(prospect,asset,site);
   assert.deepEqual(moved.reasons,{redirected:1});assert.match(logs.at(-1),/redirected: Groq: HTTP 302 to https:\/\/example\.com\/login/);

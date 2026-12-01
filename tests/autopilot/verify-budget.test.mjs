@@ -112,9 +112,10 @@ test('catch-all holds retire on the first strike; publisher mismatch now retires
   const ca=rig({results:{'editor@pub.example':{status:'ServerIsCatchAll',classification:'Risky'}}});const r=await ca.v.verify(prospect());
   assert.equal(r.detail,'mailbox_accept_all');assert.deepEqual(ca.state.verify_stats.other,{n:1,valid:0,catch_all:1},'the mail host learns it was catch-all');
   const cp=prospect();applyProof(ca.state,cp,r);assert.equal(cp.status,'contact_unverifiable');
-  // A catch-all first inbox with an undecided second one is not a catch-all verdict for the whole prospect.
+  // A webmail address next to it is never a candidate (R4R1-S2): the publisher's catch-all inbox decides alone, and every other
+  // candidate is on the same (catch-all) mail server.
   const mixed=rig({html:editorial('editor@pub.example','editor.pub@gmail.com'),results:{'editor@pub.example':{status:'ServerIsCatchAll',classification:'Risky'},'editor.pub@gmail.com':UNKNOWN}});
-  const m=await mixed.v.verify(prospect());assert.equal(m.detail,'mailbox_unknown');const mp=prospect();applyProof({},mp,m);assert.equal(mp.status,'ready');
+  const m=await mixed.v.verify(prospect());assert.equal(m.detail,'mailbox_accept_all');const mp=prospect();applyProof({},mp,m);assert.equal(mp.status,'contact_unverifiable');
   const mm=rig();const mis=await mm.v.verify(prospect({page_url:'https://elsewhere.example/a'}));assert.equal(mis.detail,'publisher_mismatch');
   const q=prospect();applyProof({},q,mis);assert.equal(q.status,'ready');applyProof({},q,mis);assert.equal(q.status,'contact_unverifiable');
 });

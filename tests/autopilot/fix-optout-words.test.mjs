@@ -22,7 +22,7 @@ function proof(q){const t=Date.now(),email=q.email;return {ok:true,email,evidenc
   verification:hunterVerdict({data:{email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},email,t)}}
 const transport=()=>{const m={drafts:[],sent:[]};m.draft=async r=>{m.drafts.push(r)};m.send=async x=>{m.sent.push(x)};m.authorizeRecipient=async q=>proof(q);return m};
 const ready=state=>Object.assign(state,{reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso()});
-const CFG={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Sam'};
+const CFG={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',sendWindow:false}; // (the send window has its own tests)
 
 test('safety F2 / coverage F4: the refusals the closing sentence invites are opt-outs, in their own words or above our quoted email',()=>{
   for(const b of ["Please don't follow up.",'Hi Alex, please don\'t follow up.','No need to follow up, thanks.',"You don't need to follow up.",'Do not follow up please.','No follow up please.',

@@ -74,7 +74,6 @@ export function pageKind(url){
   return /\/(?:author|authors|writers?|contributors?)\/[^/]+/i.test(path)?'author':CONTACT_PAGE.test(path)?'contact':'page';
 }
 export const GENERIC_INBOX=/^(?:hello|hi|contact|info|team|mail|office|enquiries|enquiry|inquiries)$/;
-const FREEMAIL=/^(?:gmail|outlook|hotmail|yahoo|protonmail|proton|icloud)\.(?:com|me)$/;
 const decode=s=>String(s||'').replace(/&#x([0-9a-f]+);/gi,(_,v)=>String.fromCodePoint(Math.min(0x10ffff,parseInt(v,16))))
  .replace(/&#([0-9]+);/g,(_,v)=>String.fromCodePoint(Math.min(0x10ffff,Number(v))))
  .replace(/&commat;/gi,'@').replace(/&period;/gi,'.').replace(/&amp;/gi,'&').replace(/&quot;/gi,'"').replace(/&nbsp;/gi,' ');
@@ -122,16 +121,19 @@ const CF_LINK=/href\s*=\s*["'][^"']*\/cdn-cgi\/l\/email-protection#([0-9a-f]+)["
 export function extractEditorialCandidates(html,url,{domain,author='',source='page',now=Date.now()}={}){
   if(!samePublisher(url,domain))return [];
   const found=new Map();
-  const add=(email,context,method,{ownDomain=false}={})=>{
+  // Only an address on the publisher's own host is ever a candidate (RECIPIENT-SAFETY rules 1 and 2): free-webmail and third-party
+  // addresses are never used, whatever the page or the words around them say. A "useful contacts" directory (/contacts/) lists
+  // other organisations' editors with "editor" next to their webmail address: none of them is this publisher (R4R1-S2).
+  const add=(email,context,method)=>{
     const e=normalizeEmail(email);if(!e)return;
     const [local,d]=e.split('@');if(BAD_LOCAL.test(local)||PLACEHOLDER.test(d)||/\.(png|jpg|gif|svg|webp)$/.test(d))return;
-    if(host(d)!==host(domain)&&(ownDomain||!FREEMAIL.test(d)))return;if(denied(context))return;
+    if(host(d)!==host(domain))return;if(denied(context))return;
     const names=author.toLowerCase().split(/[^a-z]+/).filter(x=>x.length>=3),named=names.length>=2&&names.every(x=>local.includes(x));
     const purpose=PURPOSE.test(context),official=source==='contact'||source==='author';let rank=0,role='';
     if(named&&(purpose||source==='author'||/\b(?:author|writer)\b/i.test(context))){rank=100;role='named_author'}
     else if(EDITOR.test(local)&&purpose){rank=official?95:85;role='editorial'}
     else if(official&&purpose){rank=70;role='published_editorial_route'}
-    else if(source==='contact'&&GENERIC_INBOX.test(local)&&host(d)===host(domain)){rank=60;role='contact_page_inbox'}
+    else if(source==='contact'&&GENERIC_INBOX.test(local)){rank=60;role='contact_page_inbox'}
     if(!rank)return;
     const c={email:e,rank,role,source:url,source_type:source,method,observed_at:new Date(now).toISOString(),context:context.slice(0,300)};
     if(!found.has(e)||found.get(e).rank<rank)found.set(e,c);
@@ -157,9 +159,9 @@ export function extractEditorialCandidates(html,url,{domain,author='',source='pa
   // result on the publisher's own host is kept: decoding never yields a third-party or webmail address. Linear (util.mjs spellOut).
   if(hasSpelled(visible)){const spelled=spellOut(visible);
     for(const m of VISIBLE_EMAIL(spelled)){const e=m[0].toLowerCase();if(literal.has(e)||SPELLED_PROSE.test(e.split('@')[0]))continue;
-      add(m[0],spelled.slice(Math.max(0,m.index-180),m.index+m[0].length+180),'written_out',{ownDomain:true})}}
+      add(m[0],spelled.slice(Math.max(0,m.index-180),m.index+m[0].length+180),'written_out')}}
   // Structured data counts only for the publisher's own domain, and never on a page that asks not to be pitched.
-  if(!denied(visible))for(const x of structuredEmails(html,domain))add(x.email,x.context,'structured_data',{ownDomain:true});
+  if(!denied(visible))for(const x of structuredEmails(html,domain))add(x.email,x.context,'structured_data');
   return [...found.values()].sort((a,b)=>b.rank-a.rank||a.email.localeCompare(b.email));
 }
 export function isSuppressed(state,email,domain){

@@ -277,7 +277,7 @@ tr.ap-late>td{background:var(--bad-bg)}.ap-step-card.ap-locked{background:var(--
 .skip-link{position:absolute;left:12px;top:-60px;z-index:100;background:var(--hero);color:#fff;padding:10px 14px;border-radius:9px;font-weight:700}.skip-link:focus{top:12px}
 .linklike{background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:800;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 :where(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-.main:focus{outline:none}.ap-pane:focus{outline:none}
+.main:focus{outline:none}.ap-pane:focus{outline:none}.ap-pane{scroll-margin-top:80px}
 /* Status hero */
 .hero{background:var(--hero);color:var(--hero-ink);border-radius:18px;padding:20px 22px 16px;margin:0 0 14px;box-shadow:0 14px 40px rgba(22,34,47,.12);position:relative;overflow:hidden}
 .hero:after{content:'';position:absolute;right:-60px;top:-90px;width:240px;height:240px;border-radius:50%;border:1px solid rgba(200,250,170,.12);box-shadow:0 0 0 46px rgba(200,250,170,.025);pointer-events:none}
@@ -345,7 +345,7 @@ tr.ap-late>td{background:var(--bad-bg)}.ap-step-card.ap-locked{background:var(--
 .pg-runway.bad{border-color:var(--bad-line);background:var(--bad-bg)}.pg-runway.warn{border-color:var(--warn-line);background:var(--warn-bg)}
 .pg-track{display:block;height:7px;border-radius:7px;background:var(--line2);overflow:hidden}.pg-track i{display:block;height:100%;width:0;border-radius:7px;background:var(--chart-1)}
 .pg-runway.bad .pg-track i{background:#e0796f}.pg-runway.warn .pg-track i{background:#e7b765}
-.pg-sources{list-style:none;margin:0;padding:0;display:grid;gap:10px}.pg-sources li{display:grid;gap:4px}.pg-sources li.pg-idle{opacity:.62}
+.pg-sources{list-style:none;margin:0;padding:0;display:grid;gap:10px}.pg-sources li{display:grid;gap:4px}.pg-sources li.pg-idle .pg-src-top strong,.pg-sources li.pg-idle .pg-src-n{color:var(--muted)}
 .pg-src-top{display:flex;align-items:center;gap:8px}.pg-src-top strong{font-size:13.5px;color:var(--ink)}.pg-src-n{margin-left:auto;font:800 16px Manrope,sans-serif;color:var(--ink)}
 .pg-sources small{font-size:12px;color:var(--muted);line-height:1.4}.ap-sub small{font-weight:600;color:var(--muted)}
 /* Sites */
@@ -390,6 +390,7 @@ tr.st-paused>td{background:var(--warn-bg)}.st-bad{color:var(--bad)}.st-queued{fo
 /* Field badges ("needed", "missing while sending") sit inline next to the label; .ap-need is the old needs card */
 .ap-badge-need{display:inline;color:var(--warn);font-size:10.5px;font-weight:800;margin-left:6px;border:0;padding:0;background:none}
 .ap-alone{color:var(--good)!important;font-weight:700}.ap-form-err{margin:0 0 10px}
+.ap-unknown{display:inline;color:var(--muted);font-size:10.5px;font-weight:800;margin-left:6px}.ap-held{color:var(--warn)!important;font-weight:700}
 .td-checked{background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);border-radius:8px;padding:7px 10px}
 .hero-next{position:relative;z-index:1;margin:8px 0 0;color:#c1ed91;font-size:13px;font-weight:700}
 /* Phones: the hero is one compact block (facts as chips, one row of buttons), so the first task shows on the first screen */

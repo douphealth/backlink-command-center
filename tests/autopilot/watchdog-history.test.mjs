@@ -58,8 +58,8 @@ test('reply signals count owner decisions by condition, their age, and unanswere
     d:{awaiting_us:true,last_reply_at:'2026-11-25T08:00:00Z',reply_draft:{for:'<m>',at:'2026-11-25T09:00:00Z',mode:'draft'}},
     e:{awaiting_us:true,last_reply_at:'2026-11-26T08:00:00Z',reply_draft:{for:'<m>',at:'2026-11-25T09:00:00Z',mode:'draft'}},
     f:{needs_owner:true,condition:'<b>weird</b>'}}};
-  assert.deepEqual(replySignals(state,at('2026-11-27T15:00:00Z')),{owner_conditions:{paid:1,guest_post:1,other:1},owner_oldest_days:3,replies_unanswered:3,replies_drafted:1});
-  assert.deepEqual(replySignals({},at('2026-11-27T15:00:00Z')),{owner_conditions:{},owner_oldest_days:null,replies_unanswered:0,replies_drafted:0});
+  assert.deepEqual(replySignals(state,at('2026-11-27T15:00:00Z')),{owner_conditions:{paid:1,guest_post:1,other:1},owner_oldest_days:3,replies_unanswered:3,replies_drafted:1,answers_due:0});
+  assert.deepEqual(replySignals({},at('2026-11-27T15:00:00Z')),{owner_conditions:{},owner_oldest_days:null,replies_unanswered:0,replies_drafted:0,answers_due:0});
 });
 test('a cycle is "in window" when a queued inbox is inside its business hours',()=>{
   const state={prospects:{a:{status:'ready',email:'e@a.co.uk',domain:'a.co.uk'},b:{status:'sent',email:'e@b.com',domain:'b.com'}}};

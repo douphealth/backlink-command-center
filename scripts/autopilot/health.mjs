@@ -11,6 +11,7 @@
 import {sendWindowOpen,sendPolicy} from './outreach.mjs';
 import {ownerHold} from './owner-actions.mjs';
 import {EXCHANGE_PAUSE_AT} from './exchange.mjs';
+import {ownerDecisionPending,answerDue} from './replies.mjs';
 
 export const TUNING={minQueries:8,maxQueries:40,step:4,start:24};
 const DAY=864e5,MiB=1048576;
@@ -135,16 +136,21 @@ export function paidDiscoveryBreaker(state,{now=new Date(),cycles=3,pauseDays=3}
   state.paid_serp_paused={at:now.toISOString(),cycles:paid.length,queries:sum(paid,e=>e.paid_queries),spend_usd:Number(sum(paid,e=>e.spend).toFixed(2))};
   return {dead:true,paused_until:state.paid_serp_paused_until,...state.paid_serp_paused,paused_now:true};
 }
-/** Reply-side counts for the watchdog (no addresses, no text): decisions the owner owes, and replies nobody answered. */
+/**
+ * Reply-side counts for the watchdog (no addresses, no text): decisions the owner owes, replies nobody answered, and answers
+ * Autopilot will send by itself once the recipient's window opens or tomorrow's credits arrive (answers_due: not the owner's,
+ * R4R1-E2E-3; after a week of waiting such a reply is the owner's again).
+ */
 export function replySignals(state,now=new Date()){
-  const ps=Object.values(state.prospects||{}),pending=p=>p.needs_owner&&!p.owner_decided_at,owner=ps.filter(pending);
+  const t=now.getTime(),ps=Object.values(state.prospects||{}).filter(p=>p&&typeof p==='object'),pending=p=>ownerDecisionPending(p,t),owner=ps.filter(pending);
+  const due=ps.filter(p=>p.awaiting_us&&!pending(p)&&answerDue(p,t));
   const owner_conditions={};for(const p of owner){const k=/^[a-z_]{1,20}$/.test(p.condition||'')?p.condition:'other';owner_conditions[k]=(owner_conditions[k]||0)+1}
   const since=owner.map(p=>Date.parse(p.last_reply_at||p.replied_at||'')).filter(Number.isFinite);
-  const waiting=ps.filter(p=>p.awaiting_us&&!pending(p));
+  const waiting=ps.filter(p=>p.awaiting_us&&!pending(p)&&!answerDue(p,t));
   // Only an answer that really sits in Gmail Drafts counts as drafted (an automatic send that failed is not one).
   const drafted=waiting.filter(p=>p.reply_draft?.at&&(p.reply_draft.mode==='draft'||p.reply_draft.mode==='send'&&!p.reply_draft.reason)&&!(Date.parse(p.reply_draft.at)<Date.parse(p.last_reply_at||'')));
   return {owner_conditions,owner_oldest_days:since.length?Math.max(0,Math.floor((now.getTime()-Math.min(...since))/DAY)):null,
-    replies_unanswered:waiting.length,replies_drafted:drafted.length};
+    replies_unanswered:waiting.length,replies_drafted:drafted.length,answers_due:due.length};
 }
 
 // ---- Self-diagnosis ----

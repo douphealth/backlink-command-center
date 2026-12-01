@@ -24,18 +24,41 @@
 import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,classifyReply,replyCondition,decodeWords,exchangeAutoOk} from './mail.mjs';
 import {grounded} from './pitch.mjs';
-import {applyProof,applyOptOut,noteCondition,sendFailure,promoteExchangeDraft} from './outreach.mjs';
+import {applyProof,applyOptOut,noteCondition,sendFailure,promoteExchangeDraft,sendWindowOpen} from './outreach.mjs';
 import {isSuppressed,usableVerification,normalizeEmail} from './recipient-policy.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
 import {STALE_DAYS} from './exchange.mjs';
-import {DAY} from './util.mjs';
+import {DAY,sleep} from './util.mjs';
 import {ownerHold} from './owner-actions.mjs';
 
 const EMAIL=/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
 /** Answers that make the owner's standing 3-way offer: to a fee request (no fee, an exchange instead) or a link-back request. */
 const OFFER_KINDS=['paid_counter','exchange_offer'];
-/** Their reply rules out swaps ("we don't do link exchanges", "no swaps, paid only"): no exchange is offered against it. */
-const NO_SWAPS=/\b(?:no|don'?t|do not|never|doesn'?t|does not|won'?t|will not|not interested in|can'?t|cannot)\b[^.!?\n]{0,40}\b(?:link[- ]?(?:exchanges?|swaps?)|swap(?:s|ping)?|exchanges?|reciprocal\w*|links? back)/i;
+/**
+ * Their reply rules out swaps ("we don't do link exchanges", "no swaps, paid only", "link exchanges aren't something we do"): no
+ * exchange is offered against it. Fails closed (R4X-2): typographic apostrophes are read as plain ones, and any negation that
+ * shares a sentence with an exchange word, in either order, holds it, as does "paid only" / "we only do paid placements".
+ */
+const NEGATION=/\b(?:no|not|never|none|nor|neither|don't|dont|do not|doesn't|does not|won't|will not|can't|cannot|aren't|are not|isn't|is not|wouldn't|no longer|stopped|quit)\b|n't\b/i;
+const SWAP_WORD=/\b(?:link[- ]?(?:exchanges?|swaps?|trades?)|swap(?:s|ping|ped)?|exchang(?:e|es|ing)|reciprocal\w*|links? back|link-?backs?|trade links?)\b/i;
+const PAID_ONLY=/\b(?:paid|sponsored)(?:\s+(?:links?|posts?|placements?|articles?|content|collaborations?))?\s+only\b|\bonly\s+(?:do|does|accept|accepts|offer|offers|take|takes|provide|provides|work with|publish|publishes)\s+(?:paid|sponsored)\b|\bonly\s+(?:paid|sponsored)\s+(?:links?|posts?|placements?|articles?)\b/i;
+export function rulesOutSwaps(text){
+  const t=String(text||'').replace(/[\u2018\u2019\u02bc\u2032`\u00b4]/g,"'");
+  return PAID_ONLY.test(t)||t.split(/[.!?\n]+/).some(s=>NEGATION.test(s)&&SWAP_WORD.test(s));
+}
+/** How long an automatic answer may wait for the recipient's send window or tomorrow's verification credits (from their reply). */
+const ANSWER_WAIT=7*DAY;
+/** Replies older than this are never answered automatically (R4X-6): the owner gets a draft instead. */
+export const AUTO_ANSWER_MAX_AGE=14*DAY;
+/** When their reply was written (Date header), else when we read it. */
+const replyTime=r=>{const w=Date.parse(r?.written_at||''),a=Date.parse(r?.at||'');return Number.isFinite(w)&&!(w>a)?w:a};
+/**
+ * An automatic answer to the latest reply is due and waiting (for the recipient's send window or tomorrow's credits, R4R1-E2E-3):
+ * the reply is not an owner decision while the wait lasts. Set by answerReplies, cleared once the reply is answered or drafted.
+ */
+export const answerDue=(p,now=Date.now())=>{const d=p?.answer_due;return !!d&&Date.parse(d.until)>+now&&d.for===latestReplyKey(p)};
+/** A reply that waits for the owner's decision: the one rule for the watchdog, the funnel and the dashboard. */
+export const ownerDecisionPending=(p,now=Date.now())=>!!p?.needs_owner&&!p.owner_decided_at&&!answerDue(p,now);
 const NO_CREDITS=/credits_used_up|budget_exhausted/;
 const iso=ms=>new Date(ms).toISOString();
 const short=(s,n=70)=>{s=String(s||'').split(/\s[|–—-]\s/)[0].replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1).replace(/\s+\S*$/,'')+'…':s};
@@ -48,6 +71,7 @@ export function answerSubject(theirs,fallback=''){
 }
 /** Identity of one reply: its Message-ID, else a stable hash of what we stored about it. */
 export const replyKey=r=>r?.message_id||'h:'+createHash('sha256').update(JSON.stringify([r?.at,r?.from,r?.subject,r?.excerpt])).digest('hex').slice(0,24);
+const latestReplyKey=p=>{const r=[...(p?.history||[])].reverse().find(h=>h?.type==='reply');return r?replyKey(r):null};
 /** Exchange states in which our 3-way offer still stands. */
 const EXCHANGE_OPEN=['offered','accepted','their_link_live'];
 /** Reply marks (processReplies) under which a link back is the one we offered ourselves, not a condition. */
@@ -241,6 +265,11 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
     :!(state.reply_health?.status==='ok'&&fresh(state.reply_health.checked_at,t()))?'reply_scan_not_current':!fresh(state.sent_reconciled_at,t())?'sent_check_not_current'
     :typeof mailer.send!=='function'||typeof mailer.authorizeRecipient!=='function'?'transport_cannot_verify':null;
   let sendStopped=!!sendWhy,draftErrors=0,handled=0,autoSent=0;
+  // Automatic answers keep the recipient's business hours like every pitch (RECIPIENT-SAFETY "Sending limits and timing"): never on
+  // Sunday or at night, and spaced like pitches (config.gapMs). Only a caller that says so (tests of other gates) turns it off.
+  const windowGate=config.sendWindow!==false;
+  // This cycle's Sent-folder index (run.mjs sentIndex): any email to them after their reply means the conversation was answered.
+  const sentIndex=config.sentIndex instanceof Map?config.sentIndex:null;
   // Our sites failing right now (config.failingSites, from indexation): never promised as C in an automatic answer.
   const failing=new Set([...(config.failingSites||[])].map(bareHost));
   // An earlier draft's offer is reused while it still holds its page (exchange.mjs exchangeTally) and its partner site is not
@@ -256,7 +285,9 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
     if(t()>deadline||handled>=maxAnswers)break;
     const reply=[...(p.history||[])].reverse().find(h=>h.type==='reply');
     if(!reply){p.awaiting_us=false;continue}
-    const key=replyKey(reply),at=iso(t()),done=(m,reason)=>{p.reply_draft={for:key,at,mode:m,...(reason?{reason}:{})}};
+    const key=replyKey(reply),at=iso(t()),done=(m,reason)=>{p.reply_draft={for:key,at,mode:m,...(reason?{reason}:{})};delete p.answer_due};
+    // An automatic answer that waits (for the send window or tomorrow's credits) is due, not an owner decision (R4R1-E2E-3).
+    const due=reason=>{p.answer_due={for:key,since:p.answer_due?.for===key?p.answer_due.since:at,until:iso(replyTime(reply)+ANSWER_WAIT),reason}};
     // The stored words are read again with the current rules, also for a reply already answered (a draft still waiting for the
     // owner): an opt-out an earlier rule missed is honoured, never answered, and a fee or swap it missed goes to the owner
     // instead of getting an answer that reads like acceptance.
@@ -273,9 +304,14 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
     if(!reply.condition){const c=replyCondition({body:reply.excerpt||''});if(c){reply.condition=c;if(!(c==='reciprocal'&&OUR_TERMS.includes(reply.exchange)))noteCondition(p,c,{at:reply.at})}}
     let kind=answerKind(p,reply),offer=null;
     // A fee request: once per conversation, the 3-way offer instead of money (the open offer restated, or a related page of C
-    // picked now, with a wider topical match than a cold pitch uses). Never after the owner decided, for a held prospect, or
-    // when their reply rules out swaps.
-    if(kind==='paid'&&xr!=='off'&&!p.paid_counter_at&&!p.owner_decided_at&&!ownerHold(state,p)&&!NO_SWAPS.test(reply.excerpt||'')){
+    // picked now, with a wider topical match than a cold pitch uses). "Once" is literal (R4X-1): only for the first fee request of
+    // the conversation (no earlier reply asked for money), never in a conversation the owner has answered in Gmail or settled on
+    // the dashboard (owner_settled_at survives a later message re-opening the flag), never after the owner decided, for a held
+    // prospect, or when any of their replies rules out swaps.
+    const replies=(p.history||[]).filter(h=>h?.type==='reply');
+    const earlierFee=replies.some(h=>h!==reply&&(h.condition==='paid'||replyCondition({body:h.excerpt||''})==='paid'));
+    const ownerHandled=!!p.owner_answered_at||!!p.owner_settled_at||['dashboard','answered_in_gmail'].includes(p.owner_decision);
+    if(kind==='paid'&&xr!=='off'&&!p.paid_counter_at&&!p.owner_decided_at&&!earlierFee&&!ownerHandled&&!ownerHold(state,p)&&!replies.some(h=>rulesOutSwaps(h.excerpt))){
       const st=p.exchange?.status;
       if(['offered','accepted'].includes(st)){if(!offerProblem(p.exchange,p,sites)){offer=offerFields(p.exchange);kind='paid_counter'}}
       else if(!p.exchange&&typeof exchangePartner==='function'){const o=await freshOffer(p,{loose:true});if(o){offer=o;kind='paid_counter'}}
@@ -343,12 +379,21 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
         :!offerKind&&(!['positive','exchange'].includes(kind)||reply.sentiment!=='positive'||reread!=='positive')?'not_positive':!offerKind&&digits?'contains_numbers'
         // A 3-way confirmation goes out by itself only for a plain yes, or one that names the site we offered: never for one that
         // says where the link back should come from or attaches a "but", "prefer", "only", "must" or "as long as" (any doubt: a draft).
-        :kind==='exchange'&&!exchangeAutoOk(reply.excerpt,offer)?'exchange_conditions':null);
+        :kind==='exchange'&&!exchangeAutoOk(reply.excerpt,offer)?'exchange_conditions'
+        // Never weeks later (R4X-6): an old reply is the owner's to answer, as a draft.
+        :!(t()-replyTime(reply)<AUTO_ANSWER_MAX_AGE)?'stale_reply'
+        // Gmail's Sent folder shows an email to them after their reply (an unpublished cycle's answer, or the owner's): answered (R4R1-E2E-1).
+        :sentIndex&&sentIndex.get(to)>replyTime(reply)?'sent_after_reply':null);
+      // Outside the recipient's business hours (Sunday, night): the answer waits for the window, without a draft or a credit.
+      if(!why&&windowGate&&!sendWindowOpen(p.domain,new Date(t()))){
+        if(t()-replyTime(reply)<ANSWER_WAIT){stats.waiting_for_window=(stats.waiting_for_window||0)+1;due('send_window');continue}
+        why='outside_send_window';
+      }
       if(!why){
         let proof;try{proof=await mailer.authorizeRecipient(p,{state,followup:true,deadline})}catch{proof={ok:false,reason:'verification_error'}}
         // Out of verification credits for today: a standing offer waits for tomorrow's credits (up to a week after their reply)
         // instead of becoming a draft, and nothing about the address is recorded.
-        if(standing&&!proof?.ok&&NO_CREDITS.test(`${proof?.reason||''} ${proof?.detail||''}`)&&t()-Date.parse(reply.at)<7*DAY){stats.waiting_for_credits=(stats.waiting_for_credits||0)+1;continue}
+        if(standing&&!proof?.ok&&NO_CREDITS.test(`${proof?.reason||''} ${proof?.detail||''}`)&&t()-replyTime(reply)<ANSWER_WAIT){stats.waiting_for_credits=(stats.waiting_for_credits||0)+1;due('verification_credits');continue}
         if(applyProof(state,p,proof,{followup:true})&&p.email===to&&usableVerification(p.recipient_proof?.verification,p.email)&&!isSuppressed(state,p.email,p.domain)){
           // An address emailed before the vault was replaced, by a conversation this vault does not hold, is not answered automatically.
           const r=state.restored_sent?.[p.email],own=(p.history||[]).some(h=>['initial','followup'].includes(h.type)&&h.mode!=='draft'&&normalizeEmail(String(h.to||''))===p.email);
@@ -360,6 +405,8 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
     const raw=buildMessage({from:config.fromAddress,fromName:name,to:via==='send'?p.email:to,subject,text,messageId,...(theirId?{inReplyTo:theirId,references:refs}:{}),unsubscribe:!!config.listUnsubscribe});
     p.history??=[];
     if(via==='send'){
+      // Spaced like pitches (15-45 s in production): never two automatic answers back to back.
+      if(autoSent>0&&typeof config.gapMs==='function')await sleep(Math.max(0,Number(config.gapMs())||0));
       let failure=null;try{await mailer.send({to:p.email,raw,recipientProof:p.recipient_proof})}catch(e){failure=sendFailure(e)}
       if(failure?.uncertain){
         // Delivery unknown (at or after DATA): never retried (no double answers); the owner sees the conversation still waiting.
@@ -381,7 +428,7 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
       p.history.push({type:'answer',at,message_id:messageId,to:p.email,subject,via:'send',writer:wrote,kind,answers:key});
       done('send');p.awaiting_us=false;state.contacted??={};state.contacted[p.domain]=at;stats.sent++;autoSent++;
       // The offer it made is on record now (a new one through the same path as a sent draft: page cap, link-back request settled).
-      if(offerKind&&!p.exchange){p.exchange_draft={...offer,message_id:messageId,at};promoteExchangeDraft(p,at,{state,pageCap:config.exchange?.perPartnerPage??2})}
+      if(offerKind&&!p.exchange){p.exchange_draft={...offer,message_id:messageId,at,kind};promoteExchangeDraft(p,at,{state,pageCap:config.exchange?.perPartnerPage??2})}
       if(offerKind)stats.exchange_offers_sent=(stats.exchange_offers_sent||0)+1;
       // The fee request is answered by the owner's standing decision: no fee, the exchange instead. A second fee request flags it again.
       if(kind==='paid_counter'){p.paid_counter_at=at;if(p.exchange)p.exchange.paid_counter_at=at;if(p.needs_owner&&!p.owner_decided_at){p.owner_decided_at=at;p.owner_decision='fee_declined_exchange_offered'}
@@ -394,7 +441,7 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
         log(`reply answers: Gmail did not save a draft (${stats.draft_error}); retried next cycle`);if(draftErrors>=2)break;continue} // retried next cycle
       p.history.push({type:'answer',at,message_id:messageId,to,subject,via:'draft',writer:wrote,kind,answers:key});
       // The 3-way offer in this draft is on record only once the owner sends it (reconcileSent, processReplies).
-      if(offerKind&&!p.exchange){p.exchange_draft={...offer,message_id:messageId,at};stats.exchange_offers_drafted=(stats.exchange_offers_drafted||0)+1}
+      if(offerKind&&!p.exchange){p.exchange_draft={...offer,message_id:messageId,at,kind};stats.exchange_offers_drafted=(stats.exchange_offers_drafted||0)+1}
       // A fee request gets one counter-offer, sent or drafted; the owner sends this draft (or answers it otherwise).
       if(kind==='paid_counter'){p.paid_counter_at=at;stats.paid_counter_drafts=(stats.paid_counter_drafts||0)+1}
       if(conditional)stats.owner_needed++;
@@ -406,6 +453,6 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
   const fee=(stats.paid_countered||0)+(stats.paid_counter_drafts||0);
   log(`reply answers: ${stats.drafted} saved to Gmail Drafts for you, ${stats.sent} sent automatically, ${stats.owner_needed} need your decision, ${stats.skipped} skipped`+
     `${fee?`; ${fee} fee requests answered with the no-fee 3-way offer (${stats.paid_countered||0} sent, ${stats.paid_counter_drafts||0} drafted)`:''}`+
-    `${stats.paid_no_partner?`; ${stats.paid_no_partner} fee requests with no related page to offer (left to you)`:''}${stats.waiting_for_credits?`; ${stats.waiting_for_credits} waiting for tomorrow's verification credits`:''}${stats.ai?`; ${stats.ai} written by AI`:''}${stats.exchange_confirmations?`; ${stats.exchange_confirmations} confirm a 3-way exchange`:''}${stats.uncertain?`; ${stats.uncertain} automatic answer with unknown delivery (not retried)`:''}${mode==='send'&&sendWhy?` (automatic sending off this cycle: ${sendWhy.replaceAll('_',' ')})`:''}`);
+    `${stats.paid_no_partner?`; ${stats.paid_no_partner} fee requests with no related page to offer (left to you)`:''}${stats.waiting_for_credits?`; ${stats.waiting_for_credits} waiting for tomorrow's verification credits`:''}${stats.waiting_for_window?`; ${stats.waiting_for_window} waiting for the recipient's business hours`:''}${stats.ai?`; ${stats.ai} written by AI`:''}${stats.exchange_confirmations?`; ${stats.exchange_confirmations} confirm a 3-way exchange`:''}${stats.uncertain?`; ${stats.uncertain} automatic answer with unknown delivery (not retried)`:''}${mode==='send'&&sendWhy?` (automatic sending off this cycle: ${sendWhy.replaceAll('_',' ')})`:''}`);
   return stats;
 }

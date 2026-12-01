@@ -250,6 +250,9 @@ let memorySlot=null;
 /**
  * This device's slot, kept in this browser: {n: 1..4 (picked at random once), at: GitHub's updated_at of this device's last
  * write to it, d: the digest of what it wrote}. `at` tells this device's content from another device's in the same slot.
+ * A write whose read-back GitHub did not answer (twice) is still this device's (RC-1): {n, after, d}, where `after` is GitHub's
+ * time of the slot before that write ('' when it did not exist), so a later read tells this write from the older content by
+ * GitHub's own clock, never this device's. The device never moves to another slot because of it.
  */
 export const pendingSlot={
   get(){let v=memorySlot;try{const j=JSON.parse(localStorage.getItem(SLOT_KEY)||'null');if(j)v=j}catch{}
@@ -260,6 +263,18 @@ export const pendingSlot={
 const slotPath=n=>`/repos/${REPO}/actions/secrets/${PENDING_SLOTS[n-1]}`;
 /** GitHub's updated_at of a slot, '' when it does not exist (null: GitHub did not say). */
 const slotTime=n=>gh(slotPath(n)).then(x=>String(x?.updated_at||''),e=>e.status===404?'':null);
+/** The slots on GitHub: name -> updated_at. Throws GitHub's error: without the list no slot's owner is known (RC-2). */
+const slotList=()=>gh(`/repos/${REPO}/actions/secrets?per_page=100`).then(r=>new Map((r.secrets||[]).filter(x=>PENDING_SLOTS.includes(x?.name)).map(x=>[x.name,String(x.updated_at||'')])));
+/** This device's write, unconfirmed (its read-back failed), is in the slot when GitHub shows a time after `after`. */
+const unconfirmed=s=>!s.at&&typeof s.after==='string'&&!!s.d;
+/** Settle an unconfirmed write from GitHub's time of the slot: confirmed (`at`), or gone (applied and freed). */
+async function confirmSlot(s){
+  if(!unconfirmed(s))return s;
+  const t=await slotTime(s.n);if(t==null)return s;
+  const next=t&&t>s.after?{n:s.n,at:t,d:s.d}:!t?{n:s.n}:s;
+  if(next!==s)pendingSlot.set(next);
+  return next;
+}
 /**
  * Make this device's slot hold `list` (owner actions as ownerActionList takes them): the same validated payload as a dispatch,
  * keyed tokens (from `key`, or `tokens` kept from when the vault was open) and our own domains only; a prospect action with
@@ -270,25 +285,53 @@ const slotTime=n=>gh(slotPath(n)).then(x=>String(x?.updated_at||''),e=>e.status=
  */
 export async function writePendingSlot(list,{key='',tokens=null,verify=false}={}){
   const p=Array.isArray(list)&&list.length?await ownerActionPayload(list,{key,skipLocked:true,tokens}):null;
-  let s=pendingSlot.get();
+  let s=await confirmSlot(pendingSlot.get());
   if(!p?.items.length){await clearPendingSlot();return {slot:s.n,digest:'',sent:[],tokens:p?.tokens||new Map(),wrote:false}}
   const same={slot:s.n,digest:p.digest,sent:p.sent,tokens:p.tokens,wrote:false};
   if(p.digest===s.d&&s.at&&(!verify||await slotTime(s.n)===s.at))return same;
-  const used=await gh(`/repos/${REPO}/actions/secrets?per_page=100`).then(r=>new Map((r.secrets||[]).map(x=>[x.name,String(x.updated_at||'')])),()=>null);
-  if(used){
-    const taken=n=>used.has(PENDING_SLOTS[n-1])&&!(n===s.n&&s.at&&used.get(PENDING_SLOTS[n-1])===s.at);
-    if(taken(s.n)){const free=PENDING_SLOTS.map((_,i)=>i+1).filter(n=>!used.has(PENDING_SLOTS[n-1]));if(free.length)s={n:free[Math.floor(Math.random()*free.length)]}}
-  }
+  // Never write a slot whose owner is unknown (RC-2): without GitHub's list this device cannot tell a free slot from another
+  // device's unapplied actions, so nothing is written and GitHub's error is thrown (the next render or tap tries again).
+  const used=await slotList();
+  const mine=n=>n===s.n&&(s.at?used.get(PENDING_SLOTS[n-1])===s.at:unconfirmed(s)&&(used.get(PENDING_SLOTS[n-1])||'')>s.after);
+  const taken=n=>used.has(PENDING_SLOTS[n-1])&&!mine(n);
+  if(taken(s.n)){const free=PENDING_SLOTS.map((_,i)=>i+1).filter(n=>!used.has(PENDING_SLOTS[n-1]));if(free.length)s={n:free[Math.floor(Math.random()*free.length)]}}
+  const before=used.get(PENDING_SLOTS[s.n-1])||'';
   await setSecret(PENDING_SLOTS[s.n-1],p.input);
-  pendingSlot.set({n:s.n,at:await slotTime(s.n)||'',d:p.digest});
+  // GitHub's time of this write, asked twice. Unknown, the write is still this device's ({after}), never a reason to move (RC-1).
+  let at=await slotTime(s.n);if(!at)at=await slotTime(s.n);
+  pendingSlot.set(at?{n:s.n,at,d:p.digest}:{n:s.n,after:before,d:p.digest});
   return {...same,slot:s.n,wrote:true};
 }
-/** Delete this device's slot, only while it still holds this device's own last write (never another device's actions). */
+/**
+ * Delete this device's slot, only while it still holds this device's own last write (never another device's actions): GitHub's
+ * time of the slot is the one this device recorded, or, for a write whose read-back failed, one after the slot's older content.
+ */
 export async function clearPendingSlot(){
   const s=pendingSlot.get();if(!s.d&&!s.at)return false;
   const at=await slotTime(s.n);
   if(at==null)return false; // GitHub did not say: try again later
-  if(at&&at===s.at)await gh(slotPath(s.n),{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});
+  if(at&&(s.at?at===s.at:unconfirmed(s)&&at>s.after))await gh(slotPath(s.n),{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});
   pendingSlot.set({n:s.n});
   return true;
+}
+/**
+ * Free the slots a published cycle applied, whichever device wrote them (RC-1): summary.owner_actions.slots = {read_before:
+ * GitHub's start time of that run, done: the slot numbers whose content it applied or found already applied}. A slot GitHub last
+ * wrote before that time holds exactly what the cycle read, so deleting it loses nothing; one written since is left alone
+ * (checked again right before the delete). This frees the slots of closed, cleared or reset devices, which no device would
+ * otherwise delete, so the four slots never fill up. Resolves to the slot numbers deleted; throws GitHub's error.
+ */
+export async function reclaimAppliedSlots(summary){
+  const r=summary?.owner_actions?.slots,before=Date.parse(typeof r?.read_before==='string'?r.read_before:'');
+  const done=(Array.isArray(r?.done)?r.done:[]).filter(n=>Number.isInteger(n)&&n>=1&&n<=PENDING_SLOTS.length);
+  if(!Number.isFinite(before)||!done.length)return [];
+  const used=await slotList(),out=[];
+  for(const n of new Set(done)){
+    const name=PENDING_SLOTS[n-1],t=used.get(name);
+    if(!t||!(Date.parse(t)<before))continue;
+    if(await slotTime(n)!==t)continue; // written since the list was read
+    await gh(slotPath(n),{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});out.push(n);
+    const s=pendingSlot.get();if(s.n===n&&(s.at===t||unconfirmed(s)&&t>s.after))pendingSlot.set({n});
+  }
+  return out;
 }

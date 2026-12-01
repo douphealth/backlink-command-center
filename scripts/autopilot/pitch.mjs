@@ -615,16 +615,18 @@ export class PitchWriter{
         if(/api[ _-]?key|authorization header|unauthenticated|credential/i.test(text))return off('not_permitted',`${p.label}: the API key was rejected (HTTP ${res.status}: ${text.slice(0,100)}); it is not used for the rest of this cycle`);
         lastDetail=`HTTP ${res.status} for ${model}: ${text.slice(0,120)}`;continue;
       }
-      if(!res.ok)return {why:`http_${res.status}`,detail:`${p.label}: ${(await res.text().catch(()=>'')).slice(0,120)}`};
+      // Details reach the public log: the provider, the model, the status, the type and a length, never the body text, which may
+      // quote the facts of the editor's page (their name, title, site) that the prompt carried (R4P-2).
+      const shape=(r,text)=>`HTTP ${r.status} ${r.headers?.get?.('content-type')?.split(';')[0]||'no content-type'}, ${String(text||'').length} characters`;
+      if(!res.ok)return {why:`http_${res.status}`,detail:`${p.label} ${model}: ${shape(res,await res.text().catch(()=>''))}`};
       // Say exactly what came back: a retired service can answer "success" with no completion in it.
       const raw=await res.text().catch(()=>'');let json=null;try{json=JSON.parse(raw)}catch{}
       const content=json?.choices?.[0]?.message?.content;
       const text=(Array.isArray(content)?content.map(part=>typeof part==='string'?part:part?.text||'').join(''):String(content||'')).replace(/<think>[\s\S]*?<\/think>/gi,'').trim();
-      if(!text)return {why:json?'empty_answer':'answer_not_json',
-        detail:`${p.label} ${model}: HTTP ${res.status} ${res.headers?.get?.('content-type')||'no content-type'}: ${(raw||'(empty body)').slice(0,100)}`};
+      if(!text)return {why:json?'empty_answer':'answer_not_json',detail:`${p.label} ${model}: ${shape(res,raw)}`};
       if(req){p.working=model;return {text,provider:p.name,model}}
       const out=parseAnswer(text);
-      if(!out)return {why:'answer_not_in_format',detail:`${p.label} ${model}: ${text.slice(0,80)}`};
+      if(!out)return {why:'answer_not_in_format',detail:`${p.label} ${model}: an answer of ${text.length} characters that does not start with "Subject:"`};
       p.working=model;
       return {out,provider:p.name,model};
     }
