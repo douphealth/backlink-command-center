@@ -14,12 +14,18 @@ export const hostOf=url=>{try{return rootDomain(new URL(url).hostname)}catch{ret
  * unreadable time, as the old `state.contacted[domain]` test read it), last: the newest readable time in ms, or NaN}.
  */
 export function contactedFamily(state,domain){
-  const c=state?.contacted,out={any:false,last:NaN};if(!c||typeof c!=='object')return out;
-  const d=rootDomain(domain).trim().replace(/\.$/,'');if(!d)return out;
-  const see=k=>{if(!Object.hasOwn(c,k)||!c[k])return;out.any=true;const t=Date.parse(c[k]);if(Number.isFinite(t)&&!(t<=out.last))out.last=t};
+  const out={any:false,last:NaN};
+  for(const k of contactedKeys(state,domain)){out.any=true;const t=Date.parse(state.contacted[k]);if(Number.isFinite(t)&&!(t<=out.last))out.last=t}
+  return out;
+}
+/** The keys of state.contacted that are one publisher with `domain` (see contactedFamily): the hosts of it we emailed. */
+export function contactedKeys(state,domain){
+  const c=state?.contacted,out=new Set();if(!c||typeof c!=='object')return [];
+  const d=rootDomain(domain).trim().replace(/\.$/,'');if(!d)return [];
+  const see=k=>{if(Object.hasOwn(c,k)&&c[k])out.add(k)};
   const parts=d.split('.');for(let i=0;i<parts.length-1;i++)see(parts.slice(i).join('.'));
   const tail='.'+d;for(const k of Object.keys(c))if(k.endsWith(tail))see(k);
-  return out;
+  return [...out];
 }
 /** This publisher (see contactedFamily) was ever contacted. */
 export const wasContacted=(state,domain)=>contactedFamily(state,domain).any;

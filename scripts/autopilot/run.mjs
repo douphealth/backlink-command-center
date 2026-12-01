@@ -410,6 +410,9 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     await stage('screen',vaultOk&&!!mailer,()=>screenQueue({state,mailer,deadline:deadline-4*60e3,log}),privateWhy,{until:deadline-3.5*60e3});
     // Screening may have switched addresses or returned retired prospects to the queue: link them to emails sent before the vault was replaced.
     if(vaultOk){const n=linkRestoredSends(state);if(n)log(`rebuild: ${n} more prospects matched to emails sent before the vault was replaced after screening`)}
+    // ...and may have moved a held prospect of a publisher the owner skipped to another of its addresses: that address is held
+    // too, before any answer, form, pitch or verification this cycle (R6E-2).
+    if(vaultOk)syncOwnerSkippedEmails(state);
     const writer=new PitchWriter({...cfg.claude,senderName:cfg.outreach.senderName||'The editorial team',fetchImpl,log});
     await stage('reply_drafts',vaultOk&&gmailOk&&cfg.outreach.replyMode!=='off'&&typeof mailer?.draft==='function',()=>answerReplies({state,writer,mailer,config:{...cfg.outreach,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,failingSites:failingSites(indexation)},exchangePartner,assets:ranked,deadline:deadline-4*60e3,log}),!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error:cfg.outreach.replyMode==='off'?'REPLY_MODE=off':'transport cannot save drafts',{until:deadline-3.5*60e3});
     // Contact-form-only publishers: messages for the owner to paste by hand (never submitted), counted as contacted (forms.mjs).

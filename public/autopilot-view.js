@@ -82,6 +82,8 @@ export function showApTab(k){
   document.querySelectorAll('[data-ap-tab]').forEach(x=>{const on=x.dataset.apTab===k;x.classList.toggle('active',on);x.setAttribute('aria-selected',String(on))});
   document.querySelectorAll('[data-ap-pane]').forEach(x=>x.classList.toggle('hidden',x.dataset.apPane!==k));
   document.querySelectorAll('.nav-link[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===k&&!!document.querySelector('[data-ap-pane]')));
+  // The quotes on Today can be measured only once their pane shows (a render while another tab was open could not: R6UI-1).
+  if(k==='overview')fitQuotes();
 }
 const navCount=(id,v,warn=false)=>{const x=document.getElementById(id);if(x){x.textContent=v==null?'—':Number(v).toLocaleString('en-US');x.classList.toggle('warn',!!(warn&&v))}};
 const vaultResetAt=local('linkforge-vault-reset-at','');
@@ -91,7 +93,7 @@ const vaultResetAt=local('linkforge-vault-reset-at','');
 async function refreshControl({force=false}={}){
   const now=Date.now();
   if(force||(now>=(ui.ghWaitUntil||0)&&(!ui.control||ui.control.error||now-(ui.controlAt||0)>20000))){
-    try{ui.control=await control.status();ui.ghWaitUntil=0}
+    try{ui.control=await control.status();ui.ghWaitUntil=0;if(ui.control.enabled)ui.stopAgain=false}
     catch(err){ui.control={error:err.message};ui.ghWaitUntil=err.rateLimited?err.reset||now+15*60e3:now+60e3}
     ui.controlAt=now;
   }
@@ -121,9 +123,11 @@ function schedulePoll(){
 
 export async function renderAutopilot(h){
   const {escapeHTML:e,external,n,niceTime,panel,table,empty}=h;
-  let s;try{s=await fetchJson('/data/autopilot.json')}catch(err){if(err.offline)return offlineCard(h);throw err}
+  // A page that waits for something (a kept action, a run) keeps looking through one failed refresh: the network down after
+  // a laptop wakes, or an error page from Pages (R6C-4).
+  let s;try{s=await fetchJson('/data/autopilot.json')}catch(err){if(err.offline){schedulePoll();return offlineCard(h)}throw err}
   lastSummary=s;
-  if(!s)return h.intro('autopilot')+`<div class="focus-bar"><div><strong>Autopilot has not published its first run yet.</strong><p>It runs twice a day in GitHub Actions and redeploys this dashboard automatically. Start it now from GitHub.</p></div><a class="primary" target="_blank" rel="noopener" href="${REPO}/actions/workflows/autopilot.yml">Run Autopilot ↗</a></div>`;
+  if(!s){schedulePoll();return h.intro('autopilot')+`<div class="focus-bar"><div><strong>Autopilot has not published its first run yet.</strong><p>It runs twice a day in GitHub Actions and redeploys this dashboard automatically. Start it now from GitHub.</p></div><a class="primary" target="_blank" rel="noopener" href="${REPO}/actions/workflows/autopilot.yml">Run Autopilot ↗</a></div>`}
   await refreshControl();
   const key=store.get();
   // The vault is read again whenever a newer cycle is published, so what the owner's actions changed shows up by itself.
@@ -297,9 +301,11 @@ export function heroPanel(s,h,{control=null,now=Date.now(),todo=0,busy='',token=
   // GitHub's own view, only when GitHub answered: whether the schedule is on and how the latest run went.
   const run=ctl?.run,ok={success:'✓ succeeded',failure:'✗ failed',cancelled:'cancelled',skipped:'skipped'}[run?.conclusion]||String(run?.conclusion||'').replaceAll('_',' ');
   const gh=ctl?`<p class="hero-gh"><span>${ctl.enabled?'Schedule on':'Schedule stopped'}</span>${run?`<span>${ctl.running?`Run started ${e(agoAt(run.started,now))}`:`Last run ${e(ok)} ${e(agoAt(run.started,now))}`}${httpUrl(run.url)?` · <a href="${e(run.url)}" target="_blank" rel="noopener noreferrer">${ctl.running?'watch live':'run log'} ↗</a>`:''}</span>`:''}</p>`:'';
+  // Stop is off once GitHub says the schedule is stopped and nothing runs; but never while the last Stop asked to be pressed
+  // again (a run it could not cancel, or could not list, may still be sending where these listings do not show it: R6C-2).
   const running=!!ctl?.running;
   return `<section class="hero hero-${x.tone}" aria-labelledby="hero-title"><div class="hero-top"><div class="hero-state"><span class="hero-dot" aria-hidden="true"></span><div><p class="hero-eyebrow">Autopilot status</p><h2 id="hero-title">${e(x.title)}</h2><p class="hero-sub">${e(x.sub)}</p></div></div>
-    <div class="hero-buttons"><button type="button" class="ap-run" data-ap="run" ${running||busy?'disabled':''}>${busy==='run'?'Starting…':running?'Running…':'▶ Run now'}</button><button type="button" class="ap-stop" data-ap="stop" ${ctl&&!ctl.enabled&&!running||busy?'disabled':''}>${busy==='stop'?'Stopping…':'■ Stop'}</button><button type="button" class="hero-settings" data-ap="connect" aria-expanded="${!!ui.showConnect}">⚙ Settings</button></div></div>
+    <div class="hero-buttons"><button type="button" class="ap-run" data-ap="run" ${running||busy?'disabled':''}>${busy==='run'?'Starting…':running?'Running…':'▶ Run now'}</button><button type="button" class="ap-stop" data-ap="stop" ${ctl&&!ctl.enabled&&!running&&!ui.stopAgain||busy?'disabled':''}>${busy==='stop'?'Stopping…':'■ Stop'}</button><button type="button" class="hero-settings" data-ap="connect" aria-expanded="${!!ui.showConnect}">⚙ Settings</button></div></div>
     ${x.runLog?`<a class="hero-next hero-log" href="${e(x.runLog)}" target="_blank" rel="noopener noreferrer">Open the run log ↗</a>`:''}${next&&x.tone!=='run'&&x.tone!=='off'&&!x.failedRun?`<button type="button" class="linklike hero-next" data-ap="goto-todo">Go to your to-do list →</button>`:''}<dl class="hero-facts">${x.facts.map(fact).join('')}</dl>${gh}${token?'':'<p class="hero-gh hero-hint">Run, Stop and one-tap actions need your GitHub control token once on this device: <button type="button" class="linklike" data-ap="open-connect">add it in Settings</button>.</p>'}</section>`;
 }
 
@@ -339,24 +345,32 @@ export const DEPLOY_GRACE=5*60e3,LOST_AFTER=60*60e3,MAX_TRIES=3;
  * A mark that was dispatched but that no published run applied is set back to unsent ({lost:true}) once the dispatch
  * is lost (see above): GitHub cancels a waiting run whenever another is queued in the same concurrency group (the next cron
  * slot, the waker, Run now), so it is sent again instead of showing "queued" for 36 h.
+ * While GitHub says Autopilot is stopped (`control.enabled === false`), whoever stopped it (■ Stop here or on another device,
+ * or GitHub's own Actions page) cancelled every run that had not finished, so an action no run acknowledged is the owner's tap
+ * still on its way: it is kept on this device again (hold 'stopped'), so ▶ Run here takes it along and it goes out by itself
+ * once Autopilot is on again (R6C-1). A dispatched one counts only when GitHub had answered it before that status was read
+ * (`readAt`, ms): a dispatch answered later is not something that status can speak for. Sending one twice is harmless (each
+ * action carries its tap time and the run applies only the newest, owner-actions.mjs).
  */
 export const KEEP_UNSENT=30*864e5;
-export function prunePending(marks,{prospects=null,paused=null,summary=null,control=null,now=Date.now(),ttl=36*36e5,keep=KEEP_UNSENT}={}){
+export function prunePending(marks,{prospects=null,paused=null,summary=null,control=null,readAt=NaN,now=Date.now(),ttl=36*36e5,keep=KEEP_UNSENT}={}){
   const byId=Array.isArray(prospects)?new Map(prospects.map(p=>[p?.id,p])):null,out={};
   const last=Date.parse(control?.run?.updated||control?.run?.started||''),published=Date.parse(summary?.generated_at||'');
-  const idle=!!control&&!control.error&&!control.running&&!(last>now-DEPLOY_GRACE);
+  const idle=!!control&&!control.error&&!control.running&&!(last>now-DEPLOY_GRACE),stopped=!!control&&!control.error&&control.enabled===false;
   for(const [k,m] of Object.entries(marks&&typeof marks==='object'?marks:{})){
     // A dispatched mark expires `ttl` after its dispatch, not after the tap: a kept action sent days after the tap is still
     // watched for a lost run like any other dispatch (R5C-2).
     const at=Date.parse(m?.at||''),sentAt=Date.parse(m?.sent_at||'')||at;
     if(!m?.x||!Number.isFinite(at)||(m.sent?now-sentAt>ttl:now-at>keep)||acknowledged(m,summary)||actionShown(m.x,{byId,paused,since:m.at}))continue;
+    if(stopped&&(m.sent?sentAt<=readAt:m.hold!=='stopped'||m.lost)){out[k]={...m,sent:false,lost:false,hold:'stopped'};continue}
     if(m.sent&&idle&&(published>sentAt||now-sentAt>LOST_AFTER)){out[k]={...m,sent:false,lost:true};continue}
     out[k]=m;
   }
   return out;
 }
 function pendingMarks(vp,s,now,ctl=null){
-  const all=PENDING.get()||{},kept=prunePending(all,{prospects:vp,paused:Array.isArray(s?.paused_sites)?s.paused_sites:null,summary:s,control:ctl,now});
+  // `readAt`: when the GitHub state on screen was asked for (the request went out after this moment).
+  const all=PENDING.get()||{},kept=prunePending(all,{prospects:vp,paused:Array.isArray(s?.paused_sites)?s.paused_sites:null,summary:s,control:ctl,readAt:ui.controlAt||NaN,now});
   if(JSON.stringify(kept)!==JSON.stringify(all))PENDING.set(kept);
   return kept;
 }
@@ -388,6 +402,24 @@ const KEPT={
   sending:{card:'Kept while Autopilot was stopped: sending it now that Autopilot is on again',tag:'sending…',title:'Kept while Autopilot was stopped: sending it now that Autopilot is on again',row:'sending it now'},
   waiting:{card:'Kept while Autopilot was stopped: not sent yet (use Send now on the Today tab)',tag:'not sent',title:'Kept while Autopilot was stopped: not sent yet (Send now on the Today tab)',row:'not sent yet'}};
 const keptWords=k=>KEPT[k]||KEPT.stopped;
+/**
+ * The same for an action whose run GitHub cancelled before it applied it (a lost dispatch, set back to unsent): "sending it
+ * again" only when autoResend sends it now ('sending', fewer than MAX_TRIES tries); otherwise what will happen to it (R6UI-2).
+ * While Autopilot is stopped such an action is kept on this device (prunePending), so it reads as kept.
+ */
+const LOST={
+  sending:{card:'Not applied yet (GitHub cancelled the waiting run): sending it again…',tag:'resending',title:'The run that should have applied it was cancelled: sending it again',row:'sending it again'},
+  running:{card:'Not applied yet (GitHub cancelled the waiting run): sent again when the current run ends',tag:'after this run',title:'The run that should have applied it was cancelled: sent again when the current run ends',row:'sent again when the current run ends'},
+  waiting:{card:'Not applied yet (GitHub cancelled the waiting run): not sent again yet (use Send now above)',tag:'not sent',title:'The run that should have applied it was cancelled: not sent again yet (Send now on the Today tab)',row:'not sent again yet (Send now on the Today tab)'},
+  unknown:{card:'Not applied yet (GitHub cancelled the waiting run): GitHub could not be asked whether Autopilot is on, so it waits here (▶ Run on this device takes it along)',tag:'kept here',title:'The run that should have applied it was cancelled; GitHub could not be asked whether Autopilot is on: kept on this device',row:'kept on this device (GitHub could not be asked whether Autopilot is on)'},
+  failed:{card:`Not applied after ${MAX_TRIES} tries: use Send again above`,tag:'not applied',title:`Not applied after ${MAX_TRIES} tries: Send again on the Today tab`,row:`not applied after ${MAX_TRIES} tries (Send again on the Today tab)`}};
+/** The words for a mark nothing is sending right now (kept, or lost), or null for one that is on its way. */
+function heldWords(q,keptAt){
+  if(q?.hold==='stopped')return keptWords(keptAt);
+  if(!q?.lost||q.sent)return null;
+  if(keptAt==='stopped')return keptWords('stopped');
+  return (q.tries||0)>=MAX_TRIES?LOST.failed:LOST[keptAt]||LOST.unknown;
+}
 function autoResend(marks,{token=false,stopped=false,ctl={}}={}){
   if(resendDue(marks)&&token&&!stopped&&ctl.enabled===true&&!sending&&!ctl.running&&!ctl.error&&control.diagnosisOk(ui.diag)){clearTimeout(flushTimer);flushTimer=setTimeout(flushOwnerActions,0)}
 }
@@ -524,7 +556,7 @@ export function todoPanel(model,h,{vaultOpen=false,token=false,lastActions=null,
       ${r.queued?queuedNote(r.key,r.queued,keptAt):`<details class="td-form" data-keep="${id}"${ui.open[id]?' open':''}><summary>Show the message</summary><div class="ap-copyhead"><span>Subject</span><button type="button" class="outline-btn ap-copy" id="${id}-cs" data-ap="copy" data-copy="${id}-s">Copy subject</button></div><input id="${id}-s" class="ap-form-copy" type="text" readonly value="${e(r.subject)}" aria-label="Subject for ${e(r.domain)}"><div class="ap-copyhead"><span>Message</span><button type="button" class="outline-btn ap-copy" id="${id}-cb" data-ap="copy" data-copy="${id}-b">Copy message</button></div><textarea id="${id}-b" class="ap-form-copy" rows="7" readonly aria-label="Message for ${e(r.domain)}">${e(r.body)}</textarea></details>
       <div class="td-actions td-actions-sm">${r.url?`<a class="primary td-btn ap-copy" id="${id}-open" href="${e(r.url)}" target="_blank" rel="noopener noreferrer" data-ap="copyopen" data-copy="${id}-b">Copy message &amp; open form ↗</a>`:`<button type="button" class="primary td-btn ap-copy" id="${id}-copy" data-ap="copy" data-copy="${id}-b">Copy message</button>`}<button type="button" class="secondary td-btn" id="${id}-sent" data-ap="do" data-act="form_sent" data-id="${e(r.id)}">Mark sent</button><button type="button" class="secondary td-btn" id="${id}-skip" data-ap="do" data-act="form_skip" data-id="${e(r.id)}">Skip</button></div>`}</li>`}).join('')}</ul>${x.more?`<p class="td-meta">${n(x.more)} more waiting.</p>`:''}`:'';
     return `<li class="td-item td-${x.tone}${q?' td-done':''}" data-key="${e(x.key)}"><div class="td-head"><span class="td-kind">${e(KIND_LABEL[x.kind]||'To do')}</span>${x.count>1&&x.kind!=='form'?`<span class="td-count">${n(x.count)}</span>`:''}</div>
-      <p class="td-title">${e(x.title)}</p>${x.meta?`<p class="td-meta">${e(x.meta)}</p>`:''}${x.quote?`<blockquote class="td-quote${ui.open['q:'+x.key]?' td-quote-open':''}" id="tdqt-${k}"><span class="td-quote-text">“${e(x.quote)}${x.quoteCut?'…':''}”</span></blockquote>${x.quote.length>110?`<button type="button" class="linklike td-more" data-ap="quote-more" data-key="${e(x.key)}" data-more="${x.quoteCut?'Show more of the reply':'Show the whole reply'}" aria-controls="tdqt-${k}" aria-expanded="${!!ui.open['q:'+x.key]}">${ui.open['q:'+x.key]?'Show less':x.quoteCut?'Show more of the reply':'Show the whole reply'}</button>`:''}`:''}${x.note&&x.kind==='link'?`<p class="td-detail td-checked">${e(x.note)}</p>`:''}${x.detail?`<p class="td-detail">${e(x.detail)}</p>`:''}${x.note&&x.kind!=='link'?`<p class="td-detail">${e(x.note)}</p>`:''}
+      <p class="td-title">${e(x.title)}</p>${x.meta?`<p class="td-meta">${e(x.meta)}</p>`:''}${x.quote?`<blockquote class="td-quote${ui.open['q:'+x.key]?' td-quote-open':''}" id="tdqt-${k}"><span class="td-quote-text">“${e(x.quote)}${x.quoteCut?'…':''}”</span></blockquote><button type="button" class="linklike td-more" data-ap="quote-more" data-key="${e(x.key)}" data-more="${x.quoteCut?'Show more of the reply':'Show the whole reply'}" aria-controls="tdqt-${k}" aria-expanded="${!!ui.open['q:'+x.key]}">${ui.open['q:'+x.key]?'Show less':x.quoteCut?'Show more of the reply':'Show the whole reply'}</button>`:''}${x.note&&x.kind==='link'?`<p class="td-detail td-checked">${e(x.note)}</p>`:''}${x.detail?`<p class="td-detail">${e(x.detail)}</p>`:''}${x.note&&x.kind!=='link'?`<p class="td-detail">${e(x.note)}</p>`:''}
       ${x.snippet?`<code class="td-snippet" id="tdh-${k}">${e(x.snippet)}</code>`:''}${form}${rows}${state}</li>`};
   const list=Object.values(marks||{}),unsent=sending?[]:list.filter(m=>!m.sent),kept=unsent.filter(m=>stopped||m.hold==='stopped');
   const failed=unsent.filter(m=>!kept.includes(m)&&(m.tries||0)>=MAX_TRIES),retrying=unsent.filter(m=>!kept.includes(m)&&m.lost&&(m.tries||0)<MAX_TRIES);
@@ -532,7 +564,7 @@ export function todoPanel(model,h,{vaultOpen=false,token=false,lastActions=null,
   const la=lastActions&&typeof lastActions==='object'&&Date.parse(lastActions.at||'')?lastActions:null;
   const notes=[stopped?`<p class="td-note td-warn"><b>Autopilot is stopped.</b> ${kept.length?`${plural(kept.length,'action')} you tapped ${kept.length===1?'is':'are'} kept on this device until Autopilot runs again: ▶ Run on this device takes ${kept.length===1?'it':'them'} along, and this page sends ${kept.length===1?'it':'them'} by itself once Autopilot is switched on elsewhere (it checks every minute while it is open).`:'One-tap actions are kept on this device until Autopilot runs again (▶ Run on this device takes them along); nothing starts by itself.'} <button type="button" class="linklike" id="td-run" data-ap="run">▶ Run now</button></p>`
       :kept.length?`<p class="td-note td-warn">${keptNote(kept.length,keptAt)}</p>`:'',
-    retrying.length?`<p class="td-note td-warn">${plural(retrying.length,'action')} did not reach a run (GitHub cancels a run that waits behind another): sending again.</p>`:'',
+    retrying.length?`<p class="td-note td-warn">${retryNote(retrying.length,keptAt)}</p>`:'',
     failed.length?`<p class="td-note td-warn">${plural(failed.length,'action')} still not applied after ${MAX_TRIES} tries. <button type="button" class="linklike" id="td-resend-f" data-ap="resend">Send again</button></p>`:'',
     other.length?`<p class="td-note td-warn">${plural(other.length,'action')} not sent to Autopilot yet. <button type="button" class="linklike" id="td-resend-o" data-ap="resend">Send now</button></p>`:'',
     la?`<p class="td-note">The run ${e(agoAt(la.at,now))} applied ${plural(toInt(la.applied),'action')} you sent${toInt(la.rejected)?`; ${n(toInt(la.rejected))} could not be applied (${e(Object.keys(la.rejected_by||{}).map(k=>k.replaceAll('_',' ')).join(', ')||'see the run log')})`:''}.</p>`:''].join('');
@@ -544,6 +576,14 @@ export function todoPanel(model,h,{vaultOpen=false,token=false,lastActions=null,
   return `<section class="panel td-panel" aria-labelledby="td-title"><div class="panel-head"><div><h2 id="td-title" tabindex="-1">Your to-do ${model.count?`<span class="td-total">${n(model.count)}</span>`:''}</h2><p>${open?'Most important first. One tap each; Autopilot does the rest.':items.length?'Everything here is on its way to Autopilot.':'All clear.'}</p></div></div><div class="panel-pad td-body">${notes}${body}</div></section>`;
 }
 let sending=false; // a dispatch is on its way (its marks are not "unsent")
+/** The to-do note for actions whose run GitHub cancelled (lost dispatches): "sending again" only when it is (R6UI-2). */
+function retryNote(n,keptAt){
+  const acts=`${plural(n,'action')} did not reach a run (GitHub cancels a run that waits behind another)`,they=n===1?'it waits':'they wait',it=n===1?'it':'them';
+  if(keptAt==='unknown')return `${acts}. GitHub could not be asked whether Autopilot is on, so ${they} here: ▶ Run on this device takes ${it} along.`;
+  if(keptAt==='running')return `${acts}: sent again when the current run ends.`;
+  if(keptAt==='waiting')return `${acts}: not sent again yet. <button type="button" class="linklike" id="td-resend-r" data-ap="resend">Send now</button>`;
+  return `${acts}: sending again.`;
+}
 /** The to-do note for actions kept while Autopilot was stopped, once GitHub no longer says it is stopped (R5UI-4). */
 function keptNote(n,keptAt){
   const it=n===1?'it':'them',acts=plural(n,'action');
@@ -553,10 +593,11 @@ function keptNote(n,keptAt){
   return `${acts} kept while Autopilot was stopped: sending ${it} now that it is on again. <button type="button" class="linklike" id="td-resend" data-ap="resend">Send now</button>`;
 }
 const queuedNote=(key,q,keptAt='stopped')=>{
+  const held=q.checking?null:heldWords(q,keptAt);
   const what=q.checking?'Checking: Autopilot looks for your link on that page in its next run (usually within the hour); this card updates by itself'
-    :q.hold==='stopped'?keptWords(keptAt).card
+    :held?held.card
     :q.sent?'Queued: Autopilot applies it in its next run (usually 5–10 minutes; this card updates by itself)'
-    :q.lost?'Not applied yet (GitHub cancelled the waiting run): sending it again…':q.hold==='error'?'Not sent yet: use Send now above':'Queued: sending it to Autopilot…';
+    :q.hold==='error'?'Not sent yet: use Send now above':'Queued: sending it to Autopilot…';
   const did=q.x?.a==='form_skip'?'Skipped':q.x?.a==='form_sent'?'Marked sent':q.x?.a==='link_placed'?'Marked placed':q.x?.a==='decided'?'Marked handled':q.x?.a==='skip'?'Never contact':'Sent';
   return `<p class="td-queued" tabindex="-1" id="tdq-${sid(key)}" data-queued="${String(key).replace(/[&<>"']/g,'')}"><span><span aria-hidden="true">✓ </span>${what}</span><small>${did}${q.checking?'':' from this device'} ${agoAt(q.at)}. It leaves this list once that run has published.</small></p>`;
 };
@@ -714,8 +755,8 @@ export function siteRows(s,{prospects=null,pending={}}={}){
 export function sitesPanel(rows,h,{vaultOpen=false,token=false,s=null,keptAt='stopped'}={}){
   const {escapeHTML:e,n,panel,empty}=h,dash=v=>v==null?'<span class="muted" title="Unlock the vault to see this">—</span>':n(v);
   const pathOf=u=>{try{const p=new URL(u).pathname;return p==='/'?'Homepage':decodeURIComponent(p).replace(/\/$/,'').split('/').pop().replaceAll('-',' ')}catch{return u}};
-  const row=x=>{const act=x.paused?'resume_site':'pause_site',q=x.queued;
-    const ctrl=q?`<span class="st-queued" role="status" title="${q.hold==='stopped'?keptWords(keptAt).title:q.sent?'Applied by the next run':q.lost?'The run that should have applied it was cancelled: sending it again':'Sending it to Autopilot'}">${q.x.a==='pause_site'?'Pause':'Resume'} requested · ${q.hold==='stopped'?keptWords(keptAt).tag:q.sent?'next run':q.lost?'resending':'sending…'}</span>`
+  const row=x=>{const act=x.paused?'resume_site':'pause_site',q=x.queued,held=q&&heldWords(q,keptAt);
+    const ctrl=q?`<span class="st-queued" role="status" title="${held?held.title:q.sent?'Applied by the next run':'Sending it to Autopilot'}">${q.x.a==='pause_site'?'Pause':'Resume'} requested · ${held?held.tag:q.sent?'next run':'sending…'}</span>`
       :`<button type="button" class="outline-btn st-btn${x.paused?' st-resume':''}" data-ap="do" data-act="${act}" data-site="${e(x.domain)}" aria-label="${x.paused?'Resume':'Pause'} outreach for ${e(x.domain)}">${x.paused?'▶ Resume':'❚❚ Pause'}</button>`;
     return `<tr class="${x.paused?'st-paused':''}"><td data-th="Site"><strong>${e(x.domain)}</strong>${x.paused?' <span class="tag amber">Paused</span>':''}<small>${n(x.eligible)} pages worth promoting${x.critical?` · <b class="st-bad">${n(x.critical)} cannot be indexed</b>`:''}</small></td>
       <td data-th="Ready" class="st-num">${dash(x.ready)}</td><td data-th="Sent" class="st-num">${n(x.sent)}</td><td data-th="Replies" class="st-num">${n(x.replies)}</td><td data-th="Prospects" class="st-num">${dash(x.prospects)}</td>
@@ -1052,7 +1093,7 @@ const PASTED=local('linkforge-forms-pasted',{});
  */
 export function formsPanel(all,h,pasted={},marks={},{token=true,held=null,keptAt='stopped'}={}){
   const {escapeHTML:e,external,niceTime,panel,table,empty}=h,list=formQueueView(all,held||{}),done=p=>!token&&!!pasted?.[p.id],heldN=formQueueView(all).length-list.length;
-  const tell=p=>{const q=marks?.['form:'+p.id];return q?`<small class="st-queued">${q.x.a==='form_sent'?'Marked sent':'Skipped'}: ${q.hold==='stopped'?keptWords(keptAt).row:'applies in the next run'}</small>`
+  const tell=p=>{const q=marks?.['form:'+p.id];return q?`<small class="st-queued">${q.x.a==='form_sent'?'Marked sent':'Skipped'}: ${heldWords(q,keptAt)?.row||'applies in the next run'}</small>`
     :`<span class="ap-formacts"><button class="primary ap-mark" type="button" id="apf-${sid(p.id)}-sent" data-ap="do" data-act="form_sent" data-id="${e(p.id)}">Mark sent</button><button class="outline-btn ap-mark" type="button" id="apf-${sid(p.id)}-skip" data-ap="do" data-act="form_skip" data-id="${e(p.id)}">Skip</button></span>`};
   const row=p=>{const m=p.form_message,id=`apf-${sid(p.id)}`,form=httpUrl(m.form_url),was=done(p);
     return `<tr class="${was?'ap-pasted':''}"><td data-th="Publisher"><strong>${e(p.domain)}</strong><small>${external(p.page_url,(p.title||p.page_url||'').slice(0,80))}</small><small>Prepared ${e(niceTime(m.at))}${p.exchange?.via==='form'&&p.exchange.status==='offered'?` · offers a link from ${e(p.exchange.partner_site)}`:''}</small></td><td data-th="Form">${form?`<a class="primary ap-mark ap-copy" id="${id}-open" href="${e(form)}" target="_blank" rel="noopener noreferrer" data-ap="copyopen" data-copy="${id}-b">Copy message &amp; open form ↗</a>`:'—'}<small>Opens their site in a new tab. Paste, check and send it there yourself.</small>${token?tell(p):`<button class="outline-btn ap-mark" type="button" id="${id}-hide" data-ap="form-pasted" data-id="${e(p.id)}">${was?'Show again':'Hide on this device'}</button>`}</td><td data-th="Subject and message"><div class="ap-copyhead"><span>Subject</span>${copyBtn(id+'-s','Copy subject')}</div><input id="${id}-s" class="ap-form-copy" type="text" readonly value="${e(m.subject)}"><div class="ap-copyhead"><span>Message</span>${copyBtn(id+'-b','Copy message')}</div><textarea id="${id}-b" class="ap-form-copy" rows="8" readonly>${e(m.body)}</textarea></td></tr>`};
@@ -1090,7 +1131,7 @@ const SKIPPABLE=new Set(['ready','drafted','form_ready','contact_form','no_conta
 export function skipControl(p,marks,{escapeHTML:e},{keptAt='stopped'}={}){
   if(!SKIPPABLE.has(p?.status)||!p.id)return '';
   const q=marks?.['skip:'+p.id];
-  if(q)return `<small class="st-queued">Never contact: ${q.hold==='stopped'?keptWords(keptAt).row:'queued for the next run'}</small>`;
+  if(q)return `<small class="st-queued">Never contact: ${heldWords(q,keptAt)?.row||'queued for the next run'}</small>`;
   return `<button type="button" class="outline-btn ap-mark" data-ap="do" data-act="skip" data-id="${e(p.id)}" aria-label="Never contact ${e(p.domain)} again">Never contact</button>`;
 }
 /** This browser's "pasted" marks, kept only for messages still waiting to be pasted. */
@@ -1118,9 +1159,14 @@ async function act(kind,fn,ok){
   try{const said=await fn();ui.msg=typeof said==='string'&&said?said:ok}catch(err){ui.err=err.message}
   ui.busy='';ui.controlAt=0;ui.ghWaitUntil=0;await reloadView();
 }
-/** "Show the whole reply" only where the clamp actually hides some of it (or it is open): never a button that changes nothing. */
+/**
+ * "Show the whole reply" only where the clamp actually hides some of it (or it is open): never a button that changes nothing.
+ * Measured again whenever the layout can change: a render, Today shown, a resize, a web font arriving (the italic face loads
+ * only once a quote uses it, and is wider than the fallback). A quote that cannot be measured now (its pane is hidden) keeps
+ * its button as rendered, until it can be (R6UI-1).
+ */
 function fitQuotes(){
-  for(const b of document.querySelectorAll('.td-more')){const t=document.getElementById(b.getAttribute('aria-controls'))?.querySelector('.td-quote-text');if(!t)continue;
+  for(const b of document.querySelectorAll('.td-more')){const t=document.getElementById(b.getAttribute('aria-controls'))?.querySelector('.td-quote-text');if(!t||!t.clientHeight)continue;
     b.classList.toggle('hidden',b.getAttribute('aria-expanded')!=='true'&&t.scrollHeight<=t.clientHeight+1)}
 }
 /** Say something to screen readers (and show it briefly): the toast stack outside the re-rendered page is a polite live region. */
@@ -1174,6 +1220,7 @@ export function bindAutopilot(reload){
   const main=document.getElementById('main');
   if(main)new MutationObserver(()=>{main.querySelectorAll('[data-w]').forEach(el=>{el.style.width=el.dataset.w+'%'});main.querySelectorAll('[data-l]').forEach(el=>{el.style.left=el.dataset.l+'%'});fitQuotes()}).observe(main,{childList:true});
   if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){let t=null;window.addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(fitQuotes,150)})}
+  document.fonts?.addEventListener?.('loadingdone',()=>fitQuotes());
   // Folded sections keep their state across the automatic refreshes.
   document.addEventListener('toggle',ev=>{const d=ev.target;if(d?.dataset?.keep)ui.open[d.dataset.keep]=d.open},true);
   // Tabs: arrow keys, Home and End move between sections (WAI-ARIA tabs pattern).
@@ -1244,7 +1291,7 @@ export function bindAutopilot(reload){
       if(r.count)settleMarks(list.filter(m=>r.sent.some(x=>pendingKey(x)===pendingKey(m.x))),{digest:r.digest});
       ui.settleUntil=Date.now()+600000},'Autopilot started. This page refreshes on its own while it runs.');
     if(a==='stop'){if(!confirm('Stop Autopilot? Automatic runs pause until you press Run.'))return;
-      return act('stop',async()=>{try{await control.stop()}catch(err){if(err?.scheduleOff)keepCancelled();throw err}keepCancelled()},'Autopilot stopped. Press Run to start it again.')}
+      return act('stop',async()=>{try{await control.stop()}catch(err){if(err?.scheduleOff){keepCancelled();ui.stopAgain=true}throw err}keepCancelled();ui.stopAgain=false},'Autopilot stopped. Press Run to start it again.')}
   });
   document.addEventListener('submit',async ev=>{
     if(ev.target.id==='ap-token-form'){ev.preventDefault();const v=document.getElementById('ap-token').value.trim();if(v){control.token.set(v);ui.forceDiag=true;ui.ghWaitUntil=0;ui.controlAt=0}ui.showConnect=true;ui.err='';return reload()}

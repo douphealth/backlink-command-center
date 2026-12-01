@@ -44,15 +44,17 @@ async function gh(path,{method='GET',body,auth=true}={}){
 }
 
 /**
- * Workflow state + latest run. Works without a token (public repo), with rate limits. The newest few runs are read: a run is
- * `running` while any of them has not finished, not only the newest (a newer run Stop cancelled must not hide an older cycle
- * that is still sending); `run` is then the live one, else the newest.
+ * Workflow state + latest run. Works without a token (public repo), with rate limits. The newest few runs are read, and the
+ * newest run in progress: a run is `running` while any of them has not finished, not only the newest (newer runs Stop
+ * cancelled, cron slots and one-tap dispatches that replaced each other, must not hide an older cycle that is still sending,
+ * however many there are: R5C-3, R6C-2); `run` is then the live one, else the newest.
  */
 export async function status(){
   // Read-only on a public repo: fall back to anonymous if the saved token is rejected.
   const read=path=>gh(path).catch(e=>e.status===401?gh(path,{auth:false}):Promise.reject(e));
-  const [wf,runs]=await Promise.all([read(`/repos/${REPO}/actions/workflows/${WORKFLOW}`),read(`/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?per_page=5`)]);
-  const list=(runs.workflow_runs||[]).filter(Boolean),live=list.find(x=>LIVE_RUN_STATUSES.includes(x.status)),r=live||list[0]||null;
+  const runsOf=q=>read(`/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?${q}`);
+  const [wf,runs,busy]=await Promise.all([read(`/repos/${REPO}/actions/workflows/${WORKFLOW}`),runsOf('per_page=5'),runsOf('status=in_progress&per_page=1')]);
+  const list=[...(runs.workflow_runs||[]),...(busy.workflow_runs||[])].filter(Boolean),live=list.find(x=>LIVE_RUN_STATUSES.includes(x.status)),r=live||list[0]||null;
   return {enabled:wf.state==='active',state:wf.state,
     run:r&&{status:r.status,conclusion:r.conclusion,url:r.html_url,started:r.run_started_at||r.created_at,updated:r.updated_at||null,event:r.event,id:r.id},
     running:!!live};
@@ -144,15 +146,18 @@ export const LIVE_RUN_STATUSES=['in_progress','queued','pending','waiting','requ
  * guard: a run that starts while the workflow is not active does nothing.
  * A cancel GitHub did not accept (a server error, a dropped connection, a rate limit; 409 means it had already finished) is
  * remembered: if that run is still live after the second sweep, this throws, so the owner is never told Autopilot stopped
- * while a cycle may still be sending (R5C-3). Every error thrown after the disable carries `scheduleOff: true`.
+ * while a cycle may still be sending (R5C-3). So does a status GitHub did not list in the second sweep: a run in it was
+ * never seen, so never cancelled (R6C-3). Every error thrown after the disable carries `scheduleOff: true`.
  */
 export async function stop({settle=1500}={}){
   await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/disable`,{method:'PUT'});
-  let listed=0,failed=null;const refused=new Map();
+  let listed=0,failed=null,unlisted=new Map();const refused=new Map();
   const list=async st=>{try{const runs=await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?status=${st}&per_page=30`);listed++;return runs.workflow_runs||[]}catch(e){failed??=e;return null}};
   const sweep=async()=>{
+    unlisted=new Map();
     for(const st of LIVE_RUN_STATUSES){
-      for(const r of await list(st)||[])if(r?.id&&r.status!=='completed')
+      const runs=await list(st);if(!runs){unlisted.set(st,failed);continue}
+      for(const r of runs)if(r?.id&&r.status!=='completed')
         await gh(`/repos/${REPO}/actions/runs/${r.id}/cancel`,{method:'POST'}).then(()=>refused.delete(r.id),e=>{if(e.status===409)refused.delete(r.id);else refused.set(r.id,e)});
     }
   };
@@ -162,6 +167,8 @@ export async function stop({settle=1500}={}){
   const off=(msg,e)=>Object.assign(Error(msg),{status:e?.status,scheduleOff:true});
   // The schedule is off either way; say so if GitHub never listed the runs to cancel.
   if(!listed&&failed)throw off(`Autopilot's schedule is stopped, but GitHub did not list the runs to cancel (${failed.message}). Press Stop again in a moment.`,failed);
+  // A status the last sweep could not list may hold a run that is still sending: it was never cancelled.
+  if(unlisted.size)throw off(`The schedule is stopped, but GitHub did not list the runs that are ${[...unlisted.keys()].map(x=>x.replaceAll('_',' ')).join(' or ')}, so one may still be sending: press Stop again.`,[...unlisted.values()][0]);
   if(refused.size){
     // Is a run whose cancel GitHub refused still live? A listing that fails here cannot say no, so it counts as live.
     const live=new Set();let unknown=false;

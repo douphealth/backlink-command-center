@@ -23,6 +23,8 @@ import {sealJson,open} from '../../scripts/autopilot/vault.mjs';
 import {QUALIFY_VERSION} from '../../scripts/autopilot/prospect.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
 const DAY=864e5,iso=(ms=Date.now())=>new Date(ms).toISOString(),ago=d=>iso(Date.now()-d*DAY);
+/** A time `ms` ago, but never before the start of the current UTC day: sentToday counts today's UTC calendar day (R6E-3). */
+const todayAgo=ms=>Math.max(Date.now()-ms,Date.parse(iso().slice(0,10)+'T00:00:00Z'));
 const body=raw=>{const i=raw.indexOf('\r\n\r\n');return Buffer.from(raw.slice(i+4).replace(/\r\n/g,''),'base64').toString('utf8')};
 
 // ---- R5E-1 ----
@@ -57,12 +59,13 @@ const mk=(id,site,extra={})=>({id,site,domain:'pub.example',page_url:`https://pu
 const imapOf=sent=>({sentRecipients:async()=>Object.assign(sent.map(m=>({...m})),{complete:true})});
 test('R5E-2: a lost state: one Sent email on record nowhere is restored on one of the two prospects for that address, never both',async()=>{
   const state={prospects:{a:mk('a','gearuptofit.com'),b:mk('b','plantastichaven.com')},contacted:{},suppression:{}};
-  const r=await reconcileSent({state,imap:imapOf([{to:'editor@pub.example',at:iso(Date.now()-2*36e5),message_id:'<lf-x1@owned.example>'}])});
+  const T=todayAgo(2*36e5);
+  const r=await reconcileSent({state,imap:imapOf([{to:'editor@pub.example',at:iso(T),message_id:'<lf-x1@owned.example>'}])});
   assert.equal(r.restored,1);assert.equal(sentToday(state),1,'one email, counted once');
   assert.deepEqual([state.prospects.a.status,state.prospects.b.status],['sent','skipped_duplicate']);
   assert.equal(state.prospects.b.history.length,0,'no pitch invented for the second site');
   // Every later cycle agrees (the restored record is on a now).
-  const again=await reconcileSent({state,imap:imapOf([{to:'editor@pub.example',at:iso(Date.now()-2*36e5),message_id:'<lf-x1@owned.example>'}])});
+  const again=await reconcileSent({state,imap:imapOf([{to:'editor@pub.example',at:iso(T),message_id:'<lf-x1@owned.example>'}])});
   assert.equal(again.restored,0);assert.equal(sentToday(state),1);
 });
 test('R5E-2: drafts mode: the draft the owner sent belongs to the prospect that drafted it, not to its sibling',async()=>{
@@ -75,17 +78,18 @@ test('R5E-2: drafts mode: the draft the owner sent belongs to the prospect that 
   assert.ok(drafter,'one draft was written');assert.equal(drafts.length,1);assert.equal(other.status,'skipped_duplicate');
   // The owner sends that draft from Gmail: the Sent folder carries its id.
   const id=drafter.history.find(h=>h.type==='initial').message_id;
-  const r=await reconcileSent({state,imap:imapOf([{to:'editor@pub.example',at:iso(Date.now()-60e3),message_id:id}])});
+  const r=await reconcileSent({state,imap:imapOf([{to:'editor@pub.example',at:iso(todayAgo(60e3)),message_id:id}])});
   assert.equal(r.restored,1);assert.equal(sentToday(state),1);
   assert.equal(drafter.status,'sent');assert.equal(other.history.length,0,'the sibling gets no invented pitch');
 });
 test('R5E-5: a second email of ours (its own id, on record nowhere) sent 10 minutes after a sibling\'s is restored, not merged into it',async()=>{
-  const T0=Date.now()-40*60e3;
+  // Both sends fall on today's UTC day (sentToday), however soon after midnight the suite runs: the second is up to 10 minutes later.
+  const T0=todayAgo(40*60e3),T1=Math.min(T0+10*60e3,Date.now());
   const a=mk('a','gearuptofit.com',{status:'sent',history:[{type:'initial',mode:'send',to:'editor@pub.example',at:iso(T0),message_id:'<lf-1@owned.example>'}]}),b=mk('b','plantastichaven.com');
   const state={prospects:{a,b},contacted:{'pub.example':iso(T0)},suppression:{}};
-  const r=await reconcileSent({state,imap:imapOf([{to:'editor@pub.example',at:iso(T0),message_id:'<lf-1@owned.example>'},{to:'editor@pub.example',at:iso(T0+10*60e3),message_id:'<lf-2@owned.example>'}])});
+  const r=await reconcileSent({state,imap:imapOf([{to:'editor@pub.example',at:iso(T0),message_id:'<lf-1@owned.example>'},{to:'editor@pub.example',at:iso(T1),message_id:'<lf-2@owned.example>'}])});
   assert.equal(r.restored,1);assert.equal(sentToday(state),2,'two emails went out today');
-  assert.equal(b.status,'sent');assert.equal(b.history[0].at,iso(T0+10*60e3));assert.ok(b.next_link_check,'b is checked for a link like any pitch');
+  assert.equal(b.status,'sent');assert.equal(b.history[0].at,iso(T1));assert.ok(b.next_link_check,'b is checked for a link like any pitch');
   assert.equal(a.history.length,1);
   // Mail without an id of ours (sent by hand, or before ids were recorded) still matches a sibling's record by address and time.
   const c=mk('c','gearuptofit.com',{status:'sent',history:[{type:'initial',mode:'send',to:'editor@pub.example',at:iso(T0),message_id:'<lf-3@owned.example>'}]}),d=mk('d','plantastichaven.com');

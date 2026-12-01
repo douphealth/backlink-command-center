@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,smtpSend,Imap,classifyReply,replyCondition,replyText,isQuestion,optOutSubject,lfIds,baseSubject,decodeWords} from './mail.mjs';
 import {readSent,publisherDomain} from './rebuild.mjs';
 import {followupPitch,reSubject} from './pitch.mjs';
-import {fetchPage,links,hostOf,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin} from './util.mjs';
+import {fetchPage,links,hostOf,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys} from './util.mjs';
 import {QUALIFY_VERSION} from './prospect.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
 import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate} from './recipient-policy.mjs';
@@ -11,7 +11,7 @@ import {checkDead} from './broken.mjs';
 import {normUrl as normUrlKey} from './util.mjs';
 import {formQueue} from './forms.mjs';
 import {publisherFootprint} from './exchange.mjs';
-import {ownerHold} from './owner-actions.mjs';
+import {ownerHold,syncOwnerSkippedEmails} from './owner-actions.mjs';
 export const PER_ASSET_DAILY=2;
 // Recipient regions: [TLD pattern, weekday window as UTC hours [from,to), UTC offset in hours]. The offset decides the
 // recipient's own weekday for the weekday windows.
@@ -312,16 +312,20 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
   if(!p){
    // An opt-out we cannot tie to a prospect (forwarded inbox, state lost, an email sent before the vault was replaced):
    // never silently dropped when it answers our outreach. Counted (no addresses in logs); the sender's address is
-   // suppressed, and so are the recipient and publisher an id restored from the Sent folder names, and a publisher
-   // domain we are known to have emailed.
+   // suppressed, and so are the recipient and publisher an id restored from the Sent folder names, and every host of the
+   // sender's publisher we are known to have emailed: its own domain, a parent or a subdomain of it, as for every "already
+   // contacted" gate (an opt-out from pub.example answers our email to blog.pub.example, R6E-1), with the addresses we
+   // wrote to there. Not the parent itself when only a subdomain of it was emailed: on a hosting platform the parent is not
+   // the blogger. Sibling subdomains stay other publishers.
    if(kind==='negative'){
     const restored=ids.map(i=>state.restored_ids?.[i]).find(x=>x?.to);
-    const contactedDomain=fromDomain&&state.contacted?.[fromDomain]?fromDomain:'';
-    const ours=ids.length>0||optOutSubject(m.subject)||!!restored||bySubj.length>0||REPLY_SUBJECT.test(String(m.subject||''))||!!contactedDomain||(me&&String(m.body||'').toLowerCase().includes(me));
+    const family=fromDomain?contactedKeys(state,fromDomain):[];
+    const ours=ids.length>0||optOutSubject(m.subject)||!!restored||bySubj.length>0||REPLY_SUBJECT.test(String(m.subject||''))||family.length>0||(me&&String(m.body||'').toLowerCase().includes(me));
     if(ours){
-     stats.unmatched_optouts=(stats.unmatched_optouts||0)+1;const at=NOW(),reason='Opt-out (not matched to a prospect)';
-     for(const e of new Set([from,restored?.to].map(x=>normalizeEmail(String(x||'').toLowerCase())).filter(x=>x&&x!==me)))state.suppression[e]??={reason,at};
-     for(const d of new Set([contactedDomain,publisherDomain(restored?.to||'')].filter(Boolean)))state.suppression[d]??={reason,at};
+     stats.unmatched_optouts=(stats.unmatched_optouts||0)+1;const at=NOW(),reason='Opt-out (not matched to a prospect)',hosts=new Set(family);
+     const wrote=[...hosts].flatMap(d=>byDomain.get(d)||[]).flatMap(q=>[q.email,...(q.history||[]).filter(h=>OUTBOUND.has(h.type)).map(h=>h.to)]);
+     for(const e of new Set([from,restored?.to,...wrote].map(x=>normalizeEmail(String(x||'').toLowerCase())).filter(x=>x&&x.includes('@')&&x!==me)))state.suppression[e]??={reason,at};
+     for(const d of new Set([...hosts,publisherDomain(restored?.to||'')].filter(Boolean)))state.suppression[d]??={reason,at};
     }
    }
    continue;
@@ -627,6 +631,7 @@ const utcDay=ms=>new Date(ms).toISOString().slice(0,10);
 export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,cap=Infinity,drafts=false,sentIndex=null,log=()=>{}}){
  const stats={checked:0,verified:0,held:0},extra={followups_checked:0,followups_verified:0,reserved_for_followups:0,capacity_full:0,catch_all_retired:0,screened:0,prescreen_valid:0,prescreen_retired:0,owner_held:0};
  if(typeof mailer?.authorizeRecipient!=='function')return stats;
+ syncOwnerSkippedEmails(state); // no credit for an address of a skipped publisher, as it is now
  const t=now(),nowMs=t.getTime(),horizon=withinHours*36e5,today=utcDay(nowMs),all=Object.values(state.prospects||{});
  // Catch-all servers accept every address, so no check can ever pass there: such holds leave the queue at once.
  for(const p of all)if(p.status==='ready'&&p.contact_quality?.status==='held'&&CATCH_ALL_HOLD.test(p.contact_quality.detail||'')){
@@ -732,6 +737,7 @@ export function sendFailure(e){
 }
 export async function runOutreach({state,assets,sites,writer,mailer,config,deadline=Infinity,log=()=>{}}){
  state.contacted??={};state.suppression??={};
+ syncOwnerSkippedEmails(state); // the skipped publishers' addresses as they are now (screening may have moved one this cycle)
  const stats={followups:0,sent:0,drafted:0,skipped:0,deferred:0,cap:0,verification_held:0};
  if(!['send','draft'].includes(config.mode))return stats;
  if(config.mode==='send')restartRampIfIdle(state);

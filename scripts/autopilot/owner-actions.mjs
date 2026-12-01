@@ -63,15 +63,25 @@ export function ownerHold(state,p){
 }
 const emailKey=e=>String(e||'').trim().toLowerCase();
 /**
- * Hold the address of every publisher the owner skipped, on any domain (ownerHold reads state.owner_skipped_emails). Run once a
- * cycle after the owner's actions are applied; returns how many addresses it added.
+ * Every address we know for a prospect: the one it is pitched at, its published alternates, the address it answered its
+ * contact form from, and every address it was written to (pitch, follow-up, answer).
+ */
+const WRITTEN=new Set(['initial','followup','answer']);
+export const prospectAddresses=p=>[...new Set([p?.email,...(Array.isArray(p?.alternates)?p.alternates:[]),p?.form_contact,
+  ...(Array.isArray(p?.history)?p.history:[]).filter(h=>WRITTEN.has(h?.type)).map(h=>h.to)].map(emailKey).filter(e=>/^[^@\s]+@[^@\s]+$/.test(e)))];
+/**
+ * Hold every address of every publisher the owner skipped, on any domain (ownerHold reads state.owner_skipped_emails): the
+ * same person can publish one address on two blogs, as an alternate of one and the main address of the other (R6E-2).
+ * Run after the owner's actions are applied, and again before anything is sent or verified: a held prospect of the skipped
+ * publisher can be moved to another of its addresses during the cycle (screening, a second look). Returns how many addresses
+ * it added.
  */
 export function syncOwnerSkippedEmails(state){
   if(!state?.prospects||typeof state.prospects!=='object')return 0;let n=0;
   for(const p of Object.values(state.prospects)){
-    if(!p||typeof p!=='object'||!p.email||!(p.status==='owner_skipped'||ownerSkippedDomain(state,p.domain)))continue;
-    const e=emailKey(p.email);if(!e||own(state.owner_skipped_emails,e))continue;
-    (state.owner_skipped_emails??={})[e]=typeof p.owner_skipped_at==='string'?p.owner_skipped_at:new Date().toISOString();n++;
+    if(!p||typeof p!=='object'||!(p.status==='owner_skipped'||ownerSkippedDomain(state,p.domain)))continue;
+    for(const e of prospectAddresses(p)){if(own(state.owner_skipped_emails,e))continue;
+      (state.owner_skipped_emails??={})[e]=typeof p.owner_skipped_at==='string'?p.owner_skipped_at:new Date().toISOString();n++}
   }
   return n;
 }

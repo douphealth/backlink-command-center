@@ -57,9 +57,11 @@ test('another device: an action this phone sent that a run applied is dropped, n
 test('Sites: a requested pause is not shown as Paused until the summary lists the site; a lost one says it is sent again',()=>{
   const s={sites:[{domain:SITE,eligible:20}],paused_sites:[],best_urls:[]};
   const sent={x:{site:SITE,a:'pause_site'},at:iso(NOW-60*M),sent:true},lost={...sent,sent:false,lost:true},kept={...sent,sent:false,hold:'stopped'};
-  for(const [q,word] of [[sent,'next run'],[lost,'resending'],[kept,'on ▶ Run']]){
+  // A lost one is sent again by the page when GitHub shows Autopilot on and idle ('sending'); in any other state it says what
+  // happens instead (R6UI-2, fix-review6-control.test.mjs).
+  for(const [q,word,keptAt] of [[sent,'next run','stopped'],[lost,'resending','sending'],[kept,'on ▶ Run','stopped']]){
     const rows=view.siteRows(s,{pending:{['site:'+SITE]:q}});assert.equal(rows[0].paused,false);
-    const html=view.sitesPanel(rows,h,{s});assert.match(html,new RegExp(`Pause requested · ${word.replace(/[▶]/g,'.')}`));assert.ok(!/tag amber">Paused/.test(html));assert.match(html,/1 sites\. A paused/);
+    const html=view.sitesPanel(rows,h,{s,keptAt});assert.match(html,new RegExp(`Pause requested · ${word.replace(/[▶]/g,'.')}`));assert.ok(!/tag amber">Paused/.test(html));assert.match(html,/1 sites\. A paused/);
   }
   const done=view.siteRows({...s,paused_sites:[SITE]},{pending:{}});assert.equal(done[0].paused,true);
 });
