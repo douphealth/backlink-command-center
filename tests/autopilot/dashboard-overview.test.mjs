@@ -206,7 +206,7 @@ test('the whole Autopilot page: hero, to-do, progress and the engine room on Tod
   assert.match(html,/<h2 id="hero-title">Working, 1 problem to fix<\/h2>/,'Gmail refusing to send is an engine fault');
   const overview=pane(html,'overview');
   assert.match(overview,/class="panel td-panel"/);assert.match(overview,/<h2>This week<\/h2>/);assert.match(overview,/<h2>Prospect pipeline<\/h2>/);
-  assert.match(overview,/<details class="engine ap-gap" data-keep="engine">[\s\S]*Engine health[\s\S]*<h2>Sending<\/h2>/,'technical detail folded into the engine room');
+  assert.match(overview,/<details class="engine ap-gap" data-keep="engine">[\s\S]*Engine health[\s\S]*<h2 id="ap-sending-title" tabindex="-1">Sending<\/h2>/,'technical detail folded into the engine room (its heading can take focus: DASH-8)');
   assert.ok(!/<details class="engine[^>]* open/.test(overview),'the engine room starts folded');
   // The decision is listed by name (vault open, this browser only), with Gmail and "Mark handled".
   const todo=overview.slice(overview.indexOf('td-panel'),overview.indexOf('today-side'));

@@ -99,12 +99,14 @@ test('a whole cycle: a link to A starts the obligation, a fetched partner page f
       {exchanges_offered:3,exchanges_accepted:2,exchanges_owed:1,exchanges_overdue:0,exchanges_fulfilled:1});
     assert.deepEqual(summary.exchanges,{by_partner_site_count:1,paused:false});
     assert.equal(summary.attention.find(a=>a.code==='exchange_owed')?.level,'warn');
-    // Publishers in an exchange are not in the public list of won links (pub3 linked this cycle, pub2 earlier).
-    assert.ok(!(summary.wins||[]).some(w=>/pub[23]-secret/.test(`${w.publisher} ${w.page_url}`)),JSON.stringify(summary.wins));
+    // There is no public list of links at all (SEC-1): only counts, so no exchange partner can be named (pub3 linked this
+    // cycle, pub2 earlier).
+    assert.equal(summary.wins,undefined);
+    assert.deepEqual(summary.backlinks,{won:2,already_linking:0,by_site:{[A]:{won:2,already_linking:0}}});
     // Public: no publisher still in negotiation, no partner page, no exchange record fields, no addresses.
     const text=await readFile(paths.summary,'utf8');
     for(const t of [JSON.stringify(summary),text]){
-      assert.doesNotMatch(t,/pub1-secret|partner-one|partner-two|partner-three|their_url|partner_page|partner_title|owed_by/);
+      assert.doesNotMatch(t,/pub[123]-secret|partner-one|partner-two|partner-three|their_url|partner_page|partner_title|owed_by/);
       assert.doesNotMatch(t,/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i);
     }
   }finally{await rm(dir,{recursive:true,force:true})}

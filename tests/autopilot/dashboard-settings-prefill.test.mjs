@@ -1,0 +1,101 @@
+// DASH-5 phase 1: changing one setting from a device that has no copy of the settings never resets the others. The engine
+// publishes every numeric setting it uses (numbers only, never names or addresses), Settings prefills each field with the live
+// value, a setting shows "saved" only when its live value is known, and the save plan keeps every value the form showed,
+// refusing a rewrite that would drop sign-offs or a postal address saved elsewhere that this device cannot read back.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const mem=new Map();
+globalThis.localStorage={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,String(v)),removeItem:k=>mem.delete(k)};
+globalThis.location={hash:'',pathname:'/',hostname:'backlink-command-center.pages.dev',host:'backlink-command-center.pages.dev'};
+globalThis.history={replaceState(){}};
+globalThis.document={getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
+const view=await import('../../public/autopilot-view.js');
+const {loadConfig,senderSummary}=await import('../../scripts/autopilot/run.mjs');
+
+const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const h={escapeHTML};
+const F=Object.fromEntries(view.FIELDS.map(f=>[f.name,f]));
+const SETTINGS='LINKFORGE_SETTINGS';
+
+test('the engine publishes the numeric settings it uses, as numbers, and never a name or an address',()=>{
+  const cfg=loadConfig({SENDER_NAME:'Alex Secretname',SENDER_POSTAL_ADDRESS:'PO Box 77, Secretville',LINKFORGE_SETTINGS:JSON.stringify({OUTREACH_DAILY_LIMIT:'9',EXCHANGE_PER_SITE_MONTH:'3',FORM_QUEUE_DAILY:'2',
+    SENDER_NAMES:'gearuptofit.com = Bob Secretsign'})},[]);
+  const s=senderSummary(cfg);
+  assert.equal(s.outreach_daily_limit,9);assert.equal(s.exchange_per_site_month,3);assert.equal(s.form_queue_daily,2);
+  assert.equal(s.sender_name,true);assert.equal(s.postal_address,true);assert.equal(s.per_site_names,1);
+  assert.doesNotMatch(JSON.stringify(s),/Secret|Alex|Bob|PO Box/);
+  for(const [k,v] of Object.entries(s))assert.ok(['number','boolean'].includes(typeof v)||/^(draft|send|off|abc)$/.test(v),`${k} is a number, a flag or a fixed mode`);
+  const d=senderSummary(loadConfig({},[]));
+  assert.equal(d.outreach_daily_limit,12);assert.equal(d.exchange_per_site_month,6);assert.equal(d.form_queue_daily,5);
+});
+
+const live={capabilities:{outreach_mode:'send',verifier:{key:true,enabled:true,ready:true,daily_limit:25,hunter_daily_limit:0}},
+  sender:{sender_name:true,postal_address:false,per_site_names:0,reply_mode:'draft',allow_dach:false,list_unsubscribe:false,saturday:true,link_exchange:'abc',form_queue_daily:4,outreach_daily_limit:9,exchange_per_site_month:3}};
+
+test('every number field is prefilled with the live value; verification stays off when it was turned off, and blank when no verifier is saved',()=>{
+  assert.equal(view.settingValue(F.OUTREACH_DAILY_LIMIT,{},live),'9');
+  assert.equal(view.settingValue(F.EXCHANGE_PER_SITE_MONTH,{},live),'3');
+  assert.equal(view.settingValue(F.FORM_QUEUE_DAILY,{},live),'4');
+  assert.equal(view.settingValue(F.HUNTER_DAILY_LIMIT,{},live),'0');
+  assert.equal(view.settingValue(F.EMAIL_VERIFY_DAILY_LIMIT,{},live),'25');
+  const off={...live,capabilities:{...live.capabilities,verifier:{key:true,enabled:false,ready:false,daily_limit:0,hunter_daily_limit:0}}};
+  assert.equal(view.settingValue(F.EMAIL_VERIFY_DAILY_LIMIT,{},off),'0','turned off stays off');
+  const none={...live,capabilities:{...live.capabilities,verifier:{key:false,enabled:false,ready:false,daily_limit:0,hunter_daily_limit:0}}};
+  assert.equal(view.settingValue(F.EMAIL_VERIFY_DAILY_LIMIT,{},none),'','no verifier saved: blank, so saving a login later is the opt-in');
+  assert.equal(view.settingValue(F.OUTREACH_DAILY_LIMIT,{OUTREACH_DAILY_LIMIT:'7'},live),'7','this browser\'s own copy wins');
+  assert.equal(view.settingValue(F.OUTREACH_DAILY_LIMIT,{},{sender:{}}),'','unknown: blank');
+  const html=view.settingsField(F.OUTREACH_DAILY_LIMIT,{saved:{},s:live,done:true},h);
+  assert.match(html,/name="OUTREACH_DAILY_LIMIT"[^>]*value="9"/);assert.match(html,/✓ saved/);
+  // A live value above the field's usual maximum can still be submitted unchanged.
+  assert.match(view.settingsField(F.OUTREACH_DAILY_LIMIT,{saved:{},s:{sender:{outreach_daily_limit:80}},done:true},h),/max="80"/);
+  // An older summary that does not publish the value: the field is not claimed as saved.
+  const old=view.settingsField(F.OUTREACH_DAILY_LIMIT,{saved:{},s:{sender:{reply_mode:'draft'}},done:true},h);
+  assert.doesNotMatch(old,/✓ saved/);assert.doesNotMatch(old,/Saved; type to change/);
+});
+
+/** What the form submits on a new device: every prefilled value, plus what the owner typed or changed. */
+const form=(over={})=>{const v={};for(const f of view.FIELDS){const x=view.settingValue(f,{},live);if(x!=='')v[f.name]=x}return Object.entries({...v,...over}).filter(([,x])=>x!=='').map(([k,x])=>[F[k],x])};
+const configured=(...extra)=>({secrets:new Set([SETTINGS,'GMAIL_ADDRESS','GMAIL_APP_PASSWORD',...extra])});
+
+test('one setting changed from a new device (name typed) keeps every other live value',()=>{
+  const plan=view.settingsPlan({values:form({SENDER_NAME:'Alex',OUTREACH_MODE:'off'}),changed:new Set(['SENDER_NAME','OUTREACH_MODE']),saved:{},summary:live,configured:configured()});
+  assert.equal(plan.error,undefined,plan.error);
+  assert.equal(plan.writeSettings,true);
+  assert.equal(plan.settings.OUTREACH_MODE,'off');
+  for(const [k,v] of [['OUTREACH_DAILY_LIMIT','9'],['EXCHANGE_PER_SITE_MONTH','3'],['FORM_QUEUE_DAILY','4'],['HUNTER_DAILY_LIMIT','0'],['EMAIL_VERIFY_DAILY_LIMIT','25'],['REPLY_MODE','draft'],['SATURDAY_SENDS','YES'],['LINK_EXCHANGE','abc']])
+    assert.equal(plan.settings[k],v,k);
+  assert.equal(plan.settings.EMAIL_VERIFICATION_ENABLED,'YES');
+});
+
+test('a rewrite that would drop sign-offs or a postal address saved on another device is refused; a postal secret of its own is safe',()=>{
+  const names={...live,sender:{...live.sender,per_site_names:2}};
+  const r=view.settingsPlan({values:form({SENDER_NAME:'Alex'}),changed:new Set(['SENDER_NAME']),saved:{},summary:names,configured:configured()});
+  assert.match(r.error,/sign-offs for 2 sites/);
+  assert.equal(view.settingsPlan({values:form({SENDER_NAME:'Alex',SENDER_NAMES:'a.com = A'}),changed:new Set(['SENDER_NAME','SENDER_NAMES']),saved:{},summary:names,configured:configured()}).error,undefined);
+  const postal={...live,sender:{...live.sender,postal_address:true}};
+  assert.match(view.settingsPlan({values:form({SENDER_NAME:'Alex'}),changed:new Set(['SENDER_NAME']),saved:{},summary:postal,configured:configured()}).error,/postal address/);
+  assert.equal(view.settingsPlan({values:form({SENDER_NAME:'Alex'}),changed:new Set(['SENDER_NAME']),saved:{},summary:postal,configured:configured('SENDER_POSTAL_ADDRESS')}).error,undefined);
+  assert.equal(view.settingsPlan({values:form({SENDER_NAME:'Alex'}),changed:new Set(['SENDER_NAME']),saved:{SENDER_NAME:'Alex',SENDER_POSTAL_ADDRESS:'PO Box 1'},summary:postal,configured:configured()}).error,undefined,'this device has its own copy');
+});
+
+test('without the name: a changed setting asks for it; a secret alone is saved; the prefilled values alone are nothing to save',()=>{
+  const sel=view.settingsPlan({values:form({OUTREACH_MODE:'off'}),changed:new Set(['OUTREACH_MODE']),saved:{},summary:live,configured:configured()});
+  assert.match(sel.error,/Enter your name too/);
+  const secret=view.settingsPlan({values:form({GMAIL_APP_PASSWORD:'abcdabcdabcdabcd'}),changed:new Set(),saved:{},summary:live,configured:configured()});
+  assert.equal(secret.error,undefined);assert.equal(secret.writeSettings,false);assert.equal(secret.count,1);
+  assert.match(view.settingsPlan({values:form(),changed:new Set(),saved:{},summary:live,configured:configured()}).error,/Nothing to save/);
+  // A postal address on its own while none is saved goes as its own secret.
+  const alone=view.settingsPlan({values:form({SENDER_POSTAL_ADDRESS:'PO Box 9'}),changed:new Set(['SENDER_POSTAL_ADDRESS']),saved:{},summary:live,configured:configured()});
+  assert.equal(alone.error,undefined);assert.equal(alone.alone,true);
+});
+
+test('verification turned off stays off after a save from a new device; with no verifier saved, nothing is decided for it',()=>{
+  const off={...live,capabilities:{...live.capabilities,verifier:{key:true,enabled:false,daily_limit:0}}};
+  const v={};for(const f of view.FIELDS){const x=view.settingValue(f,{},off);if(x!=='')v[f.name]=x}
+  const plan=view.settingsPlan({values:Object.entries({...v,SENDER_NAME:'Alex'}).map(([k,x])=>[F[k],x]),changed:new Set(['SENDER_NAME']),saved:{},summary:off,configured:configured()});
+  assert.equal(plan.settings.EMAIL_VERIFY_DAILY_LIMIT,'0');assert.equal(plan.settings.EMAIL_VERIFICATION_ENABLED,'NO');
+  const none={...live,capabilities:{...live.capabilities,verifier:{key:false,enabled:false,daily_limit:0}}};
+  const w={};for(const f of view.FIELDS){const x=view.settingValue(f,{},none);if(x!=='')w[f.name]=x}
+  const p2=view.settingsPlan({values:Object.entries({...w,SENDER_NAME:'Alex'}).map(([k,x])=>[F[k],x]),changed:new Set(['SENDER_NAME']),saved:{},summary:none,configured:configured()});
+  assert.equal(p2.settings.EMAIL_VERIFY_DAILY_LIMIT,undefined);assert.equal(p2.settings.EMAIL_VERIFICATION_ENABLED,undefined);
+});
