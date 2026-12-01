@@ -13,7 +13,7 @@ import {bestPitchAsset} from './assets.mjs';
 import {resolveWrapped} from './serp-unwrap.mjs';
 import {readArticle} from './article.mjs';
 import {deepDive,queueDeepDive,reopenable,deepdiveAllow,DEEPDIVE} from './deepdive.mjs';
-import {hnCandidates,hnSettle} from './hn.mjs';
+import {hnCandidates,hnSettle,HN_LIMITS} from './hn.mjs';
 import {ownerSkippedDomain} from './owner-actions.mjs';
 
 export const BLOCKED=/(^|\.)(reddit|quora|youtube|youtu|facebook|instagram|pinterest|tiktok|twitter|x|linkedin|threads|tumblr|amazon|ebay|walmart|etsy|target|bestbuy|aliexpress|temu|wikipedia|wikihow|wiktionary|medium|substack|github|stackexchange|stackoverflow|apple|google|bing|yahoo|msn|microsoft|play\.google|apps\.apple|yelp|tripadvisor|trustpilot|glassdoor|indeed|craigslist|scribd|slideshare|issuu|archive|imdb|britannica|dictionary|merriam-webster|cambridge|fandom|discord|telegram|whatsapp|twitch|vimeo|dailymotion|soundcloud|spotify|goodreads|zillow|webmd|healthline|mayoclinic|clevelandclinic|nytimes|washingtonpost|theguardian|bbc|cnn|forbes|businessinsider|wsj|usatoday|nbcnews|cbsnews|foxnews|reuters|apnews|bloomberg)\.[a-z.]+$/i;
@@ -642,7 +642,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     // At most half a cycle's new candidates wait in the queue, and none when this cycle already started from a long queue, so
     // HN's leftovers never crowd out the other sources next cycle.
     const hn=await hnCandidates({state,sites,assets:(pairPool||assets).filter(a=>!Object.hasOwn(state.paused_sites||{},a.site)),fetchImpl,admit:(s,d,p)=>admit(s,d,p,dropBy),queued:fresh,maxQueries:hnQueries,maxCandidates:maxNewPerRun*2-fresh.length,
-      maxOverflow:stats.from_queue>maxNewPerRun/2?0:Math.floor(maxNewPerRun/2),deadline});
+      maxOverflow:stats.from_queue>maxNewPerRun/2?0:Math.floor(maxNewPerRun/2),deadline:Math.min(deadline,Date.now()+HN_LIMITS.budgetMs)});
     // Usable stories beyond the room wait in the queue for the next cycle (after this cycle's own deferrals).
     fresh.push(...hn.candidates);later.push(...(hn.overflow||[]));const {candidates,qualified,with_email,...rest}=hn.stats;Object.assign(src('hn'),rest);
   }

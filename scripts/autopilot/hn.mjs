@@ -13,7 +13,7 @@ import {fetchPage,normUrl,hostOf,sameSite,safePublicUrl,DAY} from './util.mjs';
 import {assetPhrases,BLOCKED} from './prospect.mjs';
 
 export const HN_API='https://hn.algolia.com/api/v1/search';
-export const HN_LIMITS={queries:8,candidates:40,perSearch:5,overflow:80,reuseDays:30,window:6,restDays:30,maxAgeDays:1460,timeout:8000,keepDays:120};
+export const HN_LIMITS={queries:8,candidates:40,perSearch:5,overflow:80,reuseDays:30,window:6,restDays:30,maxAgeDays:1460,timeout:20000,budgetMs:180000,keepDays:120};
 // Platforms, code/paper hosts and big media that HN links to all the time: no editor adds an outreach link there.
 const HN_SKIP=new Set(('ycombinator.com arxiv.org gitlab.com bitbucket.org codeberg.org sourceforge.net npmjs.com pypi.org crates.io docs.rs pkg.go.dev '+
   'huggingface.co kaggle.com dropbox.com notion.site bsky.app mastodon.social dev.to hackernoon.com lobste.rs producthunt.com indiehackers.com '+

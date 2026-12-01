@@ -374,8 +374,16 @@ function pendingMarks(vp,s,now,ctl=null){
   if(JSON.stringify(kept)!==JSON.stringify(all))PENDING.set(kept);
   return kept;
 }
-/** What a dispatch carries: only actions not sent yet (a sent one is never replayed; a lost one was set back to unsent). */
+/** Actions not dispatched yet (kept while stopped, a failed dispatch, or a lost one set back to unsent): a new tap or one of these starts a dispatch. */
 export const unsentMarks=marks=>Object.values(marks||{}).filter(m=>m?.x&&!m.sent).slice(-50);
+/**
+ * What a dispatch carries: every action no published run has acknowledged yet, sent or not (the newest 50 by tap time).
+ * GitHub cancels a run that waits behind another as soon as a newer one is queued, so a second tap during a cycle used to
+ * cancel the run that carried the first one; now the newer run carries both. Replays are harmless: each action carries its
+ * tap time and the run applies only the newest (owner-actions.mjs).
+ */
+export const carryMarks=(marks,summary=null)=>Object.values(marks||{}).filter(m=>m?.x&&!acknowledged(m,summary))
+  .sort((a,b)=>String(a.at).localeCompare(String(b.at))).slice(-50);
 const queuedForms=marks=>Object.fromEntries(Object.values(marks||{}).filter(m=>m.x.a==='form_sent'||m.x.a==='form_skip').map(m=>[m.x.id,m.at]));
 /**
  * What goes out by itself: lost dispatches (up to MAX_TRIES), and actions kept while Autopilot was stopped, once GitHub shows it
@@ -1192,7 +1200,8 @@ function settleMarks(list,{digest='',hold=''}={}){
 }
 async function flushOwnerActions(){
   if(sending){clearTimeout(flushTimer);flushTimer=setTimeout(flushOwnerActions,800);return}
-  const list=unsentMarks(PENDING.get());if(!list.length)return;
+  if(!unsentMarks(PENDING.get()).length)return;
+  const list=carryMarks(PENDING.get(),lastSummary);
   sending=true;let res=null,err=null;
   try{res=await control.ownerActions(list.map(m=>m.x),{key:store.get()})}catch(e){err=e}
   finally{sending=false}
@@ -1286,7 +1295,7 @@ export function bindAutopilot(reload){
       return queueOwnerAction(x);
     }
     // Run takes along the actions this device kept (while stopped, or not sent yet), so the run applies them first.
-    if(a==='run')return act('run',async()=>{const list=unsentMarks(PENDING.get());
+    if(a==='run')return act('run',async()=>{const list=carryMarks(PENDING.get(),lastSummary);
       const r=await control.run({pending:list.map(m=>m.x),key:store.get(),enable:true});
       if(r.count)settleMarks(list.filter(m=>r.sent.some(x=>pendingKey(x)===pendingKey(m.x))),{digest:r.digest});
       ui.settleUntil=Date.now()+600000},'Autopilot started. This page refreshes on its own while it runs.');
