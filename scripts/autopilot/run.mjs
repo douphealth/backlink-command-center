@@ -147,7 +147,7 @@ const verifierReady=cfg=>cfg.verifier.providers.length>0&&cfg.verifier.enabled&&
 export function senderSummary(cfg){
   const o=cfg.outreach;
   return {sender_name:!!o.senderName,postal_address:!!o.postalAddress,per_site_names:Object.keys(o.senderNames||{}).length,reply_mode:o.replyMode,allow_dach:o.allowDach,
-    list_unsubscribe:o.listUnsubscribe,saturday:o.saturday,link_exchange:cfg.exchange.mode,exchange_replies:cfg.exchange.replies,form_queue_daily:cfg.forms.daily,
+    list_unsubscribe:o.listUnsubscribe,saturday:o.saturday,link_exchange:cfg.exchange.mode,exchange_replies:cfg.exchange.replies,form_queue_daily:cfg.forms.daily,form_queue_backlog:cfg.forms.backlog,
     outreach_daily_limit:Math.max(0,Math.floor(Number(o.dailyLimit)||0)),exchange_per_site_month:cfg.exchange.perPartnerSiteMonth};
 }
 /**

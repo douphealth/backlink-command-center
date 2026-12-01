@@ -823,7 +823,9 @@ export function pipelinePanel(s,h,{now=Date.now()}={}){
 /** Each verified link from the vault (won after outreach, or a page that already linked to us), newest first. */
 export function backlinkRows(prospects){
   return (Array.isArray(prospects)?prospects:[]).filter(p=>p&&(p.status==='won'||p.status==='already_linked')).map(p=>{const won=p.status==='won',l=won?p.won||{}:p.existing_link||{};
-    return {site:p.site||'',publisher:p.domain||'',page_url:p.page_url||'',title:p.title||'',kind:won?'won':'existing',target:(won?l.target:l.url)||'',anchor:l.anchor||'',rel:l.rel||'',
+    // A link won on another page of the publisher's site (outreach.mjs checkLinks, CONV-3) is listed with the page it is on.
+    const away=won&&l.kind==='won_elsewhere'&&httpUrl(l.page_url);
+    return {site:p.site||'',publisher:p.domain||'',page_url:away||p.page_url||'',title:away?'':p.title||'',kind:won?'won':'existing',target:(won?l.target:l.url)||'',anchor:l.anchor||'',rel:l.rel||'',
       found_at:(won?l.found_at:'')||p.found_at||'',exchange:!!p.exchange?.status}}).sort((a,b)=>String(b.found_at).localeCompare(String(a.found_at)));
 }
 /**
@@ -1124,7 +1126,7 @@ const whole=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?String(Math.floor(v
 const verifyLimit=s=>{const v=s?.capabilities?.verifier;if(!v||typeof v!=='object'||!v.key)return undefined;return v.enabled?whole(v.daily_limit):'0'};
 const LIVE_SETTING={OUTREACH_MODE:s=>s?.capabilities?.outreach_mode,REPLY_MODE:s=>s?.sender?.reply_mode,OUTREACH_DACH:s=>yesNo(s?.sender?.allow_dach,'YES','NO'),
   LINK_EXCHANGE:s=>s?.sender?.link_exchange,EXCHANGE_REPLIES:s=>s?.sender?.exchange_replies,SATURDAY_SENDS:s=>yesNo(s?.sender?.saturday,'YES','NO'),LIST_UNSUBSCRIBE_HEADER:s=>yesNo(s?.sender?.list_unsubscribe,'on','off'),
-  OUTREACH_DAILY_LIMIT:s=>whole(s?.sender?.outreach_daily_limit),EXCHANGE_PER_SITE_MONTH:s=>whole(s?.sender?.exchange_per_site_month),FORM_QUEUE_DAILY:s=>whole(s?.sender?.form_queue_daily),
+  OUTREACH_DAILY_LIMIT:s=>whole(s?.sender?.outreach_daily_limit),EXCHANGE_PER_SITE_MONTH:s=>whole(s?.sender?.exchange_per_site_month),FORM_QUEUE_DAILY:s=>whole(s?.sender?.form_queue_daily),FORM_QUEUE_BACKLOG:s=>whole(s?.sender?.form_queue_backlog),
   EMAIL_VERIFY_DAILY_LIMIT:verifyLimit,HUNTER_DAILY_LIMIT:s=>whole(s?.capabilities?.verifier?.hunter_daily_limit)};
 const SENDER_SET={SENDER_NAME:x=>!!x.sender_name,SENDER_POSTAL_ADDRESS:x=>!!x.postal_address,SENDER_NAMES:x=>Number(x.per_site_names)>0};
 /**
