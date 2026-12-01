@@ -1,7 +1,7 @@
 {
  "schema": "linkforge-autopilot/1",
- "generated_at": "2026-12-01T13:22:03.733Z",
- "duration_s": 443,
+ "generated_at": "2026-12-01T15:24:00.426Z",
+ "duration_s": 92,
  "dry_run": false,
  "schedule": "Hourly check starts a cycle when the last one is 5+ hours old (about 4 a day); sends only in recipients' business hours",
  "capabilities": {
@@ -35,8 +35,8 @@
    "balance": {
     "provider": "verifalia",
     "free_credits": 0,
-    "reset_in": "10:38:00",
-    "checked_at": "2026-12-01T13:22:00.000Z"
+    "reset_in": "08:36:00",
+    "checked_at": "2026-12-01T15:23:59.262Z"
    },
    "catch_all_domains_skipped": 87,
    "hunter_daily_limit": 0,
@@ -220,7 +220,7 @@
    }
   },
   "asset_baselines": 3,
-  "vault_bytes": 1961342,
+  "vault_bytes": 1926686,
   "vault_format": "v2-gzip",
   "rebuild_required": false
  },
@@ -331,7 +331,7 @@
   },
   "crawl": {
    "ok": true,
-   "ms": 12074,
+   "ms": 14928,
    "result": {
     "sites": 21,
     "pages": 2809
@@ -339,7 +339,7 @@
   },
   "demand": {
    "ok": true,
-   "ms": 2,
+   "ms": 1,
    "result": {
     "gsc_pages": 0,
     "dataforseo_pages": 159
@@ -363,7 +363,7 @@
   },
   "requalify": {
    "ok": true,
-   "ms": 2,
+   "ms": 1,
    "result": {
     "checked": 0,
     "rejected": 0,
@@ -373,9 +373,9 @@
   },
   "second_look": {
    "ok": true,
-   "ms": 28471,
+   "ms": 3360,
    "result": {
-    "checked": 4,
+    "checked": 3,
     "found": 0,
     "unreachable": 0,
     "waiting": 0
@@ -383,25 +383,25 @@
   },
   "prospects": {
    "ok": true,
-   "ms": 36241,
+   "ms": 31834,
    "result": {
     "queries": 0,
     "mention_queries": 0,
     "serp_results": 0,
-    "candidates": 67,
-    "qualified": 4,
+    "candidates": 57,
+    "qualified": 8,
     "mentions": 0,
     "already_linked": 0,
-    "rejected": 63,
-    "with_email": 0,
-    "held_address": 1,
-    "contact_form": 0,
-    "broken_links": 0,
+    "rejected": 49,
+    "with_email": 4,
+    "held_address": 0,
+    "contact_form": 1,
+    "broken_links": 1,
     "rejections_expired": 0,
     "sources": {
      "neighbour": {
-      "candidates": 18,
-      "qualified": 1,
+      "candidates": 8,
+      "qualified": 0,
       "with_email": 0
      },
      "cited": {
@@ -410,37 +410,36 @@
       "with_email": 0
      },
      "deepdive": {
-      "publishers": 13,
-      "sitemaps": 29,
-      "pages_checked": 16,
-      "candidates": 9,
+      "publishers": 14,
+      "sitemaps": 22,
+      "pages_checked": 15,
+      "candidates": 8,
       "qualified": 1,
       "with_email": 0,
       "queued": 1,
       "robots_unreachable": 1,
       "robots_skipped": 0,
-      "moved": 0,
-      "urls": 7124,
-      "fetches": 59,
-      "starved": 2
+      "moved": 1,
+      "urls": 6591,
+      "fetches": 58,
+      "starved": 1
      },
      "hn": {
       "queries": 8,
-      "hits": 302,
+      "hits": 287,
       "errors": 0,
       "timeouts": 0,
-      "candidates": 53,
-      "qualified": 2,
-      "with_email": 0,
+      "candidates": 28,
+      "qualified": 7,
+      "with_email": 4,
       "filtered": {
-       "hn_post": 73,
-       "no_url": 58,
-       "platform_or_giant": 83,
-       "hn_item": 1,
-       "homepage": 14,
-       "duplicate": 9
-      },
-      "queued": 13
+       "hn_post": 53,
+       "platform_or_giant": 104,
+       "homepage": 4,
+       "duplicate": 7,
+       "no_url": 86,
+       "not_a_page": 1
+      }
      },
      "search": {
       "candidates": 0,
@@ -453,22 +452,23 @@
       "with_email": 0
      }
     },
-    "from_queue": 0,
+    "from_queue": 13,
     "linkgap_calls": 0,
     "linkgap_candidates": 0,
     "cited_candidates": 0,
     "filtered": {
-     "already_evaluated": 63,
-     "competitor": 1,
-     "forum_or_ugc": 3,
-     "zero_relevance": 21,
-     "platform_or_giant": 2,
-     "contacted_or_suppressed": 2,
+     "already_evaluated": 56,
+     "competitor": 3,
+     "forum_or_ugc": 2,
+     "zero_relevance": 33,
+     "platform_or_giant": 4,
+     "duplicate_this_run": 5,
      "gov_or_edu": 3
     },
     "neighbor_pages": 12,
-    "neighbor_candidates": 18,
-    "deferred": 13
+    "neighbor_candidates": 8,
+    "bylines": 2,
+    "deferred": 0
    }
   },
   "bing_submit": {
@@ -485,20 +485,21 @@
   },
   "replies": {
    "ok": true,
-   "ms": 21414,
+   "ms": 14789,
    "result": {
-    "scanned": 11,
-    "replies": 0,
+    "scanned": 15,
+    "replies": 1,
     "positive": 0,
     "negative": 0,
     "bounces": 0,
     "delays": 0,
-    "unmatched_optouts": 1
+    "unmatched_optouts": 1,
+    "conditional": 1
    }
   },
   "sent_check": {
    "ok": true,
-   "ms": 9801,
+   "ms": 7941,
    "result": {
     "restored": 0,
     "duplicates": 0
@@ -506,10 +507,10 @@
   },
   "screen": {
    "ok": true,
-   "ms": 3,
+   "ms": 1936,
    "result": {
-    "screened": 0,
-    "kept": 0,
+    "screened": 4,
+    "kept": 4,
     "held": 0,
     "retired": 0,
     "address_updated": 0,
@@ -519,17 +520,17 @@
   },
   "reply_drafts": {
    "ok": true,
-   "ms": 13,
+   "ms": 10,
    "result": {
     "drafted": 0,
     "sent": 0,
     "skipped": 0,
-    "owner_needed": 0
+    "owner_needed": 1
    }
   },
   "forms": {
    "ok": true,
-   "ms": 4,
+   "ms": 3,
    "result": {
     "prepared": 0,
     "expired": 0,
@@ -539,37 +540,26 @@
   },
   "outreach": {
    "ok": true,
-   "ms": 324037,
+   "ms": 758,
    "result": {
-    "followups": 4,
-    "sent": 4,
+    "followups": 0,
+    "sent": 0,
     "drafted": 0,
     "skipped": 0,
     "deferred": 0,
     "cap": 12,
-    "verification_held": 3,
-    "attempted": 8,
-    "followups_retired": 1,
-    "exchange_offered": 4,
-    "repaired": 1,
-    "cooling": 24,
+    "verification_held": 0,
     "out_of_credits": true
    },
    "writer": {
     "claude": 0,
-    "free_ai": 5,
-    "template_fallbacks": 3,
-    "ai_provider": "cloudflare",
-    "ai_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-    "fallback_reasons": {
-     "exchange_partner_missing": 1,
-     "exchange_claims_placed": 2
-    }
+    "free_ai": 0,
+    "template_fallbacks": 0
    }
   },
   "preverify": {
    "ok": true,
-   "ms": 12,
+   "ms": 13,
    "result": {
     "checked": 0,
     "verified": 0,
@@ -579,9 +569,9 @@
   },
   "link_checks": {
    "ok": true,
-   "ms": 3692,
+   "ms": 3,
    "result": {
-    "checked": 5,
+    "checked": 0,
     "won": 0,
     "lost": 0,
     "unverifiable": 0
@@ -589,7 +579,7 @@
   },
   "exchanges": {
    "ok": true,
-   "ms": 4,
+   "ms": 2,
    "result": {
     "their_link_live": 0,
     "fulfilled": 0,
@@ -624,9 +614,9 @@
  },
  "outreach": {
   "mode": "send",
-  "ready": 40,
+  "ready": 44,
   "verified_ready": 0,
-  "pending_verification": 40,
+  "pending_verification": 44,
   "holds": {
    "mailbox_unknown": 2,
    "publisher_pages_unreachable": 1,
@@ -637,11 +627,11 @@
    "prepared_today": 5,
    "expired": 0
   },
-  "sendable_now": 14,
+  "sendable_now": 18,
   "retry_later": 26,
   "held_permanent": 0,
   "held_owner": 0,
-  "to_verify": 14,
+  "to_verify": 18,
   "retired_by_reason": {
    "only_non_editorial_inbox_published": 132,
    "catch_all_domain": 43,
@@ -666,12 +656,12 @@
    },
    "cloudflare": {
     "sent": 26,
-    "replied": 2,
+    "replied": 3,
     "positive": 0,
-    "reply_rate": 0.077,
+    "reply_rate": 0.115,
     "reply_ci95": [
-     0.021,
-     0.241
+     0.04,
+     0.29
     ],
     "exposure_days": 2
    }
@@ -690,12 +680,12 @@
    },
    "ai:followup": {
     "sent": 13,
-    "replied": 2,
+    "replied": 3,
     "positive": 0,
-    "reply_rate": 0.154,
+    "reply_rate": 0.231,
     "reply_ci95": [
-     0.043,
-     0.422
+     0.082,
+     0.503
     ],
     "exposure_days": 2
    },
@@ -787,7 +777,7 @@
      0.009,
      0.236
     ],
-    "exposure_days": 20
+    "exposure_days": 21
    },
    "2026-W47": {
     "sent": 24,
@@ -809,16 +799,16 @@
      0.025,
      0.194
     ],
-    "exposure_days": 7
+    "exposure_days": 8
    },
    "2026-W49": {
     "sent": 21,
-    "replied": 1,
+    "replied": 2,
     "positive": 0,
-    "reply_rate": 0.048,
+    "reply_rate": 0.095,
     "reply_ci95": [
-     0.008,
-     0.227
+     0.027,
+     0.289
     ],
     "exposure_days": 1
    }
@@ -826,26 +816,26 @@
   "sent_today": 9,
   "drafted_today": 0,
   "cap_today": 12,
-  "next_send_at": "2026-12-01T13:22:03.717Z",
+  "next_send_at": "2026-12-01T15:24:00.415Z",
   "sending_now": false,
   "reply_health": "ok"
  },
  "funnel": {
-  "prospects_evaluated": 7715,
-  "qualified": 1069,
-  "ready": 40,
-  "broken_link_ready": 3,
-  "contact_form_only": 162,
-  "no_contact": 401,
+  "prospects_evaluated": 7764,
+  "qualified": 1077,
+  "ready": 44,
+  "broken_link_ready": 4,
+  "contact_form_only": 163,
+  "no_contact": 404,
   "contacted": 123,
-  "replied": 7,
+  "replied": 8,
   "positive": 1,
   "won": 0,
   "existing_links": 6,
   "declined": 2,
   "bounced": 5,
-  "needs_owner": 2,
-  "awaiting_reply": 4,
+  "needs_owner": 3,
+  "awaiting_reply": 5,
   "exchanges_offered": 32,
   "exchanges_accepted": 0,
   "exchanges_owed": 0,
@@ -1554,21 +1544,21 @@
   },
   {
    "date": "2026-12-01",
-   "prospects_evaluated": 7715,
-   "qualified": 1069,
-   "ready": 40,
-   "broken_link_ready": 3,
-   "contact_form_only": 162,
-   "no_contact": 401,
+   "prospects_evaluated": 7764,
+   "qualified": 1077,
+   "ready": 44,
+   "broken_link_ready": 4,
+   "contact_form_only": 163,
+   "no_contact": 404,
    "contacted": 123,
-   "replied": 7,
+   "replied": 8,
    "positive": 1,
    "won": 0,
    "existing_links": 6,
    "declined": 2,
    "bounced": 5,
-   "needs_owner": 2,
-   "awaiting_reply": 4,
+   "needs_owner": 3,
+   "awaiting_reply": 5,
    "exchanges_offered": 32,
    "exchanges_accepted": 0,
    "exchanges_owed": 0,
@@ -1579,14 +1569,14 @@
    "followups": 5,
    "sent": 9,
    "verifier_used": 25,
-   "new_with_email": 7,
-   "ready_sendable": 14,
-   "cycles": 7,
-   "in_window_cycles": 6,
+   "new_with_email": 11,
+   "ready_sendable": 18,
+   "cycles": 8,
+   "in_window_cycles": 7,
    "cap": 12,
    "sources": {
     "neighbour": {
-     "candidates": 89,
+     "candidates": 97,
      "qualified": 5,
      "with_email": 0
     },
@@ -1596,14 +1586,14 @@
      "with_email": 0
     },
     "deepdive": {
-     "candidates": 68,
-     "qualified": 12,
+     "candidates": 76,
+     "qualified": 13,
      "with_email": 1
     },
     "hn": {
-     "candidates": 249,
-     "qualified": 39,
-     "with_email": 6
+     "candidates": 277,
+     "qualified": 46,
+     "with_email": 10
     },
     "search": {
      "candidates": 0,
@@ -1616,7 +1606,7 @@
      "with_email": 0
     },
     "second_look": {
-     "candidates": 27,
+     "candidates": 30,
      "qualified": 0,
      "with_email": 0
     }
@@ -1765,9 +1755,9 @@
    },
    {
     "footprint": "neighbor",
-    "queries": 528,
+    "queries": 540,
     "ready": 10,
-    "rate": 0.021
+    "rate": 0.02
    }
   ],
   "assets": [
@@ -1777,7 +1767,7 @@
     "replied": 1,
     "positive": 1,
     "won": 0,
-    "rate": 0.168,
+    "rate": 0.175,
     "lift": 1
    },
    {
@@ -1786,7 +1776,7 @@
     "replied": 2,
     "positive": 0,
     "won": 0,
-    "rate": 0.12,
+    "rate": 0.127,
     "lift": 1
    },
    {
@@ -1795,7 +1785,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.103,
+    "rate": 0.111,
     "lift": 1
    },
    {
@@ -1804,7 +1794,16 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.103,
+    "rate": 0.111,
+    "lift": 1
+   },
+   {
+    "url": "https://affiliatemarketingforsuccess.com/affiliate-marketing/how-to-promote-affiliate-products-without-a-website/",
+    "sent": 1,
+    "replied": 1,
+    "positive": 0,
+    "won": 0,
+    "rate": 0.111,
     "lift": 1
    },
    {
@@ -1813,7 +1812,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.103,
+    "rate": 0.111,
     "lift": 1
    },
    {
@@ -1822,7 +1821,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.097,
+    "rate": 0.104,
     "lift": 1
    },
    {
@@ -1831,7 +1830,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1840,7 +1839,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1849,7 +1848,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1858,7 +1857,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1867,7 +1866,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1876,7 +1875,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1885,7 +1884,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1894,7 +1893,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1903,7 +1902,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1912,7 +1911,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1921,7 +1920,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1930,7 +1929,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1939,7 +1938,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1948,7 +1947,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1957,7 +1956,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1966,7 +1965,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1975,7 +1974,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1984,7 +1983,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -1993,7 +1992,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2002,7 +2001,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2011,7 +2010,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2020,7 +2019,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2029,7 +2028,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2038,7 +2037,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2047,7 +2046,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2056,7 +2055,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2065,7 +2064,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2074,7 +2073,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2083,7 +2082,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2092,7 +2091,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2101,16 +2100,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
-    "lift": 1
-   },
-   {
-    "url": "https://affiliatemarketingforsuccess.com/affiliate-marketing/how-to-promote-affiliate-products-without-a-website/",
-    "sent": 1,
-    "replied": 0,
-    "positive": 0,
-    "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2119,7 +2109,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2128,7 +2118,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2137,7 +2127,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2146,7 +2136,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2155,7 +2145,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2164,7 +2154,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2173,7 +2163,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2182,7 +2172,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2191,7 +2181,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2200,7 +2190,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2209,7 +2199,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2218,7 +2208,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2227,7 +2217,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2236,7 +2226,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -2245,7 +2235,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2254,7 +2244,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2263,7 +2253,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2272,7 +2262,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2281,7 +2271,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2290,7 +2280,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2299,7 +2289,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2308,7 +2298,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2317,7 +2307,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2326,7 +2316,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2335,7 +2325,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2344,7 +2334,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2353,7 +2343,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2362,7 +2352,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2371,7 +2361,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2380,7 +2370,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2389,7 +2379,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2398,7 +2388,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -2407,7 +2397,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.067,
+    "rate": 0.074,
     "lift": 1
    },
    {
@@ -2416,7 +2406,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.067,
+    "rate": 0.074,
     "lift": 1
    },
    {
@@ -2425,7 +2415,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.067,
+    "rate": 0.074,
     "lift": 1
    },
    {
@@ -2434,7 +2424,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.067,
+    "rate": 0.074,
     "lift": 1
    },
    {
@@ -2443,7 +2433,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.067,
+    "rate": 0.074,
     "lift": 1
    },
    {
@@ -2452,7 +2442,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.067,
+    "rate": 0.074,
     "lift": 1
    },
    {
@@ -2461,7 +2451,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.067,
+    "rate": 0.074,
     "lift": 1
    },
    {
@@ -2470,7 +2460,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.072,
     "lift": 1
    },
    {
@@ -2479,12 +2469,12 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.065,
+    "rate": 0.072,
     "lift": 1
    }
   ],
   "asset_prior": {
-   "pooled_rate": 0.0732,
+   "pooled_rate": 0.0813,
    "strength": 30,
    "min_sends": 10
   }
@@ -2869,7 +2859,7 @@
    "demand": null,
    "metrics": null,
    "internal_inlinks": 300,
-   "words": 1866,
+   "words": 1867,
    "interactive": true,
    "modified": "2026-11-28T08:07:19+00:00",
    "reasons": [
@@ -3501,7 +3491,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 1,
+   "prospects": 5,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -3528,7 +3518,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 2,
+   "prospects": 4,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -3946,34 +3936,6 @@
    "promoting": false
   },
   {
-   "site": "frenchyfab.com",
-   "url": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
-   "title": "Best Brushes for French Bulldogs: Shiny Coats",
-   "h1": "Best Brushes for French Bulldogs: Shiny Coats",
-   "description": "Brushes for French Bulldogs a hassle? Discover essential grooming tools for a healthy coat. Proven solution for shedding! See how today!",
-   "type": "general_article",
-   "promotion": 54,
-   "linkability": 78,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 2,
-   "words": 4188,
-   "interactive": true,
-   "modified": "2026-11-28T08:03:13+00:00",
-   "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (4,188 words)",
-    "20 data tables",
-    "Recently updated",
-    "Under-linked internally (2 inbound)"
-   ],
-   "pitchable": false,
-   "not_pitched_because": "review, comparison or sales page",
-   "prospects": 2,
-   "internal_link_suggestions": 5,
-   "promoting": false
-  },
-  {
    "site": "gearuptofit.com",
    "url": "https://gearuptofit.com/nutrition/how-to-control-emotional-eating-and-stop-cravings/",
    "title": "Self-Help Hacks to Conquer Emotional Eating & Stop Cravings | GearUpToFit",
@@ -4026,6 +3988,33 @@
    "prospects": 0,
    "internal_link_suggestions": 0,
    "promoting": false
+  },
+  {
+   "site": "frenchyfab.com",
+   "url": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "h1": "French Bulldog Care Guide: Daily Health, Feeding, Grooming, Training, Safety, and Comfort",
+   "description": "French Bulldog care guide covering daily routines, feeding, grooming, training, heat safety, breathing red flags, and when to call your vet.",
+   "type": "practical_guide",
+   "promotion": 53,
+   "linkability": 73,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 19,
+   "words": 3391,
+   "interactive": false,
+   "modified": "2026-11-28T08:03:59+00:00",
+   "reasons": [
+    "In-depth (3,391 words)",
+    "8 data tables",
+    "Recently updated",
+    "Flagship asset"
+   ],
+   "flagship": true,
+   "pitchable": true,
+   "prospects": 6,
+   "internal_link_suggestions": 5,
+   "promoting": true
   },
   {
    "site": "signalroom.store",
@@ -4155,7 +4144,7 @@
    "linkability": 82,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 3,
+   "internal_inlinks": 4,
    "words": 3562,
    "interactive": false,
    "modified": "2026-11-30T23:00:20+00:00",
@@ -4785,7 +4774,7 @@
     "Recently updated"
    ],
    "pitchable": true,
-   "prospects": 18,
+   "prospects": 19,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -5099,8 +5088,8 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/review/best-running-shoes/",
-   "from_title": "Best Running Shoes 2026: Fit-First Picks by Runner Type and Budget | GearUpToFit",
+   "from": "https://gearuptofit.com/running/how-should-trail-running-shoes-fit/",
+   "from_title": "Trail Running Shoe Fit Tips for Comfort and Performance | GearUpToFit",
    "to": "https://gearuptofit.com/shoe-finder/methodology/",
    "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
    "anchor": "running shoes",
@@ -5109,8 +5098,18 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/running/how-should-trail-running-shoes-fit/",
-   "from_title": "Trail Running Shoe Fit Tips for Comfort and Performance | GearUpToFit",
+   "from": "https://gearuptofit.com/running/best-running-shoes-outdoor-workouts/",
+   "from_title": "Top Outdoor Running Shoes 2025: Expert Guide & Best Picks | GearUpToFit",
+   "to": "https://gearuptofit.com/shoe-finder/methodology/",
+   "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
+   "anchor": "running shoes",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "gearuptofit.com",
+   "from": "https://gearuptofit.com/review/best-running-shoes/",
+   "from_title": "Best Running Shoes 2026: Fit-First Picks by Runner Type and Budget | GearUpToFit",
    "to": "https://gearuptofit.com/shoe-finder/methodology/",
    "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
    "anchor": "running shoes",
@@ -5131,16 +5130,6 @@
    "site": "gearuptofit.com",
    "from": "https://gearuptofit.com/running/how-to-choose-the-right-running-shoes/",
    "from_title": "How to Choose Running Shoes: 6-Step Fit & Gait Guide (2026) | GearUpToFit",
-   "to": "https://gearuptofit.com/shoe-finder/methodology/",
-   "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
-   "anchor": "running shoes",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/review/best-running-shoes-for-ball-of-foot-pain/",
-   "from_title": "7 Best Running Shoes for Ball of Foot Pain (2026 Reviews) - Gear Up to Fit",
    "to": "https://gearuptofit.com/shoe-finder/methodology/",
    "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
    "anchor": "running shoes",
@@ -5649,53 +5638,53 @@
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "from_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
-   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
-   "anchor": "french bulldogs",
-   "relevance": 4,
-   "from_strength": 54
+   "from": "https://frenchyfab.com/care-plan-quiz/",
+   "from_title": "French Bulldog Care Plan Quiz: Get a Personalized Daily Routine",
+   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "anchor": "french bulldog",
+   "relevance": 7,
+   "from_strength": 37
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-mixes-guide/",
-   "from_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
-   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
-   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
-   "anchor": "french bulldogs",
-   "relevance": 4,
-   "from_strength": 42
+   "from": "https://frenchyfab.com/senior-french-bulldog-care-guide/",
+   "from_title": "Senior French Bulldog Care: Health, Diet, and Happiness Tips",
+   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "anchor": "french bulldog",
+   "relevance": 7,
+   "from_strength": 0
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
-   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
-   "anchor": "french bulldogs",
-   "relevance": 4,
-   "from_strength": 41
+   "from": "https://frenchyfab.com/preventing-joint-issues-in-french-bulldogs/",
+   "from_title": "French Bulldog Joint Health: Mobility Signs, Weight",
+   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "anchor": "french bulldog",
+   "relevance": 7,
+   "from_strength": 0
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
-   "from_title": "French Bulldog Socialization Training: A Practical Plan",
-   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
-   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
-   "anchor": "french bulldogs",
-   "relevance": 4,
-   "from_strength": 40
+   "from": "https://frenchyfab.com/creating-safe-environment-french-bulldog/",
+   "from_title": "Creating A Safe Environment For Your French Bulldog",
+   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "anchor": "french bulldog",
+   "relevance": 7,
+   "from_strength": 0
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-healthy-treats-guide/",
-   "from_title": "Healthy Treats for French Bulldogs: Calories and Safe Picks",
-   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
-   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
-   "anchor": "french bulldogs",
-   "relevance": 4,
-   "from_strength": 38
+   "from": "https://frenchyfab.com/french-bulldog-care-plan/",
+   "from_title": "French Bulldog Care Plan: Daily Routine & Checklist",
+   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "anchor": "french bulldog",
+   "relevance": 7,
+   "from_strength": 0
   },
   {
    "site": "gearuptogrow.com",
@@ -6549,16 +6538,6 @@
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/exploring-compatibility-with-life-path-number-33/",
-   "from_title": "Life Path 33 Compatibility: Who Master Teachers Should Love",
-   "to": "https://mysticaldigits.com/numerology-love-meter-calculator/",
-   "to_title": "Numerology Love Meter Calculator [2026] | Mystical Digits",
-   "anchor": "numerology love",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/astrology-and-love-compatibility/",
    "from_title": "Astrology Love Compatibility: A 2026 Guide to Cosmic Connections",
    "to": "https://mysticaldigits.com/numerology-love-meter-calculator/",
@@ -6581,6 +6560,16 @@
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/how-to-use-numerology-to-enhance-your-relationships/",
    "from_title": "Numerology for Love: Decode Compatibility & Deepen Bonds [2026]",
+   "to": "https://mysticaldigits.com/numerology-love-meter-calculator/",
+   "to_title": "Numerology Love Meter Calculator [2026] | Mystical Digits",
+   "anchor": "numerology love",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/exploring-compatibility-with-life-path-number-33/",
+   "from_title": "Life Path 33 Compatibility: Who Master Teachers Should Love",
    "to": "https://mysticaldigits.com/numerology-love-meter-calculator/",
    "to_title": "Numerology Love Meter Calculator [2026] | Mystical Digits",
    "anchor": "numerology love",
@@ -6646,56 +6635,6 @@
    "anchor": "rid mice attic",
    "relevance": 3,
    "from_strength": 0
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "from_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
-   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
-   "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 54
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
-   "from_title": "Best Brushes for French Bulldogs: Shiny Coats",
-   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
-   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
-   "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 54
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
-   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
-   "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 41
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
-   "from_title": "French Bulldog Characteristics: Traits, Care and Health",
-   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
-   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
-   "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 41
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
-   "from_title": "French Bulldog Socialization Training: A Practical Plan",
-   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
-   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
-   "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 40
   },
   {
    "site": "openclaw-skillshub.com",
@@ -6798,94 +6737,144 @@
    "from_strength": 0
   },
   {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "from_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "to": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
-   "to_title": "French Bulldog Characteristics: Traits, Care and Health",
-   "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 54
+   "site": "tenderatlas.shop",
+   "from": "https://tenderatlas.shop/tenders/ted/832677-2026",
+   "from_title": "France – Electronic, electromechanical and… · 832677-2026 | TenderAtlas",
+   "to": "https://tenderatlas.shop/tenders/fr/26-115661",
+   "to_title": "Fourniture d'équipement, d'identification des documents… · 26-115661 | TenderAtlas",
+   "anchor": "fourniture quipement identification",
+   "relevance": 3,
+   "from_strength": 0
+  },
+  {
+   "site": "tenderatlas.shop",
+   "from": "https://tenderatlas.shop/tenders/fr/26-115616",
+   "from_title": "Fourniture de papier pour le Département de l'Indre · 26-115616 | TenderAtlas",
+   "to": "https://tenderatlas.shop/tenders/fr/26-115661",
+   "to_title": "Fourniture d'équipement, d'identification des documents… · 26-115661 | TenderAtlas",
+   "anchor": "fourniture quipement identification",
+   "relevance": 3,
+   "from_strength": 0
+  },
+  {
+   "site": "tenderatlas.shop",
+   "from": "https://tenderatlas.shop/tenders/fr/26-115667",
+   "from_title": "Fourniture et livraison d'un tracteur neuf pour le… · 26-115667 | TenderAtlas",
+   "to": "https://tenderatlas.shop/tenders/fr/26-115661",
+   "to_title": "Fourniture d'équipement, d'identification des documents… · 26-115661 | TenderAtlas",
+   "anchor": "fourniture quipement identification",
+   "relevance": 3,
+   "from_strength": 0
+  },
+  {
+   "site": "tenderatlas.shop",
+   "from": "https://tenderatlas.shop/tenders/fr/26-115704",
+   "from_title": "MAINTENANCE POLARIS · 26-115704 | TenderAtlas",
+   "to": "https://tenderatlas.shop/tenders/fr/26-115661",
+   "to_title": "Fourniture d'équipement, d'identification des documents… · 26-115661 | TenderAtlas",
+   "anchor": "fourniture quipement identification",
+   "relevance": 3,
+   "from_strength": 0
+  },
+  {
+   "site": "tenderatlas.shop",
+   "from": "https://tenderatlas.shop/tenders/fr/26-115791",
+   "from_title": "26C0124 : Fourniture et livraison de boissons non… · 26-115791 | TenderAtlas",
+   "to": "https://tenderatlas.shop/tenders/fr/26-115661",
+   "to_title": "Fourniture d'équipement, d'identification des documents… · 26-115661 | TenderAtlas",
+   "anchor": "fourniture quipement identification",
+   "relevance": 3,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/explore-the-characteristics-of-birth-number-8-personality/",
+   "from_title": "Birth Number 8 Personality: Traits, Strengths & Challenges",
+   "to": "https://mysticaldigits.com/revealing-birth-number-6-personality/",
+   "to_title": "Birth Number 6 Personality: 2026 Guide & Insights | Mystical Digits",
+   "anchor": "birth number",
+   "relevance": 7,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/understanding-birth-number-5-personality/",
+   "from_title": "Birth Number 5 Personality: Traits, Strengths & Challenges",
+   "to": "https://mysticaldigits.com/revealing-birth-number-6-personality/",
+   "to_title": "Birth Number 6 Personality: 2026 Guide & Insights | Mystical Digits",
+   "anchor": "birth number",
+   "relevance": 7,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/revealing-the-birth-number-3-personality/",
+   "from_title": "Birth Number 3 Personality: Traits, Love & Career in 2026",
+   "to": "https://mysticaldigits.com/revealing-birth-number-6-personality/",
+   "to_title": "Birth Number 6 Personality: 2026 Guide & Insights | Mystical Digits",
+   "anchor": "birth number",
+   "relevance": 7,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/the-essence-and-significance-of-numerology-number-four-revealed/",
+   "from_title": "Numerology Number 4 in 2026: The Blueprint for Structure, Income &…",
+   "to": "https://mysticaldigits.com/revealing-birth-number-6-personality/",
+   "to_title": "Birth Number 6 Personality: 2026 Guide & Insights | Mystical Digits",
+   "anchor": "birth number",
+   "relevance": 6,
+   "from_strength": 0
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/birth-number-4-and-destiny-number-4-a-perfect-match/",
+   "from_title": "Birth Number 4 & Destiny Number 4: 2026 Guide | Mystical Digits",
+   "to": "https://mysticaldigits.com/revealing-birth-number-6-personality/",
+   "to_title": "Birth Number 6 Personality: 2026 Guide & Insights | Mystical Digits",
+   "anchor": "birth number",
+   "relevance": 5,
+   "from_strength": 0
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
-   "from_title": "Best Brushes for French Bulldogs: Shiny Coats",
-   "to": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
-   "to_title": "French Bulldog Characteristics: Traits, Care and Health",
+   "from": "https://frenchyfab.com/french-bulldog-puppy-care/",
+   "from_title": "French Bulldog Puppy Care: Week-by-Week First-Year Guide",
+   "to": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
+   "to_title": "French Bulldog Socialization Training: A Practical Plan",
    "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 54
+   "relevance": 6,
+   "from_strength": 37
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-mixes-guide/",
-   "from_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
-   "to": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
-   "to_title": "French Bulldog Characteristics: Traits, Care and Health",
+   "from": "https://frenchyfab.com/french-bulldog-puppy-bond-guide/",
+   "from_title": "How to Bond With Your French Bulldog Puppy Faster",
+   "to": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
+   "to_title": "French Bulldog Socialization Training: A Practical Plan",
    "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 42
+   "relevance": 6,
+   "from_strength": 0
   },
   {
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/french-bulldog-care-guide/",
    "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "to": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
-   "to_title": "French Bulldog Characteristics: Traits, Care and Health",
+   "to": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
+   "to_title": "French Bulldog Socialization Training: A Practical Plan",
    "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 41
+   "relevance": 5,
+   "from_strength": 53
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
-   "from_title": "French Bulldog Socialization Training: A Practical Plan",
-   "to": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
-   "to_title": "French Bulldog Characteristics: Traits, Care and Health",
+   "from": "https://frenchyfab.com/french-bulldog-names-2025-guide/",
+   "from_title": "174 French Bulldog Names: Practical Naming Framework",
+   "to": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
+   "to_title": "French Bulldog Socialization Training: A Practical Plan",
    "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 40
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/care-plan-quiz/",
-   "from_title": "French Bulldog Care Plan Quiz: Get a Personalized Daily Routine",
-   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "anchor": "french bulldog",
-   "relevance": 7,
-   "from_strength": 37
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/senior-french-bulldog-care-guide/",
-   "from_title": "Senior French Bulldog Care: Health, Diet, and Happiness Tips",
-   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "anchor": "french bulldog",
-   "relevance": 7,
-   "from_strength": 0
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/preventing-joint-issues-in-french-bulldogs/",
-   "from_title": "French Bulldog Joint Health: Mobility Signs, Weight",
-   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "anchor": "french bulldog",
-   "relevance": 7,
-   "from_strength": 0
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/creating-safe-environment-french-bulldog/",
-   "from_title": "Creating A Safe Environment For Your French Bulldog",
-   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "anchor": "french bulldog",
-   "relevance": 7,
-   "from_strength": 0
+   "relevance": 5,
+   "from_strength": 39
   }
  ],
  "indexation": {
@@ -7879,7 +7868,7 @@
  "bing": null,
  "tuning": {
   "max_queries": 8,
-  "updated_at": "2026-12-01T13:16:04.522Z"
+  "updated_at": "2026-12-01T15:23:33.660Z"
  },
  "wins": [
   {
@@ -7950,53 +7939,51 @@
   }
  ],
  "log": [
-  "13:14:45 connection dataforseo: connected",
-  "13:14:45 connection gmail: connected",
-  "13:14:46 crawl gearuptofit.com: 300/525 urls, fetched 1, 304 0, reused 299",
-  "13:14:47 crawl plantastichaven.com: 155/155 urls, fetched 1, 304 0, reused 154",
-  "13:14:49 crawl gearuptogrow.com: 103/103 urls, fetched 5, 304 0, reused 98",
-  "13:14:51 crawl frenchyfab.com: 153/153 urls, fetched 8, 304 0, reused 145",
-  "13:14:51 crawl mysticaldigits.com: 300/468 urls, fetched 2, 304 0, reused 298",
-  "13:14:52 crawl openclaw-skillshub.com: 97/97 urls, fetched 0, 304 0, reused 97",
-  "13:14:53 crawl imagealchemy.app: 28/28 urls, fetched 0, 304 0, reused 28",
-  "13:14:53 crawl tenderatlas.shop: 300/5469 urls, fetched 0, 304 0, reused 300",
-  "13:14:54 crawl signalroom.store: 142/142 urls, fetched 0, 304 0, reused 142",
-  "13:14:54 crawl stainsolver.shop: 67/67 urls, fetched 0, 304 0, reused 67",
-  "13:14:55 crawl borderwise.online: 300/574 urls, fetched 0, 304 0, reused 300",
-  "13:14:56 crawl checkthetag.shop: 125/125 urls, fetched 0, 304 0, reused 125",
-  "13:14:56 crawl efficientgptprompts.com: 300/487 urls, fetched 10, 304 0, reused 290",
-  "13:14:56 crawl micegoneguide.com: 41/41 urls, fetched 0, 304 0, reused 41",
-  "13:14:56 crawl stopthat.shop: 84/84 urls, fetched 0, 304 0, reused 84",
-  "13:14:56 crawl solarpayback.shop: 44/44 urls, fetched 0, 304 0, reused 44",
-  "13:14:56 crawl buyonce.site: 27/27 urls, fetched 0, 304 0, reused 27",
-  "13:14:57 crawl cabinvolt.shop: 48/48 urls, fetched 0, 304 0, reused 48",
-  "13:14:57 crawl bordercover.shop: 71/71 urls, fetched 0, 304 0, reused 71",
-  "13:14:57 crawl fixorrefund.shop: 11/11 urls, fetched 0, 304 0, reused 11",
-  "13:14:57 crawl affiliatemarketingforsuccess.com: 113/113 urls, fetched 2, 304 0, reused 111",
-  "13:14:57 - index_monitor: skipped (Search Console not connected (GSC_SERVICE_ACCOUNT_JSON))",
-  "13:14:57 - search_performance: skipped (Search Console not connected)",
-  "13:14:59 pitch policy: 95 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
-  "13:14:59 indexation: 1 sitemap URLs cannot be indexed, 1 need a look, 123 are thin (125 in all)",
-  "13:15:28 second look: 4 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
-  "13:15:34 link neighbourhood (free): 12 qualified pages mined, 18 recommended sites to evaluate",
-  "13:16:04 publisher deep-dive (free): 13 publishers already evaluated, 29 sitemaps read, 7124 URLs scored, 9 pages to evaluate; 16 pages checked, 1 qualified, 0 with a usable email",
-  "13:16:04 hacker news (free): 8 searches, 302 stories, 53 candidates, 2 qualified, 0 with a usable email",
-  "13:16:04 prospects: 0 from the saved queue, 13 saved for next run; 0 competitor link-gap pulls (0 candidates); 0 from our own citations; 18 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 67 candidates, 4 qualified (0 unlinked mentions), 0 with a usable email, 1 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
-  "13:16:04 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
-  "13:16:04 self-tuning: next cycle runs up to 8 searches",
-  "13:16:04 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
-  "13:16:26 replies: 11 scanned, 0 replies, 0 failures, 0 delays; ok; 1 opt-outs not matched to a prospect (sender suppressed)",
-  "13:16:35 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
-  "13:16:35 queue screening (free, nothing sent): 0 checked, 0 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
-  "13:16:35 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
-  "13:16:35 forms: 0 contact-form messages prepared for you to paste (never submitted automatically)",
-  "13:19:10 pitch writer: template used (exchange_partner_missing: cloudflare @cf/meta/llama-3.3-70b-instruct-fp8-fast)",
-  "13:20:28 pitch writer: template used (exchange_claims_placed: cloudflare @cf/meta/llama-3.3-70b-instruct-fp8-fast)",
-  "13:22:00 outreach: 4 sent, 4 follow-ups, 0 drafts, 3 held for verification, 1 follow-ups retired (address no longer verifiable), 4 with a return-link offer",
-  "13:22:00 pitch writer: 5 written by AI (cloudflare: @cf/meta/llama-3.3-70b-instruct-fp8-fast), 3 from the template (exchange_partner_missing x1, exchange_claims_placed x2)",
-  "13:22:00 pre-verify (nothing sent): 0 top inboxes checked, 0 verified, 0 held",
-  "13:22:03 link checks: 5 pages, 0 new links won, 0 lost",
-  "13:22:03 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined"
+  "15:22:41 connection dataforseo: connected",
+  "15:22:41 connection gmail: connected",
+  "15:22:44 crawl gearuptofit.com: 300/525 urls, fetched 18, 304 0, reused 282",
+  "15:22:46 crawl gearuptogrow.com: 103/103 urls, fetched 36, 304 0, reused 67",
+  "15:22:48 crawl plantastichaven.com: 155/155 urls, fetched 86, 304 0, reused 69",
+  "15:22:49 crawl micegoneguide.com: 41/41 urls, fetched 0, 304 0, reused 41",
+  "15:22:51 crawl frenchyfab.com: 153/153 urls, fetched 50, 304 0, reused 103",
+  "15:22:51 crawl openclaw-skillshub.com: 97/97 urls, fetched 0, 304 0, reused 97",
+  "15:22:53 crawl imagealchemy.app: 28/28 urls, fetched 0, 304 0, reused 28",
+  "15:22:53 crawl mysticaldigits.com: 300/468 urls, fetched 39, 304 0, reused 261",
+  "15:22:53 crawl affiliatemarketingforsuccess.com: 113/113 urls, fetched 9, 304 0, reused 104",
+  "15:22:54 crawl signalroom.store: 142/142 urls, fetched 0, 304 0, reused 142",
+  "15:22:54 crawl tenderatlas.shop: 300/5469 urls, fetched 0, 304 0, reused 300",
+  "15:22:54 crawl stainsolver.shop: 67/67 urls, fetched 0, 304 0, reused 67",
+  "15:22:54 crawl borderwise.online: 300/574 urls, fetched 0, 304 0, reused 300",
+  "15:22:55 crawl solarpayback.shop: 44/44 urls, fetched 0, 304 0, reused 44",
+  "15:22:55 crawl checkthetag.shop: 125/125 urls, fetched 0, 304 0, reused 125",
+  "15:22:55 crawl efficientgptprompts.com: 300/487 urls, fetched 42, 304 0, reused 258",
+  "15:22:55 crawl cabinvolt.shop: 48/48 urls, fetched 0, 304 0, reused 48",
+  "15:22:55 crawl stopthat.shop: 84/84 urls, fetched 0, 304 0, reused 84",
+  "15:22:55 crawl buyonce.site: 27/27 urls, fetched 0, 304 0, reused 27",
+  "15:22:56 crawl bordercover.shop: 71/71 urls, fetched 0, 304 0, reused 71",
+  "15:22:56 crawl fixorrefund.shop: 11/11 urls, fetched 0, 304 0, reused 11",
+  "15:22:56 - index_monitor: skipped (Search Console not connected (GSC_SERVICE_ACCOUNT_JSON))",
+  "15:22:56 - search_performance: skipped (Search Console not connected)",
+  "15:22:58 pitch policy: 95 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
+  "15:22:58 indexation: 1 sitemap URLs cannot be indexed, 1 need a look, 123 are thin (125 in all)",
+  "15:23:01 second look: 3 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
+  "15:23:05 link neighbourhood (free): 12 qualified pages mined, 8 recommended sites to evaluate",
+  "15:23:33 publisher deep-dive (free): 14 publishers already evaluated, 22 sitemaps read, 6591 URLs scored, 8 pages to evaluate; 15 pages checked, 1 qualified, 0 with a usable email",
+  "15:23:33 hacker news (free): 8 searches, 287 stories, 28 candidates, 7 qualified, 4 with a usable email",
+  "15:23:33 prospects: 13 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 0 from our own citations; 8 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 57 candidates, 8 qualified (0 unlinked mentions), 4 with a usable email, 0 with only an address the send rules hold, 1 with a dead link we can replace, 0 already linking; 0 old rejections expired",
+  "15:23:33 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
+  "15:23:33 self-tuning: next cycle runs up to 8 searches",
+  "15:23:33 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
+  "15:23:48 replies: 15 scanned, 1 replies, 0 failures, 0 delays; ok; 1 opt-outs not matched to a prospect (sender suppressed)",
+  "15:23:56 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
+  "15:23:58 queue screening (free, nothing sent): 4 checked, 4 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
+  "15:23:58 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 1 need your decision, 0 skipped",
+  "15:23:58 forms: 0 contact-form messages prepared for you to paste (never submitted automatically)",
+  "15:23:59 outreach: 0 sent, 0 follow-ups, 0 drafts, 0 held for verification",
+  "15:23:59 pre-verify (nothing sent): 0 top inboxes checked, 0 verified, 0 held",
+  "15:24:00 link checks: 0 pages, 0 new links won, 0 lost",
+  "15:24:00 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined",
+  "15:24:00 vault: 127 rejected prospects older than 7 days removed (their domains stay deduplicated)"
  ],
  "exchanges": {
   "by_partner_site_count": 10,
@@ -8005,7 +7992,7 @@
  "paused_sites": [],
  "sources7d": {
   "neighbour": {
-   "candidates": 89,
+   "candidates": 97,
    "qualified": 5,
    "with_email": 0
   },
@@ -8015,14 +8002,14 @@
    "with_email": 0
   },
   "deepdive": {
-   "candidates": 68,
-   "qualified": 12,
+   "candidates": 76,
+   "qualified": 13,
    "with_email": 1
   },
   "hn": {
-   "candidates": 249,
-   "qualified": 39,
-   "with_email": 6
+   "candidates": 277,
+   "qualified": 46,
+   "with_email": 10
   },
   "search": {
    "candidates": 0,
@@ -8035,7 +8022,7 @@
    "with_email": 0
   },
   "second_look": {
-   "candidates": 27,
+   "candidates": 30,
    "qualified": 0,
    "with_email": 0
   }
@@ -8044,7 +8031,7 @@
   {
    "level": "action",
    "code": "owner_decision_pending",
-   "message": "2 publisher replies are waiting for your decision; the oldest has waited 3 days. Autopilot never answers these or agrees to terms by itself.",
+   "message": "3 publisher replies are waiting for your decision; the oldest has waited 3 days. Autopilot never answers these or agrees to terms by itself.",
    "fix": "Read the thread in Gmail, or in the dashboard's Prospects tab (unlock the vault; \"Needs your answer\" rows sort first, with what each one asks for), and answer it yourself in the same thread. A fee needs your explicit approval; a link swap or guest post is your call."
   },
   {
@@ -8056,7 +8043,7 @@
   {
    "level": "warn",
    "code": "prospect_inflow_low",
-   "message": "Only 14 queued inboxes are left to verify, under 2 days of verification credits (25 a day).",
+   "message": "Only 18 queued inboxes are left to verify, under 2 days of verification credits (25 a day).",
    "fix": "Free sources (the link neighbourhood and second-look checks) keep running by themselves. More inflow needs your decision on funding discovery: a DataForSEO top-up within the existing caps, or a Brave Search key."
   },
   {
@@ -8087,6 +8074,6 @@
  "watchdog": {
   "quiet": false,
   "vault_open": true,
-  "send_attempted": true
+  "send_attempted": false
  }
 }
