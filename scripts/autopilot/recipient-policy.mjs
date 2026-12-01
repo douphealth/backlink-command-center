@@ -2,11 +2,19 @@
 import {createHash} from 'node:crypto';
 import {Resolver} from 'node:dns/promises';
 import {stripComments,blocks,replaceBlocks} from './html-blocks.mjs';
-import {dropTags} from './util.mjs';
+import {dropTags,spellOut,hasSpelled,SPELLED_PROSE} from './util.mjs';
 // v2 (Nov 2026): the gate reads what discovery reads (Cloudflare-protected links, schema.org email, contact.html/contactus/
 // our-team/meet-the-team/masthead pages) and takes an address's context from the page text a reader sees. Bumping it
 // re-screens retired prospects for free and makes older mailbox proofs re-verify under the current rules.
 export const POLICY_VERSION=2;
+/**
+ * The address parser's own version (screen_v on a prospect): bumped when the parser reads more published addresses without any
+ * rule changing, so retired prospects are re-screened for free (outreach.mjs screenQueue) while live mailbox proofs, which carry
+ * POLICY_VERSION, stay valid and no verification credit is spent again. Always >= POLICY_VERSION.
+ * v3 (Dec 2026): contact pages named /contacts/, /contact-form/, /contact-page/, /contact-info/, /say-hello/, and addresses
+ * written out as "name (at) site (dot) com" ([at], {at}) on the publisher's own host.
+ */
+export const PARSER_VERSION=3;
 const DAY=86400000;
 const HREF=/href=["']([^"']+)["']/gi;
 // Addresses in publisher text, exactly as /[local]+@[a-z0-9.-]+\.[a-z]{2,63}/gi finds them, in linear time. That regex retried
@@ -56,7 +64,7 @@ const denied=t=>DENIED.test(String(t||'').replace(/[\u2018\u2019]|&rsquo;|&lsquo
 // contact/about page, only when no editorial or named-author address exists, and only after a
 // Deliverable mailbox check (catch-all never). Sales/support/privacy etc. stay excluded via BAD_LOCAL.
 /** The publisher's own contact/about pages, including the names indie blogs use (/contact-me, /about-me, /work-with-me). */
-export const CONTACT_PAGE=/\/(?:contact(?:[-_]?us|-me)?|about(?:[-_]?us|-me)?|work-with-me|get-in-touch|editorial(?:-team)?|editors|team|our-team|meet-the-team|the-team|masthead|write-for-us|contribute)(?:\.(?:html?|php|aspx?))?(?:\/|$)/i;
+export const CONTACT_PAGE=/\/(?:contact(?:s|[-_]?(?:us|me|form|page|info))?|about(?:[-_]?us|-me)?|work-with-me|get-in-touch|say-hello|editorial(?:-team)?|editors|team|our-team|meet-the-team|the-team|masthead|write-for-us|contribute)(?:\.(?:html?|php|aspx?))?(?:\/|$)/i;
 /**
  * What kind of first-party page a URL is, for the address rules. One definition for the send gate and contact discovery:
  * 'author' (an author's own profile page), 'contact' (contact, about, team and masthead pages) or 'page' (anything else).
@@ -65,7 +73,7 @@ export function pageKind(url){
   let path='';try{path=new URL(url).pathname}catch{return 'page'}
   return /\/(?:author|authors|writers?|contributors?)\/[^/]+/i.test(path)?'author':CONTACT_PAGE.test(path)?'contact':'page';
 }
-const GENERIC_INBOX=/^(?:hello|hi|contact|info|team|mail|office|enquiries|enquiry|inquiries)$/;
+export const GENERIC_INBOX=/^(?:hello|hi|contact|info|team|mail|office|enquiries|enquiry|inquiries)$/;
 const FREEMAIL=/^(?:gmail|outlook|hotmail|yahoo|protonmail|proton|icloud)\.(?:com|me)$/;
 const decode=s=>String(s||'').replace(/&#x([0-9a-f]+);/gi,(_,v)=>String.fromCodePoint(Math.min(0x10ffff,parseInt(v,16))))
  .replace(/&#([0-9]+);/g,(_,v)=>String.fromCodePoint(Math.min(0x10ffff,Number(v))))
@@ -135,15 +143,21 @@ export function extractEditorialCandidates(html,url,{domain,author='',source='pa
   let marked=replaceBlocks(cleanPublisherHtml(html).replace(/\u0001/g,' '),{names:['a'],attr:CF_LINK},b=>{const e=decodeCloudflare(capture(CF_LINK,b.attrs)?.[1]);return e?mark(e,'cloudflare_published',e):' '});
   marked=replaceBlocks(marked,{attr:CF_DATA},b=>{const e=decodeCloudflare(capture(CF_DATA,b.attrs)?.[1]);return e?mark(e,'cloudflare_published',e):' '});
   marked=replaceBlocks(marked,{names:['a'],attr:MAILTO},b=>{let e;try{e=decodeURIComponent(decode(capture(MAILTO,b.attrs)[1]).split('?')[0])}catch{return ' '}return mark(e,'mailto',b.inner)});
-  const text=plain(marked).replace(/\s*\[at\]\s*/gi,'@').replace(/\s*\[dot\]\s*/gi,'.');
+  const text=plain(marked);
   // A contact, about, team or write-for-us page that asks not to be pitched anywhere on it: no address from that page is used.
   if(source==='contact'&&denied(text.replace(/\u0001\d+\u0001/g,' ')))return [];
   const shown=s=>s.replace(/\u0001(\d+)\u0001/g,(_,n)=>marks[n]?.e||' ');
   for(const m of text.matchAll(/\u0001(\d+)\u0001/g)){const k=marks[m[1]];if(k)add(k.e,shown(text.slice(Math.max(0,m.index-180),m.index+m[0].length+180)),k.method)}
   // A protected address whose element could not be delimited (broken markup) is still read, with the text around it as context.
   for(const m of marked.matchAll(/data-cfemail\s*=\s*["']([0-9a-f]+)["']/gi)){const e=decodeCloudflare(m[1]);if(e)add(e,plain(marked.slice(Math.max(0,m.index-600),m.index+600)).replace(/\u0001\d+\u0001/g,' '),'cloudflare_published')}
-  const visible=text.replace(/\u0001\d+\u0001/g,' ');
-  for(const m of VISIBLE_EMAIL(visible))add(m[0],visible.slice(Math.max(0,m.index-180),m.index+m[0].length+180),'visible_text');
+  const visible=text.replace(/\u0001\d+\u0001/g,' '),literal=new Set();
+  for(const m of VISIBLE_EMAIL(visible)){literal.add(m[0].toLowerCase());add(m[0],visible.slice(Math.max(0,m.index-180),m.index+m[0].length+180),'visible_text')}
+  // An address the publisher wrote out ("hello (at) site (dot) com", [at]/{at}, (dot)/[dot]/{dot}) is its published address too.
+  // Only those delimited forms are read (never a bare " at "/" dot " in prose, nor "find us (at) site (dot) com"), and only a
+  // result on the publisher's own host is kept: decoding never yields a third-party or webmail address. Linear (util.mjs spellOut).
+  if(hasSpelled(visible)){const spelled=spellOut(visible);
+    for(const m of VISIBLE_EMAIL(spelled)){const e=m[0].toLowerCase();if(literal.has(e)||SPELLED_PROSE.test(e.split('@')[0]))continue;
+      add(m[0],spelled.slice(Math.max(0,m.index-180),m.index+m[0].length+180),'written_out',{ownDomain:true})}}
   // Structured data counts only for the publisher's own domain, and never on a page that asks not to be pitched.
   if(!denied(visible))for(const x of structuredEmails(html,domain))add(x.email,x.context,'structured_data',{ownDomain:true});
   return [...found.values()].sort((a,b)=>b.rank-a.rank||a.email.localeCompare(b.email));

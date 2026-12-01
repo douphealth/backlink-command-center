@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {extractEditorialCandidates,structuredEmails,decodeCloudflare,pageKind,CONTACT_PAGE,POLICY_VERSION,usableVerification,hunterVerdict,RecipientVerifier} from '../../scripts/autopilot/recipient-policy.mjs';
+import {extractEditorialCandidates,structuredEmails,decodeCloudflare,pageKind,CONTACT_PAGE,POLICY_VERSION,PARSER_VERSION,usableVerification,hunterVerdict,RecipientVerifier} from '../../scripts/autopilot/recipient-policy.mjs';
 import {findContact,contactForm,contactStatus,contactFields} from '../../scripts/autopilot/prospect.mjs';
 
 const now=Date.parse('2026-11-27T09:00:00Z');
@@ -104,7 +104,7 @@ test('contact discovery picks the address through the send gate: ready always me
   assert.equal(out['c.example'].email,'hello@c.example','a general inbox on the contact page is the last resort');
   assert.equal(out['d.example'].email,null);assert.equal(contactStatus(out['d.example']),'contact_unverifiable');
   const f=contactFields(out['d.example'],'2026-11-27T09:00:00.000Z');
-  assert.equal(f.email,'sam@d.example');assert.equal(f.contact_quality.detail,'only_non_editorial_inbox_published');assert.equal(f.screen_v,POLICY_VERSION);
+  assert.equal(f.email,'sam@d.example');assert.equal(f.contact_quality.detail,'only_non_editorial_inbox_published');assert.equal(f.screen_v,PARSER_VERSION);
   assert.ok(!('held_email' in f));
 });
 

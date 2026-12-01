@@ -71,12 +71,20 @@ export function matchScore(url,{segments=[],title=''}={}){
   }
   return s;
 }
+/**
+ * The post URLs a WordPress site's own search returns for `query`, in one free request (/wp-json/wp/v2/search, no key; core
+ * search matches post titles and content). [] when the site is not WordPress, the request fails or `allow` (robots.txt) refuses it.
+ */
+export async function wordpressSearchUrls(origin,query,{fetchImpl=fetch,timeout=9000,perPage=5,fields='url',allow=null}={}){
+  const q=String(query||'').slice(0,90);if(q.length<3)return [];
+  const r=await fetchPage(`${origin}/wp-json/wp/v2/search?search=${encodeURIComponent(q)}&per_page=${perPage}&_fields=${fields}`,{fetchImpl,timeout,maxBytes:200000,accept:'application/json',allow});
+  if(r.status!==200||!r.body)return [];
+  try{const j=JSON.parse(r.body);return Array.isArray(j)?j.map(x=>x?.url).filter(u=>typeof u==='string'):[]}catch{return []}
+}
 /** WordPress sites answer a title search with the post URL in one request (/wp-json/wp/v2/search). */
 async function wordpressSearch(origin,title,{fetchImpl,timeout}){
   const q=coreTitle(title).slice(0,90);if(q.length<8)return [];
-  const r=await fetchPage(`${origin}/wp-json/wp/v2/search?search=${encodeURIComponent(q)}&per_page=5&_fields=url,title`,{fetchImpl,timeout,maxBytes:200000,accept:'application/json'});
-  if(r.status!==200||!r.body)return [];
-  try{const j=JSON.parse(r.body);return Array.isArray(j)?j.map(x=>x?.url).filter(u=>typeof u==='string'):[]}catch{return []}
+  return wordpressSearchUrls(origin,q,{fetchImpl,timeout,fields:'url,title'});
 }
 /**
  * Find the real page for a wrapped result. Returns {url, page?, via} or null.
