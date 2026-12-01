@@ -10,6 +10,7 @@ import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {runAutopilot} from '../../scripts/autopilot/run.mjs';
 import {sealJson} from '../../scripts/autopilot/vault.mjs';
+import {ownerActionToken} from '../../scripts/autopilot/owner-actions.mjs';
 import {QUALIFY_VERSION,CONTACT_VERSION} from '../../scripts/autopilot/prospect.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
 
@@ -50,7 +51,7 @@ test('"Is a cycle due?": a run with owner actions is always due; without them th
     writeFileSync(join(dir,'public/data/autopilot.json'),JSON.stringify({generated_at:iso(Date.parse(now)-ago*H),sender:{saturday:true}}));
     writeFileSync(join(dir,'out'),'');
     const r=spawnSync('bash',['-e','-c',script],{cwd:dir,encoding:'utf8',env:{PATH:`${dirname(process.execPath)}:/usr/bin:/bin`,GITHUB_OUTPUT:join(dir,'out'),
-      WORKFLOW_STATE:'active',EVENT:event,DRY_RUN:'0',MIN_HOURS:'5',OWNER_ACTIONS:owner,FAKE_NOW:now,NODE_OPTIONS:`--require ${join(dir,'clock.cjs')}`}});
+      WORKFLOW_STATE:'active',EVENT:event,DRY_RUN:'0',MIN_HOURS:'5',REF:'refs/heads/main',OWNER_ACTIONS:owner,FAKE_NOW:now,NODE_OPTIONS:`--require ${join(dir,'clock.cjs')}`}});
     assert.equal(r.status,0,r.stderr);return {out:readFileSync(join(dir,'out'),'utf8').trim(),log:r.stdout};
   };
   const acts=JSON.stringify([{id:'abc123',a:'skip'},{site:SITES[0].domain,a:'pause_site'}]);
@@ -158,7 +159,7 @@ test('a cycle applies owner actions before any stage and publishes counts plus o
     const prospects={f1:formProspect('f1'),f2:formProspect('f2'),wait:formProspect('wait',{status:'positive',needs_owner:true,awaiting_us:true,condition:'paid'})};
     await writeFile(paths.vault,JSON.stringify(await sealJson(JSON.stringify({v:1,created_at:iso(Date.now()-30*DAY),prospects,domains:{},suppression:{},contacted:{},queries:{},ledger:[]}),KEY)));
     const env={LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'draft',
-      OWNER_ACTIONS:JSON.stringify([{site:SITE,a:'pause_site'},{id:'wait',a:'decided'},{id:'f2',a:'skip'},{id:'nobody',a:'skip'},{site:'f1pub.example',a:'pause_site'}])};
+      OWNER_ACTIONS:JSON.stringify([{site:SITE,a:'pause_site'},{t:ownerActionToken(KEY,'wait'),a:'decided'},{t:ownerActionToken(KEY,'f2'),a:'skip'},{t:ownerActionToken(KEY,'nobody'),a:'skip'},{site:'f1pub.example',a:'pause_site'}])};
     const c=await runAutopilot({env,argv:[],fetchImpl:web,mailer:gmail(),useCache:false,paths});
     assert.deepEqual(c.summary.owner_actions.applied,3);assert.equal(c.summary.owner_actions.rejected,2);
     assert.deepEqual(c.summary.owner_actions.rejected_by,{unknown_id:1,unknown_site:1});assert.ok(Date.parse(c.summary.owner_actions.at)>0);

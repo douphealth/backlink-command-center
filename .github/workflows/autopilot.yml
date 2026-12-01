@@ -106,6 +106,9 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
           MIN_HOURS: ${{ vars.AUTOPILOT_MIN_HOURS || '5' }}
           OWNER_ACTIONS: ${{ inputs.owner_actions }}
+          # R2E2E-2: a live cycle only on main. A branch's vault predates the owner's pauses and Never-contact marks (they live
+          # only in main's vault), and anyone with the control token can dispatch on any existing branch: elsewhere only a dry run.
+          REF: ${{ github.ref }}
         run: |
           node -e "
           const fs=require('fs');let last=0,s={};
@@ -119,8 +122,9 @@ jobs:
           let owner=0;try{const a=JSON.parse(process.env.OWNER_ACTIONS||'[]');owner=Array.isArray(a)?a.length:0}catch{}
           // A started run (dashboard, send-window waker) still never follows another cycle by under 10 minutes: that is a duplicate that queued behind it.
           // Stopped (the workflow is not active): a run that GitHub created before Stop never starts a cycle, whatever it carries.
-          const on=process.env.WORKFLOW_STATE==='active';
-          const due=on&&(process.env.DRY_RUN==='1'||(process.env.EVENT!=='schedule'&&owner>0)||(process.env.EVENT!=='schedule'?hours*60>=10:hours>=Number(process.env.MIN_HOURS)||(busy&&hours>=2)));
+          const on=process.env.WORKFLOW_STATE==='active',main=process.env.REF==='refs/heads/main';
+          if(on&&!main&&process.env.DRY_RUN!=='1')console.log('Not the main branch: only a dry run may run here (a live cycle needs the vault on main, which holds the owner pauses and skips). No cycle.');
+          const due=on&&(process.env.DRY_RUN==='1'||main&&((process.env.EVENT!=='schedule'&&owner>0)||(process.env.EVENT!=='schedule'?hours*60>=10:hours>=Number(process.env.MIN_HOURS)||(busy&&hours>=2))));
           console.log((on?'':'Autopilot is stopped (workflow '+(process.env.WORKFLOW_STATE||'state unknown')+'): no cycle. ')+'Last cycle '+hours.toFixed(1)+' h ago'+(owner?'; owner actions: '+owner:'')+'; due: '+due);
           fs.appendFileSync(process.env.GITHUB_OUTPUT,'due='+due+String.fromCharCode(10))"
       - uses: actions/setup-node@v4
@@ -214,15 +218,16 @@ jobs:
           DATAFORSEO_MONTHLY_USD: ${{ vars.DATAFORSEO_MONTHLY_USD }}
           LINKFORGE_CLAUDE_MODEL: ${{ vars.LINKFORGE_CLAUDE_MODEL }}
           # Saving a Verifalia login turns verification on at 25 checks a day, free credits only (run.mjs verifierDefaults);
-          # a daily limit saved in Settings (0 = off) or these variables decide otherwise. Paid credit packs only with
+          # a daily limit saved in Settings (0 = off) or these variables decide otherwise. Passed as set, with no fallback value:
+          # a variable set to NO or 0 must stay distinguishable from one never set (R2E2E-1). Paid credit packs only with
           # VERIFALIA_ALLOW_PAID=YES; Hunter is the fallback, within its own HUNTER_DAILY_LIMIT (default 0 = never called).
           VERIFALIA_USERNAME: ${{ secrets.VERIFALIA_USERNAME }}
           VERIFALIA_PASSWORD: ${{ secrets.VERIFALIA_PASSWORD }}
           VERIFALIA_QUALITY: ${{ vars.VERIFALIA_QUALITY }}
           VERIFALIA_ALLOW_PAID: ${{ vars.VERIFALIA_ALLOW_PAID }}
           HUNTER_API_KEY: ${{ secrets.HUNTER_API_KEY }}
-          EMAIL_VERIFICATION_ENABLED: ${{ vars.EMAIL_VERIFICATION_ENABLED || 'NO' }}
-          EMAIL_VERIFY_DAILY_LIMIT: ${{ vars.EMAIL_VERIFY_DAILY_LIMIT || '0' }}
+          EMAIL_VERIFICATION_ENABLED: ${{ vars.EMAIL_VERIFICATION_ENABLED }}
+          EMAIL_VERIFY_DAILY_LIMIT: ${{ vars.EMAIL_VERIFY_DAILY_LIMIT }}
           OUTREACH_HOLD: ${{ vars.OUTREACH_HOLD }}
         # Outbound hold lifted by the owner on 2026-11-05 after the recipient-verification gate
         # passed production checks (5 inboxes verified Deliverable via Verifalia).
@@ -300,7 +305,7 @@ jobs:
   # Results reach main about half a minute after the cycle ends; the send-window waker waits for them (autopilot-waker.yml).
   publish:
     needs: autopilot
-    if: ${{ needs.autopilot.result == 'success' && needs.autopilot.outputs.due == 'true' && needs.autopilot.outputs.guard == 'success' && !inputs.dry_run }}
+    if: ${{ needs.autopilot.result == 'success' && needs.autopilot.outputs.due == 'true' && needs.autopilot.outputs.guard == 'success' && !inputs.dry_run && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -347,7 +352,7 @@ jobs:
   # also when the cycle or its guard failed. Optional repository variable LINKFORGE_ALERT_MENTION = a GitHub login to @mention on open.
   alert:
     needs: [autopilot, publish]
-    if: ${{ always() && needs.autopilot.outputs.due == 'true' && !inputs.dry_run }}
+    if: ${{ always() && needs.autopilot.outputs.due == 'true' && !inputs.dry_run && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

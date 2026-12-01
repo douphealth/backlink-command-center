@@ -4,6 +4,13 @@
 // ▶ Run switches a stopped Autopilot back on (UX4-1). No network: fetch is injected, the DOM is a stub.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {ownerActionToken as _oat} from '../../scripts/autopilot/owner-actions.mjs';
+// Owner actions name a prospect only by a keyed token (R4R2-P-1): these tests write ids and key them here.
+const TKEY='test-owner-actions-key-0123456789';
+const keyed=list=>{let a=list;if(typeof a==='string'){try{a=JSON.parse(a)}catch{return list}}
+  if(!Array.isArray(a)||!a.some(x=>x&&typeof x==='object'&&typeof x.id==='string'))return list;
+  const out=a.map(x=>x&&typeof x==='object'&&typeof x.id==='string'?(({id,...r})=>({...r,t:_oat(TKEY,id)}))(x):x);return typeof list==='string'?JSON.stringify(out):out};
+
 const mem=new Map();
 globalThis.localStorage={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,String(v)),removeItem:k=>mem.delete(k)};
 globalThis.location={hash:'',pathname:'/',hostname:'backlink-command-center.pages.dev',host:'backlink-command-center.pages.dev'};
@@ -26,7 +33,7 @@ test('P4: "I placed it" on a page that never answers 200 becomes a counted task 
     exchange:{status:'their_link_live',partner_site:'gearuptogrow.com',partner_page:'https://gearuptogrow.com/learning/spaced-repetition/',their_url:'https://xchpub.blog/resources/',
       offered_at:iso(T0-30*DAY),accepted_at:iso(T0-25*DAY),their_link_at:iso(T0-20*DAY),owed_by:iso(T0-6*DAY)},won:{target:'https://plantastichaven.com/x/'}};
   const state={prospects:{x1:p}};
-  assert.equal(applyOwnerActions(state,[{id:'x1',a:'link_placed',at:iso(T0-60e3)}],{sites:[{domain:'plantastichaven.com'},{domain:'gearuptogrow.com'}]}).applied,1);
+  assert.equal(applyOwnerActions(state,keyed([{id:'x1',a:'link_placed',at:iso(T0-60e3)}]),{key:TKEY,sites:[{domain:'plantastichaven.com'},{domain:'gearuptogrow.com'}]}).applied,1);
   // Before any check: "Checking", not counted.
   let todo=view.todoItems({generated_at:iso(T0),attention:[]},{prospects:[p],pending:{},now:T0});
   assert.equal(todo.items.find(x=>x.key==='link_placed:x1').queued?.checking,true);assert.equal(todo.count,0);

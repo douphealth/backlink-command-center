@@ -85,3 +85,20 @@ test('the runway is an estimate from the pass rate: queued inboxes times emails 
   const plain=view.runway(summary({},{credits_per_email:null,ledger:[{date:'2026-12-01',checks:4,valid:2}]}),{now:NOW});
   assert.equal(plain.estimate,false);assert.equal(Math.round(plain.days*10)/10,3.7);
 });
+
+// R2UX-5 (fix round 2): drafts need a fresh mailbox proof too, so drafts mode never promises drafts no check can back.
+test('R2UX-5: in drafts mode, with every check used and nothing verified, the hero never says more drafts are allowed today',()=>{
+  const s=summary({capabilities:{...summary().capabilities,outreach_mode:'draft'}},{},{mode:'draft',sent_today:0,drafted_today:6,cap_today:12,sendable_now:10,to_verify:10});
+  const sent=view.heroStatus(s,{now:NOW}).facts.find(f=>f.k==='sent');
+  assert.equal(sent.label,'Drafted today');assert.doesNotMatch(sent.note,/more allowed today/);assert.match(sent.note,/none can be verified today/);
+  // With checks left, the usual words.
+  const d=summary({},{used_today:5,balance:{free_credits:20,checked_at:GEN}},{mode:'draft',drafted_today:6,cap_today:12});d.capabilities.outreach_mode='draft';
+  const ok=view.heroStatus(d,{now:NOW}).facts.find(f=>f.k==='sent');
+  assert.match(ok.note,/6 more allowed today/);
+});
+// R2UX-8 (fix round 2): the checks made count Hunter's too, against a total that includes Hunter's budget.
+test('R2UX-8: "free credits used up" counts Verifalia\'s and Hunter\'s checks against the total',()=>{
+  const c=view.capacityToday(summary({},{daily_limit:25,used_today:10,hunter_daily_limit:10,hunter_used_today:10,balance:{free_credits:0,checked_at:GEN}}),{now:NOW});
+  assert.equal(c.cause,'free_credits');assert.equal(c.checks,35);
+  assert.match(view.creditsWords(c),/\(20 of 35 checks made\)/);
+});

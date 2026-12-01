@@ -29,7 +29,7 @@ test('E2E4-1: a paused site and a skipped publisher get the questions-only draft
   // p1 is for plantastichaven.com, which the owner pauses; p2's publisher the owner skips; p3 is the control.
   const p1=asker('p1',{site:'plantastichaven.com'}),p2=asker('p2'),p3=asker('p3');
   const state=base({prospects:{p1,p2,p3}});
-  applyOwnerActions(state,[{site:'plantastichaven.com',a:'pause_site'},{id:'p2',a:'skip'}],{sites:SITES});
+  applyOwnerActions(state,keyed([{site:'plantastichaven.com',a:'pause_site'},{id:'p2',a:'skip'}]),{key:TKEY,sites:SITES});
   assert.equal(ownerHold(state,p1),'site_paused');assert.equal(ownerHold(state,p2),'owner_skipped');assert.equal(ownerHold(state,p3),'');
   const r=await answer(state);
   assert.deepEqual(r.asked,['p3'],'no partner is picked for a held prospect');
@@ -96,6 +96,13 @@ test('E2E4-2: the Sent-folder check never restores, on a sibling prospect, an em
 
 // ---- S5: a "Mark handled" never settles a reply Autopilot read after the tap ----
 import {processReplies} from '../../scripts/autopilot/outreach.mjs';
+import {ownerActionToken as _oat} from '../../scripts/autopilot/owner-actions.mjs';
+// Owner actions name a prospect only by a keyed token (R4R2-P-1): these tests write ids and key them here.
+const TKEY='test-owner-actions-key-0123456789';
+const keyed=list=>{let a=list;if(typeof a==='string'){try{a=JSON.parse(a)}catch{return list}}
+  if(!Array.isArray(a)||!a.some(x=>x&&typeof x==='object'&&typeof x.id==='string'))return list;
+  const out=a.map(x=>x&&typeof x==='object'&&typeof x.id==='string'?(({id,...r})=>({...r,t:_oat(TKEY,id)}))(x):x);return typeof list==='string'?JSON.stringify(out):out};
+
 test('R4-S5: a fee reply written before the tap but read after it is not settled by that tap; one read before still is',async()=>{
   const H=36e5,T=Date.now()-60*60e3; // the tap, one hour ago
   const mkp=()=>({id:'fee',site:'gearuptofit.com',domain:'feepub.example',email:'ed@feepub.example',status:'positive',page_url:'https://feepub.example/r/',
@@ -109,9 +116,9 @@ test('R4-S5: a fee reply written before the tap but read after it is not settled
     body:'Happy to add it. We charge a $150 fee for each link we add to the resources page; let me know.'}],{complete:true})};
   await processReplies({state,imap});
   assert.equal(p.needs_owner,true);assert.ok(Date.parse(p.last_reply_at)<T,'written before the tap');assert.ok(Date.parse(p.history.at(-1).at)>T,'read after it');
-  const r=applyOwnerActions(state,[{id:'fee',a:'decided',at:iso(T)}],{sites:[{domain:'gearuptofit.com'}]});
+  const r=applyOwnerActions(state,keyed([{id:'fee',a:'decided',at:iso(T)}]),{key:TKEY,sites:[{domain:'gearuptofit.com'}]});
   assert.deepEqual([r.applied,r.rejected,r.rejected_by],[0,1,{superseded:1}]);assert.equal(p.awaiting_us,true);assert.equal(p.owner_decided_at,undefined);
   // The reply the owner saw (read before the tap) is settled as before.
   const q=mkp(),s2={prospects:{fee:q},suppression:{}};
-  assert.equal(applyOwnerActions(s2,[{id:'fee',a:'decided',at:iso(T)}],{sites:[{domain:'gearuptofit.com'}]}).applied,1);assert.equal(q.awaiting_us,false);
+  assert.equal(applyOwnerActions(s2,keyed([{id:'fee',a:'decided',at:iso(T)}]),{key:TKEY,sites:[{domain:'gearuptofit.com'}]}).applied,1);assert.equal(q.awaiting_us,false);
 });

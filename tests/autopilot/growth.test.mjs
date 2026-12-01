@@ -136,7 +136,8 @@ test('queued prospects are back-filled with dead-link evidence once per 30 days'
 
 test('a saved Verifalia login turns free verification on at 25/day unless the owner set a limit',async()=>{
   const {verifierDefaults}=await import('../../scripts/autopilot/run.mjs');
-  const v={VERIFALIA_USERNAME:'u',VERIFALIA_PASSWORD:'p',EMAIL_VERIFICATION_ENABLED:'NO',EMAIL_VERIFY_DAILY_LIMIT:'0'};
+  // Unset variables reach the cycle as empty values (the workflow passes them with no fallback, R2E2E-1).
+  const v={VERIFALIA_USERNAME:'u',VERIFALIA_PASSWORD:'p',EMAIL_VERIFICATION_ENABLED:'',EMAIL_VERIFY_DAILY_LIMIT:''};
   assert.equal(loadConfig(v,[]).verifier.enabled,true);assert.equal(loadConfig(v,[]).verifier.dailyLimit,25);
   const off={...v,LINKFORGE_SETTINGS:JSON.stringify({EMAIL_VERIFICATION_ENABLED:'NO',EMAIL_VERIFY_DAILY_LIMIT:'0'})};
   assert.equal(loadConfig(off,[]).verifier.enabled,false);

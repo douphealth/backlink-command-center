@@ -53,7 +53,7 @@ crawl every owned page ─► measure real demand ─► rank the best URLs ─�
 
 In practice that is 5 to 10 cycles a day (measured 26 November to 1 December 2026). A cycle takes at most about 25 minutes. Emails go out only inside the recipient's business hours: Monday to Friday by region (Europe and the UK 07–16 UTC, US and other generic domains 13–21 UTC, Australia and New Zealand 21–06 UTC, India 03–12 UTC, East Asia 00–09 UTC), plus Saturday 09:00–13:00 in the recipient's own time zone, daylight saving included (`SATURDAY_SENDS`). Sunday never sends.
 
-Manual runs: **Actions → LinkForge Autopilot → Run workflow**. The workflow's inputs are `dry_run` (nothing is sent or committed; see OPERATIONS.md before using it, because paid searches still run), `ai_endpoint` (only `https://backlink-command-center.pages.dev/...`; any other host stops the run) and `owner_actions` (set by the dashboard).
+Manual runs: **Actions → LinkForge Autopilot → Run workflow**, on `main` (on any other branch only a dry run runs; nothing is published or alerted from it). The workflow's inputs are `dry_run` (nothing is sent or committed; see OPERATIONS.md before using it, because paid searches still run), `ai_endpoint` (only `https://backlink-command-center.pages.dev/...`; any other host stops the run) and `owner_actions` (set by the dashboard).
 
 ## The dashboard
 
@@ -148,7 +148,7 @@ Where a value comes from, highest precedence first (`loadConfig()` in `scripts/a
 3. **Repository secrets and variables**, as the workflow's "Run Autopilot cycle" step passes them. A value the workflow does not pass has no effect, however it is set in GitHub.
 4. **The defaults below.** An empty or unreadable value falls back to the default, and every number is clamped to its range.
 
-Mailbox verification has its own default: saving a Verifalia login is the opt-in, at 25 checks a day on free credits only, unless a daily limit was saved in ⚙ Settings (0 turns verification, and so sending, off) or the variable `EMAIL_VERIFICATION_ENABLED=YES` was set (then `EMAIL_VERIFY_DAILY_LIMIT` decides). With `VERIFALIA_ALLOW_PAID=YES` there is no default: verification runs only with an explicit daily limit.
+Mailbox verification has its own default: saving a Verifalia login is the opt-in, at 25 checks a day on free credits only, unless the owner said otherwise in ⚙ Settings or with the variables: `EMAIL_VERIFICATION_ENABLED` `YES` or `NO` decides (`YES` without a daily limit: 25), and a daily limit on its own decides too (0 turns verification, and so sending, off). An empty variable counts as unset, and a field emptied in ⚙ Settings goes back to this default. With `VERIFALIA_ALLOW_PAID=YES` there is no default: verification runs only with an explicit daily limit.
 
 Secrets and variables live under **GitHub → Settings → Secrets and variables → Actions**.
 
@@ -175,8 +175,8 @@ Secrets and variables live under **GitHub → Settings → Secrets and variables
 | `OUTREACH_HOLD` | Variable | not set | `YES` | Emergency brake: no pitch, follow-up, automatic answer, form message or verification credit; research, reply reading and link checks continue. |
 | `OUTREACH_DAILY_LIMIT` | ⚙ Settings or variable | `12` | 0–100 | New emails a day (pitches and follow-ups together). The warm-up ramp starts at 5 a day, adds 2 a day, and starts again at 5 after a week without sending. |
 | `REPLY_MODE` | ⚙ Settings | `draft` | `off`, `draft`, `send` | `draft` writes an answer to each reply into Gmail Drafts; `send` may answer a plain yes automatically; `off` only alerts you (and also stops the `EXCHANGE_REPLIES` answers). |
-| `EMAIL_VERIFY_DAILY_LIMIT` | ⚙ Settings or variable | `25` once a Verifalia login is saved | 0–100 | Mailbox checks a day, never more than Verifalia's live free credits (unless paid credits are allowed). 0 turns verification and sending off. |
-| `EMAIL_VERIFICATION_ENABLED` | ⚙ Settings (derived from the daily limit) or variable | on once a Verifalia login is saved | `YES`, `NO` | The verification opt-in. The Settings form sets it from the daily limit; the setup script writes the variable. |
+| `EMAIL_VERIFY_DAILY_LIMIT` | ⚙ Settings or variable | `25` once a Verifalia login is saved | 0–100 | Mailbox checks a day, never more than Verifalia's live free credits (unless paid credits are allowed). 0 turns verification and sending off, in ⚙ Settings or as a variable (the setup script's answer 0 included). |
+| `EMAIL_VERIFICATION_ENABLED` | ⚙ Settings (derived from the daily limit) or variable | on once a Verifalia login is saved | `YES`, `NO` | The verification opt-in. The Settings form sets it from the daily limit; the setup script writes the variable. `NO` turns verification and sending off. |
 | `HUNTER_DAILY_LIMIT` | ⚙ Settings | `0` | 0–50 | Hunter's own daily budget; 0 means Hunter is never called. |
 | `VERIFALIA_QUALITY` | Variable | `Standard` | `Standard` (1 credit), `High` (2), `Extreme` (4) | Verifalia result quality; a higher one halves or quarters the daily checks. |
 | `VERIFALIA_ALLOW_PAID` | Variable | not set: free credits only | `YES` | Lets send-time checks use purchased Verifalia credit packs. Screening never does. |

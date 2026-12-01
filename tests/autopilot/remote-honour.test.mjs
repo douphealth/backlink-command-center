@@ -10,6 +10,13 @@ import {templatePitch} from '../../scripts/autopilot/pitch.mjs';
 import {hunterVerdict,verifaliaVerdict} from '../../scripts/autopilot/recipient-policy.mjs';
 import {QUALIFY_VERSION} from '../../scripts/autopilot/prospect.mjs';
 import {applyOwnerActions} from '../../scripts/autopilot/owner-actions.mjs';
+import {ownerActionToken as _oat} from '../../scripts/autopilot/owner-actions.mjs';
+// Owner actions name a prospect only by a keyed token (R4R2-P-1): these tests write ids and key them here.
+const TKEY='test-owner-actions-key-0123456789';
+const keyed=list=>{let a=list;if(typeof a==='string'){try{a=JSON.parse(a)}catch{return list}}
+  if(!Array.isArray(a)||!a.some(x=>x&&typeof x==='object'&&typeof x.id==='string'))return list;
+  const out=a.map(x=>x&&typeof x==='object'&&typeof x.id==='string'?(({id,...r})=>({...r,t:_oat(TKEY,id)}))(x):x);return typeof list==='string'?JSON.stringify(out):out};
+
 
 const DAY=864e5,iso=(ms=Date.now())=>new Date(ms).toISOString(),older=(d=8)=>iso(Date.now()-d*DAY);
 const SITE={domain:'gearuptofit.com',topic:'running shoes'},OTHER={domain:'gearuptogrow.com',topic:'study skills'},OURS=[SITE,OTHER];
@@ -20,7 +27,7 @@ const mk=(id,o={})=>({id,domain:id+'.example',site:'gearuptofit.com',page_url:`h
   email:`editor@${id}.example`,email_source:`https://www.${id}.example/contact/`,qv:QUALIFY_VERSION,status:'ready',history:[],...o});
 const hunterProof=p=>{const t=Date.now();return {ok:true,email:p.email,evidence:{source:`https://${p.domain}/contact/`,email:p.email,rank:95,observed_at:iso(t)},
   verification:hunterVerdict({data:{email:p.email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},p.email,t)}};
-const act=(state,list)=>applyOwnerActions(state,list,{sites:OURS,now:()=>new Date()});
+const act=(state,list)=>applyOwnerActions(state,keyed(list),{key:TKEY,sites:OURS,now:()=>new Date()});
 
 function outreachFixture(prospects){
   const sent=[],checked=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{},first_send_at:older(30)};

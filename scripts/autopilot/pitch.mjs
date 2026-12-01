@@ -604,16 +604,18 @@ export class PitchWriter{
         if(attempt===0&&wait>0&&wait<=20){await this.sleep(wait*1000+500);continue}
         break;
       }
-      if(res.status===401||res.status===403){const said=(await res.text().catch(()=>'')).replace(/\s+/g,' ').slice(0,120);
-        return off('not_permitted',`${p.label}: the ${p.getKey?'identity token':'API key'} was rejected (HTTP ${res.status}${said?': '+said:''}); it is not used for the rest of this cycle`)}
+      // Error bodies are read for their kind only, never quoted: a provider may echo the request, which carries the facts of the
+      // editor's page (their name, title, site) and, for answers, their own words (R4P-2, R4R2-P-2). The log gets a length.
+      if(res.status===401||res.status===403){const said=await res.text().catch(()=>'');
+        return off('not_permitted',`${p.label}: the ${p.getKey?'identity token':'API key'} was rejected (HTTP ${res.status}, ${said.length} characters); it is not used for the rest of this cycle`)}
       // Quotas are per model: this model is skipped for the rest of the cycle and the next one is tried.
       if(res.status===429){p.limited.add(model);if(p.working===model)p.working=null;limited=true;continue}
       if(res.status>=300&&res.status<400)return {why:'redirected',detail:`${p.label}: HTTP ${res.status} to ${res.headers?.get?.('location')||'(no location)'}`};
       if(res.status===404||res.status===400||res.status===422){
         const text=(await res.text().catch(()=>'')).replace(/\s+/g,' ');
         // Google answers a missing or wrong key with HTTP 400, not 401.
-        if(/api[ _-]?key|authorization header|unauthenticated|credential/i.test(text))return off('not_permitted',`${p.label}: the API key was rejected (HTTP ${res.status}: ${text.slice(0,100)}); it is not used for the rest of this cycle`);
-        lastDetail=`HTTP ${res.status} for ${model}: ${text.slice(0,120)}`;continue;
+        if(/api[ _-]?key|authorization header|unauthenticated|credential/i.test(text))return off('not_permitted',`${p.label}: the API key was rejected (HTTP ${res.status}, ${text.length} characters); it is not used for the rest of this cycle`);
+        lastDetail=`HTTP ${res.status} for ${model}, ${text.length} characters`;continue;
       }
       // Details reach the public log: the provider, the model, the status, the type and a length, never the body text, which may
       // quote the facts of the editor's page (their name, title, site) that the prompt carried (R4P-2).

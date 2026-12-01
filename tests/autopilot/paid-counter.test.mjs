@@ -118,8 +118,11 @@ test('a fee request flagged before this rule existed gets the counter-offer once
 test('the counter-offer text names no price and promises only the 3-way link; LOOSE widens the topical match a little',()=>{
   const t=templateAnswer('paid_counter',{anchor:'Mouse Proofing Planner',url:ASSET.url,offer:OFFER});
   assert.ok(!/\d+\s?(?:usd|\$|eur)|\$\d/i.test(t));assert.match(t,/separate site I run/);assert.match(t,/Would that work for you\?/);
-  const c={head:['spider','plant'],body:['houseplant','light'],phrases:[]},want={head:new Set(['plant']),ctx:new Set(['plant','houseplant','light']),pairs:new Set()};
+  // Their article's title names the subject twice ("Houseplant ... plant"): two subject words, as LOOSE needs (R4X2-3).
+  const c={head:['spider','plant'],body:['houseplant','light'],phrases:[]},want={head:new Set(['plant','houseplant']),ctx:new Set(['plant','houseplant','light']),pairs:new Set()};
   assert.equal(relevance(c,want),0,'too thin for a cold pitch');assert.ok(relevance(c,want,LOOSE)>0,'enough for a fee counter');
+  // One shared title word plus incidental section words is a homonym, never enough (R4X2-3).
+  assert.equal(relevance(c,{head:new Set(['plant']),ctx:new Set(['plant','houseplant','light']),pairs:new Set()},LOOSE),0,'one subject word');
 });
 
 test('a first pitch with no closely related page still offers the exchange from one with the wider match',async()=>{

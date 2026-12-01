@@ -16,6 +16,13 @@ import {runAutopilot} from '../../scripts/autopilot/run.mjs';
 import {sealJson,open} from '../../scripts/autopilot/vault.mjs';
 import {QUALIFY_VERSION} from '../../scripts/autopilot/prospect.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
+import {ownerActionToken as _oat} from '../../scripts/autopilot/owner-actions.mjs';
+// Owner actions name a prospect only by a keyed token (R4R2-P-1): these tests write ids and key them here.
+const TKEY='test-owner-actions-key-0123456789';
+const keyed=list=>{let a=list;if(typeof a==='string'){try{a=JSON.parse(a)}catch{return list}}
+  if(!Array.isArray(a)||!a.some(x=>x&&typeof x==='object'&&typeof x.id==='string'))return list;
+  const out=a.map(x=>x&&typeof x==='object'&&typeof x.id==='string'?(({id,...r})=>({...r,t:_oat(TKEY,id)}))(x):x);return typeof list==='string'?JSON.stringify(out):out};
+
 
 const DAY=864e5,iso=(ms=Date.now())=>new Date(ms).toISOString(),ago=d=>iso(Date.now()-d*DAY);
 const SITE='mysite.example';
@@ -96,7 +103,7 @@ const pitch=async state=>{const sent=[];
     mailer:{send:async m=>sent.push(m.to),draft:async()=>{}},config:{mode:'send',dailyLimit:10,followupDays:6,fromAddress:'me@x.example',senderName:'A',gapMs:()=>0,sendWindow:false}});
   return sent};
 const base=prospects=>({contacted:{},suppression:{},reply_health:{status:'ok',checked_at:iso()},ramp_started_at:ago(30),prospects});
-const skip=(state,id)=>{assert.equal(applyOwnerActions(state,[{id,a:'skip'}],{sites:[S1,S2]}).applied,1);syncOwnerSkippedEmails(state)};
+const skip=(state,id)=>{assert.equal(applyOwnerActions(state,keyed([{id,a:'skip'}]),{key:TKEY,sites:[S1,S2]}).applied,1);syncOwnerSkippedEmails(state)};
 
 test('R6E-2: "Never contact" holds the skipped publisher\'s published alternate on any domain',async()=>{
   const state=base({a:prospect('a',S1,'blog-one.example','editor@blog-one.example',{alternates:[JANE]}),b:prospect('b',S2,'blog-two.example',JANE)});
@@ -143,7 +150,7 @@ test('R6E-2: a full cycle holds the address screening gave a held prospect befor
     screenRecipient:async q=>{seen.push(q.id);return {ok:true,email:q.id==='a2'?JANE:q.email,evidence:{source:q.page_url,rank:95}}},
     imap:{recentHeaders:async()=>Object.assign([],{complete:true}),sentRecipients:async()=>Object.assign([],{complete:true})}};
   try{
-    await runAutopilot({env:{LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'off',OWNER_ACTIONS:JSON.stringify([{id:'a',a:'skip',at:iso()}])},
+    await runAutopilot({env:{LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'off',OWNER_ACTIONS:JSON.stringify([{t:_oat(KEY,'a'),a:'skip',at:iso()}])},
       argv:[],fetchImpl:web,mailer,useCache:false,paths});
     assert.ok(seen.includes('a2'),'the held prospect was screened this cycle');
     const s=await open(JSON.parse(await readFile(paths.vault,'utf8')),KEY);

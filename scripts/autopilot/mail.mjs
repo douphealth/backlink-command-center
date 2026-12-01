@@ -35,7 +35,13 @@ export function decodeWords(s){
 }
 /** A subject without Re:/Fwd: prefixes, lower case: how a forwarded or re-sent copy of our email is recognised. */
 export const baseSubject=s=>decodeWords(s).replace(/[\r\n]+/g,' ').replace(/^\s*(?:(?:re|aw|sv|antw|fwd?|fw|wg|tr)\s*(?:\[\d+\])?\s*:\s*)+/i,'').replace(/\s+/g,' ').trim().toLowerCase();
-export const newMessageId=domain=>`<lf-${Date.now().toString(36)}-${randomId(8)}@${domain}>`;
+/**
+ * Our Message-ID. `kind` marks what the email is ('p' a pitch or follow-up, 'a' an answer to a reply), so an email that a cycle
+ * sent but never published is recognised in the Sent folder for what it was (reconcileSent, R4R2-S1/S2). Older ids have no mark.
+ */
+export const newMessageId=(domain,kind='')=>`<lf-${Date.now().toString(36)}-${randomId(8)}${/^[ap]$/.test(kind)?'-'+kind:''}@${domain}>`;
+/** The mark in one of our ids: 'a' (an answer), 'p' (a pitch or follow-up), or '' (an older id, or not ours). */
+export const lfKind=id=>(String(id||'').match(/^<lf-[a-z0-9]+-[a-z0-9]+-([ap])@[^<>\s]+>$/i)||[])[1]?.toLowerCase()||'';
 function defaultConnect(host,port){return tls.connect({host,port,servername:host,timeout:30000})}
 class Wire{
  constructor(socket){this.s=socket;this.buf='';this.waiters=[];this.closed=false;socket.setEncoding?.('utf8');

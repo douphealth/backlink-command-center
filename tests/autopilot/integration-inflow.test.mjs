@@ -15,6 +15,7 @@ import {verifaliaVerdict} from '../../scripts/autopilot/recipient-policy.mjs';
 import {setSendPolicy} from '../../scripts/autopilot/outreach.mjs';
 import {SOURCES,sourcesWindow,cycleSources,dailyEntry} from '../../scripts/autopilot/health.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
+import {ownerActionToken} from '../../scripts/autopilot/owner-actions.mjs';
 
 const KEY='integration-inflow-key-'.repeat(2),DAY=864e5,EMAIL=/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i,iso=ms=>new Date(ms).toISOString(),ago=d=>iso(Date.now()-d*DAY);
 const site=d=>SITES.find(s=>s.domain===d);
@@ -105,7 +106,7 @@ test('two cycles: deep-dive and Hacker News feed the inflow, owner actions apply
     await writeFile(paths.vault,JSON.stringify(await sealJson(JSON.stringify(state0),KEY)));
     // Draft mode with a verifier (pitches are checked and saved for the owner), no send-window wait; no DataForSEO, Brave or AI keys.
     const env={LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'draft',AUTOPILOT_SEND_WINDOW:'off',VERIFALIA_USERNAME:'u',VERIFALIA_PASSWORD:'p'};
-    const actions=[{id:'pos',a:'decided'},{id:'form',a:'form_sent'},{site:R.domain,a:'pause_site'},{id:'nope',a:'skip'},{site:'not-ours.example',a:'pause_site'}];
+    const actions=[{t:ownerActionToken(KEY,'pos'),a:'decided'},{t:ownerActionToken(KEY,'form'),a:'form_sent'},{site:R.domain,a:'pause_site'},{t:ownerActionToken(KEY,'nope'),a:'skip'},{site:'not-ours.example',a:'pause_site'}];
 
     // ---- Cycle 1: the owner's actions arrive with the run ----
     const log1=[],g1=gmail();

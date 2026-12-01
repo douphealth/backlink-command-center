@@ -144,7 +144,7 @@ test('Gemini: a rejected key arrives as HTTP 400 and is reported as such; the na
   const bad=new PitchWriter({senderName:'Alex',providers:aiProviders({GEMINI_API_KEY:'wrong'}),log:m=>logs.push(m),fetchImpl:async u=>{n++;
     return String(u).includes('/models')?new Response('{"error":{"code":404}}',{status:404}):new Response('[{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}]',{status:400,headers:{'content-type':'application/json'}})}});
   assert.equal((await bad.write(prospect,asset,site)).writer,'template');await bad.write(prospect,asset,site);
-  assert.deepEqual(bad.reasons,{not_permitted:2});assert.equal(n,3,'two model lists and one chat call, then the provider is off');assert.match(logs[0],/Gemini: the API key was rejected \(HTTP 400: .*API key not valid/);
+  assert.deepEqual(bad.reasons,{not_permitted:2});assert.equal(n,3,'two model lists and one chat call, then the provider is off');assert.match(logs[0],/Gemini: the API key was rejected \(HTTP 400, \d+ characters\)/);assert.doesNotMatch(logs[0],/API key not valid/,'the body is never quoted (R4R2-P-2)');
   const seen=[];
   const w=new PitchWriter({senderName:'Alex',providers:aiProviders({GEMINI_API_KEY:'g'}),fetchImpl:async(u,o)=>{
     if(String(u).endsWith('/openai/models'))return new Response('{"error":{"code":404}}',{status:404});

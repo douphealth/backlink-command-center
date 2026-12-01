@@ -5,8 +5,9 @@
  * run.mjs applies them right after the vault opens, before any stage. The input is public (visible in the Actions UI and the
  * run log). A prospect id is NOT opaque (an unsalted hash of our site and the publisher's page URL, so anyone can confirm a
  * guessed page), so the dashboard sends a token instead: HMAC-SHA256(LINKFORGE_DATA_KEY, 'linkforge-owner-action|'+id), the
- * first 16 hex characters, which only the vault key can map back (ownerActionToken). `{id}` items from an older dashboard are
- * still read. `at` is when the owner tapped (ISO): an action older than the state it would change is not applied
+ * first 16 hex characters, which only the vault key can map back (ownerActionToken). A bare `{id}` item (the dashboard before
+ * 2026-11-30) is rejected as 'legacy_id' without looking it up, so nobody without the vault key can learn from the published
+ * counts whether a guessed page is one of our prospects (R4R2-P-1). `at` is when the owner tapped (ISO): an action older than the state it would change is not applied
  * ('superseded'): a pause or resume older than the site's last applied one, a "decided" older than the publisher's last reply
  * as the dashboard showed it. `seen` (a "decided" only): the generated_at of the published data the dashboard showed.
  * Nothing here logs or returns ids, tokens or domains.
@@ -125,10 +126,10 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
   // When the owner tapped (never later than now: a device clock ahead must not outrank newer actions); else now.
   const tapped=x=>{const v=Date.parse(typeof x?.at==='string'?x.at:'');return Number.isFinite(v)?new Date(Math.min(v,Date.parse(at))).toISOString():at};
   let byToken=null;
+  // Only a keyed token names a prospect. A bare id is never looked up (R4R2-P-1): its outcome must not depend on the vault.
   const idOf=x=>{
-    if(typeof x.t==='string'){if(!key||!/^[0-9a-f]{16}$/.test(x.t))return null;
-      byToken??=new Map(Object.keys(state.prospects||{}).map(id=>[ownerActionToken(key,id),id]));return byToken.get(x.t)??null}
-    return typeof x.id==='string'?x.id:null;
+    if(typeof x.t!=='string'||!key||!/^[0-9a-f]{16}$/.test(x.t))return null;
+    byToken??=new Map(Object.keys(state.prospects||{}).map(id=>[ownerActionToken(key,id),id]));return byToken.get(x.t)??null;
   };
   // Only the last pause/resume per site counts, so a list that pauses and resumes a site ends the same however often it runs.
   const siteOf=x=>String(x?.site??'').trim().toLowerCase(),lastFor=new Map();
@@ -148,6 +149,7 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
       if(!own(state.paused_sites,d))return note(false);delete state.paused_sites[d];return note(true);
     }
     if(!PROSPECT_ACTIONS.has(a)){reject('unknown_action');return}
+    if(typeof x.t!=='string'&&x.id!==undefined){reject('legacy_id');return}
     const pid=idOf(x);
     if(typeof pid!=='string'||!own(state.prospects,pid)||!state.prospects[pid]||typeof state.prospects[pid]!=='object'){reject('unknown_id');return}
     const p=state.prospects[pid];

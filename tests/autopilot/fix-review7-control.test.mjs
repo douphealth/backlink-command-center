@@ -73,7 +73,7 @@ function github({wf='active'}={}){
       const s=u.searchParams.get('status'),n=Number(u.searchParams.get('per_page')||30);
       if(st.listFail){const r=st.listFail(s);if(r)return r}
       return json({workflow_runs:[...st.runs].sort((a,b)=>b.id-a.id).filter(r=>!s||r.status===s).slice(0,n).map(out)})}
-    if(p.endsWith('/disable')&&method==='PUT'){st.wf='disabled_manually';return new Response(null,{status:204})}
+    if(p.endsWith('/disable')&&method==='PUT'){if(st.disableFail){const r=st.disableFail();if(r)return r}st.wf='disabled_manually';return new Response(null,{status:204})}
     if(p.endsWith('/enable')&&method==='PUT'){st.wf='active';return new Response(null,{status:204})}
     if(p.endsWith('/dispatches')){if(st.wf!=='active')return json({message:"Cannot trigger a 'workflow_dispatch' on a disabled workflow"},422);
       st.create('workflow_dispatch',body.inputs||{});
@@ -329,4 +329,21 @@ test('DASH-2: a false verdict cached by the old probe (possibly a blip) is not t
   mem.set('linkforge-actions-ok:'+TOKEN.slice(-10),'true');
   assert.equal((await control.diagnose()).actions,true);
   assert.deepEqual(writesTo(gh),[]);
+});
+
+// ---- R2RC-3 (fix round 2): a ■ Stop that GitHub refuses or fails points to GitHub's own Disable workflow page ----
+test('R2RC-3: a Stop refused by a rate limit or a server error links to the Actions page, where the workflow can be disabled by hand',async()=>{
+  const actionsPage=/<a [^>]*href="https:\/\/github\.com\/douphealth\/backlink-command-center\/actions\/workflows\/autopilot\.yml"[^>]*>[^<]*Disable workflow/;
+  for(const [label,fail] of [
+    ['secondary rate limit',()=>new Response(JSON.stringify({message:'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.'}),{status:403,headers:{'content-type':'application/json','x-ratelimit-remaining':'4000','retry-after':'60'}})],
+    ['hourly rate limit',()=>new Response(JSON.stringify({message:'API rate limit exceeded'}),{status:403,headers:{'content-type':'application/json','x-ratelimit-remaining':'0','x-ratelimit-reset':String(Math.floor(Date.now()/1000)+1800)}})],
+    ['server error',()=>err5()],['dropped connection',()=>{throw TypeError('Failed to fetch')}]]){
+    fresh();const gh=github({wf:'active'});gh.disableFail=fail;
+    await view.renderAutopilot(h);await click('stop');const html=await view.renderAutopilot(h);
+    assert.equal(gh.wf,'active',label);
+    assert.match(html,actionsPage,label);
+  }
+  // A Stop GitHub accepted says nothing of the kind.
+  fresh();const gh=github({wf:'active'});await view.renderAutopilot(h);await click('stop');const html=await view.renderAutopilot(h);
+  assert.equal(gh.wf,'disabled_manually');assert.doesNotMatch(html,actionsPage);
 });

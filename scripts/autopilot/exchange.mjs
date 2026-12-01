@@ -23,8 +23,12 @@ export const EXCHANGE_PAUSE_AT=3;
 export const LAPSE_DAYS=60,STALE_DAYS=120;
 /** A partner page must be a real article: words, and the thresholds a topical match must reach. */
 const MIN_WORDS=500,MIN_SHARED=3,MIN_SCORE=8,CTX_BODY_MAX=3;
-/** A publisher who asked for a fee gets the exchange offered with a wider (still topical) match: two shared subject words. */
-export const LOOSE={minShared:2,minScore:5};
+/**
+ * A publisher who asked for a fee gets the exchange offered with a wider (still topical) match: two shared subject words, i.e.
+ * two words of C's title found in their article, or words of their title found in C's (minSubject). One shared title word plus
+ * incidental section words ("Mouse" + "Battery life", "Price") is a homonym, never a related page (R4X2-3).
+ */
+export const LOOSE={minShared:2,minScore:5,minSubject:2};
 // Counted against the caps: offers still open, obligations and links already given. Declined and lapsed free them.
 const ACTIVE=new Set(['offered','accepted','their_link_live','fulfilled']),OPEN=new Set(['offered','accepted']);
 /** A promise still running with a publisher: one at a time per publisher domain (across all its prospects). */
@@ -93,14 +97,14 @@ function context(p){
  * body do not make it related), and a minimum score: title-to-title matches weigh most, incidental body words count at most
  * CTX_BODY_MAX, and a shared two-word phrase adds 2 unless both its words were already counted as title matches.
  */
-export function relevance(c,{head,ctx,pairs},{minShared=MIN_SHARED,minScore=MIN_SCORE}={}){
+export function relevance(c,{head,ctx,pairs},{minShared=MIN_SHARED,minScore=MIN_SCORE,minSubject=1}={}){
   const shared=new Set([...c.head,...c.body].filter(w=>ctx.has(w))),titled=c.head.filter(w=>ctx.has(w));
   if(shared.size<minShared||!titled.length)return 0;
   let s=0,subject=0,incidental=0;
   for(const w of c.head){if(head.has(w)){s+=3;subject++}else if(ctx.has(w)){s+=2;subject++}}
   for(const w of c.body){if(head.has(w)){s+=2;subject++}else if(ctx.has(w)&&incidental<CTX_BODY_MAX){s++;incidental++}}
   s+=2*c.phrases.filter(x=>pairs.has(x)&&!x.split(' ').every(w=>titled.includes(w))).length;
-  return subject&&s>=minScore?s:0;
+  return subject>=Math.max(1,minSubject)&&s>=minScore?s:0;
 }
 
 /**
@@ -125,6 +129,23 @@ export function exchangeTally(state,now=Date.now()){
     if(x.status==='their_link_live'&&Date.parse(x.owed_by)<t)overdue++;
   }
   return {site,page,overdue};
+}
+/**
+ * An offer saved in an earlier answer draft (p.exchange_draft) may be reused for an answer that can go out by itself only while it
+ * passes what a fresh pick passes now (R4X2-2): new offers not paused for overdue return links, its partner site under the monthly
+ * cap and its page under the page cap (that draft itself aside), the site neither paused nor failing, and no other exchange
+ * running with this publisher. A draft for the owner may reuse it regardless: the owner decides there.
+ */
+export function draftOfferOpen(state,p,d,{cfg={},now=Date.now(),failing=[]}={}){
+  if(!d||!p)return false;
+  const siteCap=Math.max(0,Math.floor(Number(cfg.perPartnerSiteMonth??6))),pageCap=Math.max(0,Math.floor(Number(cfg.perPartnerPage??2)));
+  if(!siteCap||!pageCap)return false;
+  const others={...state,prospects:Object.fromEntries(Object.entries(state?.prospects||{}).filter(([,q])=>q!==p))};
+  const tally=exchangeTally(others,now),c=rootDomain(d.partner_site||''),u=normUrl(d.partner_page||'');
+  if(!c||!u||tally.overdue>=EXCHANGE_PAUSE_AT)return false;
+  if([...failing].map(rootDomain).includes(c)||Object.hasOwn(state?.paused_sites||{},c))return false;
+  if((tally.site.get(c)||0)>=siteCap||(tally.page.get(u)||0)>=pageCap)return false;
+  return !publisherFootprint(state,p.domain||hostOf(p.page_url),{except:p}).running;
 }
 const offerOf=x=>({partner_site:x.partner_site,partner_page:x.partner_page,partner_title:x.partner_title,their_url:x.their_url,their_title:x.their_title,score:x.score});
 /**

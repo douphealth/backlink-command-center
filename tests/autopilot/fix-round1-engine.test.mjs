@@ -22,6 +22,13 @@ import {funnel} from '../../scripts/autopilot/run.mjs';
 import {linkGapTargets,discoverProspects,findContact} from '../../scripts/autopilot/prospect.mjs';
 import {PitchWriter} from '../../scripts/autopilot/pitch.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
+import {ownerActionToken as _oat} from '../../scripts/autopilot/owner-actions.mjs';
+// Owner actions name a prospect only by a keyed token (R4R2-P-1): these tests write ids and key them here.
+const TKEY='test-owner-actions-key-0123456789';
+const keyed=list=>{let a=list;if(typeof a==='string'){try{a=JSON.parse(a)}catch{return list}}
+  if(!Array.isArray(a)||!a.some(x=>x&&typeof x==='object'&&typeof x.id==='string'))return list;
+  const out=a.map(x=>x&&typeof x==='object'&&typeof x.id==='string'?(({id,...r})=>({...r,t:_oat(TKEY,id)}))(x):x);return typeof list==='string'?JSON.stringify(out):out};
+
 
 const DAY=864e5,iso=(ms=Date.now())=>new Date(ms).toISOString(),older=(d=8)=>iso(Date.now()-d*DAY);
 const MID='<lf-fee1@owned.example>',C=SITES[1].domain;
@@ -86,7 +93,7 @@ test('R4X-1: "Mark handled" on the dashboard is remembered when a later fee mess
   const p=pros(),state=stateOf(p);
   await processReplies({state,imap:inbox(msg('We charge $80 for a link.',{date:new Date(Date.now()-3*3600e3).toUTCString()}))});
   const m0=transport();await answer(state,m0,{exchangePartner:partner(null)});assert.equal(m0.sent.length,0);
-  const r=applyOwnerActions(state,[{a:'decided',id:'a',at:iso()}],{now:()=>new Date(Date.now()+60e3)});
+  const r=applyOwnerActions(state,keyed([{a:'decided',id:'a',at:iso()}]),{key:TKEY,now:()=>new Date(Date.now()+60e3)});
   assert.equal(r.applied,1,JSON.stringify(r));assert.ok(p.owner_settled_at,'kept apart from owner_decided_at');
   await processReplies({state,imap:inbox(msg('Following up: our fee for the link is $80.'))});
   assert.ok(p.needs_owner&&!p.owner_decided_at,'a new fee message re-opens the flag');

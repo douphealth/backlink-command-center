@@ -188,7 +188,7 @@ td small{font-size:12px;color:#66727f;max-width:520px;white-space:normal;line-he
 .ap-meter-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:13px;color:#4d5967}
 .ap-meter-top strong{font:800 18px Manrope,sans-serif;color:#293646;white-space:nowrap}
 .ap-meter small{display:block;font-size:12px;color:#66727f;margin-top:6px;line-height:1.45}.ap-meter .pipeline-track{margin-top:7px}
-.ap-meter.warn .pipeline-fill{background:#e7b765}.ap-meter.warn .ap-meter-top strong{color:#9c6a1c}.ap-meter.muted .ap-meter-top strong{color:#66727f}
+.ap-meter.warn .pipeline-fill{background:#e7b765}.ap-meter.warn .ap-meter-top strong{color:#9c6a1c}.ap-meter.muted .ap-meter-top strong{color:var(--muted)}
 .ap-split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .ap-split-item{border:1px solid #edf0f2;border-radius:10px;padding:10px 12px;background:#fafbfc;min-width:0}
 .ap-split-item strong{display:block;font:800 22px Manrope,sans-serif;color:#293646}.ap-split-item span{font-size:11.5px;color:#66727f;font-weight:700}

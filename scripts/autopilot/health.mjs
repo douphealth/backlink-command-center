@@ -351,7 +351,10 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     'Prospecting from searches is effectively stopped. Check one raw DataForSEO SERP response for the url/domain fields and update scripts/autopilot/serp-unwrap.mjs.');
   if(pr.linkgap_failed&&!pr.linkgap_calls)add('info','linkgap_unavailable','Competitor link-gap mining could not run (DataForSEO Backlinks API refused or failed).',
     'If your DataForSEO plan lacks the Backlinks API, activate it at app.dataforseo.com (it is retried automatically after 7 days).');
-  if(capabilities.claude===false&&!capabilities.ai_writer&&(funnel.contacted||0)>=20)add('warn','templates_only',`All ${funnel.contacted} pitches so far were fixed templates (${funnel.replied||0} replies).`,
+  // "All ... were templates" only when the send stats say so (outreach.by_writer): an AI writer that wrote earlier pitches and is
+  // gone now (an expired key) is reported as what it is (R2E2E-5).
+  const aiSent=Object.entries(outreach?.by_writer||{}).filter(([k])=>!['template','unrecorded'].includes(k)).reduce((n,[,r])=>n+(Number(r?.sent)||0),0);
+  if(capabilities.claude===false&&!capabilities.ai_writer&&(funnel.contacted||0)>=20)add('warn','templates_only',aiSent?`No AI writer is connected now, so new pitches use the fixed templates (${aiSent} emails so far were written by AI).`:`All ${funnel.contacted} pitches so far were fixed templates (${funnel.replied||0} replies).`,
     'Add an Anthropic API key, or a free Groq or Gemini API key, under ⚙ Settings so every pitch is written for that exact page and link.');
   if(p?.ok&&p.result?.queries>=8&&!p.result?.candidates&&!p.result?.from_queue)add('warn','discovery_saturated',`${p.result.queries} searches found no site that has not been evaluated already.`,'Handled automatically: search volume is halved and long-tail searches built from each page\'s own phrases take priority.');
   else if(p?.ok&&p.result?.queries>=8&&!p.result?.qualified&&!p.result?.deferred)add('warn','no_qualified',`${p.result.queries} searches produced 0 qualified prospects this cycle.`,'Usually transient; if it repeats, the promoted pages may need stronger topical matches.');

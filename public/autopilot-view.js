@@ -183,7 +183,9 @@ export async function renderAutopilot(h){
   // The slot on GitHub follows the marks (a tap acknowledged, or one that is not in it yet), never while GitHub limits us.
   if(token&&!ctl.error&&now>=(ui.ghWaitUntil||0)&&ui.diag?.valid&&!ui.diag.unknown&&ui.diag.secrets===true){syncSlot();reclaimSlots(s)}
   // The outcome of the owner's last action: focusable (act() moves focus here), so keyboard and phone users land on it (DASH-8).
-  const msgs=ui.msg||ui.err?`<div id="ap-status" class="ap-status" tabindex="-1">${ui.msg?`<div class="ap-msg" role="status">${e(ui.msg)}</div>`:''}${ui.err?`<div class="alert-warning" role="alert">${e(ui.err)}</div>`:''}</div>`:'';
+  // A failed ■ Stop also offers GitHub's own page (ui.errLink), only next to the error it was made for.
+  const errLink=ui.err&&ui.errLink?.for===ui.err?` <a class="ap-errlink" target="_blank" rel="noopener" href="${e(ui.errLink.href)}">${e(ui.errLink.label)} ↗</a>`:'';
+  const msgs=ui.msg||ui.err?`<div id="ap-status" class="ap-status" tabindex="-1">${ui.msg?`<div class="ap-msg" role="status">${e(ui.msg)}</div>`:''}${ui.err?`<div class="alert-warning" role="alert">${e(ui.err)}${errLink}</div>`:''}</div>`:'';
   // Say plainly what is still unconnected: pressing Run alone never saves credentials.
   const notConnected=ui.configured?[['DataForSEO',['DATAFORSEO_LOGIN','DATAFORSEO_PASSWORD']],['Gmail',['GMAIL_ADDRESS','GMAIL_APP_PASSWORD']]].filter(([,keys])=>keys.some(k=>!ui.configured.secrets.has(k))).map(([label])=>label):[];
   // A rejection only counts if that run used the credentials saved now (not ones re-entered since).
@@ -300,7 +302,7 @@ export function capacityToday(s,{now=Date.now()}={}){
   return {verified,creditsLeft,checks:lim+hl,canSend,reason,resetAt,sameDay,sent,drafted,used,hunterUsed,freeOut,cause};
 }
 /** The words for "no mailbox check is left today", by its cause (capacityToday.cause). */
-export const creditsWords=capa=>capa?.cause==='free_credits'?`Verifalia's free credits for today are used up (${capa.used} of ${capa.checks} checks made)`:`Today's ${capa?.checks} checks are used`;
+export const creditsWords=capa=>capa?.cause==='free_credits'?`Verifalia's free credits for today are used up (${toInt(capa.used)+toInt(capa.hunterUsed)} of ${capa.checks} checks made)`:`Today's ${capa?.checks} checks are used`;
 /**
  * The status hero, from the published summary alone (correct with no token and while GitHub rate-limits): how long ago the
  * last cycle ran, when pitches next go out, sent today against the cap, and engine health. The live GitHub workflow state
@@ -328,8 +330,9 @@ export function heroStatus(s,{control=null,now=Date.now(),todo=0,next=null,when=
   const quiet=failedRun||tone==='bad';
   // Sending only happens inside cycles: with no cycle yet today, nothing was sent today. Drafts mode counts drafts.
   const sent=utcDay(at)===utcDay(now)?toInt(mode==='draft'?o.drafted_today:o.sent_today):0,cap=toInt(o.cap_today??c.daily_send_cap),nextSend=Date.parse(o.next_send_at||'');
-  // Nothing verified and no mailbox check left: no email can go out before the credits reset (DASH-1).
-  const capa=mode==='send'?capacityToday(s,{now}):null,stuck=!!capa&&!capa.canSend;
+  // Nothing verified and no mailbox check left: no email can go out before the credits reset (DASH-1). Drafts need a fresh mailbox
+  // proof too (outreach.mjs requiresProof does not depend on the mode), so drafts mode is judged the same way (R2UX-5).
+  const capa=['send','draft'].includes(mode)?capacityToday(s,{now}):null,stuck=!!capa&&!capa.canSend;
   const facts=[{k:'last',label:'Last cycle',value:Number.isFinite(at)?agoAt(at,now):'never',note:Number.isFinite(at)?when(s.generated_at):'No run published yet',tone:ageH>13?'bad':ageH>7?'warn':''}];
   if(tone==='off')facts.push({k:'next',label:'Sending',value:'Stopped',note:'Nothing is sent until you press ▶ Run',tone:'warn'});
   else if(mode!=='send')facts.push({k:'next',label:'Sending',value:mode==='draft'?'Drafts only':'Off',note:mode==='draft'?'Pitches are written into Gmail Drafts':'Research only: nothing is written or sent'});
@@ -340,7 +343,7 @@ export function heroStatus(s,{control=null,now=Date.now(),todo=0,next=null,when=
   else if(stuck&&!(Number.isFinite(nextSend)&&nextSend>=capa.resetAt))facts.push({k:'next',label:'Next sends',value:'After the credits reset',note:`${creditsWords(capa)} and no queued inbox is verified (reset ${untilText(capa.resetAt,now)})`,tone:'warn'});
   else if(Number.isFinite(nextSend)&&nextSend>now)facts.push({k:'next',label:'Next sends',value:untilText(nextSend,now),note:`${cap&&sent>=cap?'Today\'s cap is used · ':''}${when(o.next_send_at)}`});
   else facts.push({k:'next',label:'Next sends',value:'Next cycle',note:'In recipients\' business hours'});
-  facts.push({k:'sent',label:mode==='draft'?'Drafted today':'Sent today',value:cap?`${sent} / ${cap}`:String(sent),pct:cap?Math.min(100,Math.round(100*sent/cap)):null,note:cap&&sent>=cap?'Daily cap reached':cap?(stuck?`Cap allows ${cap-sent} more; ${capa.reason==='verifier'?'nothing can be sent without a verifier':'none can be verified today'}`:`${cap-sent} more allowed today`):'No daily cap reported'});
+  facts.push({k:'sent',label:mode==='draft'?'Drafted today':'Sent today',value:cap?`${sent} / ${cap}`:String(sent),pct:cap?Math.min(100,Math.round(100*sent/cap)):null,note:cap&&sent>=cap?'Daily cap reached':cap?(stuck?`Cap allows ${cap-sent} more; ${capa.reason==='verifier'?`nothing can be ${mode==='draft'?'drafted':'sent'} without a verifier`:'none can be verified today'}`:`${cap-sent} more allowed today`):'No daily cap reported'});
   facts.push(failedRun?{k:'health',label:'Health',value:'Last run failed',note:`${RUN_SAID[conclusion]||'It ended: '+String(conclusion).replaceAll('_',' ')} (started ${agoAt(runAt,now)}); see the run log`,tone:'bad'}
     :tone==='bad'?{k:'health',label:'Health',value:'No recent cycle',note:Number.isFinite(at)?`The last one published ${agoAt(at,now)}`:'No run published yet',tone:'bad'}
     :{k:'health',label:'Health',value:problems?`${problems} to fix`:'Healthy',note:failed?`${plural(failed,'stage')} failed last cycle`:faults?'See your to-do list':`${plural(ran,'stage')} ran last cycle`,tone:problems?'warn':''});
@@ -890,7 +893,7 @@ export function sitesPanel(rows,h,{vaultOpen=false,token=false,s=null,keptAt='st
   const row=x=>{const act=x.paused?'resume_site':'pause_site',q=x.queued,held=q&&heldWords(q,keptAt);
     // A dispatch that failed (hold 'error') waits for Send now: it never reads "sending…" (R7C-2).
     const failed=!held&&!q?.sent&&q?.hold==='error';
-    const ctrl=q?`<span class="st-queued" role="status" tabindex="-1" data-queued="${e(pendingKey(q.x))}" title="${held?held.title:q.sent?'Applied by the next run':failed?'Not sent to Autopilot yet: Send now on the Today tab':'Sending it to Autopilot'}">${q.x.a==='pause_site'?'Pause':'Resume'} requested · ${held?held.tag:q.sent?'next run':failed?'not sent':'sending…'}</span>`
+    const ctrl=q?`<span class="st-queued" role="status" tabindex="-1" id="stq-${sid(pendingKey(q.x))}" data-queued="${e(pendingKey(q.x))}" title="${held?held.title:q.sent?'Applied by the next run':failed?'Not sent to Autopilot yet: Send now on the Today tab':'Sending it to Autopilot'}">${q.x.a==='pause_site'?'Pause':'Resume'} requested · ${held?held.tag:q.sent?'next run':failed?'not sent':'sending…'}</span>`
       :`<button type="button" class="outline-btn st-btn${x.paused?' st-resume':''}" data-ap="do" data-act="${act}" data-site="${e(x.domain)}" aria-label="${x.paused?'Resume':'Pause'} outreach for ${e(x.domain)}">${x.paused?'▶ Resume':'❚❚ Pause'}</button>`;
     return `<tr class="${x.paused?'st-paused':''}"><td data-th="Site"><strong>${e(x.domain)}</strong>${x.paused?' <span class="tag amber">Paused</span>':''}<small>${n(x.eligible)} pages worth promoting${x.critical?` · <b class="st-bad">${n(x.critical)} cannot be indexed</b>`:''}</small></td>
       <td data-th="Ready" class="st-num">${dash(x.ready)}</td><td data-th="Sent" class="st-num">${n(x.sent)}</td><td data-th="Replies" class="st-num">${n(x.replies)}</td><td data-th="Prospects" class="st-num">${dash(x.prospects)}</td>
@@ -1208,9 +1211,12 @@ export function settingsField(f,{saved={},s=null,done=false,bad=false,unknown=fa
  * the sender name, and it is refused when it would drop what this device cannot read back: sign-offs per site, or a postal
  * address saved only inside that secret. Returns {error} or {secrets, settings, writeSettings, alone, postal, count}.
  */
-export function settingsPlan({values=[],changed=new Set(),saved={},summary=null,configured=null}={}){
+export function settingsPlan({values=[],changed=new Set(),cleared=new Set(),saved={},summary=null,configured=null}={}){
   const has=k=>!!configured?.secrets?.has?.(k),sender=summary?.sender||{},secrets=values.filter(([f])=>f.kind==='secret');
   const settings={...saved,...Object.fromEntries(values.filter(([f])=>f.kind==='setting').map(([f,v])=>[f.name,v]))};
+  // A field the owner emptied goes back to its default (R2UX-3): it leaves the saved settings, never the old value written back. An
+  // emptied daily check limit takes its opt-in flag with it, so the documented default applies (25 a day, free credits only).
+  for(const k of cleared){delete settings[k];if(k==='EMAIL_VERIFY_DAILY_LIMIT')delete settings.EMAIL_VERIFICATION_ENABLED}
   // A positive daily limit is the owner's opt-in to mailbox checks; 0 switches them off.
   if(settings.EMAIL_VERIFY_DAILY_LIMIT!=null&&settings.EMAIL_VERIFY_DAILY_LIMIT!=='')settings.EMAIL_VERIFICATION_ENABLED=Number(settings.EMAIL_VERIFY_DAILY_LIMIT)>0?'YES':'NO';
   const writeSettings=!!settings.SENDER_NAME;
@@ -1270,7 +1276,9 @@ function tokenStep(h){
       <li><a class="primary" href="${e(control.TOKEN_URL)}" target="_blank" rel="noopener">Create control token ↗</a> The name and permissions (Actions and Secrets: read &amp; write) are pre-filled. <b>Already made one?</b> Just paste it below.</li>
       <li>On GitHub, set <b>Repository access</b> to <b>Only select repositories</b> → <b>backlink-command-center</b>. This is the step that's easy to miss: the default ("Public repositories") ignores the permissions. Then click <b>Generate token</b>.</li>
       <li>Copy the token (starts with <code>github_pat_</code>) and paste it below.</li></ol>`;
-  return `<section class="ap-step-card"><h3 id="ap-token-title" tabindex="-1">1 · GitHub control token ${ok?'<b class="ap-ok">✓ ready</b>':''}</h3>${intro}${checks}${storage}
+  // Why the owner was sent here (▶ Run, ■ Stop or a one-tap action without a token), next to the field it is about (R2UX-1).
+  const why=!has&&ui.tokenWhy?`<p class="ap-hint ap-warn-hint" id="ap-token-why">${e(ui.tokenWhy)}</p>`:'';
+  return `<section class="ap-step-card"><h3 id="ap-token-title" tabindex="-1">1 · GitHub control token ${ok?'<b class="ap-ok">✓ ready</b>':''}</h3>${why}${intro}${checks}${storage}
     <form id="ap-token-form" class="inline-form ap-token-row"><input id="ap-token" type="password" autocomplete="off" placeholder="${has?'Replace token (optional)':'Paste github_pat_… here'}" ${has?'':'required'} minlength="20">
       <button class="primary" type="submit">${has?'Replace token':'Save token'}</button>${has?'<button class="outline-btn" type="button" data-ap="recheck">Check again</button><button class="outline-btn" type="button" data-ap="forget">Forget token</button>':''}</form></section>`;
 }
@@ -1317,7 +1325,8 @@ function connectPanel(h,s=null){
   const sd=s?.sender||{},kept=[sd.postal_address&&!c.secrets.has('SENDER_POSTAL_ADDRESS')&&'the postal address',Number(sd.per_site_names)>0&&`sign-offs for ${Number(sd.per_site_names)} site${Number(sd.per_site_names)===1?'':'s'}`].filter(Boolean);
   const fresh=ready&&!Object.keys(stored).length&&c.secrets.has(control.SETTINGS_SECRET)?`<p class="ap-hint ap-warn-hint">This browser has no copy of the settings saved from another device. Each field shows the value Autopilot uses now, so saving changes only what you edit. Settings are saved together, so type your name to change one${kept.length?`, and type ${e(kept.join(' and '))} again (they cannot be read back)`:''}.</p>`:'';
   return panel('Settings','Two steps, once. Everything is encrypted in your browser before it reaches GitHub; nothing can read it back.',
-    `<div class="panel-pad ap-connect">${setupPanel(s,h)}${tokenStep(h)}
+    // Step 1 first while it is not ready: every path that sends the owner here for the token lands on it, not on the checklist (R2UX-1).
+    `<div class="panel-pad ap-connect">${ready?setupPanel(s,h)+tokenStep(h):tokenStep(h)+setupPanel(s,h)}
     <section class="ap-step-card ${ready?'':'ap-locked'}"><h3>2 · DataForSEO, Gmail and your settings</h3>
       ${ready?'':'<p class="ap-hint">Finish step 1 first; then these fields unlock.</p>'}${fresh}${ready&&isStopped()?'<p class="ap-hint ap-warn-hint"><b>Autopilot is stopped.</b> Saving keeps it stopped: your settings are used from the next run you start with ▶ Run.</p>':''}
       <form id="ap-connect-form"><fieldset ${ready?'':'disabled'}><div class="ap-fields">${FIELDS.map(field).join('')}</div>
@@ -1403,7 +1412,7 @@ const PASTED=local('linkforge-forms-pasted',{});
  */
 export function formsPanel(all,h,pasted={},marks={},{token=true,held=null,keptAt='stopped'}={}){
   const {escapeHTML:e,external,niceTime,panel,table,empty}=h,list=formQueueView(all,held||{}),done=p=>!token&&!!pasted?.[p.id],heldN=formQueueView(all).length-list.length;
-  const tell=p=>{const q=marks?.['form:'+p.id];return q?`<small class="st-queued" tabindex="-1" data-queued="${e('form:'+p.id)}">${q.x.a==='form_sent'?'Marked sent':'Skipped'}: ${heldWords(q,keptAt)?.row||'applies in the next run'}</small>`
+  const tell=p=>{const q=marks?.['form:'+p.id];return q?`<small class="st-queued" tabindex="-1" id="apfq-${sid(p.id)}" data-queued="${e('form:'+p.id)}">${q.x.a==='form_sent'?'Marked sent':'Skipped'}: ${heldWords(q,keptAt)?.row||'applies in the next run'}</small>`
     :`<span class="ap-formacts"><button class="primary ap-mark" type="button" id="apf-${sid(p.id)}-sent" data-ap="do" data-act="form_sent" data-id="${e(p.id)}">Mark sent</button><button class="outline-btn ap-mark" type="button" id="apf-${sid(p.id)}-skip" data-ap="do" data-act="form_skip" data-id="${e(p.id)}">Skip</button></span>`};
   const row=p=>{const m=p.form_message,id=`apf-${sid(p.id)}`,form=httpUrl(m.form_url),was=done(p);
     return `<tr class="${was?'ap-pasted':''}"><td data-th="Publisher"><strong>${e(p.domain)}</strong><small>${external(p.page_url,(p.title||p.page_url||'').slice(0,80))}</small><small>Prepared ${e(niceTime(m.at))}${p.exchange?.via==='form'&&p.exchange.status==='offered'?` · offers a link from ${e(p.exchange.partner_site)}`:''}</small></td><td data-th="Form">${form?`<a class="primary ap-mark ap-copy" id="${id}-open" href="${e(form)}" target="_blank" rel="noopener noreferrer" data-ap="copyopen" data-copy="${id}-b">Copy message &amp; open form ↗</a>`:'—'}<small>Opens their site in a new tab. Paste, check and send it there yourself.</small>${token?tell(p):`<button class="outline-btn ap-mark" type="button" id="${id}-hide" data-ap="form-pasted" data-id="${e(p.id)}">${was?'Show again':'Hide on this device'}</button>`}</td><td data-th="Subject and message"><div class="ap-copyhead"><span>Subject</span>${copyBtn(id+'-s','Copy subject')}</div><input id="${id}-s" class="ap-form-copy" type="text" readonly value="${e(m.subject)}"><div class="ap-copyhead"><span>Message</span>${copyBtn(id+'-b','Copy message')}</div><textarea id="${id}-b" class="ap-form-copy" rows="8" readonly>${e(m.body)}</textarea></td></tr>`};
@@ -1441,7 +1450,7 @@ const SKIPPABLE=new Set(['ready','drafted','form_ready','contact_form','no_conta
 export function skipControl(p,marks,{escapeHTML:e},{keptAt='stopped'}={}){
   if(!SKIPPABLE.has(p?.status)||!p.id)return '';
   const q=marks?.['skip:'+p.id];
-  if(q)return `<small class="st-queued" tabindex="-1" data-queued="${e('skip:'+p.id)}">Never contact: ${heldWords(q,keptAt)?.row||'queued for the next run'}</small>`;
+  if(q)return `<small class="st-queued" tabindex="-1" id="skq-${sid(p.id)}" data-queued="${e('skip:'+p.id)}">Never contact: ${heldWords(q,keptAt)?.row||'queued for the next run'}</small>`;
   return `<button type="button" class="outline-btn ap-mark" data-ap="do" data-act="skip" data-id="${e(p.id)}" aria-label="Never contact ${e(p.domain)} again">Never contact</button>`;
 }
 /** This browser's "pasted" marks, kept only for messages still waiting to be pasted. */
@@ -1466,7 +1475,7 @@ function jumpTo(id){
 /** Run `fn` with the page showing it busy. `fn` may return the message to show instead of `ok` (it knows what really happened),
  * so the first render after it already says the right thing (R5UI-5). */
 async function act(kind,fn,ok){
-  ui.busy=kind;ui.err='';ui.msg='';await reloadView();
+  ui.busy=kind;ui.err='';ui.msg='';ui.errLink=null;await reloadView();
   try{const said=await fn();ui.msg=typeof said==='string'&&said?said:ok}catch(err){ui.err=err.message}
   ui.busy='';ui.controlAt=0;ui.ghWaitUntil=0;await reloadView();
   focusOutcome(kind);
@@ -1560,7 +1569,10 @@ function syncSlot({verify=false}={}){
   slotChain=slotChain.then(async()=>{
     const list=carryMarks(PENDING.get(),lastSummary),key=store.get();
     const tokens=new Map(list.filter(m=>m.x.id&&/^[0-9a-f]{16}$/.test(String(m.t||''))).map(m=>[m.x.id,m.t]));
-    const r=await control.writePendingSlot(list.map(m=>m.x),{key,tokens,verify});
+    // The digests the published data acknowledged: an unconfirmed write of this device whose content was applied is no longer
+    // proven this device's by GitHub's time alone (R2RC-1).
+    const applied=new Set((lastSummary?.owner_actions?.recent||[]).map(r=>r?.input).filter(x=>typeof x==='string'&&x));
+    const r=await control.writePendingSlot(list.map(m=>m.x),{key,tokens,verify,applied});
     if(!r.digest&&!r.tokens.size)return;
     const now={...(PENDING.get()||{})};
     for(const m of list){const k=pendingKey(m.x),cur=now[k];if(!cur||cur.at!==m.at)continue;
@@ -1583,7 +1595,11 @@ function reclaimSlots(s){
 }
 /** Resolves once the slot writes started so far have landed (tests). */
 export const slotSettled=()=>slotChain;
-function focusQueued(k){const el=[...document.querySelectorAll('[data-queued]')].find(x=>x.dataset.queued===k);if(el)el.focus({preventScroll:false})}
+/**
+ * Focus the "queued" note of the action just tapped: the copy in view (the Today card's copy sits in a hidden pane when the tap
+ * was on another tab). Every note has a stable id, so the page's in-place refresh keeps focus on it (app.js restoreFocus, R2UX-2).
+ */
+function focusQueued(k){const all=[...document.querySelectorAll('[data-queued]')].filter(x=>x.dataset.queued===k),el=all.find(x=>x.offsetParent)||all[0];if(el)el.focus({preventScroll:false})}
 /** Focus a control by id (made focusable by tabindex where it is a heading), scrolled into view: never the page body. */
 function focusEl(id){const el=document.getElementById(id);if(!el)return false;el.scrollIntoView?.({behavior:'smooth',block:'center'});el.focus?.({preventScroll:true});return true}
 export function bindAutopilot(reload){
@@ -1607,7 +1623,8 @@ export function bindAutopilot(reload){
     if(tb){showApTab(tb.dataset.apTab);document.querySelectorAll('[role="tab"][data-ap-tab]').forEach(x=>x.tabIndex=x===tb?0:-1);return}
     const b=ev.target.closest('[data-ap]');if(!b)return;const a=b.dataset.ap;
     if(a==='connect'){ui.showConnect=!ui.showConnect;await reload();if(ui.showConnect)document.querySelector('.ap-connect')?.scrollIntoView({behavior:'smooth',block:'start'});return}
-    if(a==='close'){ui.showConnect=false;return reload()}
+    // The panel (and the focused Close button) is gone: focus goes back to the button that opened it (R2UX-7).
+    if(a==='close'){ui.showConnect=false;await reload();focusEl('hero-settings');return}
     if(a==='open-connect'){ui.showConnect=true;await reload();const f=b.dataset.field&&document.querySelector(`[name="${b.dataset.field}"]`);
       // A field inside the locked step 2 (<fieldset disabled>) cannot take focus, whatever its own `disabled` says (R1UX-3): step 1,
       // the GitHub control token, is what unlocks it, so that is where the owner lands, told why.
@@ -1615,8 +1632,13 @@ export function bindAutopilot(reload){
       if(f&&!locked){f.scrollIntoView({behavior:'smooth',block:'center'});f.focus({preventScroll:true});return}
       if(f){const t=document.getElementById('ap-token');announce('Add your GitHub control token first (step 1); then this field unlocks.');
         if(t){t.scrollIntoView({behavior:'smooth',block:'center'});t.focus({preventScroll:true});return}}
+      // No field named (the hero's "add it in Settings", the token to-do): step 1 when it is not ready, the token field when there is
+      // no token at all, never the top of the panel with the focus left behind (R2UX-1).
+      if(!control.token.get()&&focusEl('ap-token'))return;
+      if(!control.diagnosisOk(ui.diag)&&focusEl('ap-token-title'))return;
       document.querySelector('.ap-connect')?.scrollIntoView({behavior:'smooth',block:'start'});return}
-    if(a==='goto-overview'){showApTab('overview');window.scrollTo({top:0,behavior:'smooth'});return}
+    // The pointer hides itself once Today shows: focus moves to the to-do list's heading, never the page body (R2UX-7).
+    if(a==='goto-overview'){showApTab('overview');window.scrollTo({top:0,behavior:'smooth'});document.getElementById('td-title')?.focus({preventScroll:true});return}
     // The tab bar is sticky, so scrolling to it moves nothing: the pane itself is scrolled to (its scroll-margin clears the bar), R1UX-8.
     if(a==='goto-tab'){showApTab(b.dataset.tab);const pane=document.getElementById('ap-pane-'+b.dataset.tab);if(pane){pane.scrollIntoView({behavior:'smooth',block:'start'});pane.focus({preventScroll:true})}return}
     // The unlock field in view (Today's, or the Prospects tab's from anywhere else, e.g. the Backlinks panel), never a hidden one.
@@ -1662,7 +1684,8 @@ export function bindAutopilot(reload){
         :'New vault key saved in this browser and on GitHub. The run that just started creates the new vault; it unlocks here automatically afterwards. Use "Copy vault key" to unlock on other devices.');
     }
     if(!control.token.get()){ui.showConnect=true;ui.err=a==='do'?'One-tap actions need your GitHub control token: add it in step 1 below (once on this device).':'Connect the dashboard to GitHub first (one-time token below).';
-      await reload();document.querySelector('.ap-connect')?.scrollIntoView({behavior:'smooth',block:'start'});return}
+      // The reason is said aloud and shown next to the field, and focus lands in the token field itself (R2UX-1).
+      ui.tokenWhy=ui.err;await reload();announce(ui.err);if(!focusEl('ap-token'))document.querySelector('.ap-connect')?.scrollIntoView({behavior:'smooth',block:'start'});return}
     if(a==='resend'){clearTimeout(flushTimer);return flushOwnerActions()}
     // A locked engine vault (vault_locked) while this device's key opens the published vault: save that key as the secret.
     if(a==='savekey'){
@@ -1686,10 +1709,15 @@ export function bindAutopilot(reload){
       if(r.count)settleMarks(list.filter(m=>r.sent.some(x=>pendingKey(x)===pendingKey(m.x))),{digest:r.digest});
       ui.settleUntil=Date.now()+600000},'Autopilot started. This page refreshes on its own while it runs.');
     if(a==='stop'){if(!confirm('Stop Autopilot? Automatic runs pause until you press Run.'))return;
-      return act('stop',async()=>{try{await control.stop()}catch(err){if(err?.scheduleOff){keepCancelled();ui.stopAgain=true}throw err}keepCancelled();ui.stopAgain=false},'Autopilot stopped. Press Run to start it again.')}
+      return act('stop',async()=>{try{await control.stop()}catch(err){if(err?.scheduleOff){keepCancelled();ui.stopAgain=true}
+        // GitHub limited, failed or could not be reached: its own Actions page still works without API quota, so the owner can
+        // stop it there from a phone instead of waiting for the limit to reset (R2RC-3, DASH-2 d).
+        if(err?.rateLimited||err?.status===0||err?.status>=500)ui.errLink={for:err.message,href:`${REPO}/actions/workflows/autopilot.yml`,
+          label:err?.scheduleOff?'Cancel the running run on GitHub (opens the Actions page)':'Stop it on GitHub: open this page, ••• → Disable workflow, then cancel the running run'};
+        throw err}keepCancelled();ui.stopAgain=false},'Autopilot stopped. Press Run to start it again.')}
   });
   document.addEventListener('submit',async ev=>{
-    if(ev.target.id==='ap-token-form'){ev.preventDefault();const v=document.getElementById('ap-token').value.trim();if(v){control.token.set(v);ui.forceDiag=true;ui.probeActions=true;ui.ghWaitUntil=0;ui.controlAt=0}ui.showConnect=true;ui.err='';
+    if(ev.target.id==='ap-token-form'){ev.preventDefault();const v=document.getElementById('ap-token').value.trim();if(v){control.token.set(v);ui.tokenWhy='';ui.forceDiag=true;ui.probeActions=true;ui.ghWaitUntil=0;ui.controlAt=0}ui.showConnect=true;ui.err='';
       await reload();focusEl('ap-token-title');return}
     if(ev.target.id!=='ap-connect-form')return;
     ev.preventDefault();
@@ -1711,8 +1739,11 @@ export function bindAutopilot(reload){
     // What the owner changed: every field shows the value saved here or the live one, so only a difference is an edit.
     const changed=new Set(FIELDS.filter(f=>f.kind==='setting').filter(f=>{const el=ev.target.elements?.namedItem?.(f.name);if(!el)return false;
       if(el.tagName==='SELECT')return el.value!==([...el.options].find(o=>o.defaultSelected)?.value??el.options[0]?.value);return String(el.value).trim()!==String(el.defaultValue).trim()}).map(f=>f.name));
+    // The settings the owner emptied (a prefilled field now blank): their defaults apply again (R2UX-3).
+    const cleared=new Set(FIELDS.filter(f=>f.kind==='setting').filter(f=>{const el=ev.target.elements?.namedItem?.(f.name);
+      return !!el&&el.tagName!=='SELECT'&&String(el.defaultValue||'').trim()!==''&&String(el.value||'').trim()===''}).map(f=>f.name));
     ui.formErr='';
-    const plan=settingsPlan({values,changed,saved:currentSettings(savedSettings.get()||{},savedSettingsAt.get(),lastSummary),summary:lastSummary,configured:ui.configured});
+    const plan=settingsPlan({values,changed,cleared,saved:currentSettings(savedSettings.get()||{},savedSettingsAt.get(),lastSummary),summary:lastSummary,configured:ui.configured});
     if(plan.error)return showErr(plan.error,plan.field);
     document.getElementById('ap-form-err')?.remove();
     const {secrets,settings,writeSettings,alone,postal,count}=plan;

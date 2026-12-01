@@ -128,12 +128,13 @@ test('R1UX-7: when Verifalia\'s free credits run out before the daily limit, eve
 test('R1UX-5: queued notes (Sites, Contact forms, Never contact) can take focus: tabindex and the mark\'s key',()=>{
   const SITE='gearuptofit.com',q={x:{site:SITE,a:'pause_site',at:'2026-12-01T10:00:00Z'},at:'2026-12-01T10:00:00Z',sent:true};
   const sites=view.sitesPanel([{domain:SITE,eligible:5,sent:1,replies:0,paused:false,queued:q}],h,{vaultOpen:false,token:true});
-  assert.match(sites,new RegExp(`<span class="st-queued" role="status" tabindex="-1" data-queued="site:${SITE}"`));
+  // Each note has a stable id too, so the page's in-place refresh keeps focus on it (R2UX-2).
+  assert.match(sites,new RegExp(`<span class="st-queued" role="status" tabindex="-1" id="stq-site_${SITE.replace('.','_')}" data-queued="site:${SITE}"`));
   const p={id:'p1',status:'form_ready',domain:'pub.example',site:SITE,page_url:'https://pub.example/x',title:'X',form_message:{subject:'s',body:'b',at:'2026-12-01T09:00:00Z',form_url:'https://pub.example/contact'}};
   const forms=view.formsPanel([p],h,{},{'form:p1':{x:{id:'p1',a:'form_sent',at:'2026-12-01T10:00:00Z'},at:'2026-12-01T10:00:00Z',sent:true}},{token:true});
-  assert.match(forms,/<small class="st-queued" tabindex="-1" data-queued="form:p1">/);
+  assert.match(forms,/<small class="st-queued" tabindex="-1" id="apfq-p1" data-queued="form:p1">/);
   const skip=view.skipControl({id:'p2',status:'ready',domain:'pub2.example'},{'skip:p2':{x:{id:'p2',a:'skip',at:'2026-12-01T10:00:00Z'},at:'2026-12-01T10:00:00Z',sent:true}},h);
-  assert.match(skip,/<small class="st-queued" tabindex="-1" data-queued="skip:p2">/);
+  assert.match(skip,/<small class="st-queued" tabindex="-1" id="skq-p2" data-queued="skip:p2">/);
   // The key each note carries is the key the tap is kept under (focusQueued finds it).
   assert.equal(view.pendingKey({site:SITE,a:'pause_site'}),'site:'+SITE);assert.equal(view.pendingKey({id:'p1',a:'form_sent'}),'form:p1');assert.equal(view.pendingKey({id:'p2',a:'skip'}),'skip:p2');
 });

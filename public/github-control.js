@@ -267,9 +267,15 @@ const slotTime=n=>gh(slotPath(n)).then(x=>String(x?.updated_at||''),e=>e.status=
 const slotList=()=>gh(`/repos/${REPO}/actions/secrets?per_page=100`).then(r=>new Map((r.secrets||[]).filter(x=>PENDING_SLOTS.includes(x?.name)).map(x=>[x.name,String(x.updated_at||'')])));
 /** This device's write, unconfirmed (its read-back failed), is in the slot when GitHub shows a time after `after`. */
 const unconfirmed=s=>!s.at&&typeof s.after==='string'&&!!s.d;
-/** Settle an unconfirmed write from GitHub's time of the slot: confirmed (`at`), or gone (applied and freed). */
-async function confirmSlot(s){
+/**
+ * Settle an unconfirmed write from GitHub's time of the slot: confirmed (`at`), or gone (applied and freed). `applied`: the
+ * digests a published cycle acknowledged. Once this write's content was applied, any dashboard may have freed the slot and
+ * another device written its own actions there, so a later GitHub time proves nothing: the claim is dropped without a delete,
+ * and freeing the slot is left to reclaimAppliedSlots, which compares GitHub's time with the run's start (R2RC-1).
+ */
+async function confirmSlot(s,applied=null){
   if(!unconfirmed(s))return s;
+  if(applied instanceof Set&&applied.has(s.d)){const next={n:s.n};pendingSlot.set(next);return next}
   const t=await slotTime(s.n);if(t==null)return s;
   const next=t&&t>s.after?{n:s.n,at:t,d:s.d}:!t?{n:s.n}:s;
   if(next!==s)pendingSlot.set(next);
@@ -281,11 +287,12 @@ async function confirmSlot(s){
  * neither is left out. `verify`: when the content is unchanged, check that the slot still holds this device's write (another
  * device may have written to it since) and write it again if not; otherwise an unchanged content is not written again.
  * Another device's slot is never overwritten while a free slot is left (this device then moves to it). An empty list clears
- * the slot. Resolves to {slot, digest, sent, tokens, wrote}; throws GitHub's error.
+ * the slot. `applied`: the digests the published data acknowledged (summary.owner_actions.recent), see confirmSlot.
+ * Resolves to {slot, digest, sent, tokens, wrote}; throws GitHub's error.
  */
-export async function writePendingSlot(list,{key='',tokens=null,verify=false}={}){
+export async function writePendingSlot(list,{key='',tokens=null,verify=false,applied=null}={}){
   const p=Array.isArray(list)&&list.length?await ownerActionPayload(list,{key,skipLocked:true,tokens}):null;
-  let s=await confirmSlot(pendingSlot.get());
+  let s=await confirmSlot(pendingSlot.get(),applied);
   if(!p?.items.length){await clearPendingSlot();return {slot:s.n,digest:'',sent:[],tokens:p?.tokens||new Map(),wrote:false}}
   const same={slot:s.n,digest:p.digest,sent:p.sent,tokens:p.tokens,wrote:false};
   if(p.digest===s.d&&s.at&&(!verify||await slotTime(s.n)===s.at))return same;
@@ -304,13 +311,16 @@ export async function writePendingSlot(list,{key='',tokens=null,verify=false}={}
 }
 /**
  * Delete this device's slot, only while it still holds this device's own last write (never another device's actions): GitHub's
- * time of the slot is the one this device recorded, or, for a write whose read-back failed, one after the slot's older content.
+ * time of the slot is exactly the one this device recorded. A write whose read-back failed is only forgotten, never deleted by
+ * time (R2RC-1): the slot may have been applied, freed and written by another device since. A cycle applies it once, and
+ * reclaimAppliedSlots then frees it.
  */
 export async function clearPendingSlot(){
   const s=pendingSlot.get();if(!s.d&&!s.at)return false;
+  if(!s.at){pendingSlot.set({n:s.n});return true}
   const at=await slotTime(s.n);
   if(at==null)return false; // GitHub did not say: try again later
-  if(at&&(s.at?at===s.at:unconfirmed(s)&&at>s.after))await gh(slotPath(s.n),{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});
+  if(at&&at===s.at)await gh(slotPath(s.n),{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});
   pendingSlot.set({n:s.n});
   return true;
 }

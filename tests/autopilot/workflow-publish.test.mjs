@@ -91,7 +91,8 @@ test('SEC-2: results are uploaded only after the guard passed; the alert job nev
   assert.ok(AP.steps.indexOf(prep)>AP.steps.indexOf(g)&&AP.steps.indexOf(alert)>AP.steps.indexOf(prep));
   // The alert job: after publish, always (a failed guard must still alert), least privilege, reduced file only.
   assert.deepEqual(listOf(ALERT.needs),['autopilot','publish']);
-  assert.match(String(ALERT.if),/^\$\{\{ always\(\) && needs\.autopilot\.outputs\.due == 'true' && !inputs\.dry_run \}\}$/);
+  // Only on main (R2E2E-2): a run on another branch neither publishes nor opens issues from that branch's state.
+  assert.match(String(ALERT.if),/^\$\{\{ always\(\) && needs\.autopilot\.outputs\.due == 'true' && !inputs\.dry_run && github\.ref == 'refs\/heads\/main' \}\}$/);
   assert.deepEqual(ALERT.permissions,{contents:'read',issues:'write'});
   assert.equal(uses(ALERT,'actions/checkout@')[0].with?.['persist-credentials'],false);
   assert.equal(uses(ALERT,'actions/download-artifact@')[0].with?.name,'autopilot-alert');

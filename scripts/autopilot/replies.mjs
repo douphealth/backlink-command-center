@@ -24,10 +24,10 @@
 import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,classifyReply,replyCondition,decodeWords,exchangeAutoOk} from './mail.mjs';
 import {grounded} from './pitch.mjs';
-import {applyProof,applyOptOut,noteCondition,sendFailure,promoteExchangeDraft,sendWindowOpen} from './outreach.mjs';
+import {applyProof,applyOptOut,noteCondition,sendFailure,promoteExchangeDraft,sendWindowOpen,sentSinceRecord} from './outreach.mjs';
 import {isSuppressed,usableVerification,normalizeEmail} from './recipient-policy.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
-import {STALE_DAYS} from './exchange.mjs';
+import {STALE_DAYS,draftOfferOpen} from './exchange.mjs';
 import {DAY,sleep} from './util.mjs';
 import {ownerHold} from './owner-actions.mjs';
 
@@ -264,7 +264,7 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
   const sendWhy=mode!=='send'&&xr!=='send'?null:config.mode!=='send'?'outreach_not_sending':state.rebuild_required?'mailbox_rebuild_required'
     :!(state.reply_health?.status==='ok'&&fresh(state.reply_health.checked_at,t()))?'reply_scan_not_current':!fresh(state.sent_reconciled_at,t())?'sent_check_not_current'
     :typeof mailer.send!=='function'||typeof mailer.authorizeRecipient!=='function'?'transport_cannot_verify':null;
-  let sendStopped=!!sendWhy,draftErrors=0,handled=0,autoSent=0;
+  let sendStopped=!!sendWhy,draftErrors=0,handled=0,autoSent=0,creditsOut=false;
   // Automatic answers keep the recipient's business hours like every pitch (RECIPIENT-SAFETY "Sending limits and timing"): never on
   // Sunday or at night, and spaced like pitches (config.gapMs). Only a caller that says so (tests of other gates) turns it off.
   const windowGate=config.sendWindow!==false;
@@ -273,10 +273,13 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
   // Our sites failing right now (config.failingSites, from indexation): never promised as C in an automatic answer.
   const failing=new Set([...(config.failingSites||[])].map(bareHost));
   // An earlier draft's offer is reused while it still holds its page (exchange.mjs exchangeTally) and its partner site is not
-  // paused since; otherwise one is picked again, so the page cap and the paused sites are checked afresh (S9).
+  // paused since; otherwise one is picked again, so the page cap and the paused sites are checked afresh (S9). When the answer may
+  // go out by itself (EXCHANGE_REPLIES=send), the reused offer must also pass what a fresh pick passes now: offers not paused for
+  // overdue return links, the partner site's monthly cap and the page cap, no failing site (R4X2-2).
   const freshOffer=async(p,opts)=>{
     const d=p.exchange_draft,cPaused=!!d&&Object.hasOwn(state.paused_sites||{},bareHost(d.partner_site));
     let o=d&&!cPaused&&t()-Date.parse(d.at)<STALE_DAYS*DAY?offerFields(d):null;
+    if(o&&xr==='send'&&!draftOfferOpen(state,p,d,{cfg:config.exchange||{},now:t(),failing}))o=null;
     if(!o)try{o=await exchangePartner(p,(sites||[]).find(x=>x.domain===p.site)||{domain:p.site||'',topic:''},opts)}catch{o=null}
     return o&&!offerProblem(o,p,sites)?offerFields(o):null;
   };
@@ -296,8 +299,9 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
     // A form system's acknowledgement stored before such mail was recognised (wordpress@, "we have received your message"):
     // nobody wrote it, so nobody is answered and nothing waits for the owner.
     if(reread==='auto'){p.awaiting_us=false;done('none','automatic_reply');stats.skipped++;continue}
-    // Never answer the same reply twice; a fee request only flagged before the standing no-fee answer existed gets it once.
-    if(p.reply_draft?.for===key&&!(p.reply_draft.mode==='none'&&p.reply_draft.reason==='paid_placement'&&xr!=='off'&&!p.paid_counter_at))continue;
+    // Never answer the same reply twice; a fee request only flagged before the standing no-fee answer existed gets it once. A fee
+    // request this code left to the owner carries the rule mark (fee_rule) and stays the owner's: no counter days later (R4X2-5).
+    if(p.reply_draft?.for===key&&!(p.reply_draft.mode==='none'&&p.reply_draft.reason==='paid_placement'&&!p.reply_draft.fee_rule&&xr!=='off'&&!p.paid_counter_at))continue;
     const to=normalizeEmail(String(reply.from||'').toLowerCase())||normalizeEmail(String(p.email||'').toLowerCase());
     if(p.status==='declined'||reply.sentiment==='negative'||isSuppressed(state,p.email,p.domain)||(to&&isSuppressed(state,to,p.domain))){p.awaiting_us=false;done('none','opted_out');stats.skipped++;continue}
     // (The link back we offered ourselves, accepted or asked about, is not a condition for the owner.)
@@ -317,13 +321,14 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
       else if(!p.exchange&&typeof exchangePartner==='function'){const o=await freshOffer(p,{loose:true});if(o){offer=o;kind='paid_counter'}}
       if(kind==='paid')stats.paid_no_partner=(stats.paid_no_partner||0)+1;
     }
-    if(kind==='paid'||kind==='owner'){p.needs_owner=true;done('none',kind==='paid'?'paid_placement':'owner_decision');stats.owner_needed++;continue}
+    if(kind==='paid'||kind==='owner'){p.needs_owner=true;done('none',kind==='paid'?'paid_placement':'owner_decision');if(kind==='paid')p.reply_draft.fee_rule=1;stats.owner_needed++;continue}
     if(/^exchange/.test(kind)){
       // The offer on record is checked again before it is written into an answer: C is ours and never A.
       offer=p.exchange;if(offerProblem(offer,p,sites)){p.needs_owner=true;done('none','exchange_offer_invalid');stats.owner_needed++;continue}
-    }else if(kind==='reciprocal'&&!p.exchange&&!ownerHold(state,p)&&typeof exchangePartner==='function'&&config.exchangeMode!=='off'&&config.exchange?.mode!=='off'){
+    }else if(kind==='reciprocal'&&!p.exchange&&!ownerHold(state,p)&&!ownerHandled&&typeof exchangePartner==='function'&&config.exchangeMode!=='off'&&config.exchange?.mode!=='off'){
       // A link-back request on a pitch that offered no exchange: answered with the 3-way offer when a partner page is free.
-      // Never for a paused site or a publisher the owner skipped: they get the questions-only draft, with no offer (E2E4-1).
+      // Never for a paused site or a publisher the owner skipped: they get the questions-only draft, with no offer (E2E4-1). Nor in a
+      // conversation the owner answered in Gmail or settled: the owner is negotiating it, so no new offer is put in (R4X2-1).
       // An earlier draft's offer is reused while it still holds its page (exchange.mjs exchangeTally) and its partner site is not
       // paused since; otherwise one is picked again, so the page cap and the paused sites are checked afresh (S9).
       const o=await freshOffer(p);if(o){offer=o;kind='exchange_offer'}
@@ -370,6 +375,9 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
       // commits such a site to a return link (the owner decides in the draft, as for a follow-up that does not restate it).
       const c=offer?bareHost(offer.partner_site):'',autoAnswers=(p.history||[]).filter(h=>h.type==='answer'&&h.via==='send');
       why=sendStopped?(sendWhy||'sending_stopped'):ownerHold(state,p)||(c&&Object.hasOwn(state.paused_sites||{},c)?'partner_paused':c&&failing.has(c)?'partner_failing'
+        // Never in a negotiation the owner handles (RECIPIENT-SAFETY): once the owner answered in Gmail or settled the conversation
+        // on the dashboard, every answer in it is a draft for them, a confirmation of a yes included (R4X2-1).
+        :ownerHandled?'owner_handles'
         // A standing offer answers a fee or link-back request, questions and prices included ("what's your budget?"): those gates
         // are for answers about our page; every recipient gate still applies.
         :conditional&&!(standing&&offerKind)?'needs_owner':!offerKind&&(kind==='question'||kind==='exchange_question'||reply.question)?'question':!theirId?'no_thread_id'
@@ -382,18 +390,24 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
         :kind==='exchange'&&!exchangeAutoOk(reply.excerpt,offer)?'exchange_conditions'
         // Never weeks later (R4X-6): an old reply is the owner's to answer, as a draft.
         :!(t()-replyTime(reply)<AUTO_ANSWER_MAX_AGE)?'stale_reply'
-        // Gmail's Sent folder shows an email to them after their reply (an unpublished cycle's answer, or the owner's): answered (R4R1-E2E-1).
-        :sentIndex&&sentIndex.get(to)>replyTime(reply)?'sent_after_reply':null);
+        // Gmail's Sent folder shows an email to them that no record holds, after the last one we have on record (an unpublished
+        // cycle's answer, or the owner's own): answered (R4R1-E2E-1). Our own clock against our own records, never the time their
+        // reply was read: a reply read again after an unpublished cycle gets a later time (R4R2-S1).
+        :sentSinceRecord(sentIndex,p,to)?'sent_after_reply':null);
       // Outside the recipient's business hours (Sunday, night): the answer waits for the window, without a draft or a credit.
       if(!why&&windowGate&&!sendWindowOpen(p.domain,new Date(t()))){
-        if(t()-replyTime(reply)<ANSWER_WAIT){stats.waiting_for_window=(stats.waiting_for_window||0)+1;due('send_window');continue}
+        // A waiting answer is neither drafted nor sent: it does not count toward this cycle's answers (R4X2-6).
+        if(t()-replyTime(reply)<ANSWER_WAIT){stats.waiting_for_window=(stats.waiting_for_window||0)+1;due('send_window');handled--;continue}
         why='outside_send_window';
       }
+      // Today's credits are already known to be used up: a standing answer waits for tomorrow's without another check (no page fetches).
+      if(!why&&standing&&creditsOut&&t()-replyTime(reply)<ANSWER_WAIT){stats.waiting_for_credits=(stats.waiting_for_credits||0)+1;due('verification_credits');handled--;continue}
       if(!why){
         let proof;try{proof=await mailer.authorizeRecipient(p,{state,followup:true,deadline})}catch{proof={ok:false,reason:'verification_error'}}
+        const noCredits=!proof?.ok&&NO_CREDITS.test(`${proof?.reason||''} ${proof?.detail||''}`);if(noCredits)creditsOut=true;
         // Out of verification credits for today: a standing offer waits for tomorrow's credits (up to a week after their reply)
-        // instead of becoming a draft, and nothing about the address is recorded.
-        if(standing&&!proof?.ok&&NO_CREDITS.test(`${proof?.reason||''} ${proof?.detail||''}`)&&t()-replyTime(reply)<ANSWER_WAIT){stats.waiting_for_credits=(stats.waiting_for_credits||0)+1;due('verification_credits');continue}
+        // instead of becoming a draft, and nothing about the address is recorded. It does not count toward this cycle's answers.
+        if(standing&&noCredits&&t()-replyTime(reply)<ANSWER_WAIT){stats.waiting_for_credits=(stats.waiting_for_credits||0)+1;due('verification_credits');handled--;continue}
         if(applyProof(state,p,proof,{followup:true})&&p.email===to&&usableVerification(p.recipient_proof?.verification,p.email)&&!isSuppressed(state,p.email,p.domain)){
           // An address emailed before the vault was replaced, by a conversation this vault does not hold, is not answered automatically.
           const r=state.restored_sent?.[p.email],own=(p.history||[]).some(h=>['initial','followup'].includes(h.type)&&h.mode!=='draft'&&normalizeEmail(String(h.to||''))===p.email);
@@ -401,7 +415,7 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
         }else why='recipient_not_verified';
       }
     }
-    const messageId=newMessageId(String(config.fromAddress).split('@')[1]);
+    const messageId=newMessageId(String(config.fromAddress).split('@')[1],'a');
     const raw=buildMessage({from:config.fromAddress,fromName:name,to:via==='send'?p.email:to,subject,text,messageId,...(theirId?{inReplyTo:theirId,references:refs}:{}),unsubscribe:!!config.listUnsubscribe});
     p.history??=[];
     if(via==='send'){
@@ -411,6 +425,11 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
       if(failure?.uncertain){
         // Delivery unknown (at or after DATA): never retried (no double answers); the owner sees the conversation still waiting.
         p.history.push({type:'answer',at,message_id:messageId,to:p.email,subject,via:'send',writer:wrote,kind,answers:key,delivery_uncertain:true});
+        // The offer it may have made is kept as a sent-able offer: once Gmail's Sent folder shows the email (reconcileSent) or their
+        // reply names it (processReplies), it is on record like any sent offer (page caps, one running exchange per publisher, the
+        // return-link obligation), and the fee request it answered is never countered a second time (R4X2-4).
+        if(offerKind&&!p.exchange)p.exchange_draft={...offer,message_id:messageId,at,kind};
+        if(kind==='paid_counter')p.paid_counter_at=at;
         done('send','delivery_uncertain');stats.uncertain=(stats.uncertain||0)+1;sendStopped=true;continue;
       }
       if(failure){

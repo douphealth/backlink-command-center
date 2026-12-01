@@ -6,6 +6,13 @@ import assert from 'node:assert/strict';
 import {contactedFamily,wasContacted,contactedWithin} from '../../scripts/autopilot/util.mjs';
 import {runOutreach} from '../../scripts/autopilot/outreach.mjs';
 import {applyOwnerActions,ownerHold,syncOwnerSkippedEmails} from '../../scripts/autopilot/owner-actions.mjs';
+import {ownerActionToken as _oat} from '../../scripts/autopilot/owner-actions.mjs';
+// Owner actions name a prospect only by a keyed token (R4R2-P-1): these tests write ids and key them here.
+const TKEY='test-owner-actions-key-0123456789';
+const keyed=list=>{let a=list;if(typeof a==='string'){try{a=JSON.parse(a)}catch{return list}}
+  if(!Array.isArray(a)||!a.some(x=>x&&typeof x==='object'&&typeof x.id==='string'))return list;
+  const out=a.map(x=>x&&typeof x==='object'&&typeof x.id==='string'?(({id,...r})=>({...r,t:_oat(TKEY,id)}))(x):x);return typeof list==='string'?JSON.stringify(out):out};
+
 
 const iso=(ms=Date.now())=>new Date(ms).toISOString();
 const DAYS=n=>n*864e5;
@@ -57,7 +64,7 @@ test('"Never contact" holds the publisher address on any domain (one person, two
     a:{id:'a',site:'plantastichaven.com',domain:'blog-one.example',email:'Person.One@gmail.com',status:'ready'},
     b:{id:'b',site:'micegoneguide.com',domain:'blog-two.example',email:'person.one@gmail.com',status:'ready'},
     c:{id:'c',site:'micegoneguide.com',domain:'blog-three.example',email:'someone.else@gmail.com',status:'ready'}}};
-  applyOwnerActions(state,[{id:'a',a:'skip'}],{sites:['plantastichaven.com','micegoneguide.com']});
+  applyOwnerActions(state,keyed([{id:'a',a:'skip'}]),{key:TKEY,sites:['plantastichaven.com','micegoneguide.com']});
   assert.equal(ownerHold(state,state.prospects.a),'owner_skipped');
   assert.equal(syncOwnerSkippedEmails(state),1);
   assert.equal(ownerHold(state,state.prospects.b),'owner_skipped','the same address on another domain');

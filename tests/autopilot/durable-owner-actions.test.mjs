@@ -265,7 +265,7 @@ test('DOA-1: a slot never makes a stopped workflow run, nor forces a cycle on a 
   const due=({state='active',event='schedule',ago=1}={})=>{
     writeFileSync(join(dir,'public/data/autopilot.json'),JSON.stringify({generated_at:iso(Date.now()-ago*H),sender:{saturday:true}}));writeFileSync(join(dir,'out'),'');
     const r=spawnSync('bash',['-e','-c',script],{cwd:dir,encoding:'utf8',env:{PATH:`${dirname(process.execPath)}:/usr/bin:/bin`,GITHUB_OUTPUT:join(dir,'out'),
-      WORKFLOW_STATE:state,EVENT:event,DRY_RUN:'0',MIN_HOURS:'5',OWNER_ACTIONS:'',...slots}});
+      WORKFLOW_STATE:state,EVENT:event,DRY_RUN:'0',MIN_HOURS:'5',REF:'refs/heads/main',OWNER_ACTIONS:'',...slots}});
     assert.equal(r.status,0,r.stderr);return readFileSync(join(dir,'out'),'utf8').trim()};
   try{
     for(const state of ['disabled_manually','disabled_inactivity','unknown',''])for(const event of ['schedule','workflow_dispatch','workflow_run'])
@@ -401,11 +401,13 @@ test('RC-1: writePendingSlot keeps a write whose read-backs both failed as its o
   await control.writePendingSlot(list);assert.deepEqual(slotNames(gh),[SLOTS[1]]);assert.equal(slotState().at,gh.secrets.get(SLOTS[1]).updated_at);
   // Acknowledged: cleared.
   await control.writePendingSlot([]);assert.equal(slotNames(gh).length,0);
-  // Unconfirmed at the time of the clear: still deleted (GitHub's time is after the older content's).
+  // Unconfirmed at the time of the clear: forgotten, never deleted by GitHub's time (R2RC-1: another device may own that time).
+  // A cycle applies it once, and the dashboard then frees it (reclaimAppliedSlots).
   armed=0;gh.fault=(method,p,json)=>{if(method==='PUT'&&/OWNER_PENDING_\d$/.test(p)){armed=2;return}
     if(armed>0&&method==='GET'&&/OWNER_PENDING_\d$/.test(p)){armed--;return json({message:'Server Error'},502)}};
   await control.writePendingSlot(list);gh.fault=null;assert.equal(typeof slotState().after,'string');
-  assert.equal(await control.clearPendingSlot(),true);assert.equal(slotNames(gh).length,0);
+  assert.equal(await control.clearPendingSlot(),true);assert.deepEqual(slotState(),{n:2});assert.deepEqual(slotNames(gh),[SLOTS[1]]);
+  assert.equal(gh.calls.filter(c=>c.method==='DELETE').length,1,'only the confirmed write was ever deleted');
 });
 
 test('RC-1: the slots a cycle applied are freed whoever wrote them (cleared site data); a slot written since stays',async()=>{
@@ -470,4 +472,81 @@ test('RC-1: the workflow passes the run\'s start time to the cycle step through 
   assert.match(step,/gh api "repos\/\$REPO\/actions\/runs\/\$GITHUB_RUN_ID" --jq \.run_started_at/);assert.match(step,/LINKFORGE_RUN_STARTED_AT=\$t" >> "\$GITHUB_ENV"/);
   assert.match(step,/continue-on-error: true/);assert.doesNotMatch(step,/secrets\./);
   assert.ok(YML.indexOf('- name: When this run started')<YML.indexOf('- name: Run Autopilot cycle'));
+});
+
+// ---- R2RC-1 (fix round 2): an unconfirmed claim never adopts another device's later write once its own content was applied ----
+const snap=()=>new Map(mem);
+const use=m=>{mem.clear();for(const [k,v] of m)mem.set(k,v);skew+=30*60e3;control.token.set('tok')};
+// GitHub answers the slot PUTs but not the slot read-backs (a short outage of that endpoint) while A taps.
+const failReadBacks=gh=>{gh.fault=(method,p,json)=>{if(method==='GET'&&/OWNER_PENDING_\d$/.test(p))return json({message:'Server Error'},502)}};
+
+test('R2RC-1: device A (unconfirmed write) never deletes device C\'s unapplied Pause from the slot reclaimed in between',async()=>{
+  fresh();
+  const gh=github({wf:'disabled_manually'});
+  // Device A, slot 2: taps Pause while stopped; GitHub accepts the PUT but both read-backs fail.
+  mem.set('linkforge-owner-slot',JSON.stringify({n:2}));
+  await view.renderAutopilot(h);
+  failReadBacks(gh);
+  await click('do',{act:'pause_site',site:SITE});await settled();gh.fault=null;
+  assert.equal(typeof slotState().after,'string','A holds an unconfirmed claim');
+  const devA=snap();
+  const e=await engine();
+  try{
+    // A cycle (after ▶ Run elsewhere) applies A's slot and reports it done.
+    gh.wf='active';
+    const started=gh.tick();
+    await e.cycle(gh.slots(),{env:{LINKFORGE_RUN_STARTED_AT:started}});publish(gh,e);
+    assert.deepEqual(gh.summary.paused_sites,[SITE]);
+    assert.deepEqual(gh.summary.owner_actions.slots?.done,[2]);
+    // Device B opens the page: it frees slot 2 (applied, written before the run started) as designed.
+    use(new Map([['linkforge-owner-slot',JSON.stringify({n:1})]]));
+    gh.wf='disabled_manually'; // the owner pressed Stop again
+    await view.renderAutopilot(h);await settled();
+    assert.equal(gh.secrets.has(SLOTS[1]),false,'slot 2 was freed');
+    // Device C (a phone) draws slot 2, now free, and taps Pause on another site while stopped. Then its page is closed.
+    use(new Map([['linkforge-owner-slot',JSON.stringify({n:2})]]));
+    await view.renderAutopilot(h);
+    const other=SITES[2].domain;
+    await click('do',{act:'pause_site',site:other});await settled();
+    const cValue=gh.value(SLOTS[1]);
+    assert.deepEqual(JSON.parse(cValue).map(x=>x.site),[other],'C\'s unapplied Pause is in slot 2');
+    const cTime=gh.secrets.get(SLOTS[1]).updated_at;
+    // Device A opens its page again. Its own tap is acknowledged, so it clears "its" slot.
+    use(devA);
+    await view.renderAutopilot(h);await settled();
+    // ▶ Run is pressed on device B: the cycle no longer sees C's Pause.
+    gh.wf='active';
+    const c2=await e.cycle(gh.slots(),{env:{LINKFORGE_RUN_STARTED_AT:gh.tick()}});
+    assert.ok(gh.secrets.has(SLOTS[1]),'device C\'s unapplied action must still be on GitHub');
+    assert.ok(c2.summary.paused_sites.includes(other),'C\'s Pause must be applied by the next cycle');
+  }finally{await e.done()}
+});
+
+test('R2RC-1: device A (unconfirmed write) never overwrites device C\'s unapplied Pause with its next tap',async()=>{
+  fresh();
+  const gh=github({wf:'disabled_manually'});
+  mem.set('linkforge-owner-slot',JSON.stringify({n:2}));
+  await view.renderAutopilot(h);
+  failReadBacks(gh);
+  await click('do',{act:'pause_site',site:SITE});await settled();gh.fault=null;
+  const devA=snap();
+  const e=await engine();
+  try{
+    gh.wf='active';gh.clock+=3600e3; // a different run start than the first test (the page frees once per read_before)
+    await e.cycle(gh.slots(),{env:{LINKFORGE_RUN_STARTED_AT:gh.tick()}});publish(gh,e);
+    use(new Map([['linkforge-owner-slot',JSON.stringify({n:1})]]));gh.wf='disabled_manually';
+    await view.renderAutopilot(h);await settled();
+    assert.equal(gh.secrets.has(SLOTS[1]),false);
+    use(new Map([['linkforge-owner-slot',JSON.stringify({n:2})]]));
+    await view.renderAutopilot(h);
+    const other=SITES[2].domain;
+    await click('do',{act:'pause_site',site:other});await settled();
+    // Device A: a new tap (Pause a third site) while stopped.
+    use(devA);
+    const third=SITES[3].domain;
+    await view.renderAutopilot(h);
+    await click('do',{act:'pause_site',site:third});await settled();
+    const all=SLOTS.map(n=>gh.value(n)).filter(Boolean).flatMap(v=>JSON.parse(v).map(x=>x.site));
+    assert.ok(all.includes(other),'C\'s Pause must still be in some slot');
+  }finally{await e.done()}
 });

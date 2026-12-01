@@ -35,3 +35,11 @@ test('the nine failing colours pass in both themes',()=>{
   assert.ok(ratio(rule('.nav-count').match(/color:(#[0-9a-f]{6})/)[1],'#27313d')>=4.5,'sidebar counts');
   assert.ok(ratio(CSS.match(/\.sidebar-label,\.nav-group summary small\{color:(#[0-9a-f]{6})\}/)[1],'#101721')>=4.5,'sidebar labels');
 });
+
+// R2UX-4 (fix round 2): the muted Sending meter ("Drafts only", "Off") follows the theme: no hard-coded grey left on it.
+test('R2UX-4: the muted meter value uses the theme\'s --muted, which passes AA on the dark card too',()=>{
+  const decl=[...CSS.matchAll(/\.ap-meter\.muted \.ap-meter-top strong\{color:([^;}]+)\}/g)].map(m=>m[1]);
+  assert.ok(decl.length>0);for(const v of decl)assert.equal(v,'var(--muted)',v);
+  assert.ok(ratio(token('muted',DARK),token('card',DARK))>=4.5);assert.ok(ratio(token('muted',DARK),token('card2',DARK))>=4.5);
+  assert.ok(ratio(token('muted',LIGHT),'#ffffff')>=4.5);
+});

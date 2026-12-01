@@ -80,7 +80,7 @@ test('the workflow alerts the owner after every real cycle from its own least-pr
   const keep=cycle.slice(cycle.indexOf('- name: Keep the owner alert'));
   assert.ok(cycle.indexOf('- name: Keep the owner alert')>cycle.indexOf('- name: Guard against leaking private data'),'kept after the guard');
   assert.match(keep,/if: \$\{\{ always\(\) && steps\.due\.outputs\.due == 'true' && !inputs\.dry_run \}\}/);assert.match(keep,/path: cycle-alert\/cycle-alert\.json/);
-  assert.match(alert,/needs: \[autopilot, publish\]/);assert.match(alert,/if: \$\{\{ always\(\) && needs\.autopilot\.outputs\.due == 'true' && !inputs\.dry_run \}\}/);
+  assert.match(alert,/needs: \[autopilot, publish\]/);assert.match(alert,/if: \$\{\{ always\(\) && needs\.autopilot\.outputs\.due == 'true' && !inputs\.dry_run && github\.ref == 'refs\/heads\/main' \}\}/);
   assert.match(alert,/permissions:\n\s+contents: read\n\s+issues: write/);assert.match(alert,/persist-credentials: false/);assert.doesNotMatch(alert,/npm ci|LINKFORGE_DATA_KEY/);
   const step=alert.slice(alert.indexOf('- name: Alert the owner'));
   assert.match(step,/continue-on-error: true/);assert.match(step,/GITHUB_TOKEN: \$\{\{ github\.token \}\}/);

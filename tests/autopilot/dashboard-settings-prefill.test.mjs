@@ -99,3 +99,25 @@ test('verification turned off stays off after a save from a new device; with no 
   const p2=view.settingsPlan({values:Object.entries({...w,SENDER_NAME:'Alex'}).map(([k,x])=>[F[k],x]),changed:new Set(['SENDER_NAME']),saved:{},summary:none,configured:configured()});
   assert.equal(p2.settings.EMAIL_VERIFY_DAILY_LIMIT,undefined);assert.equal(p2.settings.EMAIL_VERIFICATION_ENABLED,undefined);
 });
+
+// R2UX-3 (fix round 2): clearing a prefilled field restores its default, as the form promises ("Leave blank for 25 a day").
+test('R2UX-3: a cleared field is removed from the saved settings, so its default applies (the check limit with its opt-in flag)',()=>{
+  const s={...live,generated_at:new Date().toISOString(),capabilities:{...live.capabilities,verifier:{...live.capabilities.verifier,daily_limit:10}},sender:{...(live.sender||{}),form_queue_backlog:20,form_queue_backlog_set:true}};
+  const saved=view.currentSettings({},'',s);
+  assert.equal(saved.EMAIL_VERIFY_DAILY_LIMIT,'10');assert.equal(saved.FORM_QUEUE_BACKLOG,'20');
+  const plan=view.settingsPlan({values:[[F.SENDER_NAME,'Alex']],changed:new Set(['SENDER_NAME','EMAIL_VERIFY_DAILY_LIMIT','FORM_QUEUE_BACKLOG']),
+    cleared:new Set(['EMAIL_VERIFY_DAILY_LIMIT','FORM_QUEUE_BACKLOG']),saved,summary:s,configured:configured()});
+  assert.equal(plan.error,undefined);
+  assert.equal('EMAIL_VERIFY_DAILY_LIMIT' in plan.settings,false);assert.equal('EMAIL_VERIFICATION_ENABLED' in plan.settings,false,'the default opt-in (25, free credits only) applies');
+  assert.equal('FORM_QUEUE_BACKLOG' in plan.settings,false,'twice the daily number again');
+  // Not cleared: the live value is kept as before.
+  const kept=view.settingsPlan({values:[[F.SENDER_NAME,'Alex']],changed:new Set(['SENDER_NAME']),saved,summary:s,configured:configured()});
+  assert.equal(kept.settings.EMAIL_VERIFY_DAILY_LIMIT,'10');assert.equal(kept.settings.FORM_QUEUE_BACKLOG,'20');
+  // And the engine then runs the documented default.
+  assert.deepEqual((({enabled,dailyLimit})=>[enabled,dailyLimit])(loadConfig({VERIFALIA_USERNAME:'u',VERIFALIA_PASSWORD:'p',LINKFORGE_SETTINGS:JSON.stringify(plan.settings)},[]).verifier),[true,25]);
+});
+test('R2UX-3: the Settings form passes the fields the owner emptied to settingsPlan as cleared',async()=>{
+  const {readFile}=await import('node:fs/promises');const src=await readFile(new URL('../../public/autopilot-view.js',import.meta.url),'utf8');
+  const submit=src.slice(src.indexOf("if(ev.target.id!=='ap-connect-form')return;"));
+  assert.match(submit,/const cleared=new Set\(/);assert.match(submit,/settingsPlan\(\{values,changed,cleared,/);
+});

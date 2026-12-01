@@ -59,14 +59,19 @@ export function withDashboardSettings(env){
   return {...env,...picked};
 }
 /**
- * Saving a Verifalia login is the opt-in: in free-credits-only mode verification cannot cost money,
- * so it starts at 25 checks/day (the Verifalia free plan's daily credits) unless the dashboard explicitly set a limit (0 = off).
+ * Saving a Verifalia login is the opt-in: in free-credits-only mode verification cannot cost money, so it starts at 25
+ * checks/day (the Verifalia free plan's daily credits) unless the owner said otherwise: a YES or NO saved in ⚙ Settings or set
+ * as the EMAIL_VERIFICATION_ENABLED variable decides (YES without a daily limit: 25), and a daily limit set on its own decides
+ * too (0 = verification, and so sending, off). Only when neither is set does the default apply; an empty value is unset
+ * (R2E2E-1: the setup script's "0 = off" writes these variables). With VERIFALIA_ALLOW_PAID=YES there is no default at all.
  */
 export function verifierDefaults(env){
-  let s={};try{s=JSON.parse(env.LINKFORGE_SETTINGS||'{}')}catch{}
-  const explicit=['YES','NO'].includes(s.EMAIL_VERIFICATION_ENABLED)||env.EMAIL_VERIFICATION_ENABLED==='YES';
-  if(explicit||!(env.VERIFALIA_USERNAME&&env.VERIFALIA_PASSWORD)||env.VERIFALIA_ALLOW_PAID==='YES')return env;
-  return {...env,EMAIL_VERIFICATION_ENABLED:'YES',EMAIL_VERIFY_DAILY_LIMIT:Number(env.EMAIL_VERIFY_DAILY_LIMIT)>0?env.EMAIL_VERIFY_DAILY_LIMIT:'25'};
+  if(!(env.VERIFALIA_USERNAME&&env.VERIFALIA_PASSWORD)||env.VERIFALIA_ALLOW_PAID==='YES')return env;
+  const flag=String(env.EMAIL_VERIFICATION_ENABLED??'').trim().toUpperCase(),limit=String(env.EMAIL_VERIFY_DAILY_LIMIT??'').trim();
+  if(flag==='NO')return {...env,EMAIL_VERIFICATION_ENABLED:'NO'};
+  if(flag==='YES')return {...env,EMAIL_VERIFICATION_ENABLED:'YES',EMAIL_VERIFY_DAILY_LIMIT:limit||'25'};
+  if(limit)return {...env,EMAIL_VERIFICATION_ENABLED:Number(limit)>0?'YES':'NO'};
+  return {...env,EMAIL_VERIFICATION_ENABLED:'YES',EMAIL_VERIFY_DAILY_LIMIT:'25'};
 }
 /**
  * Per-site sender names, so a pitch for one site is never signed with another site's name.
