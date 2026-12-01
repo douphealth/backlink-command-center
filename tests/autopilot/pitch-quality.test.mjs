@@ -182,7 +182,7 @@ test('a failed reply scan is retried at the 2 h gap instead of after the 5 h kee
 
 test('the Autopilot workflow passes the free AI writer keys and no longer asks for the retired GitHub Models permission',()=>{
   const y=readFileSync(new URL('../../.github/workflows/autopilot.yml',import.meta.url),'utf8');
-  assert.match(y,/permissions:\n\s+contents: write\n\s+id-token: write/);assert.doesNotMatch(y,/models: read|GITHUB_MODELS/);
+  assert.match(y,/permissions:\n\s+contents: read[^\n]*\n\s+id-token: write/);assert.doesNotMatch(y,/models: read|GITHUB_MODELS/);
   assert.match(y,/LINKFORGE_AI_ENDPOINT: \$\{\{ inputs\.ai_endpoint \|\| vars\.LINKFORGE_AI_ENDPOINT \|\| 'https:\/\/backlink-command-center\.pages\.dev\/api\/ai\/v1' \}\}/);
   assert.match(y,/GROQ_API_KEY: \$\{\{ secrets\.GROQ_API_KEY \}\}/);assert.match(y,/GEMINI_API_KEY: \$\{\{ secrets\.GEMINI_API_KEY \}\}/);
 });

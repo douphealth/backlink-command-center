@@ -1,14 +1,11 @@
 /**
- * Cloudflare Pages first-class API. No D1/Access credentials are required to
- * deploy a safe, browser-only dashboard. API endpoints always return JSON,
- * avoiding Pages SPA HTML fallback misreported as an API response.
- * If the owner later configures D1 and operator/Access identity, reuse the
- * existing authenticated server-backed command center implementation.
+ * Cloudflare Pages API for the dashboard: health, readiness, setup and the public asset check. Every /api/* answer is
+ * JSON, never the SPA's HTML. There is no server-side database or sign-in (the single-Worker + D1 backend was removed,
+ * RC-7): the dashboard's manual records live in the browser, and Autopilot runs in GitHub Actions. /api/setup always
+ * answers browser_workspace, which the dashboard boots on (public/app.js). The free AI writer has its own routes under
+ * functions/api/ai/v1.
  */
-import {handleApi} from '../_lib/api.js';
 import {SITES} from '../_lib/sites.js';
-import {operatorReady} from '../_lib/operator-auth.js';
-import {accessReady} from '../_lib/auth.js';
 
 const HEADERS={
   'content-type':'application/json; charset=utf-8',
@@ -20,7 +17,6 @@ const HEADERS={
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:HEADERS});
 const stamp=()=>new Date().toISOString();
 
-function localMode(env){return !env?.DB || !(operatorReady(env)||accessReady(env));}
 async function checkPortfolioSite(domain,context){
   if(!/^[a-z0-9.-]{4,255}$/.test(domain))return json({detail:'Invalid site'},422);
   const site=SITES.find(s=>s.domain===domain);
@@ -43,36 +39,29 @@ async function checkPortfolioSite(domain,context){
   return body;
 }
 export async function onRequest(context){
-  const {request,env}=context,url=new URL(request.url);
+  const {request}=context,url=new URL(request.url);
   const route=url.pathname.replace(/^\/api\/?/,'');
-  // Liveness is not readiness. A missing optional database must not make the
-  // deployed Pages frontend appear offline to uptime checks.
+  // Liveness is not readiness: the dashboard is available even though no server-side backend exists.
   if(request.method==='GET'&&route==='health'){
-    const configured=!localMode(env);
     return json({
       status:'ok',
       service:'Backlink Command Center Pages API',
       dashboard:'available',
-      mode:configured?'cloud_backend':'browser_workspace',
-      backend_ready:configured,
-      database_bound:!!env?.DB,
-      authentication_configured:operatorReady(env)||accessReady(env),
+      mode:'browser_workspace',
+      backend_ready:false,
+      database_bound:false,
+      authentication_configured:false,
       automation_ready:false,
-      note:configured?'Cloud backend configured; use authenticated endpoints to inspect individual integrations.':'The browser workspace is available, but cloud automation and cross-device data are not configured.',
+      note:'The dashboard is available. Autopilot runs in GitHub Actions; manual records are stored in this browser.',
       checked_at:stamp(),
     });
   }
-  if(request.method==='GET'&&route==='readiness'){
-    const ready=!localMode(env);
-    return json({ready,backend_ready:ready,reason:ready?'Backend configured':'Cloudflare D1 and owner authentication are required'},ready?200:503);
-  }
+  if(request.method==='GET'&&route==='readiness')return json({ready:false,backend_ready:false,reason:'No server-side backend: Autopilot runs in GitHub Actions'},503);
   if(request.method==='GET'&&route==='setup'){
-    if(!localMode(env))return handleApi(request,env);
     return json({mode:'browser_workspace',deployment:'cloudflare_pages',database_bound:false,auth_ready:false,
       browser_workspace_available:true,cloud_automation_available:false,no_admin_password:true,
-      message:'Dashboard ready. Records are stored in this browser. Cloud-wide synchronization and scheduled automation need a separately provisioned backend.'});
+      message:'Dashboard ready. Manual records are stored in this browser; Autopilot runs in GitHub Actions and publishes its results here.'});
   }
   if(request.method==='GET'&&route==='asset-check')return checkPortfolioSite(url.searchParams.get('domain')||'',context);
-  if(!localMode(env))return handleApi(request,env);
-  return json({detail:'Cloud backend not configured. The dashboard uses the on-device workspace without DataForSEO calls or email sending.',mode:'browser_workspace'},503);
+  return json({detail:'No server-side backend. The dashboard uses the on-device workspace without DataForSEO calls or email sending.',mode:'browser_workspace'},503);
 }

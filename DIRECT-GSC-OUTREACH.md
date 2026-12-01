@@ -1,5 +1,7 @@
 # Direct GSC -> LinkForge URL intelligence (read-only)
 
+> **Not part of Autopilot.** Autopilot reads Search Console itself (`scripts/autopilot/searchconsole.mjs` and `demand.mjs`, with the `GSC_SERVICE_ACCOUNT_JSON` secret) for all 21 sites. This standalone collector covers only 10 of them, and its output file is read by nothing in this repository. It is kept, and still tested in CI, only until the owner confirms that no external cron (for example on the Hermes VPS) still runs it.
+
 This is a **non-GSC-Wizard, non-Windsor** source: the existing Hermes service account uses Google's official Search Console API. The script does not upload your credential, does not use DataForSEO, edit WordPress, discover contacts, or send mail.
 
 ## First safe run on Hermes VPS

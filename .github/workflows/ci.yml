@@ -19,9 +19,11 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Build Pages assets without secrets or server provisioning
         run: npm run build
-      - name: Test direct GSC opportunity scoring without API credentials
+      # scripts/direct_gsc_opportunities.py is a standalone collector for an operator's own server, not part of Autopilot
+      # (Autopilot reads Search Console itself). It stays tested until the owner confirms nothing external still runs it.
+      - name: Test the standalone Python GSC collector (not part of Autopilot)
         run: python3 -m unittest discover -s tests/gsc -p 'test_*.py'
-      - name: Test browser workspace, Pages JSON routing and secure optional Worker
+      - name: Test the Autopilot engine, the workflows, Pages Functions and the dashboard
         run: npm test
       - name: Prevent recurrence of HTML-as-JSON Pages deploy error
         run: |
@@ -32,7 +34,7 @@ jobs:
           test -f public/autopilot-view.js
           test -f .github/workflows/autopilot.yml
           test ! -f wrangler.jsonc
-          test -f worker.wrangler.jsonc
+          test -f wrangler.toml
           node -e "const c=require('./public/_routes.json'); if(!c.include.includes('/api/*'))process.exit(1)"
       - name: Block public secret and DB artifacts
         run: |
@@ -41,4 +43,6 @@ jobs:
           test ! -f .env
           test ! -f .env.worker
           test ! -f state/outreach.sqlite3
-          ! grep -R -i -E 'BEGIN PRIVATE KEY|ghp_[A-Za-z0-9]{28,}|DATAFORSEO_PASSWORD=[^r]' src/ functions/ public/ 2>/dev/null
+          # File names only (a match is never printed into the public log); a missing folder fails the check too.
+          rc=0; grep -R -l -i -E 'BEGIN PRIVATE KEY|ghp_[A-Za-z0-9]{28,}|DATAFORSEO_PASSWORD=[^r]' functions/ public/ scripts/ || rc=$?
+          test "$rc" -eq 1

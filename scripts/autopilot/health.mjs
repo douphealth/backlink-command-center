@@ -24,6 +24,13 @@ export const isWeekday=t=>{const d=new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(t)
  */
 export const isSendDay=(t,saturday=sendPolicy().saturday)=>isWeekday(t)||saturday!==false&&new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(t))?`${t}T12:00:00Z`:t).getUTCDay()===6;
 const plural=(n,one,many)=>`${n} ${n===1?one:many}`;
+/** GitHub recommends keeping a repository under 1 GB, and strongly under 5 GB (KB, as GitHub reports a repository's size). */
+export const REPO_WARN_KB=1e6,REPO_ACTION_KB=4e6;
+/**
+ * The repository's size in KB as GitHub reports it (GET /repos/{repo}, field size), or null when unknown. The workflow
+ * measures it before the cycle ("Measure the repository size") and passes the number on as LINKFORGE_REPO_SIZE_KB.
+ */
+export function repoSizeKb(env=process.env){const v=String(env?.LINKFORGE_REPO_SIZE_KB??'').trim();return /^\d{1,12}$/.test(v)?Number(v):null}
 const sum=(xs,f)=>xs.reduce((n,x)=>n+(Number(f(x))||0),0);
 
 /** Next run's search budget from this run's prospect stage outcome. */
@@ -167,7 +174,7 @@ const sendDays=(history,today,saturday)=>history.filter(h=>h&&h.date<today&&isSe
  * {now, dry_run, hold, mode, reply_mode, vault:{key,open}, discovery:[...], paid_discovery, owner_conditions,
  *  owner_oldest_days, replies_unanswered, replies_drafted}. `sender` is summary.sender (booleans only).
  */
-export function diagnose({stages={},capabilities={},outreach={},funnel={},spend={},held=true,noPitchSites=[],indexation=null,history=[],signals={},sender=null}){
+export function diagnose({stages={},capabilities={},outreach={},funnel={},spend={},held=true,noPitchSites=[],indexation=null,history=[],signals={},sender=null,repoKb=repoSizeKb()}){
   const out=[],add=(level,code,message,fix)=>out.push({level,code,message:String(message).replace(EMAIL,'[email]'),fix:String(fix).replace(EMAIL,'[email]')});
   const now=signals.now?new Date(signals.now):new Date(),today=isoDay(now),mode=signals.mode??outreach.mode;
   const v=capabilities.verifier||{},c=capabilities.connections||{};
@@ -278,6 +285,11 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   const vb=Number(capabilities.vault_bytes);
   if(Number.isFinite(vb)&&vb>=15*MiB)add(vb>=22*MiB?'action':'warn','vault_size',`The sealed vault is ${(vb/MiB).toFixed(1)} MiB. Cloudflare Pages rejects any file over 25 MiB, so every dashboard deploy fails once it gets there.`,
     'Outreach keeps running either way. Old rejected prospects are pruned automatically; if the size keeps rising, a developer must shrink or move public/data/vault.json before it reaches 25 MiB.');
+  // Every cycle commits the sealed vault again (about 2 MB that git cannot compress against earlier versions), so the
+  // repository grows by roughly 15 MB a day, and every Cloudflare Pages build clones all of it (OPERATIONS.md).
+  if(Number.isFinite(repoKb)&&repoKb>=REPO_WARN_KB)add(repoKb>=REPO_ACTION_KB?'action':'warn','repo_size',
+    `The repository is ${(repoKb/1e6).toFixed(2)} GB. GitHub recommends staying under 1 GB (and strongly under 5 GB), and every Cloudflare Pages build clones all of it. Each cycle adds about 2 MB, because the sealed vault is committed again and git cannot compress it against earlier versions.`,
+    'Nothing breaks yet, and outreach keeps running. A developer should move public/data/vault.json out of main\'s history (OPERATIONS.md, "Repository growth"). Removing the history that is already there needs a history rewrite, which is your decision.');
   if(mode==='send'&&sender&&(!sender.postal_address||!sender.sender_name)){
     const missing=[!sender.sender_name&&'a sender name (SENDER_NAME), so nothing is sent',!sender.postal_address&&'a postal address for the email footer (SENDER_POSTAL_ADDRESS)'].filter(Boolean);
     add(sender.sender_name?'warn':'action','sender_identity_incomplete',`Hands-free sending is on without ${missing.join(' and without ')}.`,

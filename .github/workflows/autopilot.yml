@@ -3,6 +3,14 @@ name: LinkForge Autopilot
 # is 5+ hours old, so GitHub's late or dropped schedule slots are absorbed within
 # the hour (about 4 cycles a day). Each cycle commits results, which redeploys
 # Cloudflare Pages. No Cloudflare credentials needed.
+#
+# Three jobs (SEC-2, SEC-3; tests/autopilot/workflow-publish.test.mjs reads this file):
+#  - autopilot: the cycle. It parses untrusted publisher pages and mail, so its token can only read and is never written
+#    to disk (persist-credentials: false). Once the leak guard passes, it hands autopilot.json and the sealed vault.json
+#    to the next job as a 1-day artifact. A summary that fails the guard is uploaded nowhere.
+#  - publish: the only job that may write. It runs on a fresh runner after a successful cycle whose guard passed, gets no
+#    secret, variable, dependency install or repository script, re-runs the guard on the two files and commits them.
+#  - alert: owner alerts as GitHub issues, from a reduced file (counts only), also when the guard failed.
 on:
   schedule:
     # Backup to the send-window waker (the primary scheduler). GitHub drops many scheduled slots, so three
@@ -16,8 +24,11 @@ on:
         description: 'Dry run (no emails, nothing committed)'
         type: boolean
         default: false
+      # SEC-5: this input is public and anyone holding the dashboard's control token can set it, while the endpoint receives
+      # this run's identity token and the prospect page facts a pitch is written from. "Check the AI writer endpoint input"
+      # therefore stops a run whose value names any host but the dashboard's own.
       ai_endpoint:
-        description: 'AI writer endpoint override (testing a preview deployment only)'
+        description: 'AI writer endpoint override: only https://backlink-command-center.pages.dev/... (any other host stops the run)'
         type: string
         default: ''
       # Remote control from the dashboard (scripts/autopilot/owner-actions.mjs). Public in the Actions UI and the run log. A
@@ -40,18 +51,37 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
-      contents: write
+      contents: read # read only: the publish job below is the only one that may write (SEC-3)
       id-token: write # identity token for the dashboard's free AI pitch writer; no secret is stored
       actions: read # the "Is Autopilot switched on?" step reads this workflow's own state (Stop disables it)
     outputs:
       due: ${{ steps.due.outputs.due }}
+      guard: ${{ steps.guard.outcome }}
+      # Blob id of <start SHA>:public/data/vault.json, for the publish job's "state file changed" warning.
+      start_vault: ${{ steps.start.outputs.vault }}
     steps:
+      # SEC-5: an ai_endpoint input may only name the dashboard's own host (or be empty: the repository variable or the
+      # default then applies). Read from the environment, never interpolated into the script, and never echoed.
+      - name: Check the AI writer endpoint input
+        env:
+          AI_ENDPOINT_INPUT: ${{ inputs.ai_endpoint }}
+        run: |
+          node -e "
+          const v=String(process.env.AI_ENDPOINT_INPUT||'').trim();if(!v)process.exit(0);
+          let u=null;try{u=new URL(v)}catch{}
+          if(u&&u.protocol==='https:'&&u.hostname==='backlink-command-center.pages.dev'&&!u.username&&!u.password&&!u.port)process.exit(0);
+          console.log('::error::The ai_endpoint input may only name https://backlink-command-center.pages.dev (or be left empty). This run does nothing.');process.exit(1)"
       # Always the branch's newest commit, never the commit the trigger fired on: a run that waited behind
       # another cycle (concurrency) must start from that cycle's results. On 2026-11-25 a queued run started
       # from the older state file, repeated the previous cycle and emailed the same editors again.
+      # The token is not kept in .git/config: nothing in this job pushes (SEC-3).
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
+          persist-credentials: false
+      - name: Note the state this cycle starts from
+        id: start
+        run: echo "vault=$(git rev-parse -q --verify HEAD:public/data/vault.json || true)" >> "$GITHUB_OUTPUT"
       # The dashboard's ■ Stop disables this workflow, but a run GitHub created before that (one queued, or waiting in the
       # concurrency group as "pending") still starts once the cycle ahead of it ends. Such a run must do nothing: the due
       # check below needs this workflow to be active. If its state cannot be read, no cycle runs (the next slot tries again).
@@ -107,6 +137,21 @@ jobs:
           path: .autopilot-cache
           key: autopilot-crawl-${{ github.run_id }}
           restore-keys: autopilot-crawl-
+      # RC-9: every cycle commits the sealed vault (about 2 MB that git cannot delta-compress), so the repository grows by
+      # roughly 15 MB a day. The size GitHub reports (KB, a number only) reaches the cycle through GITHUB_ENV, and the
+      # self-diagnosis warns from 1 GB (repo_size, scripts/autopilot/health.mjs). See OPERATIONS.md, "Repository growth".
+      - name: Measure the repository size
+        if: steps.due.outputs.due == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          kb="$(gh api "repos/$REPO" --jq .size 2>/dev/null || true)"
+          case "$kb" in
+            ''|*[!0-9]*) echo "Repository size unknown" ;;
+            *) echo "Repository size: $kb KB"; echo "LINKFORGE_REPO_SIZE_KB=$kb" >> "$GITHUB_ENV" ;;
+          esac
       - name: Run Autopilot cycle
         if: steps.due.outputs.due == 'true'
         env:
@@ -166,42 +211,118 @@ jobs:
           if(process.env.OUTREACH_HOLD==='YES'){process.env.LINKFORGE_SETTINGS=JSON.stringify({...settings,OUTREACH_MODE:'off'});console.log('OUTREACH_HOLD=YES: outbound email is held')}
           const {runAutopilot}=await import('./scripts/autopilot/run.mjs');
           await runAutopilot();"
+      # The only privacy barrier before anything is published: no address in the public summary, and a sealed vault.
       - name: Guard against leaking private data
+        id: guard
         if: ${{ steps.due.outputs.due == 'true' && !inputs.dry_run }}
         run: |
           node -e "
           const fs=require('fs');const s=fs.readFileSync('public/data/autopilot.json','utf8');JSON.parse(s);
           if(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(s))throw Error('Public summary contains an email address');
           if(fs.existsSync('public/data/vault.json')){const v=JSON.parse(fs.readFileSync('public/data/vault.json','utf8'));if(v.alg!=='AES-256-GCM'||!v.ct)throw Error('Vault is not sealed')}"
-      - name: Commit results (redeploys Cloudflare Pages)
-        if: ${{ steps.due.outputs.due == 'true' && !inputs.dry_run }}
+      # Only once the guard passed: the two files the publish job commits, kept 1 day (the vault is ciphertext, and both files
+      # are public once committed). A summary that failed the guard never leaves this runner (SEC-2).
+      - name: Hand this cycle's results to the publish job
+        if: ${{ steps.due.outputs.due == 'true' && !inputs.dry_run && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: autopilot-results
+          path: |
+            public/data/autopilot.json
+            public/data/vault.json
+          retention-days: 1
+          if-no-files-found: error
+      # The alert job gets only what notify.mjs reads: generated_at, dry_run, attention (code, level, message, fix) and the
+      # watchdog flags, with any address masked; never the summary itself. A failed guard adds a public_guard_failed action
+      # (counts only), so the owner hears of it. A step of its own after the guard, so a guard that crashed still alerts.
+      - name: Prepare the owner alert
+        if: ${{ always() && steps.due.outputs.due == 'true' && !inputs.dry_run }}
+        continue-on-error: true
+        env:
+          GUARD: ${{ steps.guard.outcome }}
         run: |
+          mkdir -p cycle-alert
+          node - <<'JS'
+          const fs=require('fs');
+          const EMAIL=/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi,ANY_EMAIL=/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i;
+          const text=v=>String(v??'').replace(EMAIL,'[email]').slice(0,1500);
+          let s=null;try{s=JSON.parse(fs.readFileSync('public/data/autopilot.json','utf8'))}catch{}
+          if(!s||typeof s!=='object'||Array.isArray(s))s={};
+          const attention=(Array.isArray(s.attention)?s.attention:[])
+            .filter(a=>a&&/^[a-z0-9_]{1,60}$/.test(String(a.code||''))&&['info','warn','action'].includes(a.level))
+            .map(a=>({code:a.code,level:a.level,message:text(a.message),fix:text(a.fix)}));
+          if(process.env.GUARD==='failure')attention.unshift({code:'public_guard_failed',level:'action',
+            message:'This cycle\'s results failed the privacy check (an email address in the public summary, or a vault that is not sealed), so nothing was published: the results were not committed and the dashboard still shows the previous cycle.',
+            fix:'Open the failed run in GitHub Actions: its "Guard against leaking private data" step names the check that failed. The next cycle tries again, and this alert closes by itself after 2 cycles without the problem.'});
+          const w=s.watchdog&&typeof s.watchdog==='object'?s.watchdog:{};
+          const watchdog=Object.fromEntries(Object.entries(w).filter(([k,v])=>/^[a-z_]{1,40}$/.test(k)&&typeof v==='boolean'));
+          const generated=typeof s.generated_at==='string'&&Number.isFinite(Date.parse(s.generated_at))?s.generated_at.slice(0,40):new Date().toISOString();
+          const out=JSON.stringify({generated_at:generated,dry_run:s.dry_run===true,attention,watchdog});
+          if(ANY_EMAIL.test(out))throw Error('The owner alert still holds an address');
+          fs.writeFileSync('cycle-alert/cycle-alert.json',out+'\n');
+          JS
+      - name: Keep the owner alert for the alert job
+        if: ${{ always() && steps.due.outputs.due == 'true' && !inputs.dry_run }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: autopilot-alert
+          path: cycle-alert/cycle-alert.json
+          retention-days: 3
+          if-no-files-found: ignore
+  # The only job that may write to the repository (SEC-3). It starts on a fresh runner only after a successful cycle whose
+  # guard passed, and gets no secret, no variable, no dependency install and no repository script: it re-runs the guard on
+  # the two downloaded files (inline), copies them in and commits with the same message and retry loop as before.
+  # Results reach main about half a minute after the cycle ends; the send-window waker waits for them (autopilot-waker.yml).
+  publish:
+    needs: autopilot
+    if: ${{ needs.autopilot.result == 'success' && needs.autopilot.outputs.due == 'true' && needs.autopilot.outputs.guard == 'success' && !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # commits the cycle's results, which redeploys Cloudflare Pages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Fetch this cycle's results
+        uses: actions/download-artifact@v4
+        with:
+          name: autopilot-results
+          path: ${{ runner.temp }}/cycle-results
+      - name: Guard the results again before publishing
+        run: |
+          node -e "
+          const fs=require('fs'),dir=process.env.RUNNER_TEMP+'/cycle-results';
+          const s=fs.readFileSync(dir+'/autopilot.json','utf8');JSON.parse(s);
+          if(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(s))throw Error('Public summary contains an email address');
+          if(fs.existsSync(dir+'/vault.json')){const v=JSON.parse(fs.readFileSync(dir+'/vault.json','utf8'));if(v.alg!=='AES-256-GCM'||!v.ct)throw Error('Vault is not sealed')}"
+      - name: Commit results (redeploys Cloudflare Pages)
+        env:
+          START_VAULT: ${{ needs.autopilot.outputs.start_vault }}
+        run: |
+          R="$RUNNER_TEMP/cycle-results"
           git config user.name "linkforge-autopilot[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp "$R/autopilot.json" public/data/autopilot.json
+          [ -f "$R/vault.json" ] && cp "$R/vault.json" public/data/vault.json
           git add public/data/autopilot.json
           [ -f public/data/vault.json ] && git add public/data/vault.json
           if git diff --cached --quiet; then echo "No changes"; exit 0; fi
           git commit -m "autopilot: $(date -u +%Y-%m-%dT%H:%MZ) cycle"
           git fetch -q origin main
-          if ! git diff --quiet HEAD~1 origin/main -- public/data/vault.json; then echo "::warning::The state file on main changed while this cycle ran. This cycle's state is kept; the Sent-folder check restores any send record the other change held."; fi
+          # The vault this cycle started from (<start SHA>:public/data/vault.json) against the one on main now.
+          NOW_VAULT="$(git rev-parse -q --verify origin/main:public/data/vault.json || true)"
+          if [ -n "$START_VAULT" ] && [ "$NOW_VAULT" != "$START_VAULT" ]; then echo "::warning::The state file on main changed while this cycle ran. This cycle's state is kept; the Sent-folder check restores any send record the other change held."; fi
           for i in 1 2 3; do git pull --rebase -X theirs origin main && git push && exit 0; sleep 5; done
           exit 1
-      # The alert job reads this cycle's public summary (counts only) from here, even if the commit step failed.
-      - name: Keep the public summary for the alert job
-        if: ${{ always() && steps.due.outputs.due == 'true' && !inputs.dry_run }}
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: autopilot-summary
-          path: public/data/autopilot.json
-          retention-days: 3
-          if-no-files-found: ignore
   # GitHub emails the owner about new issues, so a stall or a decision the owner owes reaches them within a cycle.
   # One issue per 'action' code (plus the early warnings in notify.mjs WARN_CODES); updated in place, closed when it clears.
   # Its own job: only this token may write issues, and it never runs next to dependency installs, untrusted pages or
-  # mail, or the vault key. Optional repository variable LINKFORGE_ALERT_MENTION = a GitHub login to @mention on open.
+  # mail, or the vault key. It reads the reduced owner alert (counts only), never the summary, and runs after publish,
+  # also when the cycle or its guard failed. Optional repository variable LINKFORGE_ALERT_MENTION = a GitHub login to @mention on open.
   alert:
-    needs: autopilot
+    needs: [autopilot, publish]
     if: ${{ always() && needs.autopilot.outputs.due == 'true' && !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -218,15 +339,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Fetch this cycle's public summary
+      - name: Fetch this cycle's owner alert
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: autopilot-summary
+          name: autopilot-alert
           path: cycle-summary
       - name: Alert the owner (GitHub issues)
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
           LINKFORGE_ALERT_MENTION: ${{ vars.LINKFORGE_ALERT_MENTION }}
-        run: node scripts/autopilot/notify.mjs cycle-summary/autopilot.json
+        run: node scripts/autopilot/notify.mjs cycle-summary/cycle-alert.json

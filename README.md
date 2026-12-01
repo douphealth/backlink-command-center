@@ -121,7 +121,7 @@ Run a cycle on demand: **Actions → LinkForge Autopilot → Run workflow** (tic
 - **Deliverability:** every recipient is a literally published first-party editorial address with a positive mailbox verification under 24 h old (see `RECIPIENT-SAFETY.md`); warm-up ramp (5/day, +2/day, restarting at 5/day after a week without sending) up to `OUTREACH_DAILY_LIMIT` (default 12), 15–45 s spacing, plain-text mail. No `List-Unsubscribe` header by default, since it marks one-to-one mail as bulk; `LIST_UNSUBSCRIBE_HEADER=on` adds it back (a mailto whose subject carries the email's own id, so a client-button opt-out still matches).
 - **Respect:** one contact per publisher per 90 days (a domain, its parent and its subdomains are one publisher; a prepared contact-form message counts), one follow-up only, follow-ups stop on any reply. Every pitch and follow-up ends with one plain sentence on how to stop all email (for example "If it's not a fit, just say so and I won't follow up.", replacing the old P.S. 'reply "no"' line); an opt-out reply ("no", "not a fit", "please stop", "unsubscribe") suppresses the domain permanently and declines any open exchange offer. A bounce suppresses the address and stops; nobody else at that publisher is tried automatically.
 - **Honesty:** pitches only state facts from the crawled asset; Claude output is rejected if it adds URLs, placeholders or runs long. A backlink counts only when the anchor is found on the live page. No email claims a link is already placed, invents traffic or authority figures for our sites, implies that an exchange partner site is independent of us, or promises anything Autopilot cannot track; paid offers always go to the owner.
-- **Privacy:** the public summary is checked in CI to contain no email addresses; private state is AES-256-GCM (PBKDF2-SHA256, 210k iterations).
+- **Privacy:** the public summary is checked for email addresses twice before it is published, in the cycle job and again in the publish job, which alone can write to the repository (see `SECURITY.md`). A summary that fails is published nowhere and raises a `public_guard_failed` alert. Private state is AES-256-GCM (PBKDF2-SHA256, 210k iterations).
 
 ## How "best URL" is decided
 
@@ -133,13 +133,13 @@ Run a cycle on demand: **Actions → LinkForge Autopilot → Run workflow** (tic
 ## Development
 
 ```bash
-npm test                # 200 tests: Pages routing, legacy Worker, Autopilot engine (mocked network, SMTP/IMAP fakes)
+npm test                # Pages Functions, the workflows' security shape, the Autopilot engine (mocked network, SMTP/IMAP fakes)
 npm run build
 npm run autopilot:dry   # full cycle locally, nothing sent or written
 ```
 
 Engine code is in `scripts/autopilot/` (`run.mjs` orchestrates; `crawl`, `score`, `indexation`, `demand`, `prospect`, `broken`, `pitch`, `mail`, `outreach`, `replies`, `exchange`, `forms`, `recipient-policy`, `dataforseo`, `vault`). The workflow is in `.github/workflows/autopilot.yml`.
 
-## Legacy optional Worker
+## The legacy Worker was removed
 
-The earlier single-Worker + D1 backend (`src/`, `functions/_lib/`, `worker.wrangler.jsonc`, `npm run deploy`) still builds and is still tested, but Autopilot does not need it. See `DEPLOYMENT.md`, `SECURITY.md` and `OPERATIONS.md`.
+The earlier single-Worker + D1 backend was never deployed and was removed in December 2026. `functions/_lib/` keeps what Autopilot and the Pages Functions use: `sites.js`, `gsc.js` (with `db.js`, which it imports), `ai-writer.js` and `actions-oidc.js`. If a `linkforge-command-center` Worker or `linkforge-db` D1 database exists in your Cloudflare account from a manual deploy, delete both (Workers & Pages): that Worker's hourly cron had its own DataForSEO path outside Autopilot's caps. See `DEPLOYMENT.md`, `SECURITY.md` and `OPERATIONS.md`.
