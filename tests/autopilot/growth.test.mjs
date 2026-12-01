@@ -134,7 +134,7 @@ test('queued prospects are back-filled with dead-link evidence once per 30 days'
   assert.deepEqual(await enrichBrokenLinks({state,assets:[asset],sites:[site],fetchImpl:f,resolveHost:resolves}),{checked:0,found:0});
 });
 
-test('a saved Verifalia login turns free verification on at 12/day unless the owner set a limit',async()=>{
+test('a saved Verifalia login turns free verification on at 25/day unless the owner set a limit',async()=>{
   const {verifierDefaults}=await import('../../scripts/autopilot/run.mjs');
   const v={VERIFALIA_USERNAME:'u',VERIFALIA_PASSWORD:'p',EMAIL_VERIFICATION_ENABLED:'NO',EMAIL_VERIFY_DAILY_LIMIT:'0'};
   assert.equal(loadConfig(v,[]).verifier.enabled,true);assert.equal(loadConfig(v,[]).verifier.dailyLimit,25);

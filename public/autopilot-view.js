@@ -36,7 +36,6 @@ function offlineCard(h){
 /** A panel whose heading can take focus by a stable id (jumps and "Open Sending" move focus there: DASH-8). */
 const headed=(html,id)=>String(html).replace(/<h2(?=[\s>])/,`<h2 id="${id}" tabindex="-1"`);
 const ago=t=>{if(!t)return 'never';const m=Math.round((Date.now()-Date.parse(t))/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'};
-function nextRun(last){const t=Math.max(Date.parse(last||0)+5*36e5,Date.now());const d=new Date(t);if(d.getUTCMinutes()>23)d.setUTCHours(d.getUTCHours()+1);d.setUTCMinutes(23,0,0);return d}
 
 // Every status the engine sets (outreach.mjs, owner-actions.mjs, forms.mjs), live conversations first; retired ones last (DASH-6).
 export const STATUS_ORDER=['positive','won','lost','replied','followed_up','sent','delivery_uncertain','drafted','ready','form_ready','form_submitted','contact_form','no_contact','contact_unverifiable','already_linked','form_expired','declined','bounced','skipped_duplicate','form_skipped','owner_skipped','stale_asset','rejected'];
@@ -133,7 +132,7 @@ export async function renderAutopilot(h){
   // a laptop wakes, or an error page from Pages (R6C-4).
   let s;try{s=await fetchJson('/data/autopilot.json')}catch(err){if(err.offline){schedulePoll();return offlineCard(h)}throw err}
   lastSummary=s;
-  if(!s){schedulePoll();return h.intro('autopilot')+`<div class="focus-bar"><div><strong>Autopilot has not published its first run yet.</strong><p>It runs twice a day in GitHub Actions and redeploys this dashboard automatically. Start it now from GitHub.</p></div><a class="primary" target="_blank" rel="noopener" href="${REPO}/actions/workflows/autopilot.yml">Run Autopilot ↗</a></div>`}
+  if(!s){schedulePoll();return h.intro('autopilot')+`<div class="focus-bar"><div><strong>Autopilot has not published its first run yet.</strong><p>It runs in GitHub Actions several times a day and redeploys this dashboard automatically. Start it now from GitHub.</p></div><a class="primary" target="_blank" rel="noopener" href="${REPO}/actions/workflows/autopilot.yml">Run Autopilot ↗</a></div>`}
   await refreshControl();
   const key=store.get();
   // The vault is read again whenever a newer cycle is published, so what the owner's actions changed shows up by itself.
@@ -1204,7 +1203,8 @@ function fullyConfigured(){
   return FIELDS.filter(f=>f.required).every(f=>fieldDone(f,c))&&c.secrets.has('LINKFORGE_DATA_KEY');
 }
 function fieldDone(f,c){
-  // Settings are saved together; the terminal setup script stores them as plain secrets.
+  // Settings are saved together in the LINKFORGE_SETTINGS secret; a secret of the field's own name counts too. The terminal
+  // setup (npm run autopilot:setup) writes repository variables, which the control token cannot list, so they do not count here.
   return f.kind==='secret'?c.secrets.has(f.name):c.secrets.has(control.SETTINGS_SECRET)||c.secrets.has(f.name);
 }
 function tokenStep(h){

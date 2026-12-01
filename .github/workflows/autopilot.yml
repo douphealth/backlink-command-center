@@ -1,8 +1,8 @@
 name: LinkForge Autopilot
-# The autonomous engine. An hourly check starts a full cycle whenever the last one
-# is 5+ hours old, so GitHub's late or dropped schedule slots are absorbed within
-# the hour (about 4 cycles a day). Each cycle commits results, which redeploys
-# Cloudflare Pages. No Cloudflare credentials needed.
+# The autonomous engine. The send-window waker (autopilot-waker.yml) starts a cycle at each recipient send window and
+# within 5 hours of the last cycle (scripts/autopilot/waker.mjs). The cron slots below are the backup: "Is a cycle due?"
+# starts one when the last cycle is AUTOPILOT_MIN_HOURS (default 5) old, or 2 hours old in the busy hours. Each cycle
+# commits its results, which redeploys Cloudflare Pages. No Cloudflare credentials needed.
 #
 # Three jobs (SEC-2, SEC-3; tests/autopilot/workflow-publish.test.mjs reads this file):
 #  - autopilot: the cycle. It parses untrusted publisher pages and mail, so its token can only read and is never written
@@ -198,8 +198,9 @@ jobs:
           DATAFORSEO_DAILY_USD: ${{ vars.DATAFORSEO_DAILY_USD }}
           DATAFORSEO_MONTHLY_USD: ${{ vars.DATAFORSEO_MONTHLY_USD }}
           LINKFORGE_CLAUDE_MODEL: ${{ vars.LINKFORGE_CLAUDE_MODEL }}
-          # Verification is disabled until the owner supplies a real key and budget.
-          # Verifalia (primary) uses only its free daily credits unless VERIFALIA_ALLOW_PAID=YES; Hunter is the fallback.
+          # Saving a Verifalia login turns verification on at 25 checks a day, free credits only (run.mjs verifierDefaults);
+          # a daily limit saved in Settings (0 = off) or these variables decide otherwise. Paid credit packs only with
+          # VERIFALIA_ALLOW_PAID=YES; Hunter is the fallback, within its own HUNTER_DAILY_LIMIT (default 0 = never called).
           VERIFALIA_USERNAME: ${{ secrets.VERIFALIA_USERNAME }}
           VERIFALIA_PASSWORD: ${{ secrets.VERIFALIA_PASSWORD }}
           VERIFALIA_QUALITY: ${{ vars.VERIFALIA_QUALITY }}

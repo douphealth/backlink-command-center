@@ -6,8 +6,9 @@
  *   -> find & qualify link prospects -> find contacts -> pitch (send or draft)
  *   -> handle replies/bounces/opt-outs -> follow up -> verify won backlinks
  *
- * Runs in GitHub Actions twice a day. Each stage is isolated: a failing stage is
- * reported and the rest still run. Public results go to public/data/autopilot.json
+ * Runs in GitHub Actions (.github/workflows/autopilot.yml), started by the send-window waker (autopilot-waker.yml) at each
+ * recipient send window and within 5 hours of the last cycle, with GitHub's own schedule as the backup (scheduleText, waker.mjs).
+ * Each stage is isolated: a failing stage is reported and the rest still run. Public results go to public/data/autopilot.json
  * (served by Cloudflare Pages); private state is AES-GCM sealed in public/data/vault.json.
  */
 import {readFile,writeFile,mkdir,stat} from 'node:fs/promises';
@@ -37,6 +38,7 @@ import {buildPartnerIndex,pickPartner,failingSites,trackExchanges,exchangeCounts
 import {NOW,ageDays,normUrl} from './util.mjs';
 import {formUnusable} from './forms.mjs';
 import {applyOwnerInputs,sumOwnerResults,PENDING_SLOTS,pausedSites,ownerHold,markRepliesShown,syncOwnerSkippedEmails} from './owner-actions.mjs';
+import {scheduleText} from './waker.mjs';
 
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 const PATHS={summary:resolve(ROOT,'public/data/autopilot.json'),vault:resolve(ROOT,'public/data/vault.json'),cache:resolve(ROOT,'.autopilot-cache/crawl.json')};
@@ -49,7 +51,7 @@ export function formsConfig(env={}){
 }
 
 // The verifier opt-in and budget are read by the recipient gate (recipient-policy.mjs).
-const DASHBOARD_SETTINGS=['SENDER_NAME','SENDER_NAMES','SENDER_POSTAL_ADDRESS','OUTREACH_MODE','OUTREACH_DAILY_LIMIT','REPLY_MODE','EMAIL_VERIFICATION_ENABLED','EMAIL_VERIFY_DAILY_LIMIT','HUNTER_DAILY_LIMIT','OUTREACH_DACH','LINK_EXCHANGE','EXCHANGE_PER_SITE_MONTH','LIST_UNSUBSCRIBE_HEADER','SATURDAY_SENDS','FORM_QUEUE_DAILY','FORM_QUEUE_BACKLOG'];
+export const DASHBOARD_SETTINGS=['SENDER_NAME','SENDER_NAMES','SENDER_POSTAL_ADDRESS','OUTREACH_MODE','OUTREACH_DAILY_LIMIT','REPLY_MODE','EMAIL_VERIFICATION_ENABLED','EMAIL_VERIFY_DAILY_LIMIT','HUNTER_DAILY_LIMIT','OUTREACH_DACH','LINK_EXCHANGE','EXCHANGE_PER_SITE_MONTH','LIST_UNSUBSCRIBE_HEADER','SATURDAY_SENDS','FORM_QUEUE_DAILY','FORM_QUEUE_BACKLOG'];
 /** The dashboard saves these as one JSON secret; it takes precedence over older repo variables. */
 export function withDashboardSettings(env){
   let s={};try{s=JSON.parse(env.LINKFORGE_SETTINGS||'{}')}catch{}
@@ -524,7 +526,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const vLedger=vaultOk?verifyLedger(state):{ledger:previous.capabilities?.verifier?.ledger||[],credits_per_email:previous.capabilities?.verifier?.credits_per_email??null};
   const summary={
     schema:'linkforge-autopilot/1',generated_at:NOW(),duration_s:Math.round((Date.now()-started)/1000),dry_run:cfg.dryRun,
-    schedule:"Hourly check starts a cycle when the last one is 5+ hours old (about 4 a day); sends only in recipients' business hours",
+    schedule:scheduleText(),
     capabilities:{ai_writer:aiWriter,vault:vaultOk,dataforseo:dfs.enabled,gmail:cfg.outreach.gmail&&gmailOk,connections,outreach_mode:cfg.outreach.mode,claude:!!cfg.claude.apiKey,gsc:cfg.gsc,
       daily_send_cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit,
       verifier:{ready:verifierReady(cfg),providers:cfg.verifier.providers,key:cfg.verifier.providers.length>0,enabled:cfg.verifier.enabled,daily_limit:cfg.verifier.dailyLimit,

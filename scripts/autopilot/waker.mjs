@@ -22,6 +22,17 @@ import {fileURLToPath} from 'node:url';
 // cycle reaches the US Monday window) spend them.
 export const WAKER={minGapHours:2,windowGapMinutes:15,maxWaitHours:5.5,recentHours:1.5,keepaliveHours:5,sundayHours:[11,15,19]};
 
+/**
+ * The schedule as it really runs, for the public summary (run.mjs). Built from WAKER, so it cannot drift from the plan below.
+ * `cronSlots`: the backup schedule's slots per hour in .github/workflows/autopilot.yml (tests check the two agree).
+ */
+export function scheduleText({cronSlots=3}={},w=WAKER){
+  return `Send-window waker: a cycle when a recipient send window opens (at least ${w.minGapHours} h after the last cycle, `
+    +`or ${w.windowGapMinutes} min when the window opens after it), otherwise ${w.keepaliveHours} h after the last cycle; `
+    +`Sunday verification cycles at ${w.sundayHours.join(', ')} UTC. GitHub's schedule (${cronSlots} slots an hour) is the backup. `
+    +`Sends only in recipients' business hours`;
+}
+
 /** The first Sunday verification slot (UTC) at or after `from` on the same Sunday, or null. */
 export function sundaySlot(from,hours=WAKER.sundayHours){
   const d=new Date(from);if(!Number.isFinite(d.getTime())||d.getUTCDay()!==0)return null;
