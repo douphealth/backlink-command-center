@@ -1,7 +1,8 @@
 /**
  * LinkForge public evidence collector. Strictly static, first-party URLs.
  * No GSC credentials, emails, publisher probing, paid APIs or invented metrics.
- * GitHub Actions runs it daily; the browser can read the resulting JSON.
+ * Not part of Autopilot, and no workflow runs it: only evaluatePublicPage is live (scripts/autopilot/crawl.mjs imports it).
+ * Run by hand, it writes public JSON files that nothing reads.
  */
 import {readFile, writeFile, mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';

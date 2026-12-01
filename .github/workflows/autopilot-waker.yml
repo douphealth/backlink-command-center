@@ -48,12 +48,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      # The results reach main from Autopilot's separate publish job, after the cycle job ends: wait as long as both may take
+      # (cycle job 35 min + publish job 10 min). Waiting is free, and a cycle that fails still leaves the 2 h gap in place.
       - name: Wait for the cycle that was just started to publish its results
         if: github.event_name == 'workflow_dispatch' && inputs.after != ''
         env:
           AFTER: ${{ inputs.after }}
         run: |
-          for i in $(seq 1 50); do
+          for i in $(seq 1 90); do
             git fetch -q origin main && git checkout -q FETCH_HEAD -- public/data/autopilot.json
             if node scripts/autopilot/waker.mjs fresh "$AFTER"; then echo "The cycle published its results"; break; fi
             sleep 30

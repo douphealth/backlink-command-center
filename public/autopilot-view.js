@@ -65,7 +65,7 @@ export const FIELDS=[
   {name:'ANTHROPIC_API_KEY',label:'Anthropic API key (optional)',type:'password',kind:'secret',help:'Claude writes a unique pitch for every page'},
   {name:'GROQ_API_KEY',label:'Groq API key (optional, free AI pitch writer)',type:'password',kind:'secret',help:'Free plan, no card. Used to write each pitch when no Anthropic key is set. console.groq.com → API Keys',link:'https://console.groq.com/keys'},
   {name:'GEMINI_API_KEY',label:'Gemini API key (optional, free AI pitch writer)',type:'password',kind:'secret',help:'Free plan from Google AI Studio. Used when no Anthropic key is set, after Groq if both are saved',link:'https://aistudio.google.com/apikey'},
-  {name:'VERIFALIA_USERNAME',label:'Verifalia username (needed to send)',type:'text',kind:'secret',help:'Free plan: 25 credits every day, about 12 inbox checks. Create a dedicated user in the Verifalia client area',link:'https://verifalia.com/sign-up'},
+  {name:'VERIFALIA_USERNAME',label:'Verifalia username (needed to send)',type:'text',kind:'secret',help:'Free plan: 25 credits every day, so 25 inbox checks a day (a Standard check costs 1 credit). Create a dedicated user in the Verifalia client area',link:'https://verifalia.com/sign-up'},
   {name:'VERIFALIA_PASSWORD',label:'Verifalia password',type:'password',kind:'secret',help:'Only free daily credits are used, so verification never costs money'},
   {name:'EMAIL_VERIFY_DAILY_LIMIT',label:'Mailbox checks per day',type:'number',kind:'setting',min:0,max:100,placeholder:'25 (default)',help:'Leave blank for 25 a day (Verifalia\'s free daily credits, Standard checks, free credits only). 0 turns verification, and so sending, off'},
   {name:'GSC_SERVICE_ACCOUNT_JSON',label:'Google Search Console service-account JSON',type:'textarea',kind:'secret',help:'Paste the whole JSON key file. Add its client_email as a user on each Search Console property. Unlocks the Google index monitor and clicks tracking'},
@@ -964,6 +964,8 @@ export const ALERT_FIX={
   // A locked vault: this device's key is offered only once it is proven to open the published vault; else GitHub's secrets page.
   vault_locked:(a,{keyOpens})=>keyOpens?[{type:'ap',ap:'savekey',label:'Save this device\'s vault key to GitHub'}]:[{type:'link',href:`${REPO}/settings/secrets/actions`,label:'Open the Actions secrets'}],
   serp_format:a=>[issueAct(a.code)],paid_discovery_dead:a=>[issueAct(a.code)],vault_size:a=>[issueAct(a.code)],
+  // The repository past 1 GB (RC-9): a developer change, explained in its GitHub issue and OPERATIONS.md.
+  repo_size:a=>[issueAct(a.code)],
   // stage_<name>: a stage that keeps failing (replies, Sent check) stops opt-out reading or duplicate checks, so it stays a task.
   stage_:(a,{runUrl})=>[{type:'link',href:runUrl||`${REPO}/actions/workflows/autopilot.yml`,label:'Open the run log'}],
   // Owner work and funding (their to-do items come from the counts; these are Engine health's buttons).

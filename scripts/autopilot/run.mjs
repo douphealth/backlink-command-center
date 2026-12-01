@@ -77,17 +77,33 @@ export function parseSenderNames(value){
   for(const line of text.split(/\r?\n|;/)){const m=line.replace(/^\s*https?:\/\//i,'').match(/^\s*([^=:]+?)\s*[=:]\s*(.+?)\s*$/);if(m)put(m[1],m[2])}
   return out;
 }
+/**
+ * The cycle's configuration. Where each value comes from, highest precedence first:
+ *  1. OUTREACH_HOLD=YES (repository variable): the workflow forces OUTREACH_MODE=off in LINKFORGE_SETTINGS before this
+ *     runs. It is the emergency brake and wins over everything below.
+ *  2. Dashboard ⚙ Settings: the LINKFORGE_SETTINGS secret (JSON), only the keys in DASHBOARD_SETTINGS. Once saved there, a
+ *     repository variable of the same name is ignored. Credentials, spend caps (DATAFORSEO_*_USD, BRAVE_MONTHLY_REQUESTS),
+ *     paid verification (VERIFALIA_ALLOW_PAID) and the AUTOPILOT_* knobs can never come from it.
+ *  3. Repository secrets and variables, as the workflow's "Run Autopilot cycle" step passes them. A value the workflow does
+ *     not pass has no effect, however it is set in GitHub.
+ *  4. The defaults below. An empty or unreadable value falls back to its default; every number is clamped to its range.
+ * Verification: saving a Verifalia login is the opt-in, at 25 checks a day unless a limit was set (verifierDefaults).
+ * Sizes and pacing that only tests ever changed (cycle minutes, crawl and query volumes, SERP depth, send windows) are
+ * fixed here and no longer read from the environment: the cycle must fit the job's 35-minute timeout with the guard and
+ * the hand-over to the publish job after it, and sending always waits for the recipient's business hours.
+ */
 export function loadConfig(env=process.env,argv=process.argv){
   env=verifierDefaults(withDashboardSettings(env));
+  // A whole number in [min,max], or the default when empty or unreadable; an amount is any number from `min` up.
+  const int=(v,d,min,max)=>Math.max(min,Math.min(max,Math.floor(num(v,d)))),amount=(v,d,min=0)=>Math.max(min,num(v,d));
   const gmail=!!(env.GMAIL_ADDRESS&&env.GMAIL_APP_PASSWORD);
   const dryRun=argv.includes('--dry-run')||env.AUTOPILOT_DRY_RUN==='1';
   const mode=['off','draft','send'].includes(env.OUTREACH_MODE)?env.OUTREACH_MODE:gmail?'draft':'off';
   return {
     dryRun,
-    minutes:num(env.AUTOPILOT_MINUTES,22),maxUrlsPerSite:num(env.AUTOPILOT_MAX_URLS_PER_SITE,300),
-    assetsPerSite:num(env.AUTOPILOT_ASSETS_PER_SITE,3),queriesPerAsset:num(env.AUTOPILOT_QUERIES_PER_ASSET,3),maxNewProspects:num(env.AUTOPILOT_MAX_NEW_PROSPECTS,60),
+    minutes:22,maxUrlsPerSite:300,assetsPerSite:3,queriesPerAsset:3,maxNewProspects:60,
     dataKey:env.LINKFORGE_DATA_KEY||'',vaultResetAt:env.LINKFORGE_VAULT_RESET_AT||'',
-    dfs:{login:env.DATAFORSEO_LOGIN||'',password:env.DATAFORSEO_PASSWORD||'',dailyUsd:num(env.DATAFORSEO_DAILY_USD,0.5),monthlyUsd:num(env.DATAFORSEO_MONTHLY_USD,10)},
+    dfs:{login:env.DATAFORSEO_LOGIN||'',password:env.DATAFORSEO_PASSWORD||'',dailyUsd:amount(env.DATAFORSEO_DAILY_USD,0.5),monthlyUsd:amount(env.DATAFORSEO_MONTHLY_USD,10)},
     outreach:{mode,gmail,fromAddress:env.GMAIL_ADDRESS||(dryRun?'dry-run@linkforge.invalid':''),senderName:env.SENDER_NAME||'',postalAddress:String(env.SENDER_POSTAL_ADDRESS||'').trim(),senderNames:parseSenderNames(env.SENDER_NAMES),
       // Replies: 'draft' (default) saves an answer in Gmail Drafts for the owner; 'send' may auto-answer only unconditional replies; 'off' does neither.
       replyMode:['off','draft','send'].includes(env.REPLY_MODE)?env.REPLY_MODE:'draft',
@@ -98,24 +114,27 @@ export function loadConfig(env=process.env,argv=process.argv){
       listUnsubscribe:env.LIST_UNSUBSCRIBE_HEADER==='on',
       // Saturday morning (recipient's local time) is a send window too: solo bloggers read mail then. 'NO' turns it off.
       saturday:env.SATURDAY_SENDS!=='NO',
-      // A follow-up goes out FOLLOWUP_DAYS after the first email and never more than FOLLOWUP_MAX_DAYS after it (default 21).
-      dailyLimit:num(env.OUTREACH_DAILY_LIMIT,12),followupDays:num(env.FOLLOWUP_DAYS,6),followupMaxDays:num(env.FOLLOWUP_MAX_DAYS,21),sendWindow:env.AUTOPILOT_SEND_WINDOW!=='off',gapMs:()=>15000+Math.floor(Math.random()*30000)},
-    brave:{apiKey:env.BRAVE_SEARCH_API_KEY||'',monthlyRequests:num(env.BRAVE_MONTHLY_REQUESTS,900)},neighborPages:Math.max(0,Math.min(40,num(env.AUTOPILOT_NEIGHBOR_PAGES,12))),
+      // At most 100 a day: every email needs its own mailbox check, and checks stop at 100 a day (EMAIL_VERIFY_DAILY_LIMIT).
+      // A follow-up goes out FOLLOWUP_DAYS after the first email and never more than FOLLOWUP_MAX_DAYS after it (default 21;
+      // at least a week after it falls due, outreach.mjs followupMaxDays; at most 90, the publisher's contact window).
+      dailyLimit:int(env.OUTREACH_DAILY_LIMIT,12,0,100),followupDays:int(env.FOLLOWUP_DAYS,6,2,30),followupMaxDays:int(env.FOLLOWUP_MAX_DAYS,21,1,90),sendWindow:true,gapMs:()=>15000+Math.floor(Math.random()*30000)},
+    brave:{apiKey:env.BRAVE_SEARCH_API_KEY||'',monthlyRequests:int(env.BRAVE_MONTHLY_REQUESTS,900,0,Infinity)},neighborPages:int(env.AUTOPILOT_NEIGHBOR_PAGES,12,0,40),
     claude:{apiKey:env.ANTHROPIC_API_KEY||'',model:env.LINKFORGE_CLAUDE_MODEL||'claude-opus-5-5',
       providers:aiProviders(env)},
     // 3-way (ABC) link exchange: publisher B links to our site A; in return one of our OTHER sites (C, never A) links to B
     // from a genuinely related page. Capped per partner site and page so no site turns into a link farm. 'off' disables it.
-    exchange:{mode:env.LINK_EXCHANGE==='off'?'off':'abc',perPartnerSiteMonth:Math.max(0,Math.min(20,Math.floor(num(env.EXCHANGE_PER_SITE_MONTH,6)))),perPartnerPage:2,fulfilDays:7},
+    exchange:{mode:env.LINK_EXCHANGE==='off'?'off':'abc',perPartnerSiteMonth:int(env.EXCHANGE_PER_SITE_MONTH,6,0,20),perPartnerPage:2,fulfilDays:7},
     // Contact-form-only publishers: messages prepared per day for the owner to paste (never submitted automatically). 0 = off.
     // `backlog`: at most this many wait unpasted at once (FORM_QUEUE_BACKLOG, default twice the daily number), since each one
     // retires its publisher for 90 days.
     forms:formsConfig(env),
-    linkGapCalls:Math.max(0,Math.min(4,num(env.AUTOPILOT_LINKGAP_CALLS,2))),secondLook:Math.max(0,Math.min(200,num(env.AUTOPILOT_SECOND_LOOK,60))),
-    gsc:!!env.GSC_SERVICE_ACCOUNT_JSON,bing:!!env.BING_WEBMASTER_API_KEY,preverifyMax:num(env.AUTOPILOT_PREVERIFY,10),serpDepth:Math.min(100,Math.max(10,num(env.AUTOPILOT_SERP_DEPTH,50))),maxQueries:num(env.AUTOPILOT_MAX_QUERIES,null),
+    linkGapCalls:int(env.AUTOPILOT_LINKGAP_CALLS,2,0,4),secondLook:int(env.AUTOPILOT_SECOND_LOOK,60,0,200),
+    // maxQueries null: the search volume tunes itself (health.mjs autotune).
+    gsc:!!env.GSC_SERVICE_ACCOUNT_JSON,bing:!!env.BING_WEBMASTER_API_KEY,preverifyMax:int(env.AUTOPILOT_PREVERIFY,10,0,50),serpDepth:50,maxQueries:null,
     verifier:{providers:[...(env.VERIFALIA_USERNAME&&env.VERIFALIA_PASSWORD?['verifalia']:[]),...(env.HUNTER_API_KEY&&env.HUNTER_API_KEY!=='test-api-key'?['hunter']:[])],
-      enabled:env.EMAIL_VERIFICATION_ENABLED==='YES',dailyLimit:Math.min(100,Math.max(0,Math.floor(num(env.EMAIL_VERIFY_DAILY_LIMIT,0)))),
+      enabled:env.EMAIL_VERIFICATION_ENABLED==='YES',dailyLimit:int(env.EMAIL_VERIFY_DAILY_LIMIT,0,0,100),
       // Hunter has its own budget (default 0 = never used): a second opinion, never a shared counter with Verifalia.
-      hunterDailyLimit:Math.min(50,Math.max(0,Math.floor(num(env.HUNTER_DAILY_LIMIT,0))))},
+      hunterDailyLimit:int(env.HUNTER_DAILY_LIMIT,0,0,50)},
   };
 }
 const verifierReady=cfg=>cfg.verifier.providers.length>0&&cfg.verifier.enabled&&cfg.verifier.dailyLimit>0;

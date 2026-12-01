@@ -5,11 +5,8 @@
   "private": true,
   "description": "LinkForge Autopilot: autonomous best-URL discovery, link prospecting, outreach and backlink verification, published to Cloudflare Pages",
   "scripts": {
-    "build": "node scripts/build-pages.mjs && node --check public/app.js && node --check public/browser-store.js && node --check public/autopilot-view.js && node --check src/index.js && node --check functions/api/[[path]].js && node --check scripts/autopilot/run.mjs",
+    "build": "node scripts/build-pages.mjs && node --check public/app.js && node --check public/browser-store.js && node --check public/autopilot-view.js && node --check functions/api/[[path]].js && node --check scripts/autopilot/run.mjs",
     "test": "node --test tests/cloudflare/*.test.mjs tests/autopilot/*.test.mjs",
-    "deploy": "node scripts/deploy-one-cloudflare.mjs",
-    "deploy:one": "node scripts/deploy-one-cloudflare.mjs",
-    "build:pages": "npm run build",
     "autopilot": "node scripts/autopilot/run.mjs",
     "autopilot:dry": "node scripts/autopilot/run.mjs --dry-run",
     "autopilot:setup": "node scripts/autopilot/setup.mjs"
