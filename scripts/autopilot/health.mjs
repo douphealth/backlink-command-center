@@ -184,7 +184,7 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     // Count only: which condition a publisher attached (a fee, a link back) is their private negotiation, and joined with
     // the public list of won links it would name a publisher that sold a link. The kinds show only in the unlocked vault.
     const days=signals.owner_oldest_days;
-    add('action','owner_decision_pending',`${plural(owner,'publisher reply is','publisher replies are')} waiting for your decision${Number.isFinite(days)?`; the oldest has waited ${plural(days,'day','days')}`:''}. Autopilot never answers these or agrees to terms by itself.`,
+    add('action','owner_decision_pending',`${plural(owner,'publisher reply is','publisher replies are')} waiting for your decision${Number.isFinite(days)?`; the oldest has waited ${plural(days,'day','days')}`:''}. Autopilot never agrees to their terms by itself.`,
       'Read the thread in Gmail, or in the dashboard\'s Prospects tab (unlock the vault; "Needs your answer" rows sort first, with what each one asks for), and answer it yourself in the same thread. A fee needs your explicit approval; a link swap or guest post is your call.');
   }
   if(signals.vault?.key&&signals.vault.open===false)add('action','vault_locked','The private vault could not be opened with the saved key, so prospecting, outreach and reply reading are stopped, and the published funnel is from an earlier cycle.',
