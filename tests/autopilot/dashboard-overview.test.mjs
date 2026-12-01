@@ -101,8 +101,8 @@ test('the Sending card: sends against the cap, credits, credits per email, the q
   assert.equal(rows.length,14,'the last 14 days');
   const first=body.match(/<tr><td>([^<]+)<\/td>/)[1],newest=new Date(day(0)+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
   assert.equal(first,newest,'newest day first');
-  for(const head of ['Valid','Invalid','Catch-all','Unknown','Screen only','Sent'])assert.ok(html.includes(`<th>${head}</th>`),head);
-  assert.match(html,/<tfoot><tr><td>14 days<\/td><td>336<\/td><td>98<\/td><td>70<\/td><td>98<\/td><td>70<\/td><td>6<\/td><td>84<\/td><\/tr><\/tfoot>/,'14-day totals');
+  for(const head of ['Valid','Invalid','Catch-all','Unknown','Server unknown','No answer','Screen only','Sent'])assert.ok(html.includes(`<th>${head}</th>`),head);
+  assert.match(html,/<tfoot><tr><td>14 days<\/td><td>336<\/td><td>98<\/td><td>70<\/td><td>98<\/td><td>70<\/td><td>0<\/td><td>0<\/td><td>6<\/td><td>84<\/td><\/tr><\/tfoot>/,'14-day totals (older rows have no server/no-answer split)');
   assert.match(html,/data-w="42"/,'sent-today bar');assert.match(html,/data-w="96"/,'credits bar');
   // An older summary: no ledger, no split; drafts mode.
   const old=view.sendingPanel(summary({capabilities:{outreach_mode:'draft',verifier:{ready:true,daily_limit:25,used_today:3}},outreach:{ready:9,verified_ready:2},stages:{}}),h);

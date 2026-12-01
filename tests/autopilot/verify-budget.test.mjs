@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RecipientVerifier,usableVerification,verifyLedger,jurisdictionHold,serverUnknown} from '../../scripts/autopilot/recipient-policy.mjs';
-import {applyProof,publisherHold} from '../../scripts/autopilot/outreach.mjs';
+import {RecipientVerifier,usableVerification,verifyLedger,jurisdictionHold,serverUnknown,verifaliaVerdict} from '../../scripts/autopilot/recipient-policy.mjs';
+import {applyProof,publisherHold,preverify,coolingDown,setSendPolicy} from '../../scripts/autopilot/outreach.mjs';
 
 const now=Date.parse('2026-11-25T09:00:00Z'),today='2026-11-25'; // a Wednesday
 const env={EMAIL_VERIFICATION_ENABLED:'YES',EMAIL_VERIFY_DAILY_LIMIT:'25',VERIFALIA_USERNAME:'lf-user',VERIFALIA_PASSWORD:'not-a-real-secret'};
@@ -9,7 +9,7 @@ const json=(status,body)=>({status,json:async()=>body});
 const editorial=(...emails)=>'<h1>Editorial inquiries and resource suggestions</h1>'+emails.map(e=>`<p><a href="mailto:${e}">Write to our editors</a></p>`).join('');
 const prospect=(extra={})=>({id:'p',domain:'pub.example',page_url:'https://pub.example/guide/',email_source:'https://pub.example/contact/',email:'editor@pub.example',status:'ready',history:[],...extra});
 /** Verifalia (and optionally Hunter) mocked per address: `results[email]` overrides the Verifalia entry, `hunter[email]` the Hunter data. */
-function rig({free=25,results={},hunter={},envChange={},state={},html=editorial('editor@pub.example'),pages}={}){
+function rig({free=25,results={},hunter={},envChange={},state={},html=editorial('editor@pub.example'),pages,clock=()=>now}={}){
   const calls=[],fetched=[];
   const fetchImpl=async(u,o={})=>{const c={u,method:o.method||'GET',body:o.body};calls.push(c);
     if(u.includes('api.hunter.io')){const e=new URL(u).searchParams.get('email');c.email=e;
@@ -20,7 +20,7 @@ function rig({free=25,results={},hunter={},envChange={},state={},html=editorial(
     if(c.method==='DELETE')return json(200,{});
     return json(404,{});
   };
-  const v=new RecipientVerifier({state,env:{...env,...envChange},now:()=>now,fetchImpl,
+  const v=new RecipientVerifier({state,env:{...env,...envChange},now:clock,fetchImpl,
     fetchPage:async u=>{fetched.push(u);const body=pages?pages(u):html;return body?{status:200,url:u,body}:{status:404,url:u,body:''}},resolveMx:async()=>[{priority:10,exchange:'mx.pub.example'}]});
   return {v,state,calls,fetched,posts:()=>calls.filter(c=>c.method==='POST').map(c=>c.email),hunterCalls:()=>calls.filter(c=>c.u.includes('api.hunter.io')).map(c=>c.email)};
 }
@@ -132,7 +132,7 @@ test('ledger: every check, credit and outcome is counted per day, with emails se
   for(const x of ['a','b','c','d','x'])await f.v.mailbox(e(x));
   await f.v.mailbox(e('a')); // cached proof: no request, not counted
   await f.v.verify(prospect({email_source:'https://pub.example/impressum'})); // held for free: not counted
-  assert.deepEqual(f.state.verify_ledger,[{date:today,checks:6,credits:5,valid:2,invalid:1,catch_all:1,unknown:1,hunter_checks:1,screen_only:0,emails_sent:0}]);
+  assert.deepEqual(f.state.verify_ledger,[{date:today,checks:6,credits:5,valid:2,invalid:1,catch_all:1,unknown:1,unknown_server:0,no_answer:0,hunter_checks:1,screen_only:0,emails_sent:0}]);
   const day=n=>new Date(now-n*864e5).toISOString();
   const state={...f.state,prospects:{
     s:{history:[{type:'initial',at:day(0),mode:'send',to:'editor@pub.example'},{type:'followup',at:day(0),mode:'send'},{type:'initial',at:day(0),mode:'draft'},{type:'reply',at:day(0)}]},
@@ -146,4 +146,138 @@ test('ledger: every check, credit and outcome is counted per day, with emails se
   assert.equal(state.verify_ledger[0].email,undefined,'only counts are kept');assert.doesNotMatch(JSON.stringify(out),/@/);
   assert.deepEqual(Object.keys(state.email_verifier_usage),[today]);assert.deepEqual(state.hunter_usage,{});
   assert.equal(verifyLedger({prospects:{}},{now}).credits_per_email,null,'no emails: no ratio');
+});
+
+// VC-2: an "unknown" never authorises a send, and a second one for the same inbox (server-level or mailbox-level; the cache
+// keeps the two at least 3 days apart) ends the prospect, so one inbox costs at most two credits instead of one every 3-24 days.
+const SERVER={classification:'Unknown',status:'SmtpConnectionTimeout'};
+test('VC-2: server-level unknown, then unknown again: retired on the second answer',async()=>{
+  let t=now;const clock=()=>t,state={};
+  const first=rig({state,clock,results:{'editor@pub.example':SERVER}});
+  const r1=await first.v.verify(prospect());
+  assert.equal(r1.detail,'mailbox_unknown_server');assert.equal(r1.retry_after,new Date(now+3*864e5).toISOString(),'a fresh server-level unknown cools for 3 days');
+  const p=prospect();applyProof(state,p,r1);applyProof(state,p,r1);assert.equal(p.status,'ready','one server problem is never a strike');
+  t=now+3*864e5;
+  const second=rig({state,clock,results:{'editor@pub.example':UNKNOWN}});
+  const r2=await second.v.verify(prospect());
+  assert.deepEqual(second.posts(),['editor@pub.example'],'bought again once the wait is over');
+  assert.equal(r2.detail,'mailbox_unknown_repeated');assert.equal(publisherHold(r2.detail),true);
+  applyProof(state,p,r2);assert.equal(p.status,'contact_unverifiable','retired at once on the repeated answer');
+  // Never re-bought after that.
+  t=now+40*864e5;const third=rig({state,clock,results:{'editor@pub.example':UNKNOWN}});await third.v.verify(prospect());
+  assert.deepEqual(third.posts(),['editor@pub.example'],'the verifier itself still answers a direct call');
+});
+
+test('VC-2: mailbox-level unknown, then a server-level one: retired as well',async()=>{
+  let t=now;const clock=()=>t,state={};
+  const r1=await rig({state,clock,results:{'editor@pub.example':UNKNOWN}}).v.verify(prospect());
+  assert.equal(r1.detail,'mailbox_unknown');const p=prospect();applyProof(state,p,r1);assert.equal(p.status,'ready');
+  t=now+3*864e5;
+  const r2=await rig({state,clock,results:{'editor@pub.example':SERVER}}).v.verify(prospect());
+  assert.equal(r2.detail,'mailbox_unknown_repeated','a server-level second answer counts too (it no longer resets the strike)');
+  applyProof(state,p,r2);assert.equal(p.status,'contact_unverifiable');
+  // A sibling inbox with only one unknown answer keeps the prospect: only an inbox that can never pass ends it.
+  t=now;const s2={};await rig({state:s2,clock,results:{'editor@pub.example':UNKNOWN}}).v.verify(prospect());
+  t=now+3*864e5;
+  const sib=rig({state:s2,clock,html:editorial('editor@pub.example','other@pub.example'),results:{'editor@pub.example':UNKNOWN,'other@pub.example':UNKNOWN}});
+  const mixed=await sib.v.verify(prospect());
+  assert.deepEqual(sib.posts(),['editor@pub.example','other@pub.example']);
+  assert.equal(mixed.detail,'mailbox_unknown','other@ has had one answer only: not retired yet');
+  const q=prospect();applyProof(s2,q,mixed);assert.equal(q.status,'ready');
+});
+
+test('VC-2: a fresh server-level unknown cools the prospect at once: the next cycle neither selects it nor spends a credit',async()=>{
+  // The verifier runs on the real clock (applyProof records a retry time only while it is in the future).
+  const t0=Date.now(),state={prospects:{p:prospect({qv:2,score:80})}};
+  const f=rig({state,clock:()=>t0,results:{'editor@pub.example':SERVER}}),asked=[];
+  const mailer={authorizeRecipient:async(q,o)=>{asked.push(q.id);return f.v.verify(q,o)},verifierCredits:async o=>f.v.creditsLeft(o)};
+  const wed=Date.parse('2026-11-25T12:00:00Z'); // the US window opens at 13:00
+  await preverify({state,mailer,max:5,now:()=>new Date(wed)});
+  assert.deepEqual(asked,['p']);assert.equal(f.posts().length,1);
+  const p=state.prospects.p;assert.equal(p.contact_quality.detail,'mailbox_unknown_server');assert.ok(Date.parse(p.contact_quality.retry_after)>Date.now()+2.9*864e5);
+  assert.equal(coolingDown(p,wed+5*3600e3),true);
+  await preverify({state,mailer,max:5,now:()=>new Date(wed+5*3600e3)});
+  assert.deepEqual(asked,['p'],'no zero-credit revisit for the cached answer');assert.equal(f.posts().length,1);assert.equal(p.status,'ready');
+});
+
+test('VC-2: the three server-wide Verifalia statuses are server-level: no further credit on that mail server this cycle',async()=>{
+  for(const status of ['CatchAllConnectionFailure','CatchAllValidationTimeout','LocalEndPointRejected']){
+    assert.equal(serverUnknown({status:'unknown',provider_status:status}),true,status);
+    const f=rig({html:editorial('editor@pub.example','submissions@pub.example'),results:{'editor@pub.example':{classification:'Unknown',status}}});
+    const r=await f.v.verify(prospect());
+    assert.deepEqual(f.posts(),['editor@pub.example'],status);assert.equal(r.detail,'mailbox_unknown_server',status);
+  }
+  assert.equal(serverUnknown({status:'unknown',provider_status:'MailboxTemporarilyUnavailable'}),false,'a mailbox-level status stays mailbox-level');
+});
+
+// VC-1: free credits left at the end of the UTC day expire. The per-cycle cap counts credits spent (not visits), the last
+// cycles before the reset may spend every remaining free credit, and what no send can use is spent on screens (never a proof).
+const iso=ms=>new Date(ms).toISOString();
+const queued=(n,{tld='co.uk',free=[]}={})=>({prospects:Object.fromEntries(Array.from({length:n},(_,i)=>{const id='q'+String(i).padStart(2,'0'),domain=`${id}-blog.${tld}`;
+  return [id,{id,status:'ready',email:`editor@${domain}`,domain,page_url:`https://${domain}/a`,qv:2,score:free.includes(id)?95:60-i,history:[]}]}))});
+/** A mailer on a credit counter: a check costs one credit unless its prospect is in `free` (a cached answer, a page-level hold). */
+function counted({credits=25,free=[],answer}={}){
+  let left=credits;const asked=[];
+  return {asked,left:()=>left,mailer:{
+    verifierCredits:async()=>left,
+    authorizeRecipient:async(p,o)=>{asked.push((o.followup?'fu:':'')+p.id);
+      if(free.includes(p.id))return {ok:false,reason:'no_verified_mailbox',detail:'mailbox_recently_inconclusive'};
+      left--;return answer?answer(p):{ok:false,reason:'no_verified_mailbox',detail:'mailbox_unknown'}},
+    prescreenRecipient:async p=>{asked.push('screen:'+p.id);left--;return {ok:false,reason:'screen_only',screened:'valid',email:p.email}}}};
+}
+const proofOf=p=>({ok:true,email:p.email,evidence:{source:`https://${p.domain}/contact/`,email:p.email,rank:95,observed_at:iso(Date.now())},
+  verification:verifaliaVerdict({inputData:p.email,emailAddress:p.email,classification:'Deliverable',status:'Success',isDisposableEmailAddress:false},p.email,Date.now())});
+
+test('VC-1: an evening cycle spends every remaining free credit, past the per-cycle cap of 10',async()=>{
+  const c=counted({credits:15}),state=queued(20);
+  const r=await preverify({state,mailer:c.mailer,max:10,cap:12,now:()=>new Date('2026-11-25T18:00:00Z')}); // 6 h before the reset
+  assert.equal(c.asked.length,15);assert.equal(c.left(),0,'nothing left to expire at midnight');assert.equal(r.credits,15);
+});
+
+test('VC-1: a morning cycle keeps the per-cycle pacing',async()=>{
+  const c=counted({credits:25}),state=queued(20);
+  const r=await preverify({state,mailer:c.mailer,max:10,cap:12,now:()=>new Date('2026-11-25T05:00:00Z')});
+  assert.equal(c.asked.length,10);assert.equal(c.left(),15,'the rest stays for later cycles and same-day arrivals');assert.equal(r.credits,10);
+});
+
+test('VC-1: visits that cost no credit do not use up the cap, and are bounded on their own',async()=>{
+  const free=['q00','q01','q02','q03'],c=counted({credits:25,free}),state=queued(12,{free});
+  const r=await preverify({state,mailer:c.mailer,max:5,cap:12,now:()=>new Date('2026-11-25T05:00:00Z')});
+  assert.deepEqual(c.asked.slice(0,4),free,'the cached answers rank first here');
+  assert.equal(c.asked.length,9,'4 free visits + 5 checks that spent a credit');assert.equal(r.credits,5);assert.equal(r.checked,9);
+  const all=queued(30,{free:Array.from({length:30},(_,i)=>'q'+String(i).padStart(2,'0'))}),z=counted({credits:25,free:Object.keys(all.prospects)});
+  await preverify({state:all,mailer:z.mailer,max:5,cap:40,now:()=>new Date('2026-11-25T05:00:00Z')});
+  assert.equal(z.asked.length,10,'at most 2 x the cap of visits that cost nothing');
+  // Without a credit reading (an older transport), every visit counts, as before.
+  const plain={authorizeRecipient:c.mailer.authorizeRecipient},s=queued(12,{free}),before=c.asked.length;
+  await preverify({state:s,mailer:plain,max:5,cap:12,now:()=>new Date('2026-11-25T05:00:00Z')});
+  assert.equal(c.asked.length-before,5);
+});
+
+test('VC-1: a Sunday-evening cycle with Monday\'s capacity covered screens the queue instead of letting the credits expire',async()=>{
+  setSendPolicy({saturday:true});
+  const make=()=>{const s=queued(5);for(const id of ['v1','v2']){const domain=`${id}-blog.co.uk`,p={id,status:'ready',email:`editor@${domain}`,domain,page_url:`https://${domain}/a`,qv:2,score:99,history:[]};
+    p.recipient_proof={...proofOf(p),publisher_domain:domain};p.contact_quality={status:'verified',checked_at:iso(Date.now())};s.prospects[id]=p}return s};
+  let c=counted({credits:10}),state=make();
+  const r=await preverify({state,mailer:c.mailer,max:10,cap:2,now:()=>new Date('2026-11-29T20:00:00Z')}); // 4 h before the reset
+  assert.deepEqual(c.asked.sort(),['screen:q00','screen:q01','screen:q02','screen:q03','screen:q04'],'no send-proof check: Monday is full');
+  assert.equal(r.capacity_full,5);assert.equal(r.screened,5);
+  for(const id of ['q00','q01','q02','q03','q04']){const p=state.prospects[id];assert.equal(p.prescreen.result,'valid');assert.equal(p.recipient_proof,undefined,'a screen is never a send proof');assert.equal(p.status,'ready')}
+  // Earlier on Sunday the credits are kept (later cycles may still use them for Monday's windows).
+  c=counted({credits:10});state=make();await preverify({state,mailer:c.mailer,max:10,cap:2,now:()=>new Date('2026-11-29T15:00:00Z')});
+  assert.deepEqual(c.asked,[]);
+  // A weekday evening with tomorrow's sends covered: the same.
+  c=counted({credits:10});state=make();await preverify({state,mailer:c.mailer,max:10,cap:2,now:()=>new Date('2026-11-25T20:30:00Z')});
+  assert.equal(c.asked.filter(x=>x.startsWith('screen:')).length,5);assert.equal(c.asked.length,5);
+  // Without credits nothing is screened, and follow-ups are never screened.
+  c=counted({credits:0});state=make();await preverify({state,mailer:c.mailer,max:10,cap:2,now:()=>new Date('2026-11-29T20:00:00Z')});assert.deepEqual(c.asked,[]);
+});
+
+test('VC-1: with paid credits allowed, a check still lowers the free balance screens may use (screens never spend paid credits)',async()=>{
+  const f=rig({free:1,envChange:{VERIFALIA_ALLOW_PAID:'YES'}});
+  assert.equal(await f.v.creditsLeft({screen:true}),1);
+  await f.v.mailbox('a@pub.example'); // Verifalia takes the free credit first
+  assert.equal(await f.v.creditsLeft({screen:true}),0,'no screen left: the next one would be paid');
+  assert.equal((await f.v.mailbox('b@pub.example',{screen:true})).reason,'verifalia_free_credits_used_up');
+  assert.deepEqual(f.posts(),['a@pub.example']);
 });
