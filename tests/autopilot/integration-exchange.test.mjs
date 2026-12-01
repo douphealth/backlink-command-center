@@ -134,7 +134,7 @@ test('a 3-way exchange from first pitch to verified return link, across four cyc
     assert.equal(f.status,'form_ready');assert.ok(f.form_message.body.includes(OPT_OUT));assert.equal(f.form_message.form_url,`https://${F}/contact/`);
     assert.equal(f.exchange?.via,'form','the form message carries its own offer');assert.notEqual(f.exchange.partner_site,A);
     assert.ok(f.form_message.body.includes(f.exchange.partner_site));
-    assert.deepEqual(exchangeFunnel(c1.summary.funnel),{exchanges_offered:2,exchanges_accepted:0,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:0});
+    assert.deepEqual(exchangeFunnel(c1.summary.funnel),{exchanges_offered:2,exchanges_offered_email:1,exchanges_offered_form:1,exchanges_accepted:0,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:0});
     assert.deepEqual(c1.summary.outreach.form_queue,{ready:1,prepared_today:1,expired:0});
     assert.ok(c1.summary.attention.some(a=>a.code==='forms_ready'),'the owner is told a form message waits');
     assert.equal(c1.summary.sender.list_unsubscribe,false);assert.equal(c1.summary.sender.link_exchange,'abc');
@@ -159,7 +159,7 @@ test('a 3-way exchange from first pitch to verified return link, across four cyc
     for(const u of [B_URL,ASSET,C_PAGE])assert.ok(answer.body.includes(u),`the confirmation names ${u}`);
     assert.match(answer.body,/a separate site I run/);assert.match(answer.body,/as soon as yours is live/,'the return link goes live once theirs is');
     assert.equal(b.reply_draft.mode,'draft');
-    assert.deepEqual(exchangeFunnel(c2.summary.funnel),{exchanges_offered:2,exchanges_accepted:1,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:0});
+    assert.deepEqual(exchangeFunnel(c2.summary.funnel),{exchanges_offered:2,exchanges_offered_email:1,exchanges_offered_form:1,exchanges_accepted:1,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:0});
     await assertPublic(c2.summary,paths);
 
     // ---- Cycle 3, days later: B's page links to A; the return link is now owed ----
@@ -170,7 +170,7 @@ test('a 3-way exchange from first pitch to verified return link, across four cyc
     assert.equal(b.status,'won');assert.equal(b.exchange.status,'their_link_live');
     assert.ok(Math.abs(Date.parse(b.exchange.owed_by)-Date.parse(b.exchange.their_link_at)-7*DAY)<1000,'owed within 7 days of their link');
     assert.equal(c3.summary.stages.link_checks.result.exchange_links,undefined,'no per-cycle exchange count next to the public win list');
-    assert.deepEqual(exchangeFunnel(c3.summary.funnel),{exchanges_offered:2,exchanges_accepted:1,exchanges_owed:1,exchanges_overdue:0,exchanges_fulfilled:0});
+    assert.deepEqual(exchangeFunnel(c3.summary.funnel),{exchanges_offered:2,exchanges_offered_email:1,exchanges_offered_form:1,exchanges_accepted:1,exchanges_owed:1,exchanges_overdue:0,exchanges_fulfilled:0});
     const due=c3.summary.attention.find(a=>a.code==='exchange_owed');
     assert.equal(due?.level,'warn','the owner is told a return link is due');assert.doesNotMatch(`${due.message} ${due.fix}`,/https?:|runnerblog|gearuptogrow/);
     assert.deepEqual(c3.summary.exchanges,{by_partner_site_count:1,paused:false});
@@ -183,7 +183,7 @@ test('a 3-way exchange from first pitch to verified return link, across four cyc
     s=await vaultOf(paths);b=s.prospects.b1;
     assert.equal(b.exchange.status,'fulfilled');assert.equal(b.exchange.verified_by,'crawl');assert.ok(b.exchange.fulfilled_at);
     assert.equal(c4.summary.stages.exchanges.result.fulfilled,1);
-    assert.deepEqual(exchangeFunnel(c4.summary.funnel),{exchanges_offered:2,exchanges_accepted:1,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:1});
+    assert.deepEqual(exchangeFunnel(c4.summary.funnel),{exchanges_offered:2,exchanges_offered_email:1,exchanges_offered_form:1,exchanges_accepted:1,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:1});
     assert.ok(!c4.summary.attention.some(a=>/^exchange/.test(a.code)),'nothing owed, nothing to tell');
     await assertPublic(c4.summary,paths);
   }finally{setSendPolicy({saturday:true});await rm(dir,{recursive:true,force:true})}

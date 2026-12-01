@@ -3,11 +3,13 @@ import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,smtpSend,Imap,classifyReply,replyCondition,replyText,isQuestion,optOutSubject,lfIds,baseSubject,decodeWords} from './mail.mjs';
 import {readSent,publisherDomain} from './rebuild.mjs';
 import {followupPitch,reSubject} from './pitch.mjs';
-import {fetchPage,links,hostOf,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys} from './util.mjs';
+import {fetchPage,links,hostOf,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent} from './util.mjs';
 import {QUALIFY_VERSION} from './prospect.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
 import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate} from './recipient-policy.mjs';
-import {checkDead} from './broken.mjs';
+import {checkDead,contentHtml} from './broken.mjs';
+import {deepdiveAllow} from './deepdive.mjs';
+import {wordpressSearchUrls} from './serp-unwrap.mjs';
 import {normUrl as normUrlKey} from './util.mjs';
 import {formQueue} from './forms.mjs';
 import {publisherFootprint} from './exchange.mjs';
@@ -144,6 +146,7 @@ export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date()})
  const retired={};for(const p of Object.values(state.prospects||{}))if(p.status==='contact_unverifiable'){const k=String(p.contact_quality?.detail||'unrecorded').replace(/[^a-z0-9:_-]/gi,'_').slice(0,60);retired[k]=(retired[k]||0)+1}
  return {mode,ready:ready.length,verified_ready:verified.length,pending_verification:ready.length-verified.length,holds,
   form_queue:formQueue(state,now), // contact-form messages for the owner (counts only): ready to paste, prepared today, expired
+  unmatched_replies:unmatchedReplyCounts(state,now.getTime()), // answers to our outreach that match no prospect (counts only)
   ...split,to_verify:toVerify,retired_by_reason:retired,...sendStats(state,now.getTime()),
   sent_today:sent,drafted_today:draftedToday(state),cap_today:cap,next_send_at:mode==='off'?null:next?.toISOString()||null,
   sending_now:mode==='send'&&sent<cap&&verified.some(p=>!ownerHold(state,p)&&sendWindowOpen(p.domain,now)),reply_health:state.reply_health?.status||'unverified'};
@@ -210,6 +213,21 @@ export function promoteExchangeDraft(p,at=NOW(),{state=null,pageCap=2}={}){
 /** A pending owner flag raised only by a link-back request is settled once our own 3-way offer answers it (a fee or guest post is not). */
 function settleLinkBack(p,decision,at=NOW()){if(p.needs_owner&&!p.owner_decided_at&&p.condition==='reciprocal'){p.owner_decided_at=at;p.owner_decision=decision}}
 const ADDRESS=/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
+/**
+ * How a message that matches no prospect is tied to our outreach, strongest first: an id from our Sent folder restored
+ * after a vault change, one of our Message-IDs (In-Reply-To, References, subject or quoted), our exact subject, the sender's
+ * publisher (its domain, a parent or a subdomain) being one we emailed; then the weak ties an opt-out may still use: an
+ * "unsubscribe" subject, any Re:/Fwd: subject, our own address in the body. '' = not about our outreach.
+ */
+export const STRONG_TIES=new Set(['restored_sent_id','our_message_id','our_subject','publisher_family']);
+/** Replies (positive or neutral) that match no prospect, kept in the vault for 60 days (state.unmatched_replies). Public counts only. */
+export const UNMATCHED_KEEP_DAYS=60;
+export function unmatchedReplyCounts(state,now=Date.now()){
+  const out={last_7d:0,last_60d:0,by_tie:{}};
+  for(const r of Array.isArray(state?.unmatched_replies)?state.unmatched_replies:[]){const age=now-Date.parse(r?.at||'');if(!(age>=0&&age<UNMATCHED_KEEP_DAYS*DAY))continue;
+    out.last_60d++;if(age<7*DAY)out.last_7d++;const k=STRONG_TIES.has(r.tie)?r.tie:'other';out.by_tie[k]=(out.by_tie[k]||0)+1}
+  return out;
+}
 const REPLY_SUBJECT=/^\s*(?:re|aw|sv|antw|fwd?|fw|wg|tr)\s*(?:\[\d+\])?\s*:/i;
 /** When their message was written (Date header), never in the future; null when missing or implausible. */
 function sentAt(m,now=Date.now()){const t=Date.parse(m?.date||'');return Number.isFinite(t)&&t>now-90*DAY?new Date(Math.min(t,now)).toISOString():null}
@@ -325,6 +343,21 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
   const viaForm=!p&&kind!=='bounce'&&kind!=='auto'&&!!(p=formMatch(from,m));
   const indirect=!!p&&!viaForm&&!ids.some(i=>byMsg.get(i)===p)&&byEmail.get(from)!==p&&kind!=='bounce';
   if(!p){
+   const restored=ids.map(i=>state.restored_ids?.[i]).find(x=>x?.to),family=fromDomain?contactedKeys(state,fromDomain):[];
+   const tie=restored?'restored_sent_id':ids.length?'our_message_id':bySubj.length?'our_subject':family.length?'publisher_family':optOutSubject(m.subject)?'unsubscribe_subject':
+    REPLY_SUBJECT.test(String(m.subject||''))?'reply_subject':me&&String(m.body||'').toLowerCase().includes(me)?'our_address':'';
+   // A human answer (positive or neutral) that matches no prospect: someone answered our outreach from another address, or a
+   // colleague did. Kept only with a strong tie (never a bare Re:/Fwd: subject or our address quoted: other mail has those too),
+   // in the vault only and for 60 days, counted in public by tie type, and the publisher it is tied to gets no follow-up.
+   if((kind==='positive'||kind==='neutral')&&STRONG_TIES.has(tie)){
+    const seenKey='unmatched|'+(m.messageId||createHash('sha256').update(JSON.stringify([from,m.subject,m.body,m.uid])).digest('hex'));
+    if(!state.seen_replies[seenKey]){state.seen_replies[seenKey]=NOW();const written=sentAt(m);
+     stats.unmatched_replies=(stats.unmatched_replies||0)+1;(stats.unmatched_replies_by_tie??={})[tie]=(stats.unmatched_replies_by_tie[tie]||0)+1;
+     (state.unmatched_replies??=[]).push({at:NOW(),...(written?{written_at:written}:{}),from_domain:String(from.split('@')[1]||'').slice(0,100),sentiment:kind,tie,
+      subject:String(m.subject||'').slice(0,140),excerpt:replyText(m).replace(/\s+/g,' ').slice(0,300)});
+     for(const h of family)for(const q of byDomain.get(h)||[])if(!q.no_followup){q.no_followup=true;q.no_followup_reason='unmatched_reply';stats.followups_stopped=(stats.followups_stopped||0)+1}}
+    continue;
+   }
    // An opt-out we cannot tie to a prospect (forwarded inbox, state lost, an email sent before the vault was replaced):
    // never silently dropped when it answers our outreach. Counted (no addresses in logs); the sender's address is
    // suppressed, and so are the recipient and publisher an id restored from the Sent folder names, and every host of the
@@ -333,11 +366,10 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
    // wrote to there. Not the parent itself when only a subdomain of it was emailed: on a hosting platform the parent is not
    // the blogger. Sibling subdomains stay other publishers.
    if(kind==='negative'){
-    const restored=ids.map(i=>state.restored_ids?.[i]).find(x=>x?.to);
-    const family=fromDomain?contactedKeys(state,fromDomain):[];
-    const ours=ids.length>0||optOutSubject(m.subject)||!!restored||bySubj.length>0||REPLY_SUBJECT.test(String(m.subject||''))||family.length>0||(me&&String(m.body||'').toLowerCase().includes(me));
-    if(ours){
-     stats.unmatched_optouts=(stats.unmatched_optouts||0)+1;const at=NOW(),reason='Opt-out (not matched to a prospect)',theirs=publisherDomain(restored?.to||'');
+    // Every tie counts for an opt-out (it only ever stops email); counted by tie type, so weak ties can be told from real answers.
+    if(tie){
+     stats.unmatched_optouts=(stats.unmatched_optouts||0)+1;(stats.unmatched_optouts_by_tie??={})[tie]=(stats.unmatched_optouts_by_tie[tie]||0)+1;
+     const at=NOW(),reason='Opt-out (not matched to a prospect)',theirs=publisherDomain(restored?.to||'');
      suppressFamily(state,[fromDomain,theirs],{byDomain,me,reason,at,addresses:[from,restored?.to]});
      if(theirs)state.suppression[theirs]??={reason,at};
     }
@@ -404,8 +436,9 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
   state.seen_replies[key]=NOW();
  }
  if(msgs.cursor)state.mail_cursor=msgs.cursor;
+ if(Array.isArray(state.unmatched_replies))state.unmatched_replies=state.unmatched_replies.filter(r=>ageDays(r?.at)<UNMATCHED_KEEP_DAYS).slice(-200);
  state.reply_health={status:msgs.complete===false?'backlog':'ok',checked_at:NOW(),scanned:msgs.length};
- log(`replies: ${stats.scanned} scanned, ${stats.replies} replies, ${stats.bounces} failures, ${stats.delays} delays; ${state.reply_health.status}${stats.unmatched_optouts?`; ${stats.unmatched_optouts} opt-outs not matched to a prospect (sender suppressed)`:''}${stats.exchange_accepted?`; ${stats.exchange_accepted} 3-way exchanges accepted`:''}${stats.form_replies?`; ${stats.form_replies} replies to contact-form messages`:''}`);
+ log(`replies: ${stats.scanned} scanned, ${stats.replies} replies, ${stats.bounces} failures, ${stats.delays} delays; ${state.reply_health.status}${stats.unmatched_optouts?`; ${stats.unmatched_optouts} opt-outs not matched to a prospect (sender suppressed)`:''}${stats.unmatched_replies?`; ${stats.unmatched_replies} replies to our outreach not matched to a prospect (kept for you; ${stats.followups_stopped||0} follow-ups stopped)`:''}${stats.exchange_accepted?`; ${stats.exchange_accepted} 3-way exchanges accepted`:''}${stats.form_replies?`; ${stats.form_replies} replies to contact-form messages`:''}`);
  return stats;
 }
 /** Accept a recipient proof only if it is complete, current, first-party and unsuppressed; record the outcome on the prospect. */
@@ -435,7 +468,7 @@ export const OUR_SIDE_HOLD=/^(?:mailbox_(?:verifalia_|verification_|verifier_|re
 export const publisherHold=detail=>!!detail&&!OUR_SIDE_HOLD.test(detail);
 /** Holds that mean "this mail server accepts every address": no check can ever pass there. */
 export const CATCH_ALL_HOLD=/^(?:mailbox_accept_all|catch_all_domain)$/;
-import {POLICY_VERSION} from './recipient-policy.mjs';
+import {PARSER_VERSION} from './recipient-policy.mjs';
 /** Retirements decided by the address parser (not by a mailbox check): the only ones a parser improvement can change. */
 const PARSER_RETIREMENT=new Set(['no_email_published','only_non_editorial_inbox_published','publisher_pages_unreachable','email_source_unreachable']);
 const retiredDetail=p=>p.contact_quality?.detail||(String(p.reason||'').match(/\(([a-z_]+)\)$/)||[])[1]||'';
@@ -444,7 +477,7 @@ const retiredDetail=p=>p.contact_quality?.detail||(String(p.reason||'').match(/\
  * first-party recipient rules once every 14 days. A publisher-side failure is held and screened again a day
  * later; two in a row retire the prospect from the ready queue. Passing prospects carry their best strictly
  * qualified address, so outreach's checks go only to sendable inboxes. After the address parser improves
- * (POLICY_VERSION), retired prospects that were never emailed get one free re-screen and return to 'ready' if they pass.
+ * (PARSER_VERSION), retired prospects that were never emailed get one free re-screen and return to 'ready' if they pass.
  */
 export async function screenQueue({state,mailer,max=40,rescreenMax=30,deadline=Infinity,log=()=>{}}){
  const stats={screened:0,kept:0,held:0,retired:0,address_updated:0,rescreened:0,recovered:0};
@@ -466,7 +499,7 @@ export async function screenQueue({state,mailer,max=40,rescreenMax=30,deadline=I
    else{p.screen_strike={detail:r.detail,at:NOW()};stats.held++}
   }
  });
- const retired=Object.values(state.prospects||{}).filter(p=>p.status==='contact_unverifiable'&&(p.screen_v||1)<POLICY_VERSION&&p.page_url&&PARSER_RETIREMENT.has(retiredDetail(p))&&
+ const retired=Object.values(state.prospects||{}).filter(p=>p.status==='contact_unverifiable'&&(p.screen_v||1)<PARSER_VERSION&&p.page_url&&PARSER_RETIREMENT.has(retiredDetail(p))&&
    !(p.history||[]).some(h=>h.type==='initial'||h.type==='followup')&&!wasContacted(state,p.domain)&&!suppressed(state,p.email,p.domain))
   .sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,Math.max(0,rescreenMax));
  await pool(retired,4,async p=>{
@@ -475,12 +508,12 @@ export async function screenQueue({state,mailer,max=40,rescreenMax=30,deadline=I
   stats.rescreened++;
   const e=r?.ok?normalizeEmail(r.email):'';
   if(e&&!suppressed(state,e,p.domain)){
-   Object.assign(p,{status:'ready',email:e,email_source:r.evidence?.source,email_rank:r.evidence?.rank,screened_at:NOW(),screen_v:POLICY_VERSION,recovered_at:NOW()});
+   Object.assign(p,{status:'ready',email:e,email_source:r.evidence?.source,email_rank:r.evidence?.rank,screened_at:NOW(),screen_v:PARSER_VERSION,recovered_at:NOW()});
    delete p.reason;delete p.contact_quality;delete p.screen_strike;stats.recovered++;return;
   }
   // An unreachable publisher gets two more tries in later cycles before this parser version is settled for it.
   if(!theirs(r)&&(p.rescreen_tries=(p.rescreen_tries||0)+1)<3)return;
-  p.screen_v=POLICY_VERSION;delete p.rescreen_tries;
+  p.screen_v=PARSER_VERSION;delete p.rescreen_tries;
  });
  log(`queue screening (free, nothing sent): ${stats.screened} checked, ${stats.kept} sendable, ${stats.held} held for a second look, ${stats.retired} retired, ${stats.address_updated} switched to a better published address`+
   (stats.rescreened?`; ${stats.rescreened} retired prospects re-screened under the improved address rules, ${stats.recovered} back in the queue`:''));
@@ -936,6 +969,52 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  log(`outreach: ${stats.sent} sent, ${stats.followups} follow-ups, ${stats.drafted} drafts, ${stats.verification_held} held for verification${stats.followups_retired?`, ${stats.followups_retired} follow-ups retired (address no longer verifiable)`:''}${stats.exchange_offered?`, ${stats.exchange_offered} with a return-link offer`:''}${stats.send_blocked?`; sending stopped (${stats.send_blocked})`:''}`);return stats;
 }
 /**
+ * When a page says it was last changed (else first published): schema.org dateModified/datePublished, article:modified_time,
+ * og:updated_time, article:published_time. NaN when the page states none.
+ */
+export function pageChangedAt(html){
+  const t=v=>{const n=Date.parse(typeof v==='string'?v:'');return Number.isFinite(n)?n:NaN},max=a=>{const v=a.filter(Number.isFinite);return v.length?Math.max(...v):NaN};
+  const ld=jsonLd(html);
+  const mod=max([...ld.map(x=>t(x?.dateModified)),t(metaContent(html,'article:modified_time')),t(metaContent(html,'og:updated_time'))]);
+  return Number.isFinite(mod)?mod:max([...ld.map(x=>t(x?.datePublished)),t(metaContent(html,'article:published_time'))]);
+}
+/** Engaged with our outreach: a positive or neutral reply, a 3-way exchange they accepted, or a contact-form message the owner pasted. */
+export const engaged=p=>(p?.history||[]).some(h=>(h.type==='reply'&&(h.sentiment==='positive'||h.sentiment==='neutral'))||h.type==='form_submitted')||
+  p?.exchange?.status==='accepted'||p?.status==='form_submitted';
+const linkTo=(html,url,site)=>links(contentHtml(html),url).find(l=>sameSite(hostOf(l.url),site))||null;
+/**
+ * Site-wide look for an engaged publisher whose pitched page shows no link (CONV-3): editors sometimes add the link to another
+ * of their pages. Free and bounded: pages on their own site named in their replies (at most 2), then one request to their own
+ * WordPress search for the pitched site's domain (/wp-json/wp/v2/search) and at most 3 of its results, every request within
+ * their robots.txt (read once per publisher per cycle). A page counts only with a link to the pitched site A in its content and
+ * a stated change date on or after our first contact; an older or undated page with that link is recorded as existing.
+ */
+async function lookElsewhere(p,{state,fetchImpl,since,deadline,stats}){
+  let origin='';try{origin=new URL(p.page_url).origin}catch{return null}
+  const key=u=>normUrlKey(u||'').replace(/^https?:\/\/(?:www\.)?/i,'').toLowerCase(),seen=new Set([key(p.page_url)]);
+  const own=u=>{try{const x=new URL(u);return /^https?:$/.test(x.protocol)&&sameSite(hostOf(u),p.domain)&&!seen.has(key(u))}catch{return false}};
+  const named=[];
+  for(const h of p.history||[])if(h.type==='reply'&&(h.sentiment==='positive'||h.sentiment==='neutral'))
+    for(const m of String(h.excerpt||'').matchAll(/https?:\/\/[^\s<>"'()\[\]]+/g)){const u=m[0].replace(/[.,;:!?]+$/,'');if(named.length<2&&own(u)){seen.add(key(u));named.push(u)}}
+  stats.site_checks=(stats.site_checks||0)+1;
+  const allow=await deepdiveAllow(state,p.domain,{fetchImpl});let existing=null;
+  const look=async u=>{
+    if(Date.now()>deadline)return null;stats.site_requests=(stats.site_requests||0)+1;
+    const res=await fetchPage(u,{fetchImpl,timeout:12000,maxBytes:800000,allow});
+    if(res.status!==200||!res.body||!sameSite(hostOf(res.url),p.domain))return null;
+    const hit=linkTo(res.body,res.url,p.site);if(!hit)return null;
+    const changed=pageChangedAt(res.body),page=normUrlKey(res.url)||u;
+    if(Number.isFinite(changed)&&changed>=since)return {page,hit};
+    existing??={page_url:page,target:hit.url,anchor:hit.anchor,rel:hit.rel||'follow',checked_at:NOW()};return null;
+  };
+  for(const u of named){const r=await look(u);if(r)return r}
+  if(Date.now()>deadline)return {existing};
+  stats.site_requests=(stats.site_requests||0)+1;
+  const found=(await wordpressSearchUrls(origin,p.site,{fetchImpl,timeout:9000,perPage:5,allow})).filter(own).slice(0,3);
+  for(const u of found){seen.add(key(u));const r=await look(u);if(r)return r}
+  return {existing};
+}
+/**
  * Won and lost links from the live page (attribution hardening remains in PR 25). 3-way exchanges (exchange.mjs): a link to
  * the pitched site A on a page with an open offer starts our return-link obligation in the same cycle (owed within
  * `fulfilDays`), and its removal before our link is up cancels it. Prospects reached through a prepared contact-form message
@@ -943,9 +1022,13 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  * A page that answers 404/410 is unverifiable once; answering 404/410 again at least 7 days later, it is gone, and so is the
  * link on it: a won link is lost, and a return link owed for it is no longer owed. Which links belong to an exchange is never
  * published (counts in the vault-free stats would name the partner next to the public list of won links).
+ * A publisher engaged with our outreach (see `engaged`) whose pitched page shows no link gets a site-wide look (lookElsewhere,
+ * at most `siteWide` publishers a cycle): a link to A found on another of their pages, changed since our first contact, is won
+ * there (p.won.kind 'won_elsewhere', p.won.page_url), and that page is the one re-checked from then on.
  */
-export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadline=Infinity,fulfilDays=7,pageCap=2,log=()=>{}}){
- const stats={checked:0,won:0,lost:0,unverifiable:0};
+export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadline=Infinity,fulfilDays=7,pageCap=2,siteWide=5,log=()=>{}}){
+ const stats={checked:0,won:0,lost:0,unverifiable:0};let wide=0;
+ const firstAt=p=>Math.min(...(p.history||[]).filter(h=>h.type==='initial'||h.type==='form_prepared').map(h=>Date.parse(h.at)).filter(Number.isFinite),...[Date.parse(p.exchange?.offered_at||'')].filter(Number.isFinite));
  const due=Object.values(state.prospects||{}).filter(p=>{
   if(p.status==='won')return ageDays(p.won?.checked_at)>14;
   // A contact-form message the owner was given to paste (forms.mjs, history 'form_prepared') counts as a first contact too.
@@ -954,7 +1037,9 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
  }).slice(0,max);
  const xch=due.some(p=>p.exchange)?await import('./exchange.mjs'):null;
  for(const p of due){if(Date.now()>deadline)break;
-  const res=await fetchPage(p.page_url,{fetchImpl,timeout:12000,maxBytes:800000});stats.checked++;p.next_link_check=new Date(Date.now()+4*DAY).toISOString();
+  // A link won on another of their pages is re-checked there (only a link to the pitched site counts on that page).
+  const elsewhere=p.status==='won'&&p.won?.kind==='won_elsewhere'&&p.won.page_url?p.won.page_url:null;
+  const res=await fetchPage(elsewhere||p.page_url,{fetchImpl,timeout:12000,maxBytes:800000});stats.checked++;p.next_link_check=new Date(Date.now()+4*DAY).toISOString();
   // A page that does not answer 200 cannot show whether the link is there: recorded as unverifiable, never read as won or lost.
   p.link_check={status:res.status||0,at:NOW(),...(res.error?{error:String(res.error).slice(0,40)}:{})};
   if(res.status!==200){stats.unverifiable++;
@@ -967,13 +1052,23 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
    continue;
   }
   delete p.page_gone_since;
-  const all=links(res.body,res.url),hit=all.find(l=>ourDomains.some(d=>sameSite(hostOf(l.url),d)));
-  if(hit){if(p.status!=='won'){stats.won++;(p.history??=[]).push({type:'won',at:NOW(),url:hit.url})}p.status='won';p.won={target:hit.url,anchor:hit.anchor,rel:hit.rel||'follow',found_at:p.won?.found_at||NOW(),checked_at:NOW()}}
-  else if(p.status==='won'){stats.lost++;p.status='lost';(p.history??=[]).push({type:'lost',at:NOW()})}
+  const all=links(res.body,res.url),hit=elsewhere?all.find(l=>sameSite(hostOf(l.url),p.site)):all.find(l=>ourDomains.some(d=>sameSite(hostOf(l.url),d)));
+  if(hit){if(p.status!=='won'){stats.won++;(p.history??=[]).push({type:'won',at:NOW(),url:hit.url})}p.status='won';p.won={...(elsewhere?{page_url:p.won.page_url,kind:'won_elsewhere'}:{}),target:hit.url,anchor:hit.anchor,rel:hit.rel||'follow',found_at:p.won?.found_at||NOW(),checked_at:NOW()}}
+  else if(p.status==='won'){stats.lost++;p.status='lost';(p.history??=[]).push({type:'lost',at:NOW(),...(elsewhere?{page_url:elsewhere}:{})})}
+  // No link on the pitched page of a publisher who engaged with us: look for it on their other pages (bounded, free).
+  let away=null;
+  if(!hit&&!elsewhere&&p.site&&p.domain&&wide<siteWide&&engaged(p)&&Date.now()<deadline){wide++;
+   const since=firstAt(p);away=Number.isFinite(since)?await lookElsewhere(p,{state,fetchImpl,since,deadline,stats}).catch(()=>null):null;
+   if(away?.hit){stats.won++;stats.won_elsewhere=(stats.won_elsewhere||0)+1;const at=NOW();
+    (p.history??=[]).push({type:'won',at,url:away.hit.url,page_url:away.page,kind:'won_elsewhere'});p.status='won';
+    p.won={page_url:away.page,kind:'won_elsewhere',target:away.hit.url,anchor:away.hit.anchor,rel:away.hit.rel||'follow',found_at:at,checked_at:at};delete p.existing_elsewhere}
+   else if(away?.existing){p.existing_elsewhere=away.existing;stats.existing_elsewhere=(stats.existing_elsewhere||0)+1}
+  }
   // Only a link to A itself counts for an exchange (a link to C would make it a direct swap).
-  if(xch&&p.exchange){if(p.site&&all.some(l=>sameSite(hostOf(l.url),p.site)))xch.noteTheirLink(p,{fulfilDays,state,pageCap});else xch.noteTheirLinkLost(p)}
+  if(xch&&p.exchange){if(p.site&&(all.some(l=>sameSite(hostOf(l.url),p.site))||away?.hit))xch.noteTheirLink(p,{fulfilDays,state,pageCap});else xch.noteTheirLinkLost(p)}
  }
- log(`link checks: ${stats.checked} pages, ${stats.won} new links won, ${stats.lost} lost${stats.unverifiable?`, ${stats.unverifiable} pages did not load (unverifiable this time)`:''}`);return stats;
+ log(`link checks: ${stats.checked} pages, ${stats.won} new links won${stats.won_elsewhere?` (${stats.won_elsewhere} on another page of the publisher's site)`:''}, ${stats.lost} lost${stats.unverifiable?`, ${stats.unverifiable} pages did not load (unverifiable this time)`:''}`+
+  `${stats.site_checks?`; ${stats.site_checks} engaged publishers searched site-wide (${stats.site_requests||0} requests${stats.existing_elsewhere?`, ${stats.existing_elsewhere} older links found`:''})`:''}`);return stats;
 }
 /** A second guard at the real SMTP boundary prevents missing-proof sends. */
 export function gmailTransport(env,{connect}={}){

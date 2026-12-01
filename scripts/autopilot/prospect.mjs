@@ -5,10 +5,10 @@
  * 3. Fetch each page, score topical fit and "links out to resources" behaviour,
  *    detect existing links to us, and find the best editorial contact.
  */
-import {fetchPage,pool,tokens,keyPhrase,links,tagText,jsonLd,mainText,stripTags,extractEmails,rankEmail,hostOf,sameSite,rootDomain,normUrl,hashId,ageDays,metaContent,NOW,DAY,wasContacted} from './util.mjs';
+import {fetchPage,pool,tokens,keyPhrase,links,tagText,jsonLd,mainText,stripTags,findEmails,rankEmail,hostOf,sameSite,rootDomain,normUrl,hashId,ageDays,metaContent,NOW,DAY,wasContacted} from './util.mjs';
 import {blocks,replaceBlocks} from './html-blocks.mjs';
 import {findBrokenLink,assetTerms,outboundCandidates,contentHtml} from './broken.mjs';
-import {extractEditorialCandidates,pageKind,isSuppressed,POLICY_VERSION} from './recipient-policy.mjs';
+import {extractEditorialCandidates,pageKind,isSuppressed,PARSER_VERSION,GENERIC_INBOX} from './recipient-policy.mjs';
 import {bestPitchAsset} from './assets.mjs';
 import {resolveWrapped} from './serp-unwrap.mjs';
 import {readArticle} from './article.mjs';
@@ -249,7 +249,7 @@ export function siteKind(html){
 }
 
 /** Pages where a site publishes how to reach it. Impressum/imprint/kontakt: German-language sites must list an address there. */
-const CONTACT_LINK=/contact|about|write-for-us|contribute|work-with-me|get-in-touch|impressum|imprint|kontakt|masthead|editorial-team|our-team|meet-the-team|guest-post|submit-(?:a-)?(?:tip|story|post)/i;
+const CONTACT_LINK=/contact|about|write-for-us|contribute|work-with-me|get-in-touch|say-hello|impressum|imprint|kontakt|masthead|editorial-team|our-team|meet-the-team|guest-post|submit-(?:a-)?(?:tip|story|post)/i;
 /**
  * A form a reader can use to write to the site. Blog comment, reply, review, search, login and newsletter forms do not count,
  * nor do sales-intake forms (budget, start date, company size): they are not a route for an editorial suggestion.
@@ -265,16 +265,33 @@ export function contactForm(html){
   }
   return false;
 }
+const FREEMAIL_HOST=/^(?:gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|proton(?:mail)?|aol|gmx|zoho)\./;
+const EDITORIAL_LOCAL=/^(?:editor|editorial|editors|content|write|writers|contribute|submissions?|outreach|blog|news|tips|webmaster)\b/;
+/**
+ * Why discovery read an address the send gate holds, by its shape only (public counts measure what a parser change could
+ * still unlock; nothing here makes an address usable): 'freemail' (a webmail address), 'obfuscated' (found only written out,
+ * "name (at) site (dot) com"), 'generic_inbox_unrecognised_page' (hello@/info@... on a page that is not its contact or about
+ * page), 'personal_name' (a person's name), or 'other'.
+ */
+export function heldShape(h,domain=''){
+  const [local='',d='']=String(h?.email||'').toLowerCase().split('@');
+  if(FREEMAIL_HOST.test(rootDomain(d)))return 'freemail';
+  if(h?.via==='written_out')return 'obfuscated';
+  if(GENERIC_INBOX.test(local))return pageKind(h?.source||'')==='contact'&&rootDomain(d)===rootDomain(domain)?'other':'generic_inbox_unrecognised_page';
+  if(/^[a-z]+(?:[._-][a-z]+)?$/.test(local)&&!EDITORIAL_LOCAL.test(local))return 'personal_name';
+  return 'other';
+}
 /**
  * The address is chosen by the send gate's own rules (recipient-policy.mjs), so a prospect is 'ready' only with an address that
- * can pass it. Addresses that discovery reads but the gate would hold are reported as `held_email` and never make a prospect ready.
+ * can pass it. Addresses that discovery reads but the gate would hold are reported as `held_email` (with its `held_shape`, see
+ * heldShape) and never make a prospect ready.
  */
 export async function findContact(pageUrl,pageHtml,{fetchImpl=fetch,author=''}={}){
   const origin=new URL(pageUrl).origin,domain=hostOf(pageUrl);
   const candidates=new Map(),held=new Map();let form=null,kind='publisher';
   const take=(html,url,source)=>{
     for(const c of extractEditorialCandidates(html,url,{domain,author:author||'',source:pageKind(url)}))if(!(candidates.get(c.email)?.rank>=c.rank))candidates.set(c.email,{email:c.email,rank:c.rank,role:c.role,source:url});
-    for(const e of extractEmails(html)){const r=rankEmail(e,domain,{source,author});if(r>=0&&!(held.get(e)?.rank>=r))held.set(e,{email:e,rank:r,source:url})}
+    for(const {email:e,via} of findEmails(html,{domain})){const r=rankEmail(e,domain,{source,author});if(r>=0&&!(held.get(e)?.rank>=r))held.set(e,{email:e,rank:r,source:url,via})}
     if(!form&&source!=='other'&&contactForm(html))form=url};
   take(pageHtml,pageUrl,'page');
   // The homepage is always fetched: it tells us what kind of site this is.
@@ -298,20 +315,23 @@ export async function findContact(pageUrl,pageHtml,{fetchImpl=fetch,author=''}={
   const usable=ranked.some(c=>c.role!=='contact_page_inbox')?ranked.filter(c=>c.role!=='contact_page_inbox'):ranked;
   const hold=usable.length?null:[...held.values()].sort((a,b)=>b.rank-a.rank)[0];
   return {email:usable[0]?.email||null,email_rank:usable[0]?.rank??null,email_source:usable[0]?.source||null,alternates:usable.slice(1,3).map(x=>x.email),contact_form:form,site_kind:kind,
-    ...(hold?{held_email:hold.email,held_source:hold.source}:{})};
+    ...(hold?{held_email:hold.email,held_source:hold.source,held_shape:heldShape(hold,domain)}:{})};
 }
 /** Status of a qualified prospect from its contact lookup: an address the gate would hold is recorded, never queued. */
 export function contactStatus(c){return c.email?'ready':c.held_email?'contact_unverifiable':c.contact_form?'contact_form':'no_contact'}
 /** Fields a contact lookup writes on a prospect. A held address is kept (sealed vault only) so a later parser version can re-screen it. */
 export function contactFields(c,at=NOW()){
-  const {held_email,held_source,...rest}=c;
+  const {held_email,held_source,held_shape,...rest}=c;
   return c.email||!held_email?rest:{...rest,email:held_email,email_source:held_source,reason:'No verifiable editorial inbox (only_non_editorial_inbox_published)',
-    contact_quality:{status:'held',reason:'no_published_editorial_contact',detail:'only_non_editorial_inbox_published',checked_at:at,via:'discovery'},screen_v:POLICY_VERSION};
+    contact_quality:{status:'held',reason:'no_published_editorial_contact',detail:'only_non_editorial_inbox_published',checked_at:at,via:'discovery',...(held_shape?{shape:held_shape}:{})},screen_v:PARSER_VERSION};
 }
 
 /* ---------- Second look at qualified pages that had no usable address ---------- */
-/** Bumped when contact discovery learns to read more (v2: schema.org email, author page, impressum/team pages). */
-export const CONTACT_VERSION=2;
+/**
+ * Bumped when contact discovery learns to read more (v2: schema.org email, author page, impressum/team pages; v3: /contacts/,
+ * /contact-form/, /contact-page/, /contact-info/ and /say-hello/ pages, and addresses written out as "name (at) site (dot) com").
+ */
+export const CONTACT_VERSION=3;
 /**
  * More than half of all qualified pages end as "contact form only" or "no contact" and were never looked at
  * again. They get one more look whenever contact discovery improves, and otherwise every 60 days (sites add
@@ -775,13 +795,13 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     if(p.kind==='deepdive'&&p.status!=='rejected')delete state.domain_rejections?.[`${p.site}|${p.domain}`];
     if(p.status==='already_linked')stats.already_linked++;
     else if(p.status==='rejected'){stats.rejected++;noteRejection(state,p)}
-    else{stats.qualified++;src(p.kind).qualified++;if(p.kind==='mention')stats.mentions++;if(p.status==='ready'){stats.with_email++;src(p.kind).with_email++}else if(p.status==='contact_unverifiable')stats.held_address++;else if(p.contact_form)stats.contact_form++;
+    else{stats.qualified++;src(p.kind).qualified++;if(p.kind==='mention')stats.mentions++;if(p.status==='ready'){stats.with_email++;src(p.kind).with_email++}else if(p.status==='contact_unverifiable'){stats.held_address++;const k=p.contact_quality?.shape||'other';(stats.held_by_shape??={})[k]=(stats.held_by_shape[k]||0)+1}else if(p.contact_form)stats.contact_form++;
       if(p.broken_link)stats.broken_links++;if(p.list_page)stats.list_pages=(stats.list_pages||0)+1;if(p.cited_by_us)stats.cited_qualified=(stats.cited_qualified||0)+1}
   }
   if(dd.publishers||dd.candidates)log(`publisher deep-dive (free): ${dd.publishers} publishers already evaluated, ${dd.sitemaps} sitemaps read, ${dd.urls||0} URLs scored, ${dd.candidates} pages to evaluate; ${dd.pages_checked} pages checked, ${dd.qualified} qualified, ${dd.with_email} with a usable email`);
   // HN's own line (its qualified/with_email equal the shared tally above), only when it searched or had candidates.
   if(stats.sources.hn.queries||stats.sources.hn.errors||stats.sources.hn.sites_resting||stats.sources.hn.candidates)hnSettle(stats,checked,log);
-  log(`prospects: ${stats.from_queue} from the saved queue, ${stats.deferred} saved for next run; ${stats.linkgap_calls} competitor link-gap pulls (${stats.linkgap_candidates} candidates); ${stats.cited_candidates} from our own citations; ${stats.neighbor_candidates} from the link neighbourhood; ${stats.queries} queries (${stats.mention_queries} brand-mention)${paidSerpPaused?' [paid searches paused]':''}, ${stats.resolved||0} Google-wrapped results resolved, ${stats.unresolved||0} unresolvable; ${stats.candidates} candidates, ${stats.qualified} qualified (${stats.mentions} unlinked mentions), ${stats.with_email} with a usable email, ${stats.held_address} with only an address the send rules hold, ${stats.broken_links} with a dead link we can replace, ${stats.already_linked} already linking; ${stats.rejections_expired} old rejections expired`);
+  log(`prospects: ${stats.from_queue} from the saved queue, ${stats.deferred} saved for next run; ${stats.linkgap_calls} competitor link-gap pulls (${stats.linkgap_candidates} candidates); ${stats.cited_candidates} from our own citations; ${stats.neighbor_candidates} from the link neighbourhood; ${stats.queries} queries (${stats.mention_queries} brand-mention)${paidSerpPaused?' [paid searches paused]':''}, ${stats.resolved||0} Google-wrapped results resolved, ${stats.unresolved||0} unresolvable; ${stats.candidates} candidates, ${stats.qualified} qualified (${stats.mentions} unlinked mentions), ${stats.with_email} with a usable email, ${stats.held_address} with only an address the send rules hold${stats.held_by_shape?` (${Object.entries(stats.held_by_shape).map(([k,n])=>`${k} x${n}`).join(', ')})`:''}, ${stats.broken_links} with a dead link we can replace, ${stats.already_linked} already linking; ${stats.rejections_expired} old rejections expired`);
   return stats;
 }
 

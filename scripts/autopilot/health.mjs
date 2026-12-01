@@ -293,6 +293,11 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     add('warn','replies_waiting',`${plural(waiting,'publisher reply is','publisher replies are')} waiting for an answer; ${why}${drafted&&drafted<waiting?` (${drafted} already drafted)`:''}.`,
       'Answer in the same Gmail thread (drafts Autopilot wrote are in Gmail Drafts), or see the dashboard\'s Prospects tab. A reply is the only step between a pitch and a link.');
   }
+  // Answers to our outreach that match no prospect (outreach.mjs processReplies, strong ties only: our message id, our subject,
+  // a publisher we emailed). Nothing answers them automatically, so the owner is told (counts only; the vault keeps the rest).
+  const unmatched=Number(outreach.unmatched_replies?.last_7d)||0;
+  if(unmatched>0)add('warn','replies_unmatched',`${plural(unmatched,'reply','replies')} to your outreach in the last 7 days could not be tied to a publisher Autopilot pitched (another address or a colleague answered), so nothing was drafted or sent for ${unmatched===1?'it':'them'}; follow-ups to a publisher ${unmatched===1?'it is':'they are'} tied to are stopped.`,
+    'Search Gmail for recent replies to your pitches (your subject lines, or "Re:") from addresses you did not write to, and answer them yourself in the same thread.');
   // 3-way exchanges: a publisher who linked to us is owed the return link the owner promised (counts only; which publisher
   // and which of our pages live in the vault). Offers pause by themselves while EXCHANGE_PAUSE_AT or more are overdue.
   // One code for every return link owed: a warning while they are only due, escalated to an action once any is overdue (notify.mjs
@@ -305,8 +310,10 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   if(xOverdue>=EXCHANGE_PAUSE_AT&&sender?.link_exchange!=='off')add('info','exchanges_paused',`New link-exchange offers are paused while ${plural(xOverdue,'promised return link is','promised return links are')} overdue; pitches still go out, asking for the link only.`,
     `Add the overdue return links (Prospects > Exchanges). Offers resume by themselves once fewer than ${EXCHANGE_PAUSE_AT} are overdue.`);
   // Contact-form-only publishers: messages prepared for the owner to paste (forms.mjs). Autopilot never submits a form.
-  const forms=Number(outreach.form_queue?.ready)||0;
-  if(forms>0)add('info','forms_ready',`${plural(forms,'contact-form message is','contact-form messages are')} prepared for you to paste (these publishers publish no email address).`,
+  // A full backlog (FORM_QUEUE_BACKLOG, forms.mjs) holds new messages until the owner marks some sent or skipped: said here, still
+  // at 'info' level (the queue is optional, and the cap already stops publishers being used up by messages nobody pastes).
+  const forms=Number(outreach.form_queue?.ready)||0,formsFull=stages.forms?.result?.held==='owner_queue_full';
+  if(forms>0)add('info','forms_ready',`${plural(forms,'contact-form message is','contact-form messages are')} prepared for you to paste (these publishers publish no email address).${formsFull?` The queue is full (${Number(stages.forms.result.waiting)||forms} waiting): no new messages until you mark some sent or skipped.`:''}`,
     'Optional: unlock the vault on the dashboard, where each message shows the publisher\'s contact-form link and the text to paste. Autopilot never submits a form itself.');
   if(noPitchSites.length)add('warn','no_pitchable_page',`${noPitchSites.length} site${noPitchSites.length>1?'s have':' has'} no page worth pitching (${noPitchSites.slice(0,6).join(', ')}), so nothing is pitched for ${noPitchSites.length>1?'them':'it'}.`,
     'Editors link to tools, original data and in-depth guides. List that site\'s best such page under "assets" in functions/_lib/sites.js, or publish one.');

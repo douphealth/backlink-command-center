@@ -264,11 +264,13 @@ export async function trackExchanges({state,index=null,cfg={},fetchImpl=fetch,no
 
 /**
  * Funnel counts (public): offers ever made, accepted (said yes or linked), owed (their link is live, ours not yet found),
- * overdue (owed past owed_by) and fulfilled (our return link verified).
+ * overdue (owed past owed_by) and fulfilled (our return link verified). Offers are also split by how they were made:
+ * in an email (exchanges_offered_email) or in a contact-form message prepared for the owner to paste
+ * (exchanges_offered_form), which reaches the publisher only once the owner pastes it.
  */
 export function exchangeCounts(state,now=Date.now()){
-  const t=ms(now),c={exchanges_offered:0,exchanges_accepted:0,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:0};
-  for(const p of Object.values(state?.prospects||{})){const x=p?.exchange;if(!x?.status)continue;c.exchanges_offered++;
+  const t=ms(now),c={exchanges_offered:0,exchanges_offered_email:0,exchanges_offered_form:0,exchanges_accepted:0,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:0};
+  for(const p of Object.values(state?.prospects||{})){const x=p?.exchange;if(!x?.status)continue;c.exchanges_offered++;if(x.via==='form')c.exchanges_offered_form++;else c.exchanges_offered_email++;
     if(x.accepted_at||['accepted','their_link_live','fulfilled'].includes(x.status))c.exchanges_accepted++;
     if(x.status==='their_link_live'){c.exchanges_owed++;if(Date.parse(x.owed_by)<t)c.exchanges_overdue++}
     if(x.status==='fulfilled')c.exchanges_fulfilled++}
