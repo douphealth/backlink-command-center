@@ -52,19 +52,21 @@ const vaultOf=async paths=>open(JSON.parse(await readFile(paths.vault,'utf8')),K
 /** Time passes between cycles: the vault is opened, changed as the days would have changed it, and sealed again. */
 const advance=async(paths,fn)=>{const s=await vaultOf(paths);fn(s);await writeFile(paths.vault,JSON.stringify(await sealJson(JSON.stringify(s),KEY)))};
 /** Public output: no address, no publisher in negotiation, no exchange detail, no reply text. */
-const assertPublic=async(summary,paths,{publisherAllowed=false}={})=>{
+const assertPublic=async(summary,paths)=>{
   const text=await readFile(paths.summary,'utf8');
   for(const s of [JSON.stringify(summary),text]){
     assert.ok(!EMAIL.test(s),'no email address in the public summary');
     assert.doesNotMatch(s,/partner_page|partner_title|their_url|their_title|owed_by|offered_at|form_message|exchange_draft/,'no exchange record fields');
     assert.doesNotMatch(s,/link back|happy to if|Reply to:|a separate site I run/i,'no reply or message text');
     assert.doesNotMatch(s,new RegExp(F.replace('.','\\.')),'no contact-form publisher');
-    if(!publisherAllowed)assert.doesNotMatch(s,/runnerblog/,'no publisher still in negotiation');
+    assert.doesNotMatch(s,/runnerblog/,'no publisher, in negotiation or linking');
   }
   // Our pages may be listed as our own pages, never next to the exchange they carry.
   const pub=JSON.parse(text);
   assert.deepEqual(Object.keys(pub.exchanges||{}).sort(),['by_partner_site_count','paused']);
-  for(const w of pub.wins||[])assert.deepEqual(Object.keys(w).filter(k=>/exchange|partner/.test(k)),[],'a won link never says it is an exchange');
+  // Links are counts only in public (SEC-1): no list that could name a publisher or say a link is an exchange.
+  assert.equal(pub.wins,undefined,'no public list of links');
+  assert.deepEqual(Object.keys(pub.backlinks||{won:0}).filter(k=>/exchange|partner/.test(k)),[]);
 };
 const exchangeFunnel=f=>Object.fromEntries(Object.entries(f).filter(([k])=>k.startsWith('exchanges_')));
 

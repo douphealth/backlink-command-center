@@ -37,8 +37,6 @@ import {buildPartnerIndex,pickPartner,failingSites,trackExchanges,exchangeCounts
 import {NOW,ageDays,normUrl} from './util.mjs';
 import {formUnusable} from './forms.mjs';
 import {applyOwnerInputs,sumOwnerResults,PENDING_SLOTS,pausedSites,ownerHold,markRepliesShown,syncOwnerSkippedEmails} from './owner-actions.mjs';
-/** Exchange states whose publisher stays out of the public list of won links (they show in the vault's Exchanges view only). */
-const EXCHANGE_SHOWN=new Set(['offered','accepted','their_link_live','fulfilled']);
 
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 const PATHS={summary:resolve(ROOT,'public/data/autopilot.json'),vault:resolve(ROOT,'public/data/vault.json'),cache:resolve(ROOT,'.autopilot-cache/crawl.json')};
@@ -121,6 +119,31 @@ export function loadConfig(env=process.env,argv=process.argv){
   };
 }
 const verifierReady=cfg=>cfg.verifier.providers.length>0&&cfg.verifier.enabled&&cfg.verifier.dailyLimit>0;
+
+/**
+ * The settings the engine runs with, for the public summary: flags, fixed modes and numbers only, never a name or an address.
+ * Identity fields say only whether they are set (self-diagnosis flags a missing one). The numbers let Settings on any device
+ * show and keep the live value, so a change made from another device never resets the others (DASH-5).
+ */
+export function senderSummary(cfg){
+  const o=cfg.outreach;
+  return {sender_name:!!o.senderName,postal_address:!!o.postalAddress,per_site_names:Object.keys(o.senderNames||{}).length,reply_mode:o.replyMode,allow_dach:o.allowDach,
+    list_unsubscribe:o.listUnsubscribe,saturday:o.saturday,link_exchange:cfg.exchange.mode,form_queue_daily:cfg.forms.daily,
+    outreach_daily_limit:Math.max(0,Math.floor(Number(o.dailyLimit)||0)),exchange_per_site_month:cfg.exchange.perPartnerSiteMonth};
+}
+/**
+ * Backlinks for the public summary (SEC-1, counts only): links won after outreach and pages that already linked to us, in all
+ * and per site of ours. No publisher, page, title, anchor or target: those stay in the vault.
+ */
+export function backlinkCounts(state,sites=SITES){
+  const ours=new Set((sites||[]).map(s=>s?.domain).filter(Boolean)),by_site={};let won=0,already=0;
+  for(const p of Object.values(state?.prospects||{})){
+    const k=p?.status==='won'?'won':p?.status==='already_linked'?'already_linking':null;if(!k)continue;
+    if(k==='won')won++;else already++;
+    if(ours.has(p.site))(by_site[p.site]??={won:0,already_linking:0})[k]++;
+  }
+  return {won,already_linking:already,by_site};
+}
 
 export function setupChecklist(cfg){
   const items=[
@@ -492,8 +515,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
         by_mx_class:vaultOk?mxClassStats(state):previous.capabilities?.verifier?.by_mx_class||{}},
       // Pages whose search demand was recorded when their first email went out (the "before" for traffic around won links).
       asset_baselines:vaultOk?Object.keys(state.asset_baseline||{}).length:previous.capabilities?.asset_baselines??0},
-    // Booleans only, never the values: lets self-diagnosis flag a missing sender identity.
-    sender:{sender_name:!!cfg.outreach.senderName,postal_address:!!cfg.outreach.postalAddress,per_site_names:Object.keys(cfg.outreach.senderNames).length,reply_mode:cfg.outreach.replyMode,allow_dach:cfg.outreach.allowDach,list_unsubscribe:cfg.outreach.listUnsubscribe,saturday:cfg.outreach.saturday,link_exchange:cfg.exchange.mode,form_queue_daily:cfg.forms.daily,form_queue_backlog:cfg.forms.backlog},
+    sender:senderSummary(cfg),
     setup:setupChecklist(cfg),stages,
     totals:{sites:SITES.length,pages_crawled:crawl.reduce((n,s)=>n+s.pages.length,0),urls_discovered:crawl.reduce((n,s)=>n+(s.discovered||0),0),
       promotable:ranked.length,internal_suggestions:internal.length,promoting_now:chosen.length},
@@ -511,12 +533,9 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     internal_links:internal.slice(0,200),indexation,search_performance:search,
     google_index:vaultOk&&state.index_status?indexReport(state,SITES,ranked):previous.google_index||null,
     bing:vaultOk&&state.bing?{submitted_total:Object.keys(state.bing.submitted||{}).length,last_run:stages.bing_submit?.result||null,errors:state.bing.errors||{}}:previous.bing||null,tuning:vaultOk?state.tuning||null:previous.tuning||null,
-    // A publisher in a 3-way exchange is left out of the public list (it is in the vault's Exchanges view): with the public
-    // exchange counts, a won link listed here would name a link-exchange partner.
-    wins:Object.values(state.prospects).filter(p=>(p.status==='won'||p.status==='already_linked')&&!EXCHANGE_SHOWN.has(p.exchange?.status)&&!p.exchange_draft).map(p=>({site:p.site,publisher:p.domain,
-      // A link won on another of the publisher's pages (outreach.mjs checkLinks, CONV-3) is listed with the page it is on.
-      ...(p.status==='won'&&p.won?.kind==='won_elsewhere'&&p.won.page_url?{page_url:p.won.page_url,title:null}:{page_url:p.page_url,title:p.title}),
-      kind:p.status==='won'?'won':'existing',target:p.won?.target||p.existing_link?.url||null,anchor:p.won?.anchor||p.existing_link?.anchor||'',rel:p.won?.rel||p.existing_link?.rel||'',found_at:p.won?.found_at||p.found_at})).sort((a,b)=>String(b.found_at).localeCompare(String(a.found_at))).slice(0,200),
+    // Backlinks in public are counts only (SEC-1): which publisher, page, title, anchor and target stay in the vault, where the
+    // unlocked dashboard lists each link. Republished from an earlier cycle when the vault cannot be opened.
+    backlinks:vaultOk?backlinkCounts(state,SITES):previous.backlinks||null,
     log:logs.slice(-80),
   };
   // Exchanges in public: how many of our sites are partners (a count) and whether new offers are paused; details stay in the vault.
