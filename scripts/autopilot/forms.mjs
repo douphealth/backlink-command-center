@@ -273,7 +273,7 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
     let offer=null;
     // One exchange per publisher domain at a time (another prospect of the same publisher may hold one already).
     const busy=exchangeOn&&publisherFootprint(state,p.domain,{except:p}).running;if(busy)stats.offers_publisher_busy=(stats.offers_publisher_busy||0)+1;
-    if(exchangeOn&&!busy){let raw=null;try{raw=await exchangePartner(p,site)}catch{raw=null}offer=validOffer(raw,p,sites);if(raw&&!offer)stats.offers_rejected=(stats.offers_rejected||0)+1}
+    if(exchangeOn&&!busy){let raw=null;try{raw=await exchangePartner(p,site)||await exchangePartner(p,site,{loose:true})}catch{raw=null}offer=validOffer(raw,p,sites);if(raw&&!offer)stats.offers_rejected=(stats.offers_rejected||0)+1}
     const msg=await composeForm(p,asset,site,{writer,senderName,from,offer,optOut,stats});
     if(!msg){skip('copy_rejected');continue}
     if(repaired){p.asset_repaired_from=p.asset_url;p.asset_url=repaired.url;p.asset_title=repaired.title;stats.repaired=(stats.repaired||0)+1}

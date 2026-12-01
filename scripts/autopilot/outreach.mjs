@@ -987,7 +987,10 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(config.exchange?.mode!=='abc'||typeof config.exchangePartner!=='function'||p.kind==='mention')return null;
   if(p.exchange&&!['declined','lapsed'].includes(p.exchange.status))return null; // one open promise per prospect
   if(publisherFootprint(state,p.domain,{except:p}).running){stats.exchange_publisher_busy=(stats.exchange_publisher_busy||0)+1;return null} // and per publisher domain
+  // The closest related page first; else one with the wider topical match (two shared subject words, exchange.mjs LOOSE), so
+  // more first pitches lead with something in return instead of a bare ask.
   let o=null;try{o=config.exchangePartner(p,site)||null}catch{o=null}
+  if(!o){try{o=config.exchangePartner(p,site,{loose:true})||null}catch{o=null}if(o)stats.exchange_loose=(stats.exchange_loose||0)+1}
   if(!o)return null;
   const c=bare(o.partner_site);
   if(!c||!ours.has(c)||c===bare(site.domain)||!String(o.partner_title||'').trim()||!sameSite(hostOf(o.partner_page),c)||!sameSite(hostOf(o.their_url),bare(p.domain))){stats.exchange_refused=(stats.exchange_refused||0)+1;return null}

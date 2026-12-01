@@ -38,7 +38,7 @@ crawl every owned page ─► measure real demand ─► rank the best URLs ─�
 | `replies` | Reads replies, bounces and opt-outs from Gmail (oldest first, resumable). |
 | `sent_check` | Reads Gmail's Sent folder for the last 90 days, so nobody is emailed twice. |
 | `screen` | Re-checks the ready queue against the free rules (published address, suppression) without spending a credit. |
-| `reply_drafts` | Answers replies: a draft in Gmail Drafts for the owner, or, with `REPLY_MODE=send`, an automatic answer to a plain yes. |
+| `reply_drafts` | Answers replies: a draft in Gmail Drafts for the owner, or, with `REPLY_MODE=send`, an automatic answer to a plain yes. With `EXCHANGE_REPLIES=send` (default) a fee request gets the no-fee 3-way offer, and a plain yes to an offer its confirmation, automatically. |
 | `forms` | Prepares ready-to-paste messages for publishers that publish only a contact form. Nothing is ever submitted. |
 | `outreach` | Follow-ups first, then first pitches: each inbox gets a fresh mailbox proof, then the email is sent (or saved as a draft). |
 | `preverify` | Spends the day's leftover free verification credits on the best inboxes whose send window opens within 20 hours. |
@@ -182,6 +182,7 @@ Secrets and variables live under **GitHub → Settings → Secrets and variables
 | `VERIFALIA_ALLOW_PAID` | Variable | not set: free credits only | `YES` | Lets send-time checks use purchased Verifalia credit packs. Screening never does. |
 | `OUTREACH_DACH` | ⚙ Settings | `NO` | `YES`, `NO` | Germany, Austria and Switzerland need prior consent: held unless you opt in. |
 | `LINK_EXCHANGE` | ⚙ Settings | `abc` | `abc`, `off` | The owner-approved 3-way exchange offer; `off` asks for the link only. |
+| `EXCHANGE_REPLIES` | ⚙ Settings | `send` | `send`, `draft`, `off` | Answers that make the 3-way offer: to a fee request (no fee, the exchange instead), to a link-back request, and the confirmation of a plain yes. `send` lets them go out by themselves under every recipient gate, even with `REPLY_MODE=draft`; `draft` saves them in Gmail Drafts; `off` leaves fee requests to you. |
 | `EXCHANGE_PER_SITE_MONTH` | ⚙ Settings | `6` | 0–20 | Exchange offers per partner site per month (and 2 per partner page, fixed). |
 | `LIST_UNSUBSCRIBE_HEADER` | ⚙ Settings | `off` | `off`, `on` | The bulk-mail header. Every email says in plain words that one reply stops all email either way. |
 | `SATURDAY_SENDS` | ⚙ Settings | on | `NO` turns it off | Saturday 09:00–13:00 in the recipient's time zone is a send window. |

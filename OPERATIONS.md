@@ -99,7 +99,7 @@ Every cycle's self-diagnosis (`diagnose()` in `scripts/autopilot/health.mjs`) pu
 
 | Code | Level | What it means | What to do | GitHub issue |
 | --- | --- | --- | --- | --- |
-| `owner_decision_pending` | action | A publisher said yes with a condition (a fee, a link back, a guest post). Autopilot never answers these or agrees to terms. | Answer in the same Gmail thread, then Mark handled. A fee needs your explicit approval. | Yes |
+| `owner_decision_pending` | action | A publisher said yes with a condition (a fee, a link back, a guest post) that Autopilot cannot settle: a second fee request, a fee with no related page on your other sites to offer instead, a guest post, or a link back from a site we did not offer. Autopilot never agrees to terms. | Answer in the same Gmail thread, then Mark handled. A fee needs your explicit approval. | Yes |
 | `replies_waiting` | warn | Publisher replies wait for an answer: drafted in Gmail Drafts, or no draft could be written. | Send (or edit) the drafts in Gmail, then Mark handled. | Yes |
 | `replies_unmatched` | warn | Replies to your outreach in the last 7 days that match no prospect (a colleague or another address answered). Nothing answers them, and follow-ups to that publisher stopped. | Find them in Gmail (your subject lines, "Re:") and answer yourself. | Yes |
 | `exchange_owed` | warn, action | Return links you promised in a 3-way exchange are due within 7 days (warn) or overdue (action). | Today → Add your return link → Copy HTML & open your page, publish, then I placed it. | Yes |
