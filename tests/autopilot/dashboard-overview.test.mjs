@@ -54,19 +54,21 @@ test('needsYou: decisions plus the other unanswered replies, never double counte
   assert.deepEqual(view.needsYou({needs_owner:'x',awaiting_reply:-3}),{owner:0,waiting:0,other:0,total:0});
 });
 
-test('the Needs-you strip: hidden at zero; otherwise counts, the Gmail inbox and the Prospects shortcut',()=>{
-  assert.equal(view.needsYouStrip(summary({funnel:{needs_owner:0,awaiting_reply:0}}),h),'');
-  assert.equal(view.needsYouStrip(summary({funnel:{}}),h),'');
-  const html=view.needsYouStrip(summary(),h);
-  assert.match(html,/<b>2<\/b><div><strong>publishers said yes with a condition<\/strong><small>2 publisher replies are waiting for your decision \(1 mentions a fee, 1 wants a link back\)/);
-  assert.match(html,/<b>2<\/b><div><strong>other replies wait for an answer<\/strong><small>2 publisher replies are waiting for an answer; reply drafting was skipped/);
-  assert.ok(html.includes('href="https://mail.google.com/mail/u/0/#inbox"'),'direct link to Gmail');
-  assert.ok(html.includes('data-ap="needs-you"'),'opens the Prospects tab filtered to replies waiting for the owner');
+test('the to-do list without the vault: decisions and replies counted from the summary, with Gmail and the unlock prompt',()=>{
+  const none=view.todoItems(summary({funnel:{needs_owner:0,awaiting_reply:0},attention:[]}));
+  assert.deepEqual(none.items,[]);assert.equal(none.count,0);assert.equal(view.todoItems(summary({funnel:{},attention:[]})).count,0);
+  const t=view.todoItems(summary()),by=Object.fromEntries(t.items.map(x=>[x.key,x]));
+  assert.equal(by.decisions.count,2);assert.equal(by.decisions.title,'2 publishers said yes, with a condition');
+  assert.match(by.decisions.detail,/2 publisher replies are waiting for your decision \(1 mentions a fee, 1 wants a link back\)/);
+  assert.equal(by.replies.title,'2 replies wait for your answer');assert.match(by.replies.detail,/reply drafting was skipped/);
+  assert.deepEqual(by.decisions.actions.map(a=>a.type+':'+(a.href||a.ap)),['link:https://mail.google.com/mail/u/0/#inbox','ap:unlock']);
+  assert.equal(by.replies.actions[0].href,'https://mail.google.com/mail/u/0/#drafts','draft mode: the answers wait in Gmail Drafts');
+  assert.ok(t.needsVault);
   // Without the watchdog's messages (older summary), the reply mode explains what happens to the replies.
-  const one=view.needsYouStrip(summary({attention:[],funnel:{needs_owner:0,awaiting_reply:1},sender:{reply_mode:'off'}}),h);
-  assert.match(one,/<strong>reply waits for an answer<\/strong>/);assert.match(one,/Automatic drafts are off/);
-  assert.ok(!/said yes with a condition/.test(one));
-  assert.match(view.needsYouStrip(summary({attention:[],funnel:{needs_owner:1,awaiting_reply:1}}),h),/A fee, a link back or a guest post: your call/);
+  const one=view.todoItems(summary({attention:[],funnel:{needs_owner:0,awaiting_reply:1},sender:{reply_mode:'off'}}));
+  assert.equal(one.items[0].title,'A reply waits for your answer');assert.match(one.items[0].detail,/Answer them in the same Gmail thread/);
+  assert.equal(one.items[0].actions[0].href,'https://mail.google.com/mail/u/0/#inbox');
+  assert.match(view.todoItems(summary({attention:[],funnel:{needs_owner:1,awaiting_reply:1}})).items[0].detail,/A fee, a link back or a guest post: your call/);
 });
 
 test('engine health: every level labelled, the strip codes not repeated, text escaped, fixes linked',()=>{
@@ -173,7 +175,8 @@ test('Connect form: dropdowns show the saved value, then the engine\'s live valu
   const gsc=view.settingsField(F.GSC_SERVICE_ACCOUNT_JSON,{},h);
   assert.match(gsc,/placeholder="\{ &quot;type&quot;: &quot;service_account&quot;, \.\.\. \}"/,'the JSON hint no longer breaks out of its attribute');
   // Sender details follow what the engine reports, not just "a settings secret exists".
-  const label=html=>(html.match(/<b class="ap-(?:ok|need)">([^<]+)<\/b>/)||[])[1]||'';
+  // The badge class is ap-badge-need: .ap-need is the old needs card and drew the badge as a box above the input (UX-15).
+  const label=html=>(html.match(/<b class="ap-(?:ok|badge-need)">([^<]+)<\/b>/)||[])[1]||'';
   const sum=sender=>({capabilities:{outreach_mode:'send'},sender});
   assert.equal(label(view.settingsField(F.SENDER_POSTAL_ADDRESS,{s:sum({postal_address:false}),done:true},h)),'missing while sending');
   assert.equal(label(view.settingsField(F.SENDER_POSTAL_ADDRESS,{s:sum({postal_address:true}),done:true},h)),'✓ saved');
@@ -184,7 +187,7 @@ test('Connect form: dropdowns show the saved value, then the engine\'s live valu
   assert.equal(label(view.settingsField(F.GMAIL_APP_PASSWORD,{done:true,bad:true},h)),'✗ rejected: re-enter');
 });
 
-test('the whole Autopilot page: strip, pointer, health, sending and what\'s working on Overview; the vault table sorts decisions first',async()=>{
+test('the whole Autopilot page: hero, to-do, progress and the engine room on Today; the vault table sorts decisions first',async()=>{
   const KEY='dashboard-test-vault-key-123';
   const state={prospects:{
     r1:{id:'r1',site:'mysite.example',domain:'ready.example',status:'ready',score:90,email:'ed@ready.example',page_url:'https://ready.example/p',asset_url:'https://mysite.example/a',history:[]},
@@ -200,21 +203,32 @@ test('the whole Autopilot page: strip, pointer, health, sending and what\'s work
   };
   localStorage.setItem('linkforge-autopilot-key',KEY);
   const html=await view.renderAutopilot(h);
+  assert.match(html,/<h2 id="hero-title">Working, 1 problem to fix<\/h2>/,'Gmail refusing to send is an engine fault');
   const overview=pane(html,'overview');
-  assert.match(overview,/class="ap-needs"/);assert.match(overview,/Engine health/);assert.match(overview,/<h2>Sending<\/h2>/);assert.match(overview,/<h2>What&#39;s working<\/h2>/);
-  assert.ok(!EMAIL.test(overview),'the overview is built from public counts only');
-  assert.match(html,/class="ap-pointer" data-ap="goto-overview"[\s\S]*?<b>Needs you:<\/b> 2 decisions · 2 replies to answer · 1 alert/);
-  assert.match(html,/data-ap-tab="overview" aria-selected="true">Overview<span class="warn">4<\/span>/);
+  assert.match(overview,/class="panel td-panel"/);assert.match(overview,/<h2>This week<\/h2>/);assert.match(overview,/<h2>Prospect pipeline<\/h2>/);
+  assert.match(overview,/<details class="engine ap-gap" data-keep="engine">[\s\S]*Engine health[\s\S]*<h2>Sending<\/h2>/,'technical detail folded into the engine room');
+  assert.ok(!/<details class="engine[^>]* open/.test(overview),'the engine room starts folded');
+  // The decision is listed by name (vault open, this browser only), with Gmail and "Mark handled".
+  const todo=overview.slice(overview.indexOf('td-panel'),overview.indexOf('today-side'));
+  assert.ok(todo.indexOf('Gmail refused to send this cycle')<todo.indexOf('fee.example said yes, with a condition: fee'),'a sending fault comes first');
+  assert.match(todo,/data-ap="do" data-act="decided" data-id="r2">Mark handled<\/button>/);
+  assert.match(todo,/href="https:\/\/mail\.google\.com\/mail\/u\/0\/#search\/ed%40fee\.example"/);
+  assert.match(html,/class="ap-pointer" data-ap="goto-overview"[\s\S]*?<b>Needs you:<\/b> 3 things on your to-do list/);
+  assert.match(html,/data-ap-tab="overview" aria-selected="true" tabindex="0">Today<span class="warn">3<\/span>/);
+  assert.match(pane(html,'learning'),/<h2>What&#39;s working<\/h2>/,'what is working moved to Learning');
   const prospects=pane(html,'prospects');
   assert.ok(prospects.indexOf('fee.example')<prospects.indexOf('ready.example'),'the decision sorts first');
   assert.match(prospects,/Needs your answer<\/span><small class="ap-why">Condition: <b>fee<\/b>/);
   assert.match(prospects,/<option value="needs_you" >Needs you \(1\)<\/option>/);
   assert.match(prospects,/Sealed vault: <b>16\.4 MiB<\/b>/);
-  // A quiet day and an older summary without any of the new fields both render, without the strip or the pointer.
+  assert.match(prospects,/data-ap="do" data-act="skip" data-id="r1"[^>]*>Never contact<\/button>/,'a ready publisher can be skipped for good');
+  // A quiet day and an older summary without any of the new fields both render, without tasks or the pointer.
   files['/data/autopilot.json']=summary({funnel:{ready:3},attention:[],sender:undefined,outreach:{mode:'send',ready:3,verified_ready:1,sent_today:0,cap_today:5},
     capabilities:{ai_writer:null,outreach_mode:'send',connections:{},verifier:{ready:true,key:true,daily_limit:24,used_today:24}}});
   localStorage.removeItem('linkforge-autopilot-key');
   const quiet=await view.renderAutopilot(h);
-  assert.ok(!quiet.includes('class="ap-needs"')&&!quiet.includes('ap-pointer'));
-  assert.match(pane(quiet,'overview'),/Engine healthy/);assert.match(quiet,/data-ap-tab="overview" aria-selected="true">Overview<\/button>/);
+  assert.ok(!quiet.includes('ap-pointer')&&!quiet.includes('class="td-item'));
+  assert.match(pane(quiet,'overview'),/Nothing needs you today\./);assert.match(pane(quiet,'overview'),/Engine healthy/);
+  assert.match(quiet,/data-ap-tab="overview" aria-selected="true" tabindex="0">Today<\/button>/);
+  assert.ok(!pane(quiet,'prospects').includes('ready.example'),'the vault closes with its key');
 });

@@ -105,7 +105,9 @@ export function relevance(c,{head,ctx,pairs}){
  * Exchange load from the vault: per partner page (every open or fulfilled exchange ever), per partner site (offers and
  * obligations active in the last 30 days, plus every link still owed) and the overdue count. An offer drafted as an answer
  * for the owner to send (p.exchange_draft, replies.mjs) holds its page for as long as the draft may still be sent
- * (STALE_DAYS), and its site for 30 days, so the owner sending it late never puts a page over its cap.
+ * (STALE_DAYS), and its site for 30 days, so the owner sending it late never puts a page over its cap. That holds while its
+ * prospect is held too (its site paused, its publisher skipped): no new offer is made for a held prospect, but a draft already in
+ * the owner's Gmail can still be sent, and is reused after a resume (R5E-4).
  */
 export function exchangeTally(state,now=Date.now()){
   const t=ms(now),site=new Map(),page=new Map();let overdue=0;
@@ -141,6 +143,7 @@ export function publisherFootprint(state,domain,{except=null}={}){
     if(x&&['accepted','their_link_live','fulfilled'].includes(x.status)&&q.site)sites.add(rootDomain(q.site));
     if(x&&ACTIVE.has(x.status)&&x.partner_site)sites.add(rootDomain(x.partner_site));
     if(x&&RUNNING.has(x.status))running=true;
+    // A drafted offer the owner can still send, whether or not its prospect is held now (R5E-4).
     if(q.exchange_draft&&!(x&&ACTIVE.has(x.status))){running=true;if(q.exchange_draft.partner_site)sites.add(rootDomain(q.exchange_draft.partner_site))}
   }
   return {sites,running};
@@ -162,7 +165,8 @@ export function pickPartner(p,targetSite,{index,state={},cfg={},now=new Date(),f
   const tally=exchangeTally(state,now);
   if(!siteCap||!pageCap||tally.overdue>=EXCHANGE_PAUSE_AT)return null;
   const foot=publisherFootprint(state,b,{except:p});if(foot.running)return null;
-  const down=new Set([...(failing||index.failing||[])].map(rootDomain)),want=context(p);
+  // A site the owner paused from the dashboard (being sold or rebuilt, say) is never promised as C.
+  const down=new Set([...(failing||index.failing||[]),...Object.keys(state.paused_sites||{})].map(rootDomain)),want=context(p);
   let best=null;
   for(const [site,list] of index.sites){
     const load=tally.site.get(site)||0;
@@ -228,10 +232,11 @@ export async function trackExchanges({state,index=null,cfg={},fetchImpl=fetch,no
     }
     if(x.status==='their_link_live')owed.push(p);
   }
-  // Overdue first, then the least recently checked (never checked first), then the earliest due.
-  const late=x=>Date.parse(x.owed_by)<t?0:1,str=v=>String(v||'');
-  owed.sort((p,q)=>late(p.exchange)-late(q.exchange)||str(p.exchange.return_checked_at).localeCompare(str(q.exchange.return_checked_at))||str(p.exchange.owed_by).localeCompare(str(q.exchange.owed_by)));
-  const fulfil=(x,how)=>{x.status='fulfilled';x.fulfilled_at=iso;x.verified_by=how;stats.fulfilled++};
+  // The owner said the return link is placed (dashboard, owner-actions.mjs verify_now) first, then overdue, then the least
+  // recently checked (never checked first), then the earliest due.
+  const late=x=>Date.parse(x.owed_by)<t?0:1,str=v=>String(v||''),asked=x=>x.verify_now?0:1;
+  owed.sort((p,q)=>asked(p.exchange)-asked(q.exchange)||late(p.exchange)-late(q.exchange)||str(p.exchange.return_checked_at).localeCompare(str(q.exchange.return_checked_at))||str(p.exchange.owed_by).localeCompare(str(q.exchange.owed_by)));
+  const fulfil=(x,how)=>{x.status='fulfilled';x.fulfilled_at=iso;x.verified_by=how;delete x.verify_now;stats.fulfilled++};
   // One link to B's domain on a page fulfils one obligation: when two of B's exchanges point at the same page, each needs a link
   // to its own article. Any link in the page's content counts (social, shop and wordpress.com hosts, share- paths included).
   const onPage=new Map();
@@ -246,7 +251,9 @@ export async function trackExchanges({state,index=null,cfg={},fetchImpl=fetch,no
     if(stats.fetched>=maxFetches||Date.now()>deadline)continue;
     stats.fetched++;x.return_checked_at=iso;
     const res=await fetchPage(x.partner_page,{fetchImpl,timeout:12000,maxBytes:2_000_000});
+    // The check the owner asked for ("I placed it") counts only once the page was read; a failed fetch keeps it first in line.
     if(res.status!==200)continue;
+    if(x.verify_now){delete x.verify_now;x.verify_checked_at=iso}
     const found=links(contentHtml(res.body||''),res.url||x.partner_page).filter(l=>related(hostOf(l.url),b));
     if(found.some(l=>sameArticle(l.url,x.their_url))||unique&&found.length)fulfil(x,'fetch');
   }

@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,smtpSend,Imap,classifyReply,replyCondition,replyText,isQuestion,optOutSubject,lfIds,baseSubject,decodeWords} from './mail.mjs';
 import {readSent,publisherDomain} from './rebuild.mjs';
 import {followupPitch,reSubject} from './pitch.mjs';
-import {fetchPage,links,hostOf,sameSite,ageDays,NOW,sleep,DAY,pool} from './util.mjs';
+import {fetchPage,links,hostOf,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys} from './util.mjs';
 import {QUALIFY_VERSION} from './prospect.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
 import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate} from './recipient-policy.mjs';
@@ -11,6 +11,7 @@ import {checkDead} from './broken.mjs';
 import {normUrl as normUrlKey} from './util.mjs';
 import {formQueue} from './forms.mjs';
 import {publisherFootprint} from './exchange.mjs';
+import {ownerHold,syncOwnerSkippedEmails} from './owner-actions.mjs';
 export const PER_ASSET_DAILY=2;
 // Recipient regions: [TLD pattern, weekday window as UTC hours [from,to), UTC offset in hours]. The offset decides the
 // recipient's own weekday for the weekday windows.
@@ -73,7 +74,7 @@ export function restartRampIfIdle(state,days=7){
  const last=lastSendAt(state);if(!last||ageDays(last)>days)state.ramp_started_at=NOW();
 }
 export const sentToday=state=>Object.values(state.prospects||{}).reduce((n,p)=>n+(p.history||[]).filter(h=>['initial','followup'].includes(h.type)&&h.mode!=='draft'&&String(h.at).startsWith(NOW().slice(0,10))).length,0);
-const draftedToday=state=>Object.values(state.prospects||{}).reduce((n,p)=>n+(p.history||[]).filter(h=>h.mode==='draft'&&String(h.at).startsWith(NOW().slice(0,10))).length,0);
+export const draftedToday=state=>Object.values(state.prospects||{}).reduce((n,p)=>n+(p.history||[]).filter(h=>h.mode==='draft'&&String(h.at).startsWith(NOW().slice(0,10))).length,0);
 export const suppressed=isSuppressed;
 /** Wilson 95% interval [low, high] for k successes in n trials (null without trials). */
 export function wilson(k,n,z=1.96){
@@ -117,7 +118,9 @@ export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date()})
  const ready=Object.values(state.prospects||{}).filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=qualifyVersion);
  const cap=mode==='send'?dailyCap(state,limit):limit,sent=sentToday(state);
  const from=sent>=cap?new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1)):now;
- const next=ready.map(p=>nextSendWindow(p.domain,from)).filter(Boolean).sort((a,b)=>a-b)[0]||null;
+ // Only inboxes that may be emailed set the next send time (a paused site's or a skipped publisher's never will be).
+ const free=ready.filter(p=>!ownerHold(state,p));
+ const next=free.map(p=>nextSendWindow(p.domain,from)).filter(Boolean).sort((a,b)=>a-b)[0]||null;
  const isVerified=p=>usableVerification(p.recipient_proof?.verification,p.email)&&!suppressed(state,p.email,p.domain);
  const verified=ready.filter(isVerified);
  // Why queued inboxes are held, by reason only (no addresses): drives the dashboard and self-diagnosis.
@@ -127,11 +130,12 @@ export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date()})
   if(!publisherHold(k)&&Date.parse(p.contact_quality.checked_at)<fixedAt)continue;holds[k]=(holds[k]||0)+1}
  // The ready queue split by what can happen next (counts only): sendable now (verified, or free to be verified this cycle),
  // waiting for a publisher-side re-check or a cached answer to expire, or held for good (catch-all, invalid, no MX,
- // suppressed, or the publisher was emailed in the last 90 days).
- const split={sendable_now:0,retry_later:0,held_permanent:0};let toVerify=0;
+ // suppressed, or the publisher was emailed in the last 90 days), or held by the owner (a paused site, a skipped publisher).
+ const split={sendable_now:0,retry_later:0,held_permanent:0,held_owner:0};let toVerify=0;
  for(const p of ready){
   const q=p.contact_quality,d=q?.status==='held'?q.detail||q.reason||'':'';
-  if(suppressed(state,p.email,p.domain)||(state.contacted?.[p.domain]&&ageDays(state.contacted[p.domain])<90)||PERMANENT_HOLD.test(d))split.held_permanent++;
+  if(suppressed(state,p.email,p.domain)||contactedWithin(state,p.domain,90)||PERMANENT_HOLD.test(d))split.held_permanent++;
+  else if(ownerHold(state,p))split.held_owner++;
   else if(isVerified(p))split.sendable_now++;
   else if(d&&(coolingDown(p,now.getTime())||publisherHold(d)&&ageDays(q.checked_at)<3))split.retry_later++;
   else{split.sendable_now++;toVerify++}
@@ -141,8 +145,8 @@ export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date()})
  return {mode,ready:ready.length,verified_ready:verified.length,pending_verification:ready.length-verified.length,holds,
   form_queue:formQueue(state,now), // contact-form messages for the owner (counts only): ready to paste, prepared today, expired
   ...split,to_verify:toVerify,retired_by_reason:retired,...sendStats(state,now.getTime()),
-  sent_today:sent,cap_today:cap,next_send_at:mode==='off'?null:next?.toISOString()||null,
-  sending_now:mode==='send'&&sent<cap&&verified.some(p=>sendWindowOpen(p.domain,now)),reply_health:state.reply_health?.status||'unverified'};
+  sent_today:sent,drafted_today:draftedToday(state),cap_today:cap,next_send_at:mode==='off'?null:next?.toISOString()||null,
+  sending_now:mode==='send'&&sent<cap&&verified.some(p=>!ownerHold(state,p)&&sendWindowOpen(p.domain,now)),reply_health:state.reply_health?.status||'unverified'};
 }
 /** A later message can raise, never lower, how far a conversation got: declined (opt-out) > won/lost > positive > replied. */
 const SETTLED=new Set(['positive','won','lost','declined']);
@@ -174,6 +178,21 @@ import {replyConditions,exchangeIntent} from './mail.mjs';
 const EXCHANGE_OPEN=new Set(['offered','accepted','their_link_live']);
 /** History entries that mean we wrote to the publisher (a reply to any of them is theirs). */
 const OUTBOUND=new Set(['initial','followup','answer','form_prepared']);
+/**
+ * An opt-out speaks for the whole publisher: every host of it we are known to have emailed (each of `domains` itself, a
+ * parent or a subdomain of it, as for every "already contacted" gate: contactedKeys) is suppressed, with the addresses we
+ * wrote to there (`byDomain`: prospects we wrote to, by their exact domain), never our own (`me`). Not a parent we never
+ * emailed (on a hosting platform the parent is not the blogger), and never a sibling subdomain (another publisher).
+ * Used for every opt-out, matched to a prospect or not (R6E-1, R7E-1). Returns the hosts.
+ */
+function suppressFamily(state,domains,{byDomain,me='',reason,at=NOW(),addresses=[]}){
+ state.suppression??={};
+ const hosts=new Set(domains.filter(Boolean).flatMap(d=>contactedKeys(state,d)));
+ const wrote=[...hosts].flatMap(d=>byDomain.get(d)||[]).flatMap(q=>[q.email,...(q.history||[]).filter(h=>OUTBOUND.has(h.type)).map(h=>h.to)]);
+ for(const e of new Set([...addresses,...wrote].map(x=>normalizeEmail(String(x||'').toLowerCase())).filter(x=>x&&x.includes('@')&&x!==me)))state.suppression[e]??={reason,at};
+ for(const d of hosts)state.suppression[d]??={reason,at};
+ return hosts;
+}
 /**
  * An exchange offer from an answer draft (replies.mjs, kind exchange_offer) counts as offered only once the owner has
  * sent that draft: their reply to its id, or its id in the Sent folder. Never when another exchange is on record.
@@ -308,16 +327,19 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
   if(!p){
    // An opt-out we cannot tie to a prospect (forwarded inbox, state lost, an email sent before the vault was replaced):
    // never silently dropped when it answers our outreach. Counted (no addresses in logs); the sender's address is
-   // suppressed, and so are the recipient and publisher an id restored from the Sent folder names, and a publisher
-   // domain we are known to have emailed.
+   // suppressed, and so are the recipient and publisher an id restored from the Sent folder names, and every host of the
+   // sender's publisher we are known to have emailed: its own domain, a parent or a subdomain of it, as for every "already
+   // contacted" gate (an opt-out from pub.example answers our email to blog.pub.example, R6E-1), with the addresses we
+   // wrote to there. Not the parent itself when only a subdomain of it was emailed: on a hosting platform the parent is not
+   // the blogger. Sibling subdomains stay other publishers.
    if(kind==='negative'){
     const restored=ids.map(i=>state.restored_ids?.[i]).find(x=>x?.to);
-    const contactedDomain=fromDomain&&state.contacted?.[fromDomain]?fromDomain:'';
-    const ours=ids.length>0||optOutSubject(m.subject)||!!restored||bySubj.length>0||REPLY_SUBJECT.test(String(m.subject||''))||!!contactedDomain||(me&&String(m.body||'').toLowerCase().includes(me));
+    const family=fromDomain?contactedKeys(state,fromDomain):[];
+    const ours=ids.length>0||optOutSubject(m.subject)||!!restored||bySubj.length>0||REPLY_SUBJECT.test(String(m.subject||''))||family.length>0||(me&&String(m.body||'').toLowerCase().includes(me));
     if(ours){
-     stats.unmatched_optouts=(stats.unmatched_optouts||0)+1;const at=NOW(),reason='Opt-out (not matched to a prospect)';
-     for(const e of new Set([from,restored?.to].map(x=>normalizeEmail(String(x||'').toLowerCase())).filter(x=>x&&x!==me)))state.suppression[e]??={reason,at};
-     for(const d of new Set([contactedDomain,publisherDomain(restored?.to||'')].filter(Boolean)))state.suppression[d]??={reason,at};
+     stats.unmatched_optouts=(stats.unmatched_optouts||0)+1;const at=NOW(),reason='Opt-out (not matched to a prospect)',theirs=publisherDomain(restored?.to||'');
+     suppressFamily(state,[fromDomain,theirs],{byDomain,me,reason,at,addresses:[from,restored?.to]});
+     if(theirs)state.suppression[theirs]??={reason,at};
     }
    }
    continue;
@@ -367,7 +389,10 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
    else if(mark==='counter'){ex.countered_at=NOW();stats.exchange_counter=(stats.exchange_counter||0)+1}
    // They want nothing back: an exchange they have not linked for yet is off (a link already live stays owed).
    else if(mark==='declined'&&['offered','accepted'].includes(ex.status)){ex.status='declined';ex.declined_at=NOW();stats.exchange_declined=(stats.exchange_declined||0)+1}
-   if(negative){stats.negative++;applyOptOut(state,p,from)}
+   // An opt-out matched to a prospect (an older one on the sender's own host included) is the publisher's opt-out all the same:
+   // every host of it we emailed is suppressed, as for one matched to no prospect, so the parent or subdomain we pitched last
+   // week gets no follow-up either (R7E-1).
+   if(negative){stats.negative++;applyOptOut(state,p,from);suppressFamily(state,[fromDomain,p.domain],{byDomain,me,reason:'Opt-out'})}
    else{
     if(kind==='positive'||mark==='accepted'){if(kind==='positive')stats.positive++;if(!SETTLED.has(p.status))p.status='positive';if(p.status!=='declined')p.next_link_check=NOW()}
     else if(!SETTLED.has(p.status))p.status='replied';
@@ -442,7 +467,7 @@ export async function screenQueue({state,mailer,max=40,rescreenMax=30,deadline=I
   }
  });
  const retired=Object.values(state.prospects||{}).filter(p=>p.status==='contact_unverifiable'&&(p.screen_v||1)<POLICY_VERSION&&p.page_url&&PARSER_RETIREMENT.has(retiredDetail(p))&&
-   !(p.history||[]).some(h=>h.type==='initial'||h.type==='followup')&&!state.contacted?.[p.domain]&&!suppressed(state,p.email,p.domain))
+   !(p.history||[]).some(h=>h.type==='initial'||h.type==='followup')&&!wasContacted(state,p.domain)&&!suppressed(state,p.email,p.domain))
   .sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,Math.max(0,rescreenMax));
  await pool(retired,4,async p=>{
   if(Date.now()>deadline)return;
@@ -493,6 +518,23 @@ export async function reconcileSent({state,imap,days=90,index=null,now=()=>Date.
   const t=Date.parse(m.at),id=String(m.message_id||m.messageId||'');if(Number.isFinite(t)&&(!/<lf-/.test(id)||draftIds.has(id.match(/<lf-[^>]+>/)?.[0])))(ownBy.get(e)||ownBy.set(e,[]).get(e)).push(t)}
  // An exchange offer saved as an answer draft is on record once the owner has sent that draft (its id is in Sent).
  const sentById=new Map();for(const m of sent){const id=String(m?.message_id||m?.messageId||'').match(/<lf-[^>]+>/)?.[0],t=Date.parse(m?.at);if(id&&Number.isFinite(t))sentById.set(id,t)}
+ // Each Sent-folder message belongs to one prospect, so one email is never counted twice (R5E-2). By our own <lf-...> id: the
+ // prospect whose history holds it (a pitch, follow-up or answer, sent or saved as a draft: a draft the owner sends belongs to
+ // the prospect that drafted it), or the prospect it was restored on earlier in this pass. Mail without an id of ours (sent by
+ // hand, or recorded before ids were) matches a record by address and time (within 15 minutes); a message with its own id that
+ // is on record nowhere is a distinct email, never merged into a sibling's by that window (R5E-5).
+ const lfId=m=>String(m?.message_id||m?.messageId||'').match(/<lf-[^>]+>/)?.[0]||'';
+ const idOwner=new Map(),recorded=[];
+ for(const q of Object.values(state.prospects||{}))for(const h of q?.history||[]){
+  const id=String(h?.message_id||'').match(/<lf-[^>]+>/)?.[0]||'';
+  if(id&&['initial','followup','answer'].includes(h.type)&&!idOwner.has(id))idOwner.set(id,q);
+  // A pitch restored here earlier (reconciled) is that prospect's claim on the message, so it counts too.
+  if(!h?.to||!(['initial','followup'].includes(h.type)?h.mode!=='draft':h.type==='answer'&&h.via==='send'))continue;
+  const e=normalizeEmail(String(h.to).toLowerCase()),t=Date.parse(h.at);if(e&&Number.isFinite(t))recorded.push([e,t,q,id])}
+ const sentFor=new Map();for(const m of sent){const e=normalizeEmail(m.to);if(e)(sentFor.get(e)||sentFor.set(e,[]).get(e)).push(m)}
+ const onRecordElsewhere=(m,p)=>{const id=lfId(m),e=normalizeEmail(m.to),t=Date.parse(m.at)||Date.now();
+  if(id&&idOwner.has(id))return idOwner.get(id)!==p;
+  return recorded.some(([re,rt,q,rid])=>q!==p&&re===e&&Math.abs(rt-t)<15*60e3&&!(id&&rid))};
  let answered=0;
  for(const p of Object.values(state.prospects||{})){
   const offerSent=sentById.get(p.exchange_draft?.message_id);
@@ -509,9 +551,19 @@ export async function reconcileSent({state,imap,days=90,index=null,now=()=>Date.
   const times=[...addrs].flatMap(e=>byTo.get(e)||[]).sort((a,b)=>a-b);if(!times.length)continue;
   const first=new Date(times[0]).toISOString(),last=new Date(times.at(-1)).toISOString();
   if(!(p.history||[]).some(h=>h.type==='initial'&&h.mode!=='draft')){
-   (p.history??=[]).push({type:'initial',at:first,to:normalizeEmail(p.email||'')||[...addrs][0],mode:'send',reconciled:true});
-   if(['ready','drafted','contact_form','no_contact'].includes(p.status))p.status='sent';
-   p.next_link_check??=new Date(times[0]+5*DAY).toISOString();stats.restored++;
+   // Only mail on record nowhere is restored as this prospect's pitch. Mail already recorded on a sibling prospect is that
+   // prospect's email: this one is only marked contacted (below), and a ready one never emails the address again.
+   const when=m=>Date.parse(m.at)||Date.now();
+   const mine=[...addrs].flatMap(e=>sentFor.get(e)||[]).filter(m=>!onRecordElsewhere(m,p)).sort((a,b)=>when(a)-when(b));
+   if(mine.length){
+    const m=mine[0],t=when(m),to=normalizeEmail(p.email||'')||[...addrs][0];
+    const id=lfId(m);
+    (p.history??=[]).push({type:'initial',at:new Date(t).toISOString(),to,mode:'send',reconciled:true,...(id?{message_id:id}:{})});
+    if(['ready','drafted','contact_form','no_contact'].includes(p.status))p.status='sent';
+    p.next_link_check??=new Date(t+5*DAY).toISOString();stats.restored++;
+    // That message is now this prospect's: a sibling for the same address sees it on record elsewhere.
+    if(id)idOwner.set(id,p);recorded.push([normalizeEmail(m.to),t,p,id]);
+   }else if(p.status==='ready'){p.status='skipped_duplicate';p.skip_reason='This address was already emailed';stats.already_on_record=(stats.already_on_record||0)+1}
   }
   if(!(Date.parse(state.contacted[p.domain])>=times.at(-1)))state.contacted[p.domain]=last;
   // Two emails less than a day apart is never intended (a follow-up comes days later): do not write to them again.
@@ -594,8 +646,9 @@ const utcDay=ms=>new Date(ms).toISOString().slice(0,10);
  * are never screened away: Monday's windows come within the horizon later that day.
  */
 export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,cap=Infinity,drafts=false,sentIndex=null,log=()=>{}}){
- const stats={checked:0,verified:0,held:0},extra={followups_checked:0,followups_verified:0,reserved_for_followups:0,capacity_full:0,catch_all_retired:0,screened:0,prescreen_valid:0,prescreen_retired:0};
+ const stats={checked:0,verified:0,held:0},extra={followups_checked:0,followups_verified:0,reserved_for_followups:0,capacity_full:0,catch_all_retired:0,screened:0,prescreen_valid:0,prescreen_retired:0,owner_held:0};
  if(typeof mailer?.authorizeRecipient!=='function')return stats;
+ syncOwnerSkippedEmails(state); // no credit for an address of a skipped publisher, as it is now
  const t=now(),nowMs=t.getTime(),horizon=withinHours*36e5,today=utcDay(nowMs),all=Object.values(state.prospects||{});
  // Catch-all servers accept every address, so no check can ever pass there: such holds leave the queue at once.
  for(const p of all)if(p.status==='ready'&&p.contact_quality?.status==='held'&&CATCH_ALL_HOLD.test(p.contact_quality.detail||'')){
@@ -609,11 +662,12 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  // Due follow-ups: the first email went out and the follow-up is due by the time its send window opens.
  const fus=[];if(followups)for(const p of all){
   if(p.status!=='sent'||p.replied_at||p.no_followup||!p.email||(p.qv||1)<QUALIFY_VERSION||suppressed(state,p.email,p.domain))continue;
+  if(ownerHold(state,p)){extra.owner_held++;continue} // a paused site or a publisher the owner skipped gets no credit
   // A follow-up only goes in the same thread: a pitch restored from the Sent folder (no message id) is never followed up.
   const initial=(p.history||[]).find(h=>h.type==='initial'&&h.mode!=='draft');if(!initial?.message_id)continue;
   const w=nextSendWindow(p.domain,new Date(Math.max(nowMs,(Date.parse(initial.at)||nowMs)+followupDays*DAY)));if(w)fus.push({p,w:w.getTime()});
  }
- const fresh=all.filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION&&!suppressed(state,p.email,p.domain)&&!(state.contacted?.[p.domain]&&ageDays(state.contacted[p.domain])<90)&&!emailedWithin(emailed,p.email))
+ const fresh=all.filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION&&!suppressed(state,p.email,p.domain)&&!ownerHold(state,p)&&!contactedWithin(state,p.domain,90)&&!emailedWithin(emailed,p.email))
   .map(p=>({p,w:nextSendWindow(p.domain,t)?.getTime()})).filter(x=>x.w);
  const inH=x=>x.w-nowMs<=horizon; // a proof bought now must not expire before the window
  // Sending capacity per UTC day: cap minus what was already sent (in draft mode: drafted) that day, minus proofs and
@@ -700,6 +754,7 @@ export function sendFailure(e){
 }
 export async function runOutreach({state,assets,sites,writer,mailer,config,deadline=Infinity,log=()=>{}}){
  state.contacted??={};state.suppression??={};
+ syncOwnerSkippedEmails(state); // the skipped publishers' addresses as they are now (screening may have moved one this cycle)
  const stats={followups:0,sent:0,drafted:0,skipped:0,deferred:0,cap:0,verification_held:0};
  if(!['send','draft'].includes(config.mode))return stats;
  if(config.mode==='send')restartRampIfIdle(state);
@@ -729,7 +784,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  // Each site's pitches are signed with that site's sender name (SENDER_NAMES), else SENDER_NAME.
  const senderFor=p=>config.senderNames?.[String(p.site||'').toLowerCase()]||config.senderName;
  const deliver=async(p,pitch,type,{inReplyTo,senderName=config.senderName}={})=>{
-  if(suppressed(state,p.email,p.domain)||(requiresProof&&!usableVerification(p.recipient_proof?.verification,p.email))){const e=Error('Recipient verification no longer valid');e.stage='precheck';throw e}
+  if(suppressed(state,p.email,p.domain)||ownerHold(state,p)||(requiresProof&&!usableVerification(p.recipient_proof?.verification,p.email))){const e=Error('Recipient verification no longer valid');e.stage='precheck';throw e}
   const messageId=newMessageId(config.fromAddress.split('@')[1]),{subject,body}=pitch;
   // List-Unsubscribe marks mail as bulk: off unless the owner turns it on (LIST_UNSUBSCRIBE_HEADER=on). The body's closing
   // sentence (pitch.mjs OPT_OUT) is the opt-out either way.
@@ -774,6 +829,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
   if(p.status!=='sent'||p.replied_at||p.no_followup||(p.qv||1)<QUALIFY_VERSION||suppressed(state,p.email,p.domain))continue;
   const initial=p.history.find(h=>h.type==='initial'&&h.mode!=='draft');if(!initial||ageDays(initial.at)<config.followupDays)continue;
+  if(ownerHold(state,p)){stats.owner_held=(stats.owner_held||0)+1;continue} // paused site, or a publisher the owner skipped (dashboard)
   // A follow-up goes in the same thread. A pitch restored from the Sent folder has no message id to reply to.
   if(!initial.message_id){p.no_followup=true;p.no_followup_reason='Original email not on record, so it cannot be followed up in the same thread';stats.followups_unthreaded=(stats.followups_unthreaded||0)+1;continue}
   if(outOfHours(p)){stats.deferred++;continue}
@@ -796,7 +852,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   let restate=true;
   if(p.exchange?.status==='offered'){const c=bare(p.exchange.partner_site);
    if(!c||!ours.has(c)||c===bare(site.domain)){p.exchange.status='lapsed';p.exchange.lapsed_at=NOW();p.exchange.lapse_reason='partner_gone';stats.exchange_partner_gone=(stats.exchange_partner_gone||0)+1;restate=false}
-   else if(failingSites.has(c))restate=false;
+   else if(failingSites.has(c)||Object.hasOwn(state.paused_sites||{},c))restate=false; // failing now, or paused by the owner
   }
   let pitch=null;try{pitch=await writer.write(p,asset,site,{situation:'followup',senderName,subject,...(restate?{}:{restate:false})})}catch{}
   if(typeof pitch?.body!=='string'||!pitch.body.trim())pitch=followupPitch(p,asset,{senderName,site,subject,restate});
@@ -836,8 +892,9 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  for(const p of ready){
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
   if((perAsset.get(p.asset_url)||0)>=PER_ASSET_DAILY)continue;if(outOfHours(p)){stats.deferred++;continue}
-  const last=state.contacted[p.domain];
-  if(suppressed(state,p.email,p.domain)||(last&&ageDays(last)<90)){p.status='skipped_duplicate';stats.skipped++;continue}
+  if(ownerHold(state,p)){stats.owner_held=(stats.owner_held||0)+1;continue} // before any verification credit
+  // One publisher per 90 days: the domain, its parent or any subdomain of it (blog.example.com and example.com are one).
+  if(suppressed(state,p.email,p.domain)||contactedWithin(state,p.domain,90)){p.status='skipped_duplicate';stats.skipped++;continue}
   const site=siteBy.get(p.site);if(!site){p.status='stale_asset';stats.skipped++;continue}
   if(config.blockedAssets?.has(normUrlKey(p.asset_url))){stats.asset_not_indexable=(stats.asset_not_indexable||0)+1;continue} // wait until the page is fixed
   {const t=emailedWithin(emailed,p.email);if(t){sameAddress(p,t);continue}}

@@ -12,7 +12,8 @@
  *  - A prepared message without a reply after 21 days expires (form_expired) and is never prepared again.
  * Only counts are logged and returned; the message, the form URL and the offer stay in the sealed vault.
  */
-import {fetchPage,hostOf,sameSite,stripTags,normUrl,DAY} from './util.mjs';
+import {fetchPage,hostOf,sameSite,stripTags,normUrl,DAY,contactedFamily} from './util.mjs';
+import {stripComments,blocks,replaceBlocks} from './html-blocks.mjs';
 import {contactForm,QUALIFY_VERSION} from './prospect.mjs';
 import {isSuppressed,jurisdictionHold,normalizeEmail} from './recipient-policy.mjs';
 import {bestPitchAsset,pitchable} from './assets.mjs';
@@ -20,6 +21,7 @@ import {assetStats,linkLikelihood} from './learn.mjs';
 import {assetFacts,isListPage} from './pitch.mjs';
 import * as copy from './pitch.mjs';
 import {publisherFootprint} from './exchange.mjs';
+import {ownerHold} from './owner-actions.mjs';
 
 export const FORM_EXPIRE_DAYS=21,FORM_CHECK_VERSION=1,FORM_WORDS=[60,100];
 const CONTACT_DAYS=90,RECHECK_DAYS=3,MAX_TRIES=3,SCAN_MAX_AGE=25*60e3;
@@ -57,15 +59,15 @@ const SALES_TEXT=/\b(?:request|get) (?:a |your )?(?:free )?(?:quote|estimate|pro
 const pathOf=u=>{try{return new URL(u).pathname}catch{return ''}};
 /** {ok, why}: whether the page still has a form an editor reads, without a do-not-pitch notice anywhere on it. */
 export function formPageVerdict(html,url=''){
-  const raw=String(html||'').slice(0,500000),text=stripTags(raw.replace(/<!--[\s\S]*?-->/g,' ').replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1\s*>/gi,' ')).replace(/[‘’]/g,"'");
+  const raw=String(html||'').slice(0,500000),text=stripTags(replaceBlocks(stripComments(raw),{names:['script','style','noscript','template'],after:'name'})).replace(/[‘’]/g,"'");
   if(NO_SOLICIT.test(text))return {ok:false,why:'no_solicitation_notice'};
   if(NOT_EDITORIAL.test(text))return {ok:false,why:'not_editorial_form'};
   if(SALES_PATH.test(pathOf(url)))return {ok:false,why:'sales_form'};
   let sales=false;
-  for(const m of raw.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form\s*>/gi)){
-    if(!/<textarea\b/i.test(m[2]))continue;
-    const one=m[0].slice(0,9000);
-    if(SALES_FIELD.test(one)||SALES_TEXT.test(stripTags(m[2].slice(0,8000)))){sales=true;continue}
+  for(const b of blocks(raw,{names:['form']})){
+    if(!/<textarea\b/i.test(b.inner))continue;
+    const one=raw.slice(b.start,b.end).slice(0,9000);
+    if(SALES_FIELD.test(one)||SALES_TEXT.test(stripTags(b.inner.slice(0,8000)))){sales=true;continue}
     if(contactForm(one))return {ok:true,why:null}; // discovery's own rule (no comment, search, login or newsletter forms)
   }
   return {ok:false,why:sales?'sales_form':'no_form'};
@@ -216,8 +218,9 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
   for(const p of queue){
     if(budget<=0)break;
     if(Date.now()>deadline){stats.deadline=true;break}
-    const last=Date.parse(state.contacted[p.domain]||'');
+    const last=contactedFamily(state,p.domain).last; // the domain, its parent or a subdomain: one publisher
     if(isSuppressed(state,p.email||'',p.domain)){skip('suppressed');continue}
+    {const why=ownerHold(state,p);if(why){skip(why);continue}} // a paused site, or a publisher the owner skipped (dashboard)
     if(Number.isFinite(last)&&ms-last<CONTACT_DAYS*DAY){skip('contacted_recently');continue}
     if(emailRoute.has(p.domain)){skip('email_route_queued');continue}
     if(!config.allowDach&&jurisdictionHold({domain:p.domain,source:p.contact_form})){skip('jurisdiction_consent_required');continue}

@@ -23,7 +23,7 @@ import {pitchable,pitchableAssets,bestPitchAsset} from './assets.mjs';
 import {gscDemand,dfsDemand} from './demand.mjs';
 import {discoverProspects,requalify,recontact,enrichBrokenLinks,freshQueryCount,noteRejection,QUALIFY_VERSION} from './prospect.mjs';
 import {indexationReport} from './indexation.mjs';
-import {autotune,diagnose,TUNING,dailyEntry,recordDiscovery,paidDiscoveryBreaker,replySignals,inSendWindow,watchdogStatus} from './health.mjs';
+import {autotune,diagnose,TUNING,dailyEntry,recordDiscovery,paidDiscoveryBreaker,replySignals,inSendWindow,watchdogStatus,cycleSources,sourcesWindow} from './health.mjs';
 import {gscClient,monitorIndex,indexReport,searchPerformance} from './searchconsole.mjs';
 import {submitToBing} from './bing.mjs';
 import {PitchWriter,aiProviders} from './pitch.mjs';
@@ -35,6 +35,7 @@ import {requireRebuild,rebuildHold,rebuildFromMailbox,linkRestoredSends,pruneRes
 import {verifyLedger,mxClassStats} from './recipient-policy.mjs';
 import {buildPartnerIndex,pickPartner,failingSites,trackExchanges,exchangeCounts,exchangeSummary} from './exchange.mjs';
 import {NOW,ageDays,normUrl} from './util.mjs';
+import {applyOwnerActions,pausedSites,ownerInputDigest,ownerHold,markRepliesShown,syncOwnerSkippedEmails} from './owner-actions.mjs';
 /** Exchange states whose publisher stays out of the public list of won links (they show in the vault's Exchanges view only). */
 const EXCHANGE_SHOWN=new Set(['offered','accepted','their_link_live','fulfilled']);
 
@@ -264,6 +265,17 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // A new vault knows nobody who was emailed or opted out: sending waits for the mailbox rebuild (stage 'rebuild').
   if(freshVault){requireRebuild(state,freshVault);log('vault: new vault, so outreach and automatic replies are held until contact history and opt-outs are restored from Gmail')}
   const privateWhy=!cfg.dataKey?'LINKFORGE_DATA_KEY not set':'vault could not be opened';
+  // Owner actions from the dashboard (workflow_dispatch input owner_actions), before any stage. Counts only: the input is
+  // public and carries keyed prospect tokens (the vault key maps them back) and our own domains, which are never logged.
+  // `input`: a digest of the input string, so the dashboard can tell that this run applied its dispatch (not a cancelled one).
+  let ownerActions=null;
+  if(String(env.OWNER_ACTIONS||'').trim()){
+    ownerActions={...applyOwnerActions(vaultOk?state:null,env.OWNER_ACTIONS,{sites:SITES,now:()=>new Date(),key:cfg.dataKey}),at:NOW(),input:ownerInputDigest(env.OWNER_ACTIONS)}; // a closed vault rejects them all (vault_closed)
+    log(`owner actions: ${ownerActions.applied} applied${ownerActions.unchanged?` (${ownerActions.unchanged} already in effect)`:''}, ${ownerActions.rejected} rejected${ownerActions.rejected_by?` (${Object.entries(ownerActions.rejected_by).map(([k,n])=>`${k} x${n}`).join(', ')})`:''}`);
+  }
+  if(vaultOk)syncOwnerSkippedEmails(state); // every cycle: a skipped publisher's address is held on any domain
+  const paused=vaultOk?pausedSites(state,{sites:SITES}):null;
+  if(paused?.length)log(`paused from the dashboard: ${paused.join(', ')} (nothing is sent for ${paused.length===1?'this site':'these sites'}; replies and opt-outs are still read)`);
   if(vaultOk){const r=resetLinkGapPaging(state);if(r?.targets_reopened)log(`repair: ${r.targets_reopened} competitor link profiles will be mined again with the stricter source filter`)}
   if(vaultOk){const r=retryUnresolved(state);if(r?.domains_retried)log(`repair: ${r.domains_retried} search results the old URL matcher gave up on will be retried`)}
   if(vaultOk){const fixed=repairSerpOutage(state);if(fixed)log(`repair: ${fixed.queries_reopened} searches burned by the Google redirect-link outage reopened; search volume restored to ${TUNING.start}`)}
@@ -338,7 +350,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const pitchBySite=new Map(SITES.map(s=>[s.domain,pitchableAssets(linkable,s)]));
   const pickAsset=(p,site)=>{const list=pitchBySite.get(site.domain)||[];if(!crawl.length)return undefined; // no crawl this cycle: keep the stored pairing
     if(list.some(a=>a.url===p.asset_url))return undefined;return bestPitchAsset(p,list,site)};
-  const chosen=chooseAssets(linkable,state,{perSite:cfg.assetsPerSite,sites:SITES});
+  // Paid searches are never spent on a site the owner paused from the dashboard (it sends nothing).
+  const chosen=chooseAssets(linkable.filter(a=>!paused?.includes(a.site)),state,{perSite:cfg.assetsPerSite,sites:SITES});
   // Only sites that were actually crawled this cycle: an unreachable site is a crawl problem, not a content problem.
   const crawledSites=new Set(crawl.filter(s=>s.pages.some(p=>p.status===200)).map(s=>s.site));
   noPitchSites=SITES.filter(s=>crawledSites.has(s.domain)&&!(pitchBySite.get(s.domain)||[]).length).map(s=>s.domain);
@@ -353,7 +366,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   await stage('second_look',vaultOk,()=>recontact({state,fetchImpl,deadline:deadline-8*60e3,max:cfg.secondLook,log}),privateWhy,{until:deadline-7*60e3});
   // Runs even with no fresh asset searches: brand-mention searches have their own schedule. Without a usable DataForSEO login
   // (missing, rejected or out of funds) and without Brave, only the paid sources are skipped (canSpend is false): the free
-  // sources (link neighbourhood, pages we cite, resource-page probes) keep the inflow going.
+  // sources (link neighbourhood, pages we cite, resource-page probes, publisher deep-dive) keep the inflow going.
+  // Gate: the open vault only. Each paid source checks its own credentials and balance inside discoverProspects.
   await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,
     neighborPages:cfg.neighborPages,altSearch:brave,crawl,
     pairPool:linkable,maxQueries:cfg.maxQueries??(state.tuning?.max_queries||TUNING.start),serpDepth:cfg.serpDepth,deadline:deadline-7*60e3,log}),
@@ -370,7 +384,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // exchangePartner(p,site) -> offer|null is used by the reply_drafts (a link-back request on a pitch that offered none),
   // forms and outreach stages; null when exchanges are off or the vault is closed.
   const partnerIndex=buildPartnerIndex(crawl.length?crawl:cache,SITES,{failing:failingSites(indexation)});
-  const exchangePartner=vaultOk&&cfg.exchange.mode==='abc'?(p,site)=>pickPartner(p,site,{index:partnerIndex,state,cfg:cfg.exchange,now:new Date()}):null;
+  // Never for a prospect the owner holds (its site paused, or its publisher skipped): no stage offers it an exchange.
+  const exchangePartner=vaultOk&&cfg.exchange.mode==='abc'?(p,site)=>ownerHold(state,p)?null:pickPartner(p,site,{index:partnerIndex,state,cfg:cfg.exchange,now:new Date()}):null;
   // ---- 5. Mail ----
   // The production transport demands verified-mailbox proof for every recipient: without a verifier nothing could go out.
   const noVerifier=typeof mailer?.authorizeRecipient==='function'&&!verifierReady(cfg);
@@ -395,8 +410,11 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     await stage('screen',vaultOk&&!!mailer,()=>screenQueue({state,mailer,deadline:deadline-4*60e3,log}),privateWhy,{until:deadline-3.5*60e3});
     // Screening may have switched addresses or returned retired prospects to the queue: link them to emails sent before the vault was replaced.
     if(vaultOk){const n=linkRestoredSends(state);if(n)log(`rebuild: ${n} more prospects matched to emails sent before the vault was replaced after screening`)}
+    // ...and may have moved a held prospect of a publisher the owner skipped to another of its addresses: that address is held
+    // too, before any answer, form, pitch or verification this cycle (R6E-2).
+    if(vaultOk)syncOwnerSkippedEmails(state);
     const writer=new PitchWriter({...cfg.claude,senderName:cfg.outreach.senderName||'The editorial team',fetchImpl,log});
-    await stage('reply_drafts',vaultOk&&gmailOk&&cfg.outreach.replyMode!=='off'&&typeof mailer?.draft==='function',()=>answerReplies({state,writer,mailer,config:{...cfg.outreach,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode},exchangePartner,assets:ranked,deadline:deadline-4*60e3,log}),!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error:cfg.outreach.replyMode==='off'?'REPLY_MODE=off':'transport cannot save drafts',{until:deadline-3.5*60e3});
+    await stage('reply_drafts',vaultOk&&gmailOk&&cfg.outreach.replyMode!=='off'&&typeof mailer?.draft==='function',()=>answerReplies({state,writer,mailer,config:{...cfg.outreach,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,failingSites:failingSites(indexation)},exchangePartner,assets:ranked,deadline:deadline-4*60e3,log}),!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error:cfg.outreach.replyMode==='off'?'REPLY_MODE=off':'transport cannot save drafts',{until:deadline-3.5*60e3});
     // Contact-form-only publishers: messages for the owner to paste by hand (never submitted), counted as contacted (forms.mjs).
     await stage('forms',vaultOk,()=>import('./forms.mjs').then(m=>m.prepareForms({state,writer,exchangePartner,sites:SITES,assets:ranked,fetchImpl,log,deadline:deadline-3.5*60e3,config:{...cfg.outreach,daily:cfg.forms.daily,exchangeMode:cfg.exchange.mode,pickAsset,blockedAssets,hold:!gmailOk?'gmail_not_connected':cfg.outreach.mode==='off'?'outreach_off':env.OUTREACH_HOLD==='YES'?'outreach_hold':sentUnknown?'sent_check_failed':state.rebuild_required?'mailbox_rebuild_pending':''}})),privateWhy,{until:deadline-3*60e3});
     await stage('outreach',vaultOk&&gmailOk&&cfg.outreach.mode!=='off'&&!noVerifier&&!!cfg.outreach.senderName&&!sentUnknown&&!state.rebuild_required,()=>runOutreach({state,assets:ranked,sites:SITES,writer,mailer,config:{...cfg.outreach,blockedAssets,pickAsset,sentIndex,demand,exchange:cfg.exchange,exchangePartner,failingSites:failingSites(indexation)},deadline:deadline-2*60e3,log}),mailWhy||rebuildHold(state,stages.rebuild)||(sentUnknown?'Sent-folder check failed, so nothing is sent this cycle (prevents duplicate emails)':'SENDER_NAME not set'));
@@ -426,7 +444,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const f=vaultOk?funnel(state):previous.funnel||null;
   const now=new Date(),today=NOW().slice(0,10);
   // A deliberate hold (outreach off, or the OUTREACH_HOLD brake) never counts as a stall.
-  const hold=cfg.outreach.mode==='off'||env.OUTREACH_HOLD==='YES';
+  // So is pausing every site from the dashboard.
+  const hold=cfg.outreach.mode==='off'||env.OUTREACH_HOLD==='YES'||(paused?.length>0&&SITES.every(s=>paused.includes(s.domain)));
   const outreach=vaultOk?outreachStatus(state,{limit:cfg.outreach.dailyLimit,mode:cfg.outreach.mode,qualifyVersion:QUALIFY_VERSION}):previous.outreach||null;
   const sendCap=cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit;
   // Outcome watchdog inputs (vault only, counts only): what discovery found this cycle, and whether paid search still finds anything.
@@ -439,7 +458,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     ...(state.index_status?{google_indexed:Object.values(state.index_status).filter(x=>x.class==='indexed').length,google_not_indexed:Object.values(state.index_status).filter(x=>x.class!=='indexed').length}:{})};
   // One entry per UTC day, overwritten by each cycle. A cycle that cannot open the vault keeps the day's last real entry.
   if(f&&vaultOk)history.push(dailyEntry(prevToday,dayBase,{state,newWithEmail:found?.with_email||0,readySendable:outreach?.sendable_now??null,cap:sendCap,
-    verifierUsed:state.email_verifier_usage?.[today]||0,inWindow:!cfg.dryRun&&cfg.outreach.mode==='send'&&!hold&&inSendWindow(state,now)}));
+    verifierUsed:state.email_verifier_usage?.[today]||0,inWindow:!cfg.dryRun&&cfg.outreach.mode==='send'&&!hold&&inSendWindow(state,now),sources:cycleSources(stages)}));
   else if(prevToday)history.push(prevToday);
   else if(f)history.push(dayBase);
   const prospectsByAsset=new Map();for(const p of Object.values(state.prospects))if(p.status!=='rejected')prospectsByAsset.set(p.asset_url,(prospectsByAsset.get(p.asset_url)||0)+1);
@@ -469,8 +488,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     outreach,
     // The funnel and outreach numbers are republished from an earlier cycle when the vault cannot be opened.
     funnel:f,funnel_stale:!vaultOk,history,learning:vaultOk?learningSummary(state,SITES):previous.learning||null,
+    // pitchable / pitch_url: from every page worth pitching (best_urls below is only the portfolio's top 80).
     sites:crawl.map(s=>({domain:s.site,pages:s.pages.length,discovered:s.discovered,sitemaps:s.sitemaps.length,
-      eligible:ranked.filter(a=>a.site===s.site).length,top:ranked.find(a=>a.site===s.site)?.url||null})),
+      eligible:ranked.filter(a=>a.site===s.site).length,top:ranked.find(a=>a.site===s.site)?.url||null,
+      pitchable:(pitchBySite.get(s.site)||[]).length,pitch_url:(pitchBySite.get(s.site)||[])[0]?.url||null})),
     best_urls:ranked.slice(0,80).map(({terms,...a})=>({...a,prospects:prospectsByAsset.get(a.url)||0,internal_link_suggestions:internalByAsset.get(a.url)||0,promoting:chosen.some(c=>c.url===a.url)})),
     internal_links:internal.slice(0,200),indexation,search_performance:search,
     google_index:vaultOk&&state.index_status?indexReport(state,SITES,ranked):previous.google_index||null,
@@ -483,12 +504,26 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   };
   // Exchanges in public: how many of our sites are partners (a count) and whether new offers are paused; details stay in the vault.
   summary.exchanges=vaultOk?exchangeSummary(state,{cfg:cfg.exchange}):previous.exchanges||null;
+  // Remote control (public, counts and our own domains only): what the latest owner actions did (kept until the next ones, with
+  // their time), and which of our sites are paused.
+  // `recent`: the last 30 dispatches applied (input digest, time, counts), so a dashboard sees whether its own dispatch ran.
+  if(ownerActions||previous.owner_actions){
+    const prev=previous.owner_actions,recent=[...(Array.isArray(prev?.recent)?prev.recent:[]).filter(r=>/^[0-9a-f]{16}$/.test(r?.input||'')&&Date.parse(r.at)),
+      ...(ownerActions?[{input:ownerActions.input,at:ownerActions.at,applied:ownerActions.applied,rejected:ownerActions.rejected}]:[])].slice(-30);
+    summary.owner_actions={...(ownerActions||prev),recent};
+  }
+  summary.paused_sites=paused??(Array.isArray(previous.paused_sites)?previous.paused_sites.filter(d=>SITES.some(s=>s.domain===d)):[]);
+  // Inflow by source over the last 7 days, from the daily history (counts only): which free and paid sources still find
+  // publishers, qualify them and give an address the send rules accept.
+  summary.sources7d=sourcesWindow(history,{now});
   // The vault's size and format are published (numbers only): the sealed file written this cycle, else the one on disk.
+  // Replies read this cycle reach the dashboard with this summary: stamped so a "Mark handled" tapped before then settles none.
+  if(write&&!cfg.dryRun&&vaultOk)markRepliesShown(state,summary.generated_at,{since:new Date(started).toISOString()});
   const sealer=write&&!cfg.dryRun&&vaultOk?vaultSealer(state,cfg.dataKey):null,sealed=sealer?await sealer.seal():null;
   Object.assign(summary.capabilities,{vault_bytes:sealed?sealed.bytes:await stat(P.vault).then(s=>s.size,()=>null),vault_format:vaultFormat(sealed?.box||box),rebuild_required:vaultOk&&!!state.rebuild_required});
   // Self-diagnosis: what Autopilot cannot fix by itself, with the exact fix.
   // History and signals are counts only; the outcome rules (stalls, throughput, inflow) never fire on weekends, holds or dry runs.
-  const signals={now:now.toISOString(),dry_run:cfg.dryRun,hold,brake:env.OUTREACH_HOLD==='YES',mode:cfg.outreach.mode,reply_mode:cfg.outreach.replyMode,saturday:cfg.outreach.saturday,vault:{key:!!cfg.dataKey,open:vaultOk},
+  const signals={now:now.toISOString(),dry_run:cfg.dryRun,hold,paused_all:paused?.length>0&&SITES.every(s=>paused.includes(s.domain)),brake:env.OUTREACH_HOLD==='YES',mode:cfg.outreach.mode,reply_mode:cfg.outreach.replyMode,saturday:cfg.outreach.saturday,vault:{key:!!cfg.dataKey,open:vaultOk},
       ...(vaultOk?{discovery:state.discovery_log||[],paid_discovery:paidDiscovery,...replySignals(state,now),
         ...(state.rebuild_required?{rebuild_days:Math.max(0,Math.floor((now-Date.parse(state.rebuild?.requested_at||state.rebuild_required))/864e5))||0}:{})}:{})};
   summary.attention=diagnose({stages,capabilities:summary.capabilities,outreach:summary.outreach||{},funnel:summary.funnel||{},spend:summary.spend,held:cfg.outreach.mode==='off',noPitchSites,indexation,

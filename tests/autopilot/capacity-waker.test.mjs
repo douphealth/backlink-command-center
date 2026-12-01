@@ -74,7 +74,7 @@ test('"Is a cycle due?": 2-hourly extra cycles on weekdays 07-21 and Saturdays 0
     else rmSync(join(dir,'public/data/autopilot.json'),{force:true});
     writeFileSync(join(dir,'out'),'');
     const r=spawnSync('bash',['-e','-c',script],{cwd:dir,encoding:'utf8',env:{PATH:`${dirname(process.execPath)}:/usr/bin:/bin`,GITHUB_OUTPUT:join(dir,'out'),
-      EVENT:event,DRY_RUN:'0',MIN_HOURS:'5',FAKE_NOW:now,NODE_OPTIONS:`--require ${join(dir,'clock.cjs')}`}});
+      WORKFLOW_STATE:'active',EVENT:event,DRY_RUN:'0',MIN_HOURS:'5',FAKE_NOW:now,NODE_OPTIONS:`--require ${join(dir,'clock.cjs')}`}});
     assert.equal(r.status,0,r.stderr);return readFileSync(join(dir,'out'),'utf8').trim();
   };
   try{

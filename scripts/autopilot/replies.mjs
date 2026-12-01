@@ -24,6 +24,7 @@ import {isSuppressed,usableVerification,normalizeEmail} from './recipient-policy
 import {SITES} from '../../functions/_lib/sites.js';
 import {STALE_DAYS} from './exchange.mjs';
 import {DAY} from './util.mjs';
+import {ownerHold} from './owner-actions.mjs';
 
 const EMAIL=/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
 const iso=ms=>new Date(ms).toISOString();
@@ -223,6 +224,8 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
     :!(state.reply_health?.status==='ok'&&fresh(state.reply_health.checked_at,t()))?'reply_scan_not_current':!fresh(state.sent_reconciled_at,t())?'sent_check_not_current'
     :typeof mailer.send!=='function'||typeof mailer.authorizeRecipient!=='function'?'transport_cannot_verify':null;
   let sendStopped=mode==='send'&&!!sendWhy,draftErrors=0,handled=0,autoSent=0;
+  // Our sites failing right now (config.failingSites, from indexation): never promised as C in an automatic answer.
+  const failing=new Set([...(config.failingSites||[])].map(bareHost));
   for(const p of Object.values(state.prospects||{})){
     if(!p.awaiting_us)continue;
     if(t()>deadline||handled>=maxAnswers)break;
@@ -247,11 +250,13 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
     if(/^exchange/.test(kind)){
       // The offer on record is checked again before it is written into an answer: C is ours and never A.
       offer=p.exchange;if(offerProblem(offer,p,sites)){p.needs_owner=true;done('none','exchange_offer_invalid');stats.owner_needed++;continue}
-    }else if(kind==='reciprocal'&&!p.exchange&&typeof exchangePartner==='function'&&config.exchangeMode!=='off'&&config.exchange?.mode!=='off'){
+    }else if(kind==='reciprocal'&&!p.exchange&&!ownerHold(state,p)&&typeof exchangePartner==='function'&&config.exchangeMode!=='off'&&config.exchange?.mode!=='off'){
       // A link-back request on a pitch that offered no exchange: answered with the 3-way offer when a partner page is free.
-      // An earlier draft's offer is reused while it still holds its page (exchange.mjs exchangeTally); an older one is picked again,
-      // so the page cap is checked afresh.
-      let o=p.exchange_draft&&t()-Date.parse(p.exchange_draft.at)<STALE_DAYS*DAY?offerFields(p.exchange_draft):null;
+      // Never for a paused site or a publisher the owner skipped: they get the questions-only draft, with no offer (E2E4-1).
+      // An earlier draft's offer is reused while it still holds its page (exchange.mjs exchangeTally) and its partner site is not
+      // paused since; otherwise one is picked again, so the page cap and the paused sites are checked afresh (S9).
+      const d=p.exchange_draft,cPaused=!!d&&Object.hasOwn(state.paused_sites||{},bareHost(d.partner_site));
+      let o=d&&!cPaused&&t()-Date.parse(d.at)<STALE_DAYS*DAY?offerFields(d):null;
       if(!o)try{o=await exchangePartner(p,(sites||[]).find(x=>x.domain===p.site)||{domain:p.site||'',topic:''})}catch{o=null}
       if(o&&!offerProblem(o,p,sites)){offer=offerFields(o);kind='exchange_offer'}
     }
@@ -291,13 +296,18 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
       // text (a price, a date, a count) is something the owner should read first.
       const digits=/\d/.test(String(reply.excerpt||'').replace(/https?:\/\/\S+/g,' '));
       // A 3-way confirmation passes the same gates: only the link back we offered ourselves no longer counts as a condition.
-      why=sendStopped?(sendWhy||'sending_stopped'):conditional?'needs_owner':kind==='question'||kind==='exchange_question'||reply.question?'question':!theirId?'no_thread_id'
+      // A paused site, or a publisher the owner skipped on the dashboard, gets a draft only (and no verification credit). So
+      // does an answer whose offer names a partner site C the owner paused, or one failing right now: an automatic email never
+      // commits such a site to a return link (the owner decides in the draft, as for a follow-up that does not restate it).
+      const c=offer?bareHost(offer.partner_site):'';
+      why=sendStopped?(sendWhy||'sending_stopped'):ownerHold(state,p)||(c&&Object.hasOwn(state.paused_sites||{},c)?'partner_paused':c&&failing.has(c)?'partner_failing'
+        :conditional?'needs_owner':kind==='question'||kind==='exchange_question'||reply.question?'question':!theirId?'no_thread_id'
         :to!==normalizeEmail(String(p.email||'').toLowerCase())?'different_address':p.duplicate_sent?'duplicate_guard':!name?'no_sender_name'
         :autoSent>=maxAutoSends?'cycle_limit':(p.history||[]).some(h=>h.type==='answer'&&h.via==='send')?'one_automatic_answer'
         :!['positive','exchange'].includes(kind)||reply.sentiment!=='positive'||reread!=='positive'?'not_positive':digits?'contains_numbers'
         // A 3-way confirmation goes out by itself only for a plain yes, or one that names the site we offered: never for one that
         // says where the link back should come from or attaches a "but", "prefer", "only", "must" or "as long as" (any doubt: a draft).
-        :kind==='exchange'&&!exchangeAutoOk(reply.excerpt,offer)?'exchange_conditions':null;
+        :kind==='exchange'&&!exchangeAutoOk(reply.excerpt,offer)?'exchange_conditions':null);
       if(!why){
         let proof;try{proof=await mailer.authorizeRecipient(p,{state,followup:true,deadline})}catch{proof={ok:false,reason:'verification_error'}}
         if(applyProof(state,p,proof,{followup:true})&&p.email===to&&usableVerification(p.recipient_proof?.verification,p.email)&&!isSuppressed(state,p.email,p.domain)){
