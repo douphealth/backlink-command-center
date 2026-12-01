@@ -179,6 +179,21 @@ const EXCHANGE_OPEN=new Set(['offered','accepted','their_link_live']);
 /** History entries that mean we wrote to the publisher (a reply to any of them is theirs). */
 const OUTBOUND=new Set(['initial','followup','answer','form_prepared']);
 /**
+ * An opt-out speaks for the whole publisher: every host of it we are known to have emailed (each of `domains` itself, a
+ * parent or a subdomain of it, as for every "already contacted" gate: contactedKeys) is suppressed, with the addresses we
+ * wrote to there (`byDomain`: prospects we wrote to, by their exact domain), never our own (`me`). Not a parent we never
+ * emailed (on a hosting platform the parent is not the blogger), and never a sibling subdomain (another publisher).
+ * Used for every opt-out, matched to a prospect or not (R6E-1, R7E-1). Returns the hosts.
+ */
+function suppressFamily(state,domains,{byDomain,me='',reason,at=NOW(),addresses=[]}){
+ state.suppression??={};
+ const hosts=new Set(domains.filter(Boolean).flatMap(d=>contactedKeys(state,d)));
+ const wrote=[...hosts].flatMap(d=>byDomain.get(d)||[]).flatMap(q=>[q.email,...(q.history||[]).filter(h=>OUTBOUND.has(h.type)).map(h=>h.to)]);
+ for(const e of new Set([...addresses,...wrote].map(x=>normalizeEmail(String(x||'').toLowerCase())).filter(x=>x&&x.includes('@')&&x!==me)))state.suppression[e]??={reason,at};
+ for(const d of hosts)state.suppression[d]??={reason,at};
+ return hosts;
+}
+/**
  * An exchange offer from an answer draft (replies.mjs, kind exchange_offer) counts as offered only once the owner has
  * sent that draft: their reply to its id, or its id in the Sent folder. Never when another exchange is on record.
  * Sending it is the owner's answer to the link-back request that draft answered. The draft held its page while it waited
@@ -322,10 +337,9 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
     const family=fromDomain?contactedKeys(state,fromDomain):[];
     const ours=ids.length>0||optOutSubject(m.subject)||!!restored||bySubj.length>0||REPLY_SUBJECT.test(String(m.subject||''))||family.length>0||(me&&String(m.body||'').toLowerCase().includes(me));
     if(ours){
-     stats.unmatched_optouts=(stats.unmatched_optouts||0)+1;const at=NOW(),reason='Opt-out (not matched to a prospect)',hosts=new Set(family);
-     const wrote=[...hosts].flatMap(d=>byDomain.get(d)||[]).flatMap(q=>[q.email,...(q.history||[]).filter(h=>OUTBOUND.has(h.type)).map(h=>h.to)]);
-     for(const e of new Set([from,restored?.to,...wrote].map(x=>normalizeEmail(String(x||'').toLowerCase())).filter(x=>x&&x.includes('@')&&x!==me)))state.suppression[e]??={reason,at};
-     for(const d of new Set([...hosts,publisherDomain(restored?.to||'')].filter(Boolean)))state.suppression[d]??={reason,at};
+     stats.unmatched_optouts=(stats.unmatched_optouts||0)+1;const at=NOW(),reason='Opt-out (not matched to a prospect)',theirs=publisherDomain(restored?.to||'');
+     suppressFamily(state,[fromDomain,theirs],{byDomain,me,reason,at,addresses:[from,restored?.to]});
+     if(theirs)state.suppression[theirs]??={reason,at};
     }
    }
    continue;
@@ -375,7 +389,10 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
    else if(mark==='counter'){ex.countered_at=NOW();stats.exchange_counter=(stats.exchange_counter||0)+1}
    // They want nothing back: an exchange they have not linked for yet is off (a link already live stays owed).
    else if(mark==='declined'&&['offered','accepted'].includes(ex.status)){ex.status='declined';ex.declined_at=NOW();stats.exchange_declined=(stats.exchange_declined||0)+1}
-   if(negative){stats.negative++;applyOptOut(state,p,from)}
+   // An opt-out matched to a prospect (an older one on the sender's own host included) is the publisher's opt-out all the same:
+   // every host of it we emailed is suppressed, as for one matched to no prospect, so the parent or subdomain we pitched last
+   // week gets no follow-up either (R7E-1).
+   if(negative){stats.negative++;applyOptOut(state,p,from);suppressFamily(state,[fromDomain,p.domain],{byDomain,me,reason:'Opt-out'})}
    else{
     if(kind==='positive'||mark==='accepted'){if(kind==='positive')stats.positive++;if(!SETTLED.has(p.status))p.status='positive';if(p.status!=='declined')p.next_link_check=NOW()}
     else if(!SETTLED.has(p.status))p.status='replied';

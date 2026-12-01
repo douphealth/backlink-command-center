@@ -350,7 +350,9 @@ export const DEPLOY_GRACE=5*60e3,LOST_AFTER=60*60e3,MAX_TRIES=3;
  * still on its way: it is kept on this device again (hold 'stopped'), so ▶ Run here takes it along and it goes out by itself
  * once Autopilot is on again (R6C-1). A dispatched one counts only when GitHub had answered it before that status was read
  * (`readAt`, ms): a dispatch answered later is not something that status can speak for. Sending one twice is harmless (each
- * action carries its tap time and the run applies only the newest, owner-actions.mjs).
+ * action carries its tap time and the run applies only the newest, owner-actions.mjs). This is checked before the `ttl` limit,
+ * and bounded by `keep` from the tap instead: a device closed for more than 36 h after the dispatch (a phone shut over a
+ * weekend) still finds the tap kept when it opens again (R7C-1).
  */
 export const KEEP_UNSENT=30*864e5;
 export function prunePending(marks,{prospects=null,paused=null,summary=null,control=null,readAt=NaN,now=Date.now(),ttl=36*36e5,keep=KEEP_UNSENT}={}){
@@ -361,8 +363,11 @@ export function prunePending(marks,{prospects=null,paused=null,summary=null,cont
     // A dispatched mark expires `ttl` after its dispatch, not after the tap: a kept action sent days after the tap is still
     // watched for a lost run like any other dispatch (R5C-2).
     const at=Date.parse(m?.at||''),sentAt=Date.parse(m?.sent_at||'')||at;
-    if(!m?.x||!Number.isFinite(at)||(m.sent?now-sentAt>ttl:now-at>keep)||acknowledged(m,summary)||actionShown(m.x,{byId,paused,since:m.at}))continue;
-    if(stopped&&(m.sent?sentAt<=readAt:m.hold!=='stopped'||m.lost)){out[k]={...m,sent:false,lost:false,hold:'stopped'};continue}
+    if(!m?.x||!Number.isFinite(at)||acknowledged(m,summary)||actionShown(m.x,{byId,paused,since:m.at}))continue;
+    // The stopped check comes before the dispatched limit: a tap whose run a Stop elsewhere cancelled is kept on this device
+    // however long this device was closed (a phone shut over a weekend), up to `keep` from the tap like any kept tap (R7C-1).
+    if(stopped&&(m.sent?sentAt<=readAt:m.hold!=='stopped'||m.lost)){if(now-at<=keep)out[k]={...m,sent:false,lost:false,hold:'stopped'};continue}
+    if(m.sent?now-sentAt>ttl:now-at>keep)continue;
     if(m.sent&&idle&&(published>sentAt||now-sentAt>LOST_AFTER)){out[k]={...m,sent:false,lost:true};continue}
     out[k]=m;
   }
@@ -764,7 +769,9 @@ export function sitesPanel(rows,h,{vaultOpen=false,token=false,s=null,keptAt='st
   const {escapeHTML:e,n,panel,empty}=h,dash=v=>v==null?'<span class="muted" title="Unlock the vault to see this">—</span>':n(v);
   const pathOf=u=>{try{const p=new URL(u).pathname;return p==='/'?'Homepage':decodeURIComponent(p).replace(/\/$/,'').split('/').pop().replaceAll('-',' ')}catch{return u}};
   const row=x=>{const act=x.paused?'resume_site':'pause_site',q=x.queued,held=q&&heldWords(q,keptAt);
-    const ctrl=q?`<span class="st-queued" role="status" title="${held?held.title:q.sent?'Applied by the next run':'Sending it to Autopilot'}">${q.x.a==='pause_site'?'Pause':'Resume'} requested · ${held?held.tag:q.sent?'next run':'sending…'}</span>`
+    // A dispatch that failed (hold 'error') waits for Send now: it never reads "sending…" (R7C-2).
+    const failed=!held&&!q?.sent&&q?.hold==='error';
+    const ctrl=q?`<span class="st-queued" role="status" title="${held?held.title:q.sent?'Applied by the next run':failed?'Not sent to Autopilot yet: Send now on the Today tab':'Sending it to Autopilot'}">${q.x.a==='pause_site'?'Pause':'Resume'} requested · ${held?held.tag:q.sent?'next run':failed?'not sent':'sending…'}</span>`
       :`<button type="button" class="outline-btn st-btn${x.paused?' st-resume':''}" data-ap="do" data-act="${act}" data-site="${e(x.domain)}" aria-label="${x.paused?'Resume':'Pause'} outreach for ${e(x.domain)}">${x.paused?'▶ Resume':'❚❚ Pause'}</button>`;
     return `<tr class="${x.paused?'st-paused':''}"><td data-th="Site"><strong>${e(x.domain)}</strong>${x.paused?' <span class="tag amber">Paused</span>':''}<small>${n(x.eligible)} pages worth promoting${x.critical?` · <b class="st-bad">${n(x.critical)} cannot be indexed</b>`:''}</small></td>
       <td data-th="Ready" class="st-num">${dash(x.ready)}</td><td data-th="Sent" class="st-num">${n(x.sent)}</td><td data-th="Replies" class="st-num">${n(x.replies)}</td><td data-th="Prospects" class="st-num">${dash(x.prospects)}</td>
@@ -1201,12 +1208,19 @@ function settleMarks(list,{digest='',hold=''}={}){
 async function flushOwnerActions(){
   if(sending){clearTimeout(flushTimer);flushTimer=setTimeout(flushOwnerActions,800);return}
   if(!unsentMarks(PENDING.get()).length)return;
-  const list=carryMarks(PENDING.get(),lastSummary);
+  // A prospect action goes as a token keyed with the vault key: without the key on this device (the vault locked), only site
+  // actions are carried, as ▶ Run does, so a Pause never waits on a prospect action still on its way (R7C-2). A prospect action
+  // not sent yet is left visibly waiting for Send now once the vault is unlocked; when nothing this device can send is left,
+  // the page says why and nothing is dispatched.
+  const key=store.get(),all=carryMarks(PENDING.get(),lastSummary),list=key?all:all.filter(m=>m.x.site),left=all.filter(m=>!m.sent&&!list.includes(m));
+  const LOCKED='unlock the vault on this device to send a prospect action';
+  if(!list.some(m=>!m.sent)){ui.err=`Not sent to Autopilot: ${LOCKED}; nothing was sent.`;settleMarks(left,{hold:'error'});return reloadView()}
   sending=true;let res=null,err=null;
-  try{res=await control.ownerActions(list.map(m=>m.x),{key:store.get()})}catch(e){err=e}
+  try{res=await control.ownerActions(list.map(m=>m.x),{key})}catch(e){err=e}
   finally{sending=false}
   settleMarks(list,res?{digest:res.digest}:{hold:err?.stopped?'stopped':'error'});
-  if(res){ui.settleUntil=Date.now()+15*60e3;ui.controlAt=0;announce('Queued: Autopilot applies it in its next run (usually 5–10 minutes).')}
+  if(res&&left.length)settleMarks(left,{hold:'error'});
+  if(res){ui.settleUntil=Date.now()+15*60e3;ui.controlAt=0;announce('Queued: Autopilot applies it in its next run (usually 5–10 minutes).'+(left.length?` Not sent: ${plural(left.length,'prospect action')} (${LOCKED}, then press Send now).`:''))}
   else if(err?.stopped){ui.controlAt=0;announce(err.message)}
   else ui.err='Not sent to Autopilot: '+err.message;
   await reloadView();
