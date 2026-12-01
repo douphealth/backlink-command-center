@@ -1,7 +1,7 @@
 {
  "schema": "linkforge-autopilot/1",
- "generated_at": "2026-12-01T07:10:24.292Z",
- "duration_s": 217,
+ "generated_at": "2026-12-01T09:13:12.254Z",
+ "duration_s": 152,
  "dry_run": false,
  "schedule": "Hourly check starts a cycle when the last one is 5+ hours old (about 4 a day); sends only in recipients' business hours",
  "capabilities": {
@@ -31,12 +31,12 @@
    "key": true,
    "enabled": true,
    "daily_limit": 25,
-   "used_today": 21,
+   "used_today": 25,
    "balance": {
     "provider": "verifalia",
-    "free_credits": 4,
-    "reset_in": "16:50:28",
-    "checked_at": "2026-12-01T07:09:31.579Z"
+    "free_credits": 0,
+    "reset_in": "14:47:27",
+    "checked_at": "2026-12-01T09:12:32.295Z"
    },
    "catch_all_domains_skipped": 87,
    "hunter_daily_limit": 0,
@@ -164,18 +164,18 @@
     },
     {
      "date": "2026-12-01",
-     "checks": 21,
-     "credits": 21,
-     "valid": 3,
+     "checks": 25,
+     "credits": 25,
+     "valid": 4,
      "invalid": 0,
      "catch_all": 5,
-     "unknown": 13,
+     "unknown": 16,
      "hunter_checks": 0,
      "screen_only": 0,
      "emails_sent": 1
     }
    ],
-   "credits_per_email": 1.9,
+   "credits_per_email": 2,
    "by_mx_class": {
     "google": {
      "n": 58,
@@ -183,8 +183,8 @@
      "catch_all": 14
     },
     "other": {
-     "n": 26,
-     "valid": 3,
+     "n": 30,
+     "valid": 4,
      "catch_all": 0
     },
     "microsoft": {
@@ -220,7 +220,7 @@
    }
   },
   "asset_baselines": 3,
-  "vault_bytes": 1892010,
+  "vault_bytes": 1921758,
   "vault_format": "v2-gzip",
   "rebuild_required": false
  },
@@ -331,7 +331,7 @@
   },
   "crawl": {
    "ok": true,
-   "ms": 13599,
+   "ms": 8438,
    "result": {
     "sites": 21,
     "pages": 2809
@@ -339,7 +339,7 @@
   },
   "demand": {
    "ok": true,
-   "ms": 1,
+   "ms": 2,
    "result": {
     "gsc_pages": 0,
     "dataforseo_pages": 159
@@ -357,13 +357,13 @@
    "ok": true,
    "result": {
     "ranked": 555,
-    "internal_suggestions": 668,
+    "internal_suggestions": 667,
     "pitchable": 95
    }
   },
   "requalify": {
    "ok": true,
-   "ms": 1,
+   "ms": 2,
    "result": {
     "checked": 0,
     "rejected": 0,
@@ -373,35 +373,35 @@
   },
   "second_look": {
    "ok": true,
-   "ms": 9985,
+   "ms": 2929,
    "result": {
-    "checked": 8,
+    "checked": 4,
     "found": 0,
-    "unreachable": 1,
+    "unreachable": 0,
     "waiting": 0
    }
   },
   "prospects": {
    "ok": true,
-   "ms": 43992,
+   "ms": 54708,
    "result": {
     "queries": 0,
     "mention_queries": 0,
     "serp_results": 0,
-    "candidates": 72,
-    "qualified": 11,
+    "candidates": 53,
+    "qualified": 10,
     "mentions": 0,
     "already_linked": 0,
-    "rejected": 61,
+    "rejected": 43,
     "with_email": 1,
-    "held_address": 6,
-    "contact_form": 0,
+    "held_address": 3,
+    "contact_form": 1,
     "broken_links": 0,
     "rejections_expired": 0,
     "sources": {
      "neighbour": {
-      "candidates": 22,
-      "qualified": 2,
+      "candidates": 3,
+      "qualified": 0,
       "with_email": 0
      },
      "cited": {
@@ -410,36 +410,36 @@
       "with_email": 0
      },
      "deepdive": {
-      "publishers": 11,
-      "sitemaps": 28,
-      "pages_checked": 17,
-      "candidates": 10,
-      "qualified": 3,
+      "publishers": 12,
+      "sitemaps": 27,
+      "pages_checked": 14,
+      "candidates": 8,
+      "qualified": 1,
       "with_email": 0,
-      "queued": 1,
       "robots_unreachable": 0,
       "robots_skipped": 0,
       "moved": 0,
-      "urls": 6223,
-      "fetches": 59
+      "urls": 5006,
+      "fetches": 58,
+      "starved": 2,
+      "sitemaps_unreachable": 1
      },
      "hn": {
       "queries": 8,
-      "hits": 272,
+      "hits": 325,
       "errors": 0,
       "timeouts": 0,
-      "candidates": 42,
-      "qualified": 6,
+      "candidates": 63,
+      "qualified": 9,
       "with_email": 1,
       "filtered": {
-       "no_url": 59,
-       "platform_or_giant": 90,
-       "hn_post": 51,
-       "homepage": 17,
-       "duplicate": 7,
-       "not_a_page": 2
+       "platform_or_giant": 127,
+       "hn_post": 50,
+       "no_url": 55,
+       "duplicate": 19,
+       "homepage": 7
       },
-      "queued": 2
+      "queued": 23
      },
      "search": {
       "candidates": 0,
@@ -452,24 +452,22 @@
       "with_email": 0
      }
     },
-    "from_queue": 0,
+    "from_queue": 2,
     "linkgap_calls": 0,
     "linkgap_candidates": 0,
     "cited_candidates": 0,
     "filtered": {
-     "already_evaluated": 57,
+     "already_evaluated": 50,
      "competitor": 2,
      "forum_or_ugc": 2,
-     "zero_relevance": 27,
-     "duplicate_this_run": 4,
-     "gov_or_edu": 6,
-     "platform_or_giant": 3
+     "zero_relevance": 19,
+     "duplicate_this_run": 38,
+     "gov_or_edu": 4
     },
     "neighbor_pages": 11,
-    "neighbor_candidates": 22,
-    "resource_pages_found": 1,
-    "bylines": 2,
-    "deferred": 2
+    "neighbor_candidates": 3,
+    "bylines": 1,
+    "deferred": 23
    }
   },
   "bing_submit": {
@@ -478,7 +476,7 @@
   },
   "broken_links": {
    "ok": true,
-   "ms": 4,
+   "ms": 3,
    "result": {
     "checked": 0,
     "found": 0
@@ -486,20 +484,19 @@
   },
   "replies": {
    "ok": true,
-   "ms": 29745,
+   "ms": 1594,
    "result": {
-    "scanned": 9,
+    "scanned": 3,
     "replies": 0,
     "positive": 0,
     "negative": 0,
     "bounces": 0,
-    "delays": 0,
-    "unmatched_optouts": 1
+    "delays": 0
    }
   },
   "sent_check": {
    "ok": true,
-   "ms": 19597,
+   "ms": 1057,
    "result": {
     "restored": 0,
     "duplicates": 0
@@ -507,7 +504,7 @@
   },
   "screen": {
    "ok": true,
-   "ms": 2670,
+   "ms": 27951,
    "result": {
     "screened": 1,
     "kept": 1,
@@ -520,7 +517,7 @@
   },
   "reply_drafts": {
    "ok": true,
-   "ms": 4,
+   "ms": 6,
    "result": {
     "drafted": 0,
     "sent": 0,
@@ -530,7 +527,7 @@
   },
   "forms": {
    "ok": true,
-   "ms": 2,
+   "ms": 3,
    "result": {
     "prepared": 0,
     "expired": 0,
@@ -540,33 +537,30 @@
   },
   "outreach": {
    "ok": true,
-   "ms": 24001,
+   "ms": 66,
    "result": {
-    "followups": 1,
+    "followups": 0,
     "sent": 0,
     "drafted": 0,
     "skipped": 0,
-    "deferred": 49,
+    "deferred": 48,
     "cap": 12,
     "verification_held": 0,
-    "attempted": 1,
     "cooling": 1
    },
    "writer": {
     "claude": 0,
-    "free_ai": 1,
-    "template_fallbacks": 0,
-    "ai_provider": "cloudflare",
-    "ai_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    "free_ai": 0,
+    "template_fallbacks": 0
    }
   },
   "preverify": {
    "ok": true,
-   "ms": 53392,
+   "ms": 40426,
    "result": {
     "checked": 10,
-    "verified": 0,
-    "held": 10
+    "verified": 1,
+    "held": 9
    }
   },
   "link_checks": {
@@ -581,7 +575,7 @@
   },
   "exchanges": {
    "ok": true,
-   "ms": 2,
+   "ms": 3,
    "result": {
     "their_link_live": 0,
     "fulfilled": 0,
@@ -598,7 +592,7 @@
   "pages_crawled": 2809,
   "urls_discovered": 8832,
   "promotable": 555,
-  "internal_suggestions": 668,
+  "internal_suggestions": 667,
   "promoting_now": 45
  },
  "spend": {
@@ -616,27 +610,28 @@
  },
  "outreach": {
   "mode": "send",
-  "ready": 43,
-  "verified_ready": 3,
+  "ready": 44,
+  "verified_ready": 4,
   "pending_verification": 40,
   "holds": {
-   "mailbox_unknown": 1,
-   "mailbox_unknown_server": 4,
+   "mailbox_unknown": 2,
+   "mailbox_recently_inconclusive": 5,
+   "mailbox_unknown_server": 2,
    "publisher_pages_unreachable": 1,
-   "mailbox_recently_inconclusive": 4
+   "no_email_published": 1
   },
   "form_queue": {
    "ready": 20,
    "prepared_today": 5,
    "expired": 0
   },
-  "sendable_now": 24,
-  "retry_later": 19,
+  "sendable_now": 19,
+  "retry_later": 25,
   "held_permanent": 0,
   "held_owner": 0,
-  "to_verify": 21,
+  "to_verify": 15,
   "retired_by_reason": {
-   "only_non_editorial_inbox_published": 127,
+   "only_non_editorial_inbox_published": 130,
    "catch_all_domain": 43,
    "no_email_published": 99,
    "mailbox_accept_all": 34,
@@ -813,23 +808,23 @@
      0.014,
      0.333
     ],
-    "exposure_days": 0
+    "exposure_days": 1
    }
   },
   "sent_today": 1,
   "drafted_today": 0,
   "cap_today": 12,
-  "next_send_at": "2026-12-01T07:10:24.281Z",
+  "next_send_at": "2026-12-01T09:13:12.241Z",
   "sending_now": false,
   "reply_health": "ok"
  },
  "funnel": {
-  "prospects_evaluated": 7550,
-  "qualified": 1050,
-  "ready": 43,
+  "prospects_evaluated": 7595,
+  "qualified": 1060,
+  "ready": 44,
   "broken_link_ready": 3,
-  "contact_form_only": 161,
-  "no_contact": 389,
+  "contact_form_only": 162,
+  "no_contact": 394,
   "contacted": 119,
   "replied": 7,
   "positive": 1,
@@ -1547,12 +1542,12 @@
   },
   {
    "date": "2026-12-01",
-   "prospects_evaluated": 7550,
-   "qualified": 1050,
-   "ready": 43,
+   "prospects_evaluated": 7595,
+   "qualified": 1060,
+   "ready": 44,
    "broken_link_ready": 3,
-   "contact_form_only": 161,
-   "no_contact": 389,
+   "contact_form_only": 162,
+   "no_contact": 394,
    "contacted": 119,
    "replied": 7,
    "positive": 1,
@@ -1571,15 +1566,15 @@
    "first_pitches": 0,
    "followups": 1,
    "sent": 1,
-   "verifier_used": 21,
-   "new_with_email": 6,
-   "ready_sendable": 24,
-   "cycles": 4,
-   "in_window_cycles": 3,
+   "verifier_used": 25,
+   "new_with_email": 7,
+   "ready_sendable": 19,
+   "cycles": 5,
+   "in_window_cycles": 4,
    "cap": 12,
    "sources": {
     "neighbour": {
-     "candidates": 52,
+     "candidates": 55,
      "qualified": 3,
      "with_email": 0
     },
@@ -1589,14 +1584,14 @@
      "with_email": 0
     },
     "deepdive": {
-     "candidates": 41,
-     "qualified": 9,
+     "candidates": 49,
+     "qualified": 10,
      "with_email": 1
     },
     "hn": {
-     "candidates": 110,
-     "qualified": 25,
-     "with_email": 5
+     "candidates": 173,
+     "qualified": 34,
+     "with_email": 6
     },
     "search": {
      "candidates": 0,
@@ -1609,7 +1604,7 @@
      "with_email": 0
     },
     "second_look": {
-     "candidates": 13,
+     "candidates": 17,
      "qualified": 0,
      "with_email": 0
     }
@@ -1758,7 +1753,7 @@
    },
    {
     "footprint": "neighbor",
-    "queries": 493,
+    "queries": 504,
     "ready": 10,
     "rate": 0.022
    }
@@ -2971,7 +2966,7 @@
     "Cites 9 authoritative sources"
    ],
    "pitchable": true,
-   "prospects": 9,
+   "prospects": 10,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -3354,7 +3349,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 7,
+   "prospects": 9,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -3378,7 +3373,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 5,
+   "prospects": 8,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -3427,7 +3422,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 0,
+   "prospects": 2,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -3476,7 +3471,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 0,
+   "prospects": 1,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -3503,7 +3498,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 1,
+   "prospects": 2,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -4362,7 +4357,7 @@
     "striking": 0,
     "top3": 0
    },
-   "internal_inlinks": 28,
+   "internal_inlinks": 27,
    "words": 11,
    "interactive": true,
    "modified": null,
@@ -6600,7 +6595,7 @@
    "to_title": "How to Get Rid of Mice in the Attic and Insulation",
    "anchor": "rid mice",
    "relevance": 4,
-   "from_strength": 34
+   "from_strength": 0
   },
   {
    "site": "micegoneguide.com",
@@ -7853,8 +7848,8 @@
  "google_index": null,
  "bing": null,
  "tuning": {
-  "max_queries": 16,
-  "updated_at": "2026-12-01T07:08:14.726Z"
+  "max_queries": 12,
+  "updated_at": "2026-12-01T09:12:00.943Z"
  },
  "wins": [
   {
@@ -7925,51 +7920,50 @@
   }
  ],
  "log": [
-  "07:07:05 connection dataforseo: connected",
-  "07:07:05 connection gmail: connected",
-  "07:07:07 crawl gearuptofit.com: 300/525 urls, fetched 0, 304 0, reused 300",
-  "07:07:09 crawl gearuptogrow.com: 103/103 urls, fetched 0, 304 0, reused 103",
-  "07:07:10 crawl affiliatemarketingforsuccess.com: 113/113 urls, fetched 0, 304 0, reused 113",
-  "07:07:11 crawl plantastichaven.com: 155/155 urls, fetched 1, 304 0, reused 154",
-  "07:07:12 crawl mysticaldigits.com: 300/468 urls, fetched 0, 304 0, reused 300",
-  "07:07:12 crawl frenchyfab.com: 153/153 urls, fetched 0, 304 0, reused 153",
-  "07:07:12 crawl openclaw-skillshub.com: 97/97 urls, fetched 0, 304 0, reused 97",
-  "07:07:13 crawl imagealchemy.app: 28/28 urls, fetched 0, 304 0, reused 28",
-  "07:07:14 crawl micegoneguide.com: 41/41 urls, fetched 0, 304 0, reused 41",
-  "07:07:14 crawl signalroom.store: 142/142 urls, fetched 0, 304 0, reused 142",
-  "07:07:14 crawl tenderatlas.shop: 300/5469 urls, fetched 0, 304 0, reused 300",
-  "07:07:15 crawl stainsolver.shop: 67/67 urls, fetched 0, 304 0, reused 67",
-  "07:07:15 crawl checkthetag.shop: 125/125 urls, fetched 0, 304 0, reused 125",
-  "07:07:15 crawl borderwise.online: 300/574 urls, fetched 0, 304 0, reused 300",
-  "07:07:15 crawl solarpayback.shop: 44/44 urls, fetched 0, 304 0, reused 44",
-  "07:07:15 crawl stopthat.shop: 84/84 urls, fetched 0, 304 0, reused 84",
-  "07:07:16 crawl buyonce.site: 27/27 urls, fetched 0, 304 0, reused 27",
-  "07:07:16 crawl cabinvolt.shop: 48/48 urls, fetched 0, 304 0, reused 48",
-  "07:07:16 crawl fixorrefund.shop: 11/11 urls, fetched 0, 304 0, reused 11",
-  "07:07:17 crawl bordercover.shop: 71/71 urls, fetched 0, 304 0, reused 71",
-  "07:07:19 crawl efficientgptprompts.com: 300/487 urls, fetched 0, 304 0, reused 300",
-  "07:07:19 - index_monitor: skipped (Search Console not connected (GSC_SERVICE_ACCOUNT_JSON))",
-  "07:07:19 - search_performance: skipped (Search Console not connected)",
-  "07:07:20 pitch policy: 95 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
-  "07:07:20 indexation: 1 sitemap URLs cannot be indexed, 1 need a look, 123 are thin (125 in all)",
-  "07:07:30 second look: 8 qualified pages without an address re-checked, 0 now have one (1 unreachable, 0 waiting for a later cycle)",
-  "07:07:35 link neighbourhood (free): 11 qualified pages mined, 22 recommended sites to evaluate",
-  "07:08:14 publisher deep-dive (free): 11 publishers already evaluated, 28 sitemaps read, 6223 URLs scored, 10 pages to evaluate; 17 pages checked, 3 qualified, 0 with a usable email",
-  "07:08:14 hacker news (free): 8 searches, 272 stories, 42 candidates, 6 qualified, 1 with a usable email",
-  "07:08:14 prospects: 0 from the saved queue, 2 saved for next run; 0 competitor link-gap pulls (0 candidates); 0 from our own citations; 22 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 72 candidates, 11 qualified (0 unlinked mentions), 1 with a usable email, 6 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
-  "07:08:14 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
-  "07:08:14 self-tuning: next cycle runs up to 16 searches",
-  "07:08:14 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
-  "07:08:44 replies: 9 scanned, 0 replies, 0 failures, 0 delays; ok; 1 opt-outs not matched to a prospect (sender suppressed)",
-  "07:09:04 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
-  "07:09:06 queue screening (free, nothing sent): 1 checked, 1 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
-  "07:09:06 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
-  "07:09:06 forms: 0 contact-form messages prepared for you to paste (never submitted automatically)",
-  "07:09:30 outreach: 0 sent, 1 follow-ups, 0 drafts, 0 held for verification",
-  "07:09:30 pitch writer: 1 written by AI (cloudflare: @cf/meta/llama-3.3-70b-instruct-fp8-fast), 0 from the template",
-  "07:10:24 pre-verify (nothing sent): 10 top inboxes checked, 0 verified, 10 held",
-  "07:10:24 link checks: 0 pages, 0 new links won, 0 lost",
-  "07:10:24 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined"
+  "09:10:53 connection dataforseo: connected",
+  "09:10:53 connection gmail: connected",
+  "09:10:54 crawl gearuptofit.com: 300/525 urls, fetched 0, 304 0, reused 300",
+  "09:10:54 crawl plantastichaven.com: 155/155 urls, fetched 1, 304 0, reused 154",
+  "09:10:56 crawl gearuptogrow.com: 103/103 urls, fetched 0, 304 0, reused 103",
+  "09:10:57 crawl micegoneguide.com: 41/41 urls, fetched 0, 304 0, reused 41",
+  "09:10:57 crawl affiliatemarketingforsuccess.com: 113/113 urls, fetched 0, 304 0, reused 113",
+  "09:10:57 crawl frenchyfab.com: 153/153 urls, fetched 0, 304 0, reused 153",
+  "09:10:58 crawl openclaw-skillshub.com: 97/97 urls, fetched 0, 304 0, reused 97",
+  "09:10:58 crawl tenderatlas.shop: 300/5469 urls, fetched 0, 304 0, reused 300",
+  "09:10:58 crawl imagealchemy.app: 28/28 urls, fetched 0, 304 0, reused 28",
+  "09:10:58 crawl mysticaldigits.com: 300/468 urls, fetched 2, 304 1, reused 297",
+  "09:10:59 crawl stainsolver.shop: 67/67 urls, fetched 0, 304 0, reused 67",
+  "09:10:59 crawl signalroom.store: 142/142 urls, fetched 0, 304 0, reused 142",
+  "09:10:59 crawl borderwise.online: 300/574 urls, fetched 0, 304 0, reused 300",
+  "09:10:59 crawl solarpayback.shop: 44/44 urls, fetched 0, 304 0, reused 44",
+  "09:10:59 crawl checkthetag.shop: 125/125 urls, fetched 0, 304 0, reused 125",
+  "09:10:59 crawl stopthat.shop: 84/84 urls, fetched 0, 304 0, reused 84",
+  "09:10:59 crawl buyonce.site: 27/27 urls, fetched 0, 304 0, reused 27",
+  "09:11:00 crawl cabinvolt.shop: 48/48 urls, fetched 0, 304 0, reused 48",
+  "09:11:00 crawl bordercover.shop: 71/71 urls, fetched 0, 304 0, reused 71",
+  "09:11:00 crawl fixorrefund.shop: 11/11 urls, fetched 0, 304 0, reused 11",
+  "09:11:01 crawl efficientgptprompts.com: 300/487 urls, fetched 1, 304 0, reused 299",
+  "09:11:01 - index_monitor: skipped (Search Console not connected (GSC_SERVICE_ACCOUNT_JSON))",
+  "09:11:01 - search_performance: skipped (Search Console not connected)",
+  "09:11:03 pitch policy: 95 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
+  "09:11:03 indexation: 1 sitemap URLs cannot be indexed, 1 need a look, 123 are thin (125 in all)",
+  "09:11:06 second look: 4 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
+  "09:11:09 link neighbourhood (free): 11 qualified pages mined, 3 recommended sites to evaluate",
+  "09:12:00 publisher deep-dive (free): 12 publishers already evaluated, 27 sitemaps read, 5006 URLs scored, 8 pages to evaluate; 14 pages checked, 1 qualified, 0 with a usable email",
+  "09:12:00 hacker news (free): 8 searches, 325 stories, 63 candidates, 9 qualified, 1 with a usable email",
+  "09:12:00 prospects: 2 from the saved queue, 23 saved for next run; 0 competitor link-gap pulls (0 candidates); 0 from our own citations; 3 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 53 candidates, 10 qualified (0 unlinked mentions), 1 with a usable email, 3 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
+  "09:12:00 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
+  "09:12:00 self-tuning: next cycle runs up to 12 searches",
+  "09:12:00 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
+  "09:12:02 replies: 3 scanned, 0 replies, 0 failures, 0 delays; ok",
+  "09:12:03 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
+  "09:12:31 queue screening (free, nothing sent): 1 checked, 1 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
+  "09:12:31 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
+  "09:12:31 forms: 0 contact-form messages prepared for you to paste (never submitted automatically)",
+  "09:12:31 outreach: 0 sent, 0 follow-ups, 0 drafts, 0 held for verification",
+  "09:13:12 pre-verify (nothing sent): 10 top inboxes checked, 1 verified, 9 held",
+  "09:13:12 link checks: 0 pages, 0 new links won, 0 lost",
+  "09:13:12 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined"
  ],
  "exchanges": {
   "by_partner_site_count": 9,
@@ -7978,7 +7972,7 @@
  "paused_sites": [],
  "sources7d": {
   "neighbour": {
-   "candidates": 52,
+   "candidates": 55,
    "qualified": 3,
    "with_email": 0
   },
@@ -7988,14 +7982,14 @@
    "with_email": 0
   },
   "deepdive": {
-   "candidates": 41,
-   "qualified": 9,
+   "candidates": 49,
+   "qualified": 10,
    "with_email": 1
   },
   "hn": {
-   "candidates": 110,
-   "qualified": 25,
-   "with_email": 5
+   "candidates": 173,
+   "qualified": 34,
+   "with_email": 6
   },
   "search": {
    "candidates": 0,
@@ -8008,7 +8002,7 @@
    "with_email": 0
   },
   "second_look": {
-   "candidates": 13,
+   "candidates": 17,
    "qualified": 0,
    "with_email": 0
   }
@@ -8017,7 +8011,7 @@
   {
    "level": "action",
    "code": "owner_decision_pending",
-   "message": "2 publisher replies are waiting for your decision; the oldest has waited 2 days. Autopilot never answers these or agrees to terms by itself.",
+   "message": "2 publisher replies are waiting for your decision; the oldest has waited 3 days. Autopilot never answers these or agrees to terms by itself.",
    "fix": "Read the thread in Gmail, or in the dashboard's Prospects tab (unlock the vault; \"Needs your answer\" rows sort first, with what each one asks for), and answer it yourself in the same thread. A fee needs your explicit approval; a link swap or guest post is your call."
   },
   {
@@ -8029,7 +8023,7 @@
   {
    "level": "warn",
    "code": "prospect_inflow_low",
-   "message": "Only 21 queued inboxes are left to verify, under 2 days of verification credits (25 a day).",
+   "message": "Only 15 queued inboxes are left to verify, under 2 days of verification credits (25 a day).",
    "fix": "Free sources (the link neighbourhood and second-look checks) keep running by themselves. More inflow needs your decision on funding discovery: a DataForSEO top-up within the existing caps, or a Brave Search key."
   },
   {
@@ -8047,7 +8041,7 @@
   {
    "level": "info",
    "code": "holds",
-   "message": "10 queued inboxes are held; most often (4) because mailbox unknown server.",
+   "message": "11 queued inboxes are held; most often (5) because mailbox recently inconclusive.",
    "fix": "Handled automatically; held inboxes are re-checked after 3 days."
   },
   {
@@ -8060,6 +8054,6 @@
  "watchdog": {
   "quiet": false,
   "vault_open": true,
-  "send_attempted": true
+  "send_attempted": false
  }
 }
