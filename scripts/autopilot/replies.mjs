@@ -403,6 +403,9 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
     if(wrote!=='template')stats.ai=(stats.ai||0)+1;
     if(kind==='exchange')stats.exchange_confirmations=(stats.exchange_confirmations||0)+1;
   }
-  log(`reply answers: ${stats.drafted} saved to Gmail Drafts for you, ${stats.sent} sent automatically, ${stats.owner_needed} need your decision, ${stats.skipped} skipped${stats.ai?`; ${stats.ai} written by AI`:''}${stats.exchange_confirmations?`; ${stats.exchange_confirmations} confirm a 3-way exchange`:''}${stats.uncertain?`; ${stats.uncertain} automatic answer with unknown delivery (not retried)`:''}${mode==='send'&&sendWhy?` (automatic sending off this cycle: ${sendWhy.replaceAll('_',' ')})`:''}`);
+  const fee=(stats.paid_countered||0)+(stats.paid_counter_drafts||0);
+  log(`reply answers: ${stats.drafted} saved to Gmail Drafts for you, ${stats.sent} sent automatically, ${stats.owner_needed} need your decision, ${stats.skipped} skipped`+
+    `${fee?`; ${fee} fee requests answered with the no-fee 3-way offer (${stats.paid_countered||0} sent, ${stats.paid_counter_drafts||0} drafted)`:''}`+
+    `${stats.paid_no_partner?`; ${stats.paid_no_partner} fee requests with no related page to offer (left to you)`:''}${stats.waiting_for_credits?`; ${stats.waiting_for_credits} waiting for tomorrow's verification credits`:''}${stats.ai?`; ${stats.ai} written by AI`:''}${stats.exchange_confirmations?`; ${stats.exchange_confirmations} confirm a 3-way exchange`:''}${stats.uncertain?`; ${stats.uncertain} automatic answer with unknown delivery (not retried)`:''}${mode==='send'&&sendWhy?` (automatic sending off this cycle: ${sendWhy.replaceAll('_',' ')})`:''}`);
   return stats;
 }
