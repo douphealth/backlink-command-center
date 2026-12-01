@@ -33,13 +33,13 @@ function mockGitHub(){
     const json=(b,s=200)=>new Response(JSON.stringify(b),{status:s,headers:{'content-type':'application/json'}});
     if(init.headers?.Authorization!=='Bearer tok'&&method!=='GET')return json({message:'Bad credentials'},401);
     if(path==='/user')return init.headers?.Authorization==='Bearer tok'?json({login:'douphealth'}):json({message:'Bad credentials'},401);
-    if(state.publicOnly&&/\/actions\/(secrets|variables)|\/enable$/.test(path))return json({message:'Resource not accessible by personal access token'},403);
+    if(state.publicOnly&&/\/actions\/(secrets|variables)|\/enable$|\/cancel$/.test(path))return json({message:'Resource not accessible by personal access token'},403);
     if(path.endsWith('/workflows/autopilot.yml'))return json({state:state.wf});
     if(path.endsWith('/workflows/autopilot.yml/runs'))return json({workflow_runs:new URL(url).searchParams.get('status')==='queued'?[]:state.runs});
     if(path.endsWith('/disable')){state.wf='disabled_manually';return new Response(null,{status:204})}
     if(path.endsWith('/enable')){state.wf='active';return new Response(null,{status:204})}
     if(path.endsWith('/dispatches'))return new Response(null,{status:204});
-    if(path.endsWith('/cancel'))return json({},202);
+    if(path.endsWith('/cancel'))return state.runs.find(r=>path.endsWith(`/runs/${r.id}/cancel`))?.status==='completed'?json({message:'Cannot cancel a workflow run that is completed.'},409):json({},202);
     if(path.endsWith('/secrets/public-key'))return json({key_id:'k1',key:toB64(sodiumKp.publicKey)});
     if(path.includes('/secrets/')&&method==='PUT'){state.secrets[path.split('/').pop()]=JSON.parse(init.body);return new Response(null,{status:201})}
     if(path.endsWith('/secrets'))return json({secrets:Object.keys(state.secrets).map(name=>({name}))});
@@ -86,8 +86,10 @@ test('a bad token produces a clear message; the token link asks only for Actions
   assert.ok(!u.searchParams.has('variables')&&!u.searchParams.has('actions_variables'));
 });
 
+// A run that finished long ago: the Actions-write probe cancels it, which GitHub refuses with 409 (DASH-2).
+const finished={id:5,status:'completed',conclusion:'success',html_url:'u',run_started_at:'2026-10-23T01:00:00Z',updated_at:'2026-10-23T01:04:00Z'};
 test('diagnose names the missing permission; Actions + Secrets alone is enough',async()=>{
-  const gh=mockGitHub();control.token.set('tok');
+  const gh=mockGitHub();control.token.set('tok');gh.state.runs.push(finished);
   gh.state.publicOnly=true;
   let d=await control.diagnose({probeActions:true});
   assert.equal(d.valid,true);assert.equal(d.login,'douphealth');
@@ -117,11 +119,14 @@ test('a dropped connection gives a clear message instead of "Failed to fetch"',a
   control.token.set('');
 });
 
-test('routine token checks never re-enable the workflow (only an explicit re-check probes)',async()=>{
-  const gh=mockGitHub();control.token.set('tok');
-  await control.diagnose({probeActions:true});
-  const before=gh.calls.filter(c=>c.endsWith('/enable')).length;
+test('token checks never write to the workflow: the explicit re-check cancels a long-finished run (409), routine checks only read',async()=>{
+  const gh=mockGitHub();control.token.set('tok');gh.state.runs.push(finished);
+  const p=await control.diagnose({probeActions:true});
+  assert.equal(p.actions,true);
+  assert.deepEqual(gh.calls.filter(c=>!c.startsWith('GET ')),['POST /repos/douphealth/backlink-command-center/actions/runs/5/cancel'],'never PUT /enable');
+  assert.equal(gh.state.wf,'active');
+  gh.calls.length=0;
   const d=await control.diagnose();
-  assert.equal(gh.calls.filter(c=>c.endsWith('/enable')).length,before,'no PUT /enable on routine checks');
+  assert.ok(gh.calls.every(c=>c.startsWith('GET ')),'routine checks only read');
   assert.equal(d.actions,true,'remembered result reused');
 });

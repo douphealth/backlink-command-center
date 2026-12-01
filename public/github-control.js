@@ -33,13 +33,22 @@ async function gh(path,{method='GET',body,auth=true}={}){
   catch{const e=Error("Couldn't reach GitHub (connection dropped, or a browser extension is blocking api.github.com). Nothing was changed; please try again.");e.status=0;throw e}
   if(res.status===204)return {};
   const data=await res.json().catch(()=>({}));
-  if(!res.ok){const limited=res.headers.get('x-ratelimit-remaining')==='0'||res.status===429,reset=limited?(Number(res.headers.get('x-ratelimit-reset'))*1000||Date.now()+15*60e3):0;
+  if(!res.ok){
+    // GitHub's limits: the hourly allowance (x-ratelimit-remaining 0), a 429, and the secondary limits, a 403 or 429 whose message
+    // names a rate limit (their retry-after header is not readable from a page). None of them says anything about the token.
+    const msg=String(data?.message||''),secondary=(res.status===403||res.status===429)&&/rate limit/i.test(msg)&&res.headers.get('x-ratelimit-remaining')!=='0';
+    const limited=res.headers.get('x-ratelimit-remaining')==='0'||res.status===429||secondary;
+    const reset=!limited?0:secondary?Date.now()+60e3:Number(res.headers.get('x-ratelimit-reset'))*1000||Date.now()+15*60e3;
+    // Only a 401 (the token rejected) and a 403/404 that GitHub words as an access refusal say the token lacks something. Any
+    // other answer (a server error, an unexpected refusal) is GitHub's own message, and never blames the token (DASH-2).
+    const permission=!limited&&(res.status===403||res.status===404)&&/Resource not accessible|Not Found/i.test(msg);
     // With a token, a limit is GitHub's hourly allowance for that token: the token itself is fine, so the message never asks for one.
     const until=limited?new Date(reset).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
     const e=Error(limited?(auth&&t?`GitHub is limiting requests from this token until ${until}; your token is fine. Try again then.`:'GitHub rate limit reached — add your control token to lift it.')
-      :res.status===401?'GitHub rejected the token (expired or mistyped).':res.status===403||res.status===404?'The token is missing a permission for this repository (needs Actions and Secrets: read & write).':data.message||`GitHub error ${res.status}`);
+      :res.status===401?'GitHub rejected the token (expired or mistyped).':permission?'The token is missing a permission for this repository (needs Actions and Secrets: read & write).'
+      :res.status>=500?`GitHub answered with a server error (${res.status}). Please try again in a minute.`:msg||`GitHub error ${res.status}`);
     // The dashboard backs off until the limit resets instead of asking again (its status comes from the published summary anyway).
-    e.status=res.status;e.rateLimited=limited;e.reset=reset;throw e}
+    e.status=res.status;e.rateLimited=limited;e.reset=reset;e.permission=permission;throw e}
   return data;
 }
 
@@ -115,18 +124,20 @@ export async function inputDigest(input){
   return hex(await crypto.subtle.sign('HMAC',k,new TextEncoder().encode(String(input??'').trim()))).slice(0,16);
 }
 /**
- * The public input for a list: {items, input, digest, sent} (`sent`: the list items that went, in order). A prospect action
- * needs the vault key; without one it throws, or with `skipLocked` it is left out (it stays with the caller).
+ * The public input for a list: {items, input, digest, sent, tokens} (`sent`: the list items that went, in order; `tokens`: a
+ * Map of prospect id -> its keyed token). A prospect action needs the vault key, or (`tokens`, a Map) its token computed while
+ * the vault was open; without either it throws, or with `skipLocked` it is left out (it stays with the caller).
  */
-export async function ownerActionPayload(list,{key='',skipLocked=false}={}){
-  const out=[],sent=[];
+export async function ownerActionPayload(list,{key='',skipLocked=false,tokens=null}={}){
+  const out=[],sent=[],tok=new Map();
   for(const x of ownerActionList(list)){
     if(x.site){out.push(x);sent.push(x);continue}
-    if(!key){if(skipLocked)continue;throw Error('Unlock the vault on this device to send a prospect action; nothing was sent.')}
-    out.push({t:await ownerToken(key,x.id),a:x.a,...(x.at?{at:x.at}:{}),...(x.seen?{seen:x.seen}:{})});sent.push(x);
+    const kept=tokens instanceof Map?String(tokens.get(x.id)||''):'',t=key?await ownerToken(key,x.id):/^[0-9a-f]{16}$/.test(kept)?kept:'';
+    if(!t){if(skipLocked)continue;throw Error('Unlock the vault on this device to send a prospect action; nothing was sent.')}
+    tok.set(x.id,t);out.push({t,a:x.a,...(x.at?{at:x.at}:{}),...(x.seen?{seen:x.seen}:{})});sent.push(x);
   }
   const input=JSON.stringify(out);
-  return {items:out,input,digest:await inputDigest(input),sent};
+  return {items:out,input,digest:await inputDigest(input),sent,tokens:tok};
 }
 export async function ownerActions(list,{key=''}={}){
   const p=await ownerActionPayload(list,{key}),at=new Date().toISOString();
@@ -182,31 +193,102 @@ export async function stop({settle=1500}={}){
  * dashboard can say exactly what to fix instead of failing silently.
  * Fine-grained tokens default to "Public repositories (read-only)", which
  * silently ignores the Actions/Secrets permissions.
+ * Only GitHub's own refusal counts (a 401; a 403/404 worded as an access refusal). A rate limit, a secondary limit, a server
+ * error or a dropped connection says nothing about the token: that part stays unknown (null, `unknown: true`), and nothing is
+ * remembered for it (DASH-2).
  */
 export async function diagnose({probeActions=false}={}){
   const out={valid:false,login:null,error:'',actions:null,secrets:null,secretNames:new Set()};
   // Only GitHub's 401 says the token is bad. A rate limit, a dropped connection or a server error says nothing about it: the
   // diagnosis is `unknown` (the dashboard keeps its last good one and never asks for a new token over it).
+  const unknown=e=>{out.unknown=true;out.error=e.message;out.rateLimited=out.rateLimited||!!e.rateLimited;out.reset=Math.max(out.reset||0,e.reset||0)};
   try{out.login=(await gh('/user')).login;out.valid=true}
-  catch(e){out.error=e.message;if(e.status!==401){out.unknown=true;out.rateLimited=!!e.rateLimited;out.reset=e.reset||0}return out}
-  const [s,wf]=await Promise.all([gh(`/repos/${REPO}/actions/secrets?per_page=100`).catch(()=>null),gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}`).catch(()=>null)]);
-  out.secrets=!!s;
-  if(s){out.secretNames=new Set((s.secrets||[]).map(x=>x.name));out.secretUpdated=Object.fromEntries((s.secrets||[]).map(x=>[x.name,x.updated_at||'']))}
-  // Actions: write can only be tested by writing. Re-enabling an active workflow is harmless but
-  // re-registers it with GitHub (which can disturb its schedule), so probe only when the token is
-  // saved or re-checked, and remember the answer for that token.
-  const key='linkforge-actions-ok:'+token.get().slice(-10);
-  if(probeActions&&wf?.state==='active'){
-    out.actions=await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/enable`,{method:'PUT'}).then(()=>true,()=>false);
-    try{localStorage.setItem(key,String(out.actions))}catch{}
-  }else{try{const v=localStorage.getItem(key);out.actions=v==null?null:v==='true'}catch{}}
+  catch(e){out.error=e.message;if(e.status!==401)unknown(e);return out}
+  try{const s=await gh(`/repos/${REPO}/actions/secrets?per_page=100`);out.secrets=true;
+    out.secretNames=new Set((s.secrets||[]).map(x=>x.name));out.secretUpdated=Object.fromEntries((s.secrets||[]).map(x=>[x.name,x.updated_at||'']))}
+  catch(e){if(e.permission)out.secrets=false;else unknown(e)}
+  // Actions: write can only be tested by writing, so it is probed only when the token is saved or re-checked (never on a page
+  // load), and the answer is remembered for that token. A verdict remembered by the older probe is trusted only when it was
+  // true: a false one may have come from a GitHub blip.
+  const tail=token.get().slice(-10),key=ACTIONS_OK+tail;
+  try{const v=localStorage.getItem(key)??(localStorage.getItem(OLD_ACTIONS_OK+tail)==='true'?'true':null);out.actions=v==null?null:v==='true'}catch{}
+  if(probeActions){const v=await probeActionsWrite();if(v!=null){out.actions=v;try{localStorage.setItem(key,String(v))}catch{}}}
   return out;
 }
-export const diagnosisOk=d=>!!d&&d.valid&&d.secrets&&d.actions!==false;
+const ACTIONS_OK='linkforge-actions-ok2:',OLD_ACTIONS_OK='linkforge-actions-ok:';
+/**
+ * Can this token write Actions? Asked without changing anything: a cancel of a run that finished over an hour ago. GitHub
+ * answers 409 (already completed) to a token that may write Actions and refuses one that may not (403). The old probe,
+ * PUT /enable, wrote to the workflow itself: re-registered its schedule, and could undo a ■ Stop pressed elsewhere between its
+ * read and its write. Resolves to true / false, or null when GitHub did not say (no such run, a limit, a server error).
+ */
+async function probeActionsWrite({now=Date.now()}={}){
+  let runs;try{runs=(await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?status=completed&per_page=10`)).workflow_runs||[]}catch{return null}
+  const r=runs.find(x=>x?.id&&x.status==='completed'&&Date.parse(x.updated_at||x.run_started_at||x.created_at||'')<now-36e5);
+  if(!r)return null;
+  try{await gh(`/repos/${REPO}/actions/runs/${r.id}/cancel`,{method:'POST'});return true} // 202: it was not finished after all, and could be cancelled
+  catch(e){return e.status===409?true:e.permission?false:null}
+}
+/** The token works for the dashboard: GitHub accepted it, and has not refused Secrets or Actions (unknown is not refused). */
+export const diagnosisOk=d=>!!d&&d.valid&&d.secrets!==false&&d.actions!==false;
 
 let publicKey=null;
 export async function setSecret(name,value){
   publicKey??=await gh(`/repos/${REPO}/actions/secrets/public-key`);
   const sealed=sealedBox(new TextEncoder().encode(value),fromB64(publicKey.key));
   await gh(`/repos/${REPO}/actions/secrets/${name}`,{method:'PUT',body:{encrypted_value:toB64(sealed),key_id:publicKey.key_id}});
+}
+
+// ---- Owner actions kept on GitHub until a run has applied them (DOA-1; scripts/autopilot/owner-actions.mjs) ----
+// A dispatch can be lost: a tap made while Autopilot is stopped, a dispatch that failed or that GitHub replaced, a page closed
+// or its site data cleared. So each device also keeps its full list of unacknowledged actions in one of four repository
+// secrets (written with the token's Secrets permission, sealed here like any secret): every cycle applies each slot once,
+// before any stage, whichever device or schedule started it. A slot never starts a run.
+export const PENDING_SLOTS=[1,2,3,4].map(i=>'LINKFORGE_OWNER_PENDING_'+i);
+const SLOT_KEY='linkforge-owner-slot';
+let memorySlot=null;
+/**
+ * This device's slot, kept in this browser: {n: 1..4 (picked at random once), at: GitHub's updated_at of this device's last
+ * write to it, d: the digest of what it wrote}. `at` tells this device's content from another device's in the same slot.
+ */
+export const pendingSlot={
+  get(){let v=memorySlot;try{const j=JSON.parse(localStorage.getItem(SLOT_KEY)||'null');if(j)v=j}catch{}
+    if(!v||typeof v!=='object'||!Number.isInteger(v.n)||v.n<1||v.n>PENDING_SLOTS.length){v={n:1+Math.floor(Math.random()*PENDING_SLOTS.length)};this.set(v)}
+    return v},
+  set(v){memorySlot=v;try{localStorage.setItem(SLOT_KEY,JSON.stringify(v))}catch{}},
+};
+const slotPath=n=>`/repos/${REPO}/actions/secrets/${PENDING_SLOTS[n-1]}`;
+/** GitHub's updated_at of a slot, '' when it does not exist (null: GitHub did not say). */
+const slotTime=n=>gh(slotPath(n)).then(x=>String(x?.updated_at||''),e=>e.status===404?'':null);
+/**
+ * Make this device's slot hold `list` (owner actions as ownerActionList takes them): the same validated payload as a dispatch,
+ * keyed tokens (from `key`, or `tokens` kept from when the vault was open) and our own domains only; a prospect action with
+ * neither is left out. `verify`: when the content is unchanged, check that the slot still holds this device's write (another
+ * device may have written to it since) and write it again if not; otherwise an unchanged content is not written again.
+ * Another device's slot is never overwritten while a free slot is left (this device then moves to it). An empty list clears
+ * the slot. Resolves to {slot, digest, sent, tokens, wrote}; throws GitHub's error.
+ */
+export async function writePendingSlot(list,{key='',tokens=null,verify=false}={}){
+  const p=Array.isArray(list)&&list.length?await ownerActionPayload(list,{key,skipLocked:true,tokens}):null;
+  let s=pendingSlot.get();
+  if(!p?.items.length){await clearPendingSlot();return {slot:s.n,digest:'',sent:[],tokens:p?.tokens||new Map(),wrote:false}}
+  const same={slot:s.n,digest:p.digest,sent:p.sent,tokens:p.tokens,wrote:false};
+  if(p.digest===s.d&&s.at&&(!verify||await slotTime(s.n)===s.at))return same;
+  const used=await gh(`/repos/${REPO}/actions/secrets?per_page=100`).then(r=>new Map((r.secrets||[]).map(x=>[x.name,String(x.updated_at||'')])),()=>null);
+  if(used){
+    const taken=n=>used.has(PENDING_SLOTS[n-1])&&!(n===s.n&&s.at&&used.get(PENDING_SLOTS[n-1])===s.at);
+    if(taken(s.n)){const free=PENDING_SLOTS.map((_,i)=>i+1).filter(n=>!used.has(PENDING_SLOTS[n-1]));if(free.length)s={n:free[Math.floor(Math.random()*free.length)]}}
+  }
+  await setSecret(PENDING_SLOTS[s.n-1],p.input);
+  pendingSlot.set({n:s.n,at:await slotTime(s.n)||'',d:p.digest});
+  return {...same,slot:s.n,wrote:true};
+}
+/** Delete this device's slot, only while it still holds this device's own last write (never another device's actions). */
+export async function clearPendingSlot(){
+  const s=pendingSlot.get();if(!s.d&&!s.at)return false;
+  const at=await slotTime(s.n);
+  if(at==null)return false; // GitHub did not say: try again later
+  if(at&&at===s.at)await gh(slotPath(s.n),{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});
+  pendingSlot.set({n:s.n});
+  return true;
 }
