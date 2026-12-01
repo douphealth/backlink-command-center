@@ -36,7 +36,7 @@ import {verifyLedger,mxClassStats} from './recipient-policy.mjs';
 import {buildPartnerIndex,pickPartner,failingSites,trackExchanges,exchangeCounts,exchangeSummary} from './exchange.mjs';
 import {NOW,ageDays,normUrl} from './util.mjs';
 import {formUnusable} from './forms.mjs';
-import {applyOwnerActions,pausedSites,ownerInputDigest,ownerHold,markRepliesShown,syncOwnerSkippedEmails} from './owner-actions.mjs';
+import {applyOwnerInputs,sumOwnerResults,PENDING_SLOTS,pausedSites,ownerHold,markRepliesShown,syncOwnerSkippedEmails} from './owner-actions.mjs';
 /** Exchange states whose publisher stays out of the public list of won links (they show in the vault's Exchanges view only). */
 const EXCHANGE_SHOWN=new Set(['offered','accepted','their_link_live','fulfilled']);
 
@@ -276,14 +276,18 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // A new vault knows nobody who was emailed or opted out: sending waits for the mailbox rebuild (stage 'rebuild').
   if(freshVault){requireRebuild(state,freshVault);log('vault: new vault, so outreach and automatic replies are held until contact history and opt-outs are restored from Gmail')}
   const privateWhy=!cfg.dataKey?'LINKFORGE_DATA_KEY not set':'vault could not be opened';
-  // Owner actions from the dashboard (workflow_dispatch input owner_actions), before any stage. Counts only: the input is
-  // public and carries keyed prospect tokens (the vault key maps them back) and our own domains, which are never logged.
-  // `input`: a digest of the input string, so the dashboard can tell that this run applied its dispatch (not a cancelled one).
-  let ownerActions=null;
-  if(String(env.OWNER_ACTIONS||'').trim()){
-    ownerActions={...applyOwnerActions(vaultOk?state:null,env.OWNER_ACTIONS,{sites:SITES,now:()=>new Date(),key:cfg.dataKey}),at:NOW(),input:ownerInputDigest(env.OWNER_ACTIONS)}; // a closed vault rejects them all (vault_closed)
-    log(`owner actions: ${ownerActions.applied} applied${ownerActions.unchanged?` (${ownerActions.unchanged} already in effect)`:''}, ${ownerActions.rejected} rejected${ownerActions.rejected_by?` (${Object.entries(ownerActions.rejected_by).map(([k,n])=>`${k} x${n}`).join(', ')})`:''}`);
-  }
+  // Owner actions from the dashboard, before any stage: the workflow_dispatch input owner_actions, then each list the dashboard
+  // keeps on GitHub (the LINKFORGE_OWNER_PENDING_1..4 secrets, one per device), each applied once (owner-actions.mjs). Counts
+  // only: the lists carry keyed prospect tokens (the vault key maps them back) and our own domains, which are never logged.
+  // `input`: a digest of each list, so the dashboard can tell that a run applied its dispatch or its slot. With the vault
+  // closed nothing is applied: the digests are published as held (DOA-2), and the slots wait on GitHub for the vault.
+  const ownerRun=applyOwnerInputs(vaultOk?state:null,{input:env.OWNER_ACTIONS,slots:PENDING_SLOTS.map(n=>env[n]),key:cfg.dataKey,sites:SITES,now:()=>new Date()});
+  const ownerActions=ownerRun?.lists.length?{...sumOwnerResults(ownerRun.lists),at:ownerRun.at,...(ownerRun.lists[0].src==='input'?{input:ownerRun.lists[0].input}:{})}:null;
+  const byWhy=r=>r.rejected_by?` (${Object.entries(r.rejected_by).map(([k,n])=>`${k} x${n}`).join(', ')})`:'';
+  for(const r of ownerRun?.lists||[])if(r.src==='input')log(`owner actions: ${r.applied} applied${r.unchanged?` (${r.unchanged} already in effect)`:''}, ${r.rejected} rejected${byWhy(r)}`);
+  const slotLists=ownerRun?.lists.filter(r=>r.src==='pending')||[],fromSlots=sumOwnerResults(slotLists);
+  if(fromSlots||ownerRun?.already)log(`owner actions kept on GitHub: ${fromSlots?`${slotLists.length} list${slotLists.length===1?'':'s'} applied (${fromSlots.applied} applied, ${fromSlots.rejected} rejected${byWhy(fromSlots)})`:''}${fromSlots&&ownerRun.already?'; ':''}${ownerRun.already?`${ownerRun.already} already applied`:''}`);
+  if(ownerRun?.held.length)log(`owner actions: ${ownerRun.held.length} list${ownerRun.held.length===1?'':'s'} held until the vault opens (nothing applied)`);
   if(vaultOk)syncOwnerSkippedEmails(state); // every cycle: a skipped publisher's address is held on any domain
   const paused=vaultOk?pausedSites(state,{sites:SITES}):null;
   if(paused?.length)log(`paused from the dashboard: ${paused.join(', ')} (nothing is sent for ${paused.length===1?'this site':'these sites'}; replies and opt-outs are still read)`);
@@ -519,11 +523,16 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   summary.exchanges=vaultOk?exchangeSummary(state,{cfg:cfg.exchange}):previous.exchanges||null;
   // Remote control (public, counts and our own domains only): what the latest owner actions did (kept until the next ones, with
   // their time), and which of our sites are paused.
-  // `recent`: the last 30 dispatches applied (input digest, time, counts), so a dashboard sees whether its own dispatch ran.
-  if(ownerActions||previous.owner_actions){
-    const prev=previous.owner_actions,recent=[...(Array.isArray(prev?.recent)?prev.recent:[]).filter(r=>/^[0-9a-f]{16}$/.test(r?.input||'')&&Date.parse(r.at)),
-      ...(ownerActions?[{input:ownerActions.input,at:ownerActions.at,applied:ownerActions.applied,rejected:ownerActions.rejected}]:[])].slice(-30);
-    summary.owner_actions={...(ownerActions||prev),recent};
+  // `recent`: the last 30 lists applied (input digest, time, counts; src 'pending' for a slot kept on GitHub), so a dashboard
+  // sees whether its own dispatch or slot ran. `held`: lists a cycle could not apply because the vault was closed (DOA-2): not
+  // applied, so not acknowledged; kept while the vault stays closed, gone once a cycle opens it.
+  if(ownerRun||previous.owner_actions){
+    const prev=previous.owner_actions&&typeof previous.owner_actions==='object'?previous.owner_actions:{},ok=r=>/^[0-9a-f]{16}$/.test(r?.input||'')&&Date.parse(r.at);
+    const recent=[...(Array.isArray(prev.recent)?prev.recent:[]).filter(ok),
+      ...(ownerRun?.lists||[]).map(r=>({input:r.input,at:r.at,applied:r.applied,rejected:r.rejected,...(r.src==='pending'?{src:'pending'}:{})}))].slice(-30);
+    const held=vaultOk?[]:[...(Array.isArray(prev.held)?prev.held:[]).filter(ok),...(ownerRun?.held||[])].reverse().filter((r,i,a)=>a.findIndex(x=>x.input===r.input)===i).reverse().slice(-30);
+    const {recent:_r,held:_h,...last}=ownerActions||prev;
+    summary.owner_actions={...last,recent,...(held.length?{held}:{})};
   }
   summary.paused_sites=paused??(Array.isArray(previous.paused_sites)?previous.paused_sites.filter(d=>SITES.some(s=>s.domain===d)):[]);
   // Inflow by source over the last 7 days, from the daily history (counts only): which free and paid sources still find

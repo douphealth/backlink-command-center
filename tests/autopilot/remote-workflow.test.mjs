@@ -132,7 +132,7 @@ test('ownerActions refuses a bad list before calling GitHub',async()=>{
     await assert.rejects(control.ownerActions(bad,{key:KEYV}),/Nothing to send|not one Autopilot knows|At most 50/);
   assert.equal(gh.calls.length,0);
   // GitHub's own refusal comes back as the usual clear message.
-  globalThis.fetch=async(url,init={})=>new URL(url).pathname.endsWith('/dispatches')?new Response(JSON.stringify({message:'nope'}),{status:403,headers:{'content-type':'application/json'}})
+  globalThis.fetch=async(url,init={})=>new URL(url).pathname.endsWith('/dispatches')?new Response(JSON.stringify({message:'Resource not accessible by personal access token'}),{status:403,headers:{'content-type':'application/json'}})
     :new Response(JSON.stringify({state:'active',workflow_runs:[]}),{status:200,headers:{'content-type':'application/json'}});
   await assert.rejects(control.ownerActions([{id:'a',a:'skip'}],{key:KEYV}),/missing a permission/);
 });
@@ -176,9 +176,15 @@ test('a cycle applies owner actions before any stage and publishes counts plus o
     assert.equal(next.summary.stages.forms.result.skipped_by?.site_paused,1);
     const resumed=await runAutopilot({env:{...env,OWNER_ACTIONS:JSON.stringify([{site:SITE,a:'resume_site'}])},argv:[],fetchImpl:web,mailer:gmail(),useCache:false,paths});
     assert.deepEqual(resumed.summary.paused_sites,[]);assert.equal(resumed.summary.stages.forms.result.prepared,1);assert.equal(resumed.state.prospects.f1.status,'form_ready');
-    // A vault that cannot be opened applies nothing and says so in counts.
-    const closed=await runAutopilot({env:{...env,LINKFORGE_DATA_KEY:'wrong-key-'.repeat(3),OWNER_ACTIONS:JSON.stringify([{site:SITE2,a:'pause_site'}])},argv:[],fetchImpl:web,mailer:gmail(),write:false,useCache:false,paths});
-    assert.deepEqual(closed.summary.owner_actions.rejected_by,{vault_closed:1});assert.deepEqual(closed.summary.paused_sites,[],'republished from the last real cycle');
+    // A vault that cannot be opened applies nothing. The list is held, not acknowledged (DOA-2): its digest is published under
+    // `held`, never in `recent`, so the dashboard keeps the tap; the last real result stays.
+    const closedInput=JSON.stringify([{site:SITE2,a:'pause_site'}]);
+    const closed=await runAutopilot({env:{...env,LINKFORGE_DATA_KEY:'wrong-key-'.repeat(3),OWNER_ACTIONS:closedInput},argv:[],fetchImpl:web,mailer:gmail(),write:false,useCache:false,paths});
+    const {ownerInputDigest}=await import('../../scripts/autopilot/owner-actions.mjs');
+    assert.deepEqual(closed.summary.owner_actions.held.map(x=>[x.input,x.why]),[[ownerInputDigest(closedInput),'vault_closed']]);
+    assert.ok(!closed.summary.owner_actions.recent.some(r=>r.input===ownerInputDigest(closedInput)),'not acknowledged');
+    assert.equal(closed.summary.owner_actions.at,resumed.summary.owner_actions.at);assert.equal(closed.summary.owner_actions.rejected_by,undefined);
+    assert.deepEqual(closed.summary.paused_sites,[],'republished from the last real cycle');
   }finally{await rm(dir,{recursive:true,force:true})}
 });
 

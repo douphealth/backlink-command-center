@@ -113,6 +113,13 @@ jobs:
           AUTOPILOT_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
           # Passed through the environment, never written into the script (no injection); run.mjs applies them after the vault opens.
           OWNER_ACTIONS: ${{ inputs.owner_actions }}
+          # The owner actions each dashboard device keeps on GitHub until a cycle has applied them (one secret per device,
+          # scripts/autopilot/owner-actions.mjs): each list is applied once, after the vault opens and before any stage.
+          # Only this step gets them: they never make a cycle due, so they never start a run or run while Autopilot is stopped.
+          LINKFORGE_OWNER_PENDING_1: ${{ secrets.LINKFORGE_OWNER_PENDING_1 }}
+          LINKFORGE_OWNER_PENDING_2: ${{ secrets.LINKFORGE_OWNER_PENDING_2 }}
+          LINKFORGE_OWNER_PENDING_3: ${{ secrets.LINKFORGE_OWNER_PENDING_3 }}
+          LINKFORGE_OWNER_PENDING_4: ${{ secrets.LINKFORGE_OWNER_PENDING_4 }}
           LINKFORGE_DATA_KEY: ${{ secrets.LINKFORGE_DATA_KEY }}
           LINKFORGE_VAULT_RESET_AT: ${{ secrets.LINKFORGE_VAULT_RESET_AT || vars.LINKFORGE_VAULT_RESET_AT }}
           LINKFORGE_SETTINGS: ${{ secrets.LINKFORGE_SETTINGS }}

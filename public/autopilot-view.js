@@ -98,13 +98,15 @@ async function refreshControl({force=false}={}){
     catch(err){ui.control={error:err.message};ui.ghWaitUntil=err.rateLimited?err.reset||now+15*60e3:now+60e3}
     ui.controlAt=now;
   }
-  // The token check costs 4 GitHub calls; reuse it for 5 minutes unless something changed, and never while GitHub limits us.
+  // The token check costs 2 GitHub reads; reuse it for 5 minutes unless something changed, and never while GitHub limits us.
   // A check GitHub could not answer (rate limit, connection, server error) keeps the last good diagnosis: the token is not
-  // blamed for it (UX4-2); it is tried again in a minute, or once the limit resets.
+  // blamed for it (UX4-2); it is tried again in a minute, or once the limit resets. Whether the token may write Actions is
+  // asked only when the owner saves the token or presses Check again (`probeActions`); a page load reads the verdict cached
+  // for that token and writes nothing to GitHub (DASH-2).
   if(!control.token.get())ui.diag=null;
   else if((!ui.diag||ui.forceDiag||now-(ui.diagAt||0)>300000)&&!(ui.diag&&now<(ui.ghWaitUntil||0)&&!ui.forceDiag)){
-    const d=await control.diagnose({probeActions:!!ui.forceDiag||!ui.diag||!!ui.diag.unknown});
-    ui.diag=d.unknown&&ui.diag&&!ui.diag.unknown?{...ui.diag,stale:d.error}:d;
+    const d=await control.diagnose({probeActions:!!ui.probeActions});ui.probeActions=false;
+    ui.diag=d.unknown&&ui.diag&&!ui.diag.unknown?{...ui.diag,stale:d.error,...(d.actions!=null?{actions:d.actions}:{})}:d;
     ui.diagAt=d.unknown?Date.now()-240000:Date.now();ui.forceDiag=false;
     if(d.rateLimited)ui.ghWaitUntil=Math.max(ui.ghWaitUntil||0,d.reset||now+15*60e3);
   }
@@ -171,6 +173,8 @@ export async function renderAutopilot(h){
   const ny=ownerTasks(s,vp?{forms:formsLeft(vp,{...pasted,...queuedForms(marks)},held)}:{});
   const hero=heroPanel(s,h,{control:ui.control,now,todo:todo.count,busy:ui.busy,token,next:todo.items.find(x=>!x.queued&&x.count>0&&x.kind!=='form')||todo.items.find(x=>!x.queued&&x.count>0)});
   autoResend(marks,{token,stopped,ctl});
+  // The slot on GitHub follows the marks (a tap acknowledged, or one that is not in it yet), never while GitHub limits us.
+  if(token&&!ctl.error&&now>=(ui.ghWaitUntil||0)&&ui.diag?.valid&&!ui.diag.unknown&&ui.diag.secrets===true)syncSlot();
   const msgs=`${ui.msg?`<div class="ap-msg" role="status">${e(ui.msg)}</div>`:''}${ui.err?`<div class="alert-warning" role="alert">${e(ui.err)}</div>`:''}`;
   // Say plainly what is still unconnected: pressing Run alone never saves credentials.
   const notConnected=ui.configured?[['DataForSEO',['DATAFORSEO_LOGIN','DATAFORSEO_PASSWORD']],['Gmail',['GMAIL_ADDRESS','GMAIL_APP_PASSWORD']]].filter(([,keys])=>keys.some(k=>!ui.configured.secrets.has(k))).map(([label])=>label):[];
@@ -311,8 +315,11 @@ export function heroPanel(s,h,{control=null,now=Date.now(),todo=0,busy='',token=
 }
 
 // ---- Owner actions sent from this browser, until a published run shows them applied ----
-// Kept in this browser only. Each one is keyed so a later choice replaces an earlier one (resume after pause, skip after sent).
-// A mark: {x:{id|site,a,at}, at (the tap), sent, d (digest of the dispatched input), sent_at, tries, lost?, hold?}.
+// Kept in this browser, and in this device's slot on GitHub (syncSlot: a cycle applies it even if this page never opens
+// again). Each one is keyed so a later choice replaces an earlier one (resume after pause, skip after sent).
+// A mark: {x:{id|site,a,at}, at (the tap), sent, d (digest of the dispatched input), sent_at, tries, lost?, hold?,
+// sd? (digests of the slot contents that carried it), t? (a prospect's keyed token, so the slot carries it while the vault is
+// locked here), vault? (the run that got it could not open the vault: it waits for the vault, DOA-2)}.
 const PENDING=local('linkforge-owner-actions',{});
 export function pendingKey(x){return x?.site?'site:'+x.site:(x?.a==='form_sent'||x?.a==='form_skip'?'form:':String(x?.a)+':')+x?.id}
 /**
@@ -330,8 +337,15 @@ export function actionShown(x,{byId=null,paused=null,since=''}={}){
   if(x.a==='skip')return p.status==='owner_skipped';
   return true;
 }
-/** A run published that it applied (or refused) exactly this dispatch: summary.owner_actions.recent carries its input digest. */
-export const acknowledged=(m,s)=>!!m?.d&&Array.isArray(s?.owner_actions?.recent)&&s.owner_actions.recent.some(r=>r?.input===m.d);
+/** The digests of the lists that carried a mark: its dispatch, and the slot contents it was in. */
+const digestsOf=m=>[m?.d,...(Array.isArray(m?.sd)?m.sd:[])].filter(d=>typeof d==='string'&&d);
+/**
+ * A run published that it applied (or refused) exactly this dispatch, or a slot content that carried this mark:
+ * summary.owner_actions.recent carries its digest. A list the run held because its vault was closed is not applied (heldFor).
+ */
+export const acknowledged=(m,s)=>{const ds=digestsOf(m);return ds.length>0&&Array.isArray(s?.owner_actions?.recent)&&s.owner_actions.recent.some(r=>ds.includes(r?.input))};
+/** A run got this mark's list but could not open the vault, so it applied nothing (summary.owner_actions.held, DOA-2). */
+export const heldFor=(m,s)=>{const ds=digestsOf(m);return ds.length>0&&Array.isArray(s?.owner_actions?.held)&&s.owner_actions.held.some(r=>ds.includes(r?.input))};
 /**
  * When a dispatch counts as lost: nothing queued or running, the latest run finished over DEPLOY_GRACE ago (its results are on
  * the dashboard by then), and either a cycle published after the dispatch without applying it, or LOST_AFTER has passed.
@@ -354,17 +368,22 @@ export const DEPLOY_GRACE=5*60e3,LOST_AFTER=60*60e3,MAX_TRIES=3;
  * action carries its tap time and the run applies only the newest, owner-actions.mjs). This is checked before the `ttl` limit,
  * and bounded by `keep` from the tap instead: a device closed for more than 36 h after the dispatch (a phone shut over a
  * weekend) still finds the tap kept when it opens again (R7C-1).
+ * A mark whose list a run got but could not apply because the vault was closed (heldFor) waits for the vault ({vault:true}):
+ * it is neither lost nor sent again (each re-send would start another cycle that cannot open it either), and the slot on
+ * GitHub carries it to the first cycle that can (DOA-2). It is kept up to `keep` from the tap.
  */
 export const KEEP_UNSENT=30*864e5;
 export function prunePending(marks,{prospects=null,paused=null,summary=null,control=null,readAt=NaN,now=Date.now(),ttl=36*36e5,keep=KEEP_UNSENT}={}){
   const byId=Array.isArray(prospects)?new Map(prospects.map(p=>[p?.id,p])):null,out={};
   const last=Date.parse(control?.run?.updated||control?.run?.started||''),published=Date.parse(summary?.generated_at||'');
   const idle=!!control&&!control.error&&!control.running&&!(last>now-DEPLOY_GRACE),stopped=!!control&&!control.error&&control.enabled===false;
-  for(const [k,m] of Object.entries(marks&&typeof marks==='object'?marks:{})){
+  for(const [k,mark] of Object.entries(marks&&typeof marks==='object'?marks:{})){
+    const {vault:_was,...m}=mark&&typeof mark==='object'?mark:{}; // whether it still waits for the vault is decided again below
     // A dispatched mark expires `ttl` after its dispatch, not after the tap: a kept action sent days after the tap is still
     // watched for a lost run like any other dispatch (R5C-2).
     const at=Date.parse(m?.at||''),sentAt=Date.parse(m?.sent_at||'')||at;
     if(!m?.x||!Number.isFinite(at)||acknowledged(m,summary)||actionShown(m.x,{byId,paused,since:m.at}))continue;
+    if(heldFor(m,summary)){if(now-at<=keep)out[k]={...m,vault:true};continue}
     // The stopped check comes before the dispatched limit: a tap whose run a Stop elsewhere cancelled is kept on this device
     // however long this device was closed (a phone shut over a weekend), up to `keep` from the tap like any kept tap (R7C-1).
     if(stopped&&(m.sent?sentAt<=readAt:m.hold!=='stopped'||m.lost)){if(now-at<=keep)out[k]={...m,sent:false,lost:false,hold:'stopped'};continue}
@@ -396,7 +415,7 @@ const queuedForms=marks=>Object.fromEntries(Object.values(marks||{}).filter(m=>m
  * switched on again (▶ Run pressed on another device, or Settings): they reach the first run after any restart, not only a
  * ▶ Run pressed here. Never while stopped, sending, or a run is queued or running.
  */
-export function resendDue(marks){return Object.values(marks||{}).some(m=>m?.x&&!m.sent&&(m.lost&&(m.tries||0)<MAX_TRIES||m.hold==='stopped'))}
+export function resendDue(marks){return Object.values(marks||{}).some(m=>m?.x&&!m.sent&&!m.vault&&(m.lost&&(m.tries||0)<MAX_TRIES||m.hold==='stopped'))}
 /**
  * Where an action kept while Autopilot was stopped (hold 'stopped') stands, from what GitHub says now (R5UI-4): 'stopped',
  * 'unknown' (GitHub could not be asked), 'running' (sent once the current run ends), 'sending' (autoResend sends it now) or
@@ -427,8 +446,12 @@ const LOST={
   waiting:{card:'Not applied yet (GitHub cancelled the waiting run): not sent again yet (use Send now above)',tag:'not sent',title:'The run that should have applied it was cancelled: not sent again yet (Send now on the Today tab)',row:'not sent again yet (Send now on the Today tab)'},
   unknown:{card:'Not applied yet (GitHub cancelled the waiting run): GitHub could not be asked whether Autopilot is on, so it waits here (▶ Run on this device takes it along)',tag:'kept here',title:'The run that should have applied it was cancelled; GitHub could not be asked whether Autopilot is on: kept on this device',row:'kept on this device (GitHub could not be asked whether Autopilot is on)'},
   failed:{card:`Not applied after ${MAX_TRIES} tries: use Send again above`,tag:'not applied',title:`Not applied after ${MAX_TRIES} tries: Send again on the Today tab`,row:`not applied after ${MAX_TRIES} tries (Send again on the Today tab)`}};
-/** The words for a mark nothing is sending right now (kept, or lost), or null for one that is on its way. */
+/** A mark whose run could not open the vault (DOA-2): it waits for the vault, nothing sends it again. */
+const VAULT_WAIT={card:'Waiting for the vault: the last run could not open it, so the first run that can applies it',tag:'waits for the vault',
+  title:'The last run could not open its vault: the first run that can applies it',row:'waits until the vault opens'};
+/** The words for a mark nothing is sending right now (kept, lost, or waiting for the vault), or null for one that is on its way. */
 function heldWords(q,keptAt){
+  if(q?.vault)return VAULT_WAIT;
   if(q?.hold==='stopped')return keptWords(keptAt);
   if(!q?.lost||q.sent)return null;
   if(keptAt==='stopped')return keptWords('stopped');
@@ -572,7 +595,7 @@ export function todoPanel(model,h,{vaultOpen=false,token=false,lastActions=null,
     return `<li class="td-item td-${x.tone}${q?' td-done':''}" data-key="${e(x.key)}"><div class="td-head"><span class="td-kind">${e(KIND_LABEL[x.kind]||'To do')}</span>${x.count>1&&x.kind!=='form'?`<span class="td-count">${n(x.count)}</span>`:''}</div>
       <p class="td-title">${e(x.title)}</p>${x.meta?`<p class="td-meta">${e(x.meta)}</p>`:''}${x.quote?`<blockquote class="td-quote${ui.open['q:'+x.key]?' td-quote-open':''}" id="tdqt-${k}"><span class="td-quote-text">“${e(x.quote)}${x.quoteCut?'…':''}”</span></blockquote><button type="button" class="linklike td-more" data-ap="quote-more" data-key="${e(x.key)}" data-more="${x.quoteCut?'Show more of the reply':'Show the whole reply'}" aria-controls="tdqt-${k}" aria-expanded="${!!ui.open['q:'+x.key]}">${ui.open['q:'+x.key]?'Show less':x.quoteCut?'Show more of the reply':'Show the whole reply'}</button>`:''}${x.note&&x.kind==='link'?`<p class="td-detail td-checked">${e(x.note)}</p>`:''}${x.detail?`<p class="td-detail">${e(x.detail)}</p>`:''}${x.note&&x.kind!=='link'?`<p class="td-detail">${e(x.note)}</p>`:''}
       ${x.snippet?`<code class="td-snippet" id="tdh-${k}">${e(x.snippet)}</code>`:''}${form}${rows}${state}</li>`};
-  const list=Object.values(marks||{}),unsent=sending?[]:list.filter(m=>!m.sent),kept=unsent.filter(m=>stopped||m.hold==='stopped');
+  const list=Object.values(marks||{}),unsent=sending?[]:list.filter(m=>!m.sent&&!m.vault),kept=unsent.filter(m=>stopped||m.hold==='stopped');
   const failed=unsent.filter(m=>!kept.includes(m)&&(m.tries||0)>=MAX_TRIES),retrying=unsent.filter(m=>!kept.includes(m)&&m.lost&&(m.tries||0)<MAX_TRIES);
   const other=unsent.filter(m=>!kept.includes(m)&&!failed.includes(m)&&!retrying.includes(m));
   const la=lastActions&&typeof lastActions==='object'&&Date.parse(lastActions.at||'')?lastActions:null;
@@ -1000,9 +1023,9 @@ function tokenStep(h){
   const row=(state,label,fix)=>`<div class="ap-check ${state===true?'done':''}"><span>${state===true?'✓':state===false?'✗':'…'}</span><div><strong>${e(label)}</strong>${state===false&&fix?`<small>${fix}</small>`:''}</div></div>`;
   const EDIT='<a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Open your tokens ↗</a>, click the token, then <b>Edit</b>';
   const checks=has?`<div class="ap-checklist">
-      ${d?.unknown?row(null,`Token saved in this browser; GitHub could not be asked about it just now. ${d.error||''}`)
+      ${d?.unknown&&!d.valid?row(null,`Token saved in this browser; GitHub could not be asked about it just now. ${d.error||''}`)
         :row(d?.valid,d?.valid?`Token saved in this browser and accepted by GitHub${d.login?' ('+d.login+')':''}`:'Token rejected by GitHub',e(d?.error||'')+' Paste a fresh token below.')}
-      ${d?.valid?row(d.secrets,'Can save secrets (DataForSEO, Gmail)',`${EDIT} → <b>Repository access</b>: <b>Only select repositories</b> → <b>backlink-command-center</b>, and <b>Permissions → Secrets</b>: <b>Read and write</b> → <b>Update</b>.`):''}
+      ${d?.valid?row(d.secrets,d.secrets==null?`Can save secrets (DataForSEO, Gmail): GitHub did not answer just now, so this is checked again in a minute. ${d.error||''}`:'Can save secrets (DataForSEO, Gmail)',`${EDIT} → <b>Repository access</b>: <b>Only select repositories</b> → <b>backlink-command-center</b>, and <b>Permissions → Secrets</b>: <b>Read and write</b> → <b>Update</b>.`):''}
       ${d?.valid?row(d.actions,'Can press Run / Stop',`${EDIT} → <b>Permissions → Actions</b>: <b>Read and write</b> → <b>Update</b>.`):''}
     </div>${d?.valid&&!ok?'<p class="ap-hint">After updating the token on GitHub, click <b>Check again</b>. You do not need a new token.</p>':''}`:'';
   const storage=has&&!control.token.persistent?'<div class="alert-warning">This browser blocks saving data for this site (private window or strict privacy setting), so the token lasts only until you close this tab. Allow site data for this page to keep it.</div>':'';
@@ -1195,7 +1218,8 @@ async function queueOwnerAction(x){
   const marks={...(PENDING.get()||{})},k=pendingKey(x),at=new Date().toISOString(),stopped=!!ui.control&&!ui.control.error&&ui.control.enabled===false;
   marks[k]={x:{...x,at},at,sent:false,...(stopped?{hold:'stopped'}:{})};PENDING.set(marks);
   await reloadView();focusQueued(k);
-  if(stopped){announce('Autopilot is stopped: kept on this device and applied when you press Run on this device.');return}
+  // Stopped: nothing is dispatched (only ▶ Run starts a run), but the slot on GitHub keeps it for the first run after any restart.
+  if(stopped){await syncSlot({verify:true});announce('Autopilot is stopped: kept on this device and applied when you press Run on this device.');return}
   clearTimeout(flushTimer);flushTimer=setTimeout(flushOwnerActions,1200);
 }
 /** Mark the listed actions as dispatched with this digest (or, on failure, why they were not). */
@@ -1215,15 +1239,19 @@ async function flushOwnerActions(){
   // the page says why and nothing is dispatched.
   const key=store.get(),all=carryMarks(PENDING.get(),lastSummary),list=key?all:all.filter(m=>m.x.site),left=all.filter(m=>!m.sent&&!list.includes(m));
   const LOCKED='unlock the vault on this device to send a prospect action';
-  if(!list.some(m=>!m.sent)){ui.err=`Not sent to Autopilot: ${LOCKED}; nothing was sent.`;settleMarks(left,{hold:'error'});return reloadView()}
+  // Every flush also makes this device's slot on GitHub hold all of it (DOA-1), whatever happens to the dispatch.
+  const slot=syncSlot({verify:true});
+  if(!list.some(m=>!m.sent)){ui.err=`Not sent to Autopilot: ${LOCKED}; nothing was sent.`;settleMarks(left,{hold:'error'});await slot;return reloadView()}
   sending=true;let res=null,err=null;
   try{res=await control.ownerActions(list.map(m=>m.x),{key})}catch(e){err=e}
   finally{sending=false}
+  // Settled at once (a render meanwhile must not find them unsent and dispatch them again); the slot write may still be landing.
   settleMarks(list,res?{digest:res.digest}:{hold:err?.stopped?'stopped':'error'});
   if(res&&left.length)settleMarks(left,{hold:'error'});
   if(res){ui.settleUntil=Date.now()+15*60e3;ui.controlAt=0;announce('Queued: Autopilot applies it in its next run (usually 5–10 minutes).'+(left.length?` Not sent: ${plural(left.length,'prospect action')} (${LOCKED}, then press Send now).`:''))}
   else if(err?.stopped){ui.controlAt=0;announce(err.message)}
   else ui.err='Not sent to Autopilot: '+err.message;
+  await slot;
   await reloadView();
 }
 /**
@@ -1237,6 +1265,30 @@ function keepCancelled(){
   for(const [k,m] of Object.entries(all)){if(m?.sent&&!acknowledged(m,lastSummary)){out[k]={...m,sent:false,lost:false,hold:'stopped'};n++}else out[k]=m}
   if(n)PENDING.set(out);
 }
+/**
+ * Keep this device's slot on GitHub (control.writePendingSlot) equal to its unacknowledged actions: written on every flush and
+ * on a tap while Autopilot is stopped (`verify`: also rewritten when another device wrote over it), and on a render whenever
+ * the list changed; cleared once every action in it is acknowledged. One write at a time; never throws, never blocks a tap.
+ * The marks learn which slot content carried them (`sd`: a run's acknowledgement of it settles them) and keep their keyed
+ * token (`t`), so the slot still carries them while the vault is locked here.
+ */
+let slotChain=Promise.resolve();
+function syncSlot({verify=false}={}){
+  slotChain=slotChain.then(async()=>{
+    const list=carryMarks(PENDING.get(),lastSummary),key=store.get();
+    const tokens=new Map(list.filter(m=>m.x.id&&/^[0-9a-f]{16}$/.test(String(m.t||''))).map(m=>[m.x.id,m.t]));
+    const r=await control.writePendingSlot(list.map(m=>m.x),{key,tokens,verify});
+    if(!r.digest&&!r.tokens.size)return;
+    const now={...(PENDING.get()||{})};
+    for(const m of list){const k=pendingKey(m.x),cur=now[k];if(!cur||cur.at!==m.at)continue;
+      const t=m.x.id?r.tokens.get(m.x.id):'',carried=!!r.digest&&r.sent.some(x=>pendingKey(x)===k);
+      now[k]={...cur,...(t?{t}:{}),...(carried?{sd:[...(Array.isArray(cur.sd)?cur.sd:[]).filter(d=>d!==r.digest),r.digest].slice(-4)}:{})}}
+    PENDING.set(now);
+  }).catch(()=>{});
+  return slotChain;
+}
+/** Resolves once the slot writes started so far have landed (tests). */
+export const slotSettled=()=>slotChain;
 function focusQueued(k){const el=[...document.querySelectorAll('[data-queued]')].find(x=>x.dataset.queued===k);if(el)el.focus({preventScroll:false})}
 export function bindAutopilot(reload){
   reloadView=reload;
@@ -1280,7 +1332,7 @@ export function bindAutopilot(reload){
       (document.querySelector('.td-list .td-btn')||t)?.focus({preventScroll:true});return}
     if(a==='form-pasted'){const marks={...(PASTED.get()||{})},id=b.dataset.id;if(marks[id])delete marks[id];else marks[id]=new Date().toISOString();PASTED.set(marks);return reload()}
     if(a==='forget'){control.token.set('');ui.configured=null;ui.diag=null;return reload()}
-    if(a==='recheck'){ui.msg='';ui.err='';ui.showConnect=true;ui.forceDiag=true;return reload()}
+    if(a==='recheck'){ui.msg='';ui.err='';ui.showConnect=true;ui.forceDiag=true;ui.probeActions=true;return reload()}
     if(a==='copykey'){try{await navigator.clipboard.writeText(store.get());ui.msg='Vault key copied. Paste it on your other devices to unlock there.'}catch{ui.err='Clipboard blocked by the browser.'}return reload()}
     if(a==='newvault'){
       const stopped=isStopped();
@@ -1318,7 +1370,7 @@ export function bindAutopilot(reload){
       return act('stop',async()=>{try{await control.stop()}catch(err){if(err?.scheduleOff){keepCancelled();ui.stopAgain=true}throw err}keepCancelled();ui.stopAgain=false},'Autopilot stopped. Press Run to start it again.')}
   });
   document.addEventListener('submit',async ev=>{
-    if(ev.target.id==='ap-token-form'){ev.preventDefault();const v=document.getElementById('ap-token').value.trim();if(v){control.token.set(v);ui.forceDiag=true;ui.ghWaitUntil=0;ui.controlAt=0}ui.showConnect=true;ui.err='';return reload()}
+    if(ev.target.id==='ap-token-form'){ev.preventDefault();const v=document.getElementById('ap-token').value.trim();if(v){control.token.set(v);ui.forceDiag=true;ui.probeActions=true;ui.ghWaitUntil=0;ui.controlAt=0}ui.showConnect=true;ui.err='';return reload()}
     if(ev.target.id!=='ap-connect-form')return;
     ev.preventDefault();
     const form=new FormData(ev.target),values=FIELDS.map(f=>[f,String(form.get(f.name)||'').trim()]).filter(([,v])=>v);
