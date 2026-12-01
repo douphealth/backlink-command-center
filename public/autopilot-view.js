@@ -867,7 +867,7 @@ export function exchangeFunnel(s,{escapeHTML:e,n}){
   return `<div class="panel-pad ap-xfunnel"><h3 class="ap-sub">3-way link exchanges</h3><div class="ap-split ap-split-4">${items.map(([l,x,t])=>`<div class="ap-split-item ${t}"><strong>${n(int(x))}</strong><span>${e(l)}</span></div>`).join('')}</div><p class="ap-note">${e(note)}</p></div>`;
 }
 const shortDay=d=>{const t=new Date(String(d)+'T12:00:00Z');return Number.isNaN(t.getTime())?String(d||''):t.toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})};
-const LEDGER_COLS=[['checks','Checks'],['valid','Valid'],['invalid','Invalid'],['catch_all','Catch-all'],['unknown','Unknown'],['screen_only','Screen only'],['emails_sent','Sent']];
+const LEDGER_COLS=[['checks','Checks'],['valid','Valid'],['invalid','Invalid'],['catch_all','Catch-all'],['unknown','Unknown'],['unknown_server','Server unknown'],['no_answer','No answer'],['screen_only','Screen only'],['emails_sent','Sent']];
 /** Sends against the cap, verification credits, the ready queue split and the 14-day verification ledger. */
 /** When pitches can go out, in the recipient's own time: weekdays, plus Saturday mornings unless the owner turned them off. */
 const sendDays=s=>s?.sender?.saturday===false?'weekdays':'weekdays and Saturday mornings';
@@ -891,7 +891,7 @@ export function sendingPanel(s,h){
     c.rebuild_required&&'Sending is held until the mailbox has been read back into the new vault.'].filter(Boolean).map(x=>`<div class="ap-send-alert">${e(x)}</div>`).join('');
   const L=(Array.isArray(v.ledger)?v.ledger:[]).slice(-14).reverse(),tot=k=>L.reduce((a,x)=>a+(Number(x?.[k])||0),0);
   const ledger=L.length?`<div class="ap-mini ap-ledger table-wrap"><table><thead><tr><th>Day</th>${LEDGER_COLS.map(([,l])=>`<th>${l}</th>`).join('')}</tr></thead><tbody>${L.map(x=>`<tr><td>${e(shortDay(x.date))}</td>${LEDGER_COLS.map(([k])=>`<td>${n(x[k])}</td>`).join('')}</tr>`).join('')}</tbody>
-    <tfoot><tr><td>${L.length} days</td>${LEDGER_COLS.map(([k])=>`<td>${n(tot(k))}</td>`).join('')}</tr></tfoot></table></div><p class="ap-note">Catch-all and unknown never pass. Screen only: weekend checks with credits that would expire anyway; a send still needs a fresh check.</p>`
+    <tfoot><tr><td>${L.length} days</td>${LEDGER_COLS.map(([k])=>`<td>${n(tot(k))}</td>`).join('')}</tr></tfoot></table></div><p class="ap-note">Catch-all and unknown never pass; a second unknown from the same inbox retires it. Server unknown: unknowns the mail server caused (timeout, unavailable), counted within Unknown. No answer: a credit that bought no verdict (still pending, or the provider failed). Screen only: free credits that would expire anyway (weekends, and evenings once the next day's sends are covered); a send still needs a fresh check.</p>`
     :`<p class="ap-note">${Array.isArray(v.ledger)?'No mailbox checks in the last 14 days.':'The verification ledger appears after the next cycle.'}</p>`;
   return panel('Sending','Today against the caps, and what the verification credits bought',`<div class="panel-pad ap-send">${alerts}${sendM}${checkM}${cpeM}${split}<h3 class="ap-sub">Verification, last 14 days</h3>${ledger}</div>`);
 }

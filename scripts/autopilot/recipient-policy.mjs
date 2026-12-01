@@ -163,11 +163,17 @@ export function hunterVerdict(data,email,now=Date.now()){
     checked_at:new Date(now).toISOString(),expires_at:new Date(now+DAY).toISOString(),smtp_check:valid,accept_all:d?.accept_all!==false,block:d?.block!==false,disposable:d?.disposable!==false,catch_all:d?.accept_all===true};
 }
 /**
- * An "unknown" caused by the mail server itself (SMTP/DNS timeout, connection failure, server unavailable, greylisting),
- * not by the mailbox: any other address on that server would get the same answer, so it gets no credit this cycle.
+ * An "unknown" caused by the mail server itself (SMTP/DNS timeout, connection failure, server unavailable, greylisting, a
+ * catch-all probe that could not connect or timed out, our verifier's endpoint refused by the server), not by the mailbox:
+ * any other address on that server would get the same answer, so it gets no credit this cycle.
  */
-const SERVER_UNKNOWN=/^(?:Smtp\w+|Dns\w+|ServerTemporaryUnavailable|ServerDoesNotSupportInternationalMailboxes|LocalSenderAddressRejected|MailboxConnectionFailure|MailboxValidationTimeout|\w*Greylist\w*|hunter_smtp_server_unreachable)$/i;
+const SERVER_UNKNOWN=/^(?:Smtp\w+|Dns\w+|ServerTemporaryUnavailable|ServerDoesNotSupportInternationalMailboxes|LocalSenderAddressRejected|LocalEndPointRejected|MailboxConnectionFailure|MailboxValidationTimeout|CatchAllConnectionFailure|CatchAllValidationTimeout|\w*Greylist\w*|hunter_smtp_server_unreachable)$/i;
 export const serverUnknown=v=>v?.status==='unknown'&&!v.catch_all&&!v.reason&&SERVER_UNKNOWN.test(String(v.provider_status||''));
+/**
+ * How long a stored inconclusive answer stands before another credit may go to that inbox: catch-all 30 days; "unknown" 3 days,
+ * doubling for each further unknown (3, 6, 12, 24). A second unknown retires the prospect (verify: mailbox_unknown_repeated).
+ */
+export const unknownWait=v=>v?.catch_all?30*DAY:v?.status==='unknown'?3*DAY*Math.min(8,2**((v.unknown_count||1)-1)):0;
 /**
  * DE/AT/CH: unsolicited business email generally needs prior consent there. A .de/.at/.ch publisher or address, or an
  * address taken from an Impressum/imprint/Kontakt page, is held before any credit is spent unless the owner opts in (OUTREACH_DACH=YES).
@@ -177,9 +183,13 @@ export function jurisdictionHold({domain='',email='',source=''}={}){
   let path='';try{path=new URL(source).pathname}catch{}
   return [domain,String(email||'').split('@')[1]].some(d=>!!d&&DACH_DOMAIN.test(host(d)))||IMPRINT_PAGE.test(path);
 }
-const CATCH_ALL_OUT=/^(?:catch_all_domain|mailbox_accept_all)$/;
-/** Daily verification ledger: counts only (never addresses), so it is safe to publish. */
-export const LEDGER_KEYS=['checks','credits','valid','invalid','catch_all','unknown','hunter_checks','screen_only','emails_sent'];
+const CATCH_ALL_OUT=/^(?:catch_all_domain|mailbox_accept_all)$/,FINAL_OUT=/^(?:catch_all_domain|mailbox_accept_all|mailbox_unknown_repeated)$/;
+/**
+ * Daily verification ledger: counts only (never addresses), so it is safe to publish. unknown_server: the "unknown" verdicts
+ * the mail server caused (timeouts, unavailable, greylisting), counted within unknown. no_answer: checks that bought no
+ * verdict at all (the job was still pending, or the provider failed after the submission), never counted as unknown.
+ */
+export const LEDGER_KEYS=['checks','credits','valid','invalid','catch_all','unknown','unknown_server','no_answer','hunter_checks','screen_only','emails_sent'];
 const ledgerEntry=date=>({date,...Object.fromEntries(LEDGER_KEYS.map(k=>[k,0]))});
 /**
  * Refresh state.verify_ledger (30 days kept; emails_sent recomputed from send history, so it is always the truth) and return
@@ -322,7 +332,7 @@ export class RecipientVerifier{
     // Don't buy the same inconclusive answer again: unknown for 3 days, catch-all for 30.
     // An address that stays "unknown" waits twice as long each time (3, 6, 12, 24 days) instead of costing a credit every 3 days.
     const age=cached?nowMs-Date.parse(cached.checked_at):Infinity;
-    const wait=cached?.catch_all?30*DAY:cached?.status==='unknown'?3*DAY*Math.min(8,2**((cached.unknown_count||1)-1)):0;
+    const wait=unknownWait(cached);
     if(wait&&age<wait)return {...cached,reason:'recently_inconclusive',retry_after:new Date(Date.parse(cached.checked_at)+wait).toISOString()};
     const ps=this.providers,before=this.requests;let v=null,vReason=null,hReason=null;
     if(ps.includes('verifalia')){const r=await this.verifalia(email,{screen});if(r.verdict)v=r.verdict;else vReason=r.reason}
@@ -333,7 +343,7 @@ export class RecipientVerifier{
       const r=await this.hunter(email);
       if(r.verdict){if(!v||r.verdict.status!=='unknown'||r.verdict.catch_all)v=r.verdict}else hReason=r.reason;
     }
-    if(this.requests>before)this.tally({[!v?'unknown':v.status==='valid'?'valid':v.status==='invalid'?'invalid':v.catch_all?'catch_all':'unknown']:1});
+    if(this.requests>before)this.tally({[!v?'no_answer':v.status==='valid'?'valid':v.status==='invalid'?'invalid':v.catch_all?'catch_all':'unknown']:1,...(serverUnknown(v)?{unknown_server:1}:{})});
     // Out of credits on Verifalia wins over a Hunter error, so the caller stops for the day instead of trying every inbox.
     if(!v)return {status:'unknown',reason:vReason&&(/credits_used_up|budget_exhausted/.test(vReason)||!hReason)?vReason:hReason||vReason||'verification_unavailable'};
     if(screen)v.screen_only=true;
@@ -399,7 +409,9 @@ export class RecipientVerifier{
       if(this.verifaliaFree<cost)return {reason:'verifalia_free_credits_used_up'};
     }
     if(!this.spend('verifalia',{cost,screen}))return {reason:'verification_budget_exhausted',stop:true};
-    if(!paid){this.verifaliaFree-=cost;if(this.state.verifier_balance)this.state.verifier_balance.free_credits=this.verifaliaFree}
+    // Verifalia spends its free daily credits first, also with paid credits allowed: the known free balance goes down either way,
+    // so a screen (free credits only) never runs on a paid credit.
+    if(this.verifaliaFree!=null){this.verifaliaFree=Math.max(0,this.verifaliaFree-cost);if(this.state.verifier_balance)this.state.verifier_balance.free_credits=this.verifaliaFree}
     const res=await this.vcall('POST','/email-validations?waitTime=30000',{entries:[{inputData:email}],quality});
     if(!res)return {reason:'verification_unavailable'};
     if(res.status===401||res.status===403)return this.verifaliaDenied(res.status,'submit_validation');
@@ -455,26 +467,36 @@ export class RecipientVerifier{
     const st=this.missed?.get(p.email_source),sourceMissed=!!p.email_source&&this.missed?.has(p.email_source)&&(st===0||st===429||st>=500);
     if(!ranked.length)return fail('no_published_editorial_contact',!fetched?'publisher_pages_unreachable':published.size?'only_non_editorial_inbox_published':sourceMissed?'email_source_unreachable':'no_email_published');
     if(screenOnly){const c=ranked.find(x=>!isSuppressed(this.state,x.email,p.domain));return c?{ok:true,screened:true,email:c.email,evidence:c}:fail('no_published_editorial_contact','suppressed')}
-    let attempted=0,retryAfter=null;const outcomes=[];
-    for(const c of ranked){if(++attempted>3||this.now()>=deadline)break;if(isSuppressed(this.state,c.email,p.domain)){outcomes.push('suppressed');continue}
+    // retries[i]: when the inbox behind outcomes[i] can give a different answer (null: it may be checked again next cycle).
+    let attempted=0;const outcomes=[],retries=[],out=(o,retry=null)=>{outcomes.push(o);retries.push(retry)};
+    for(const c of ranked){if(++attempted>3||this.now()>=deadline)break;if(isSuppressed(this.state,c.email,p.domain)){out('suppressed');continue}
       const d=c.email.split('@')[1];
-      if(!this.allowDach&&jurisdictionHold({email:c.email,source:c.source})){outcomes.push('jurisdiction_consent_required');continue} // costs no credit
+      if(!this.allowDach&&jurisdictionHold({email:c.email,source:c.source})){out('jurisdiction_consent_required');continue} // costs no credit
       // A catch-all mail server accepts every address, so no provider can prove this inbox: don't spend a credit.
-      const seenCatchAll=this.state.catch_all_domains?.[d];if(seenCatchAll&&this.now()-Date.parse(seenCatchAll)<90*DAY){outcomes.push('catch_all_domain');continue}
+      const seenCatchAll=this.state.catch_all_domains?.[d];if(seenCatchAll&&this.now()-Date.parse(seenCatchAll)<90*DAY){out('catch_all_domain');continue}
       // This cycle the server already timed out or was unavailable: another address there would get the same answer.
-      if(this.serverDown.has(d)){outcomes.push('mailbox_unknown_server');continue}
-      const mx=await checkMx(d,this.resolveMx);if(!mx.ok){outcomes.push('mx_'+mx.reason);continue}
+      if(this.serverDown.has(d)){out('mailbox_unknown_server');continue}
+      const mx=await checkMx(d,this.resolveMx);if(!mx.ok){out('mx_'+mx.reason);continue}
       const v=await this.mailbox(c.email,{mxClass:mx.class,screen:prescreen});
       if(prescreen&&v.status==='valid'&&!v.reason)return {ok:false,reason:'screen_only',screened:'valid',email:c.email,outcomes:[...outcomes,'mailbox_valid']};
       if(!prescreen&&usableVerification(v,c.email,this.now()))return {ok:true,email:c.email,evidence:c,verification:v};
-      if(v.retry_after&&!outcomes.length)retryAfter=v.retry_after;
-      if(serverUnknown(v)){this.serverDown.add(d);outcomes.push('mailbox_unknown_server');continue}
-      outcomes.push(v.status==='unknown'?'mailbox_'+(v.reason||'unknown'):'mailbox_'+v.status);
+      if(v.reason==='recently_inconclusive'){out('mailbox_recently_inconclusive',v.retry_after||null);continue}
+      // A fresh "unknown" from this inbox itself. The second one (the stored answer keeps them at least 3 days apart), server-level
+      // or mailbox-level, means this inbox will not be verified: it retires the prospect instead of costing a credit every 3-24 days.
+      const fresh=v.status==='unknown'&&!v.reason&&!v.catch_all,server=serverUnknown(v);
+      if(server)this.serverDown.add(d);
+      if(fresh&&(v.unknown_count||1)>=2){out('mailbox_unknown_repeated');continue}
+      // A first one waits like the stored answer does, so the prospect is not visited again for a cached answer (no credit, no use).
+      if(fresh){const at=Date.parse(v.checked_at)+unknownWait(v);out(server?'mailbox_unknown_server':'mailbox_unknown',Number.isFinite(at)?new Date(at).toISOString():null);continue}
+      out(v.status==='unknown'?'mailbox_'+(v.reason||'unknown'):'mailbox_'+v.status);
     }
-    // A catch-all answer retires the prospect at once, so it is the reason only when every inbox tried was catch-all.
-    const other=CATCH_ALL_OUT.test(outcomes[0]||'')?outcomes.find(o=>!CATCH_ALL_OUT.test(o)&&o!=='suppressed'):null,detail=other||outcomes[0]||'time_budget';
+    // A catch-all answer or a repeated unknown retires the prospect at once, so it is the reason only when every inbox tried ended that way.
+    const other=FINAL_OUT.test(outcomes[0]||'')?outcomes.find(o=>!FINAL_OUT.test(o)&&o!=='suppressed'):null,detail=other||outcomes[0]||'time_budget';
     if(prescreen){const tried=outcomes.filter(o=>o!=='suppressed');
       return {ok:false,reason:'screen_only',detail,outcomes,screened:!tried.length?'held':tried.every(o=>o==='mailbox_invalid')?'invalid':tried.every(o=>CATCH_ALL_OUT.test(o)||o==='mailbox_invalid')?'catch_all':'unknown'}}
-    return fail('no_verified_mailbox',detail,retryAfter&&outcomes.every(o=>o==='mailbox_recently_inconclusive')?{retry_after:retryAfter}:null);
+    // Every inbox that may still pass is waiting for a stored answer to expire: the prospect waits until the first of them can change.
+    const open=retries.filter((r,i)=>!FINAL_OUT.test(outcomes[i])&&!['suppressed','mailbox_invalid'].includes(outcomes[i]));
+    const retryAfter=open.length&&open.every(Boolean)?open.reduce((a,b)=>Date.parse(a)<=Date.parse(b)?a:b):null;
+    return fail('no_verified_mailbox',detail,retryAfter?{retry_after:retryAfter}:null);
   }
 }

@@ -98,7 +98,7 @@ test('pre-verify checks the best queued inboxes while outreach is paused and nev
   const mailer={send:async m=>sent.push(m),authorizeRecipient:async p=>{asked.push(p.id);return p.id==='b'?{ok:true,email:p.email,evidence:{source:`https://${p.domain}/contact`,email:p.email,rank:95,observed_at:t},
     verification:verifaliaVerdict(entry(p.email),p.email,Date.now())}:{ok:false,reason:'no_verified_mailbox',detail:'mailbox_unknown'}}};
   const r=await preverify({state,mailer,max:2,now:()=>new Date('2026-11-25T12:00:00Z')});
-  assert.deepEqual(asked,['b','c']);assert.deepEqual(r,{checked:2,verified:1,held:1});assert.equal(sent.length,0);
+  assert.deepEqual(asked,['b','c']);assert.deepEqual(r,{checked:2,verified:1,held:1,held_by:{mailbox_unknown:1}});assert.equal(sent.length,0);
   assert.equal(state.prospects.b.contact_quality.status,'verified');assert.equal(state.prospects.c.contact_quality.status,'held');
   assert.deepEqual((await preverify({state,mailer,max:5,now:()=>new Date('2026-11-25T12:00:00Z')})).checked,1); // b already verified, c and d held recently with a reason: only a
   delete state.prospects.c.contact_quality.detail;
