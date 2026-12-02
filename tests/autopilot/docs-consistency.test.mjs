@@ -258,3 +258,17 @@ test('RECIPIENT-SAFETY and README: every statement of when an answer goes out au
   // Automatic answers keep the send window (RECIPIENT-SAFETY says every rule holds for them alike).
   assert.match(rs,/Automatic answers keep the same hours/);
 });
+
+// ---- Webclaw (W1INT-3, W1PRI-2, W1SPE-1): the spend promises say exactly when they hold ----
+test('Webclaw: every promise about purchased credit packs says it holds only while the plan balance can be read',()=>{
+  for(const d of ['README.md','OPERATIONS.md','SECURITY.md']){
+    const hits=doc[d].split('\n').filter(l=>/purchased (credit )?packs/i.test(l));
+    for(const l of hits)assert.match(l,/balance can be read|reports (the|its) balance|while (Webclaw|the plan('s)? balance)/i,`${d}: ${l.slice(0,160)}`);
+  }
+  assert.ok(doc['README.md'].split('\n').some(l=>/purchased/.test(l)&&/WEBCLAW_API_KEY/.test(l)),'the README Sources row still states the rule');
+});
+test('Webclaw: SECURITY says what a new vault key does to the monthly counts, and that the Webclaw and Brave counts carry over',()=>{
+  const bullet=doc['SECURITY.md'].split('\n').find(l=>l.startsWith('- **What a stolen token can do**'));
+  assert.match(bullet,/DataForSEO (cost )?ledger/i);assert.match(bullet,/published summary/i);assert.match(bullet,/WEBCLAW_MONTHLY_CREDITS/);
+  assert.match(doc['OPERATIONS.md'],/only while every cycle is published|a cycle whose results are not published/i,'OPERATIONS says what an unpublished cycle does to the Webclaw count');
+});

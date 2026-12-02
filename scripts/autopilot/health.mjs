@@ -109,13 +109,13 @@ export function sourcesWindow(history,{days=7,now=new Date()}={}){
 /**
  * One record per cycle of what discovery found, last 12 cycles (vault only, counts only).
  * paid_queries: DataForSEO searches only (Webclaw and Brave searches are left out) that returned results; serp_candidates:
- * new sites those searches admitted (a cycle that mixed in Webclaw or Brave searches counts all search candidates, so the
- * paid-search breaker errs toward "alive");
+ * new sites those DataForSEO searches admitted (discoverProspects counts both per provider; a result without those counts
+ * falls back to all searches minus Webclaw's and Brave's, and all search candidates);
  * with_email: new publisher addresses this cycle (new prospects with an address plus second-look finds).
  */
 export function recordDiscovery(state,{stages={},spentUsd=0,now=new Date()}={}){
   const r=stages.prospects?.result||{};
-  const entry={at:now.toISOString(),paid_queries:Math.max(0,(r.queries||0)-(r.fallback_queries||0)-(r.webclaw_queries||0)),candidates:r.candidates||0,serp_candidates:r.new_domains||0,
+  const entry={at:now.toISOString(),paid_queries:r.paid_queries??Math.max(0,(r.queries||0)-(r.fallback_queries||0)-(r.webclaw_queries||0)),candidates:r.candidates||0,serp_candidates:r.paid_new_domains??r.new_domains??0,
     linkgap_calls:r.linkgap_calls||0,with_email:(r.with_email||0)+(stages.second_look?.result?.found||0),spend:Number((Number(spentUsd)||0).toFixed(4))};
   state.discovery_log=[...(state.discovery_log||[]),entry].slice(-12);
   return entry;
@@ -216,13 +216,28 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   // A whole site failing is the most expensive problem there is: Google drops URLs that keep answering 5xx.
   for(const s of indexation?.sites||[])if(s.alert&&s.server_error>=10)add('action','site_failing',`${s.site}: ${s.alert}`,
     'Fix the site itself first (hosting, database or plan limits, firewall). Links are not built to pages that fail, and this is re-checked every cycle.');
+  // Webclaw still searches when it is neither stopped this cycle (blocked) nor out of budget for the period (paused: its monthly
+  // cap, its plan credits, a rate-limit wait): only then do the texts below say Webclaw searches go on.
+  const wc=spend.webclaw,wcOn=!!wc&&!wc.blocked&&!wc.paused;
   for(const [k,label] of [['dataforseo','DataForSEO'],['gmail','Gmail']])if(c[k]?.status==='rejected')
-    add('action',`${k}_rejected`,k==='dataforseo'?'DataForSEO rejected the saved login, so paid searches and link-gap discovery are stopped; the free sources (link neighbourhood, pages we cite, second looks) keep running.'
+    add('action',`${k}_rejected`,k==='dataforseo'?(wcOn?'DataForSEO rejected the saved login, so DataForSEO searches and link-gap discovery are stopped; Webclaw searches and the free sources (link neighbourhood, pages we cite, second looks) keep running.'
+      :'DataForSEO rejected the saved login, so paid searches and link-gap discovery are stopped; the free sources (link neighbourhood, pages we cite, second looks) keep running.')
       :`${label} rejected the saved login, so that part of the pipeline is stopped.`,`Re-enter the ${label} credentials under ⚙ Settings.`);
   // Webclaw is not a connection (a rejected key must not fail the connections stage): its own code, from spend.webclaw.blocked.
-  const wcb=spend.webclaw?.blocked;
-  if(wcb==='rejected'||wcb==='not_allowed')add('action','webclaw_rejected',wcb==='rejected'?'Webclaw rejected the saved API key (HTTP 401), so Webclaw searches are stopped; DataForSEO within its caps, Brave if a key is saved, and the free sources keep running.':'Webclaw refused searches with the saved API key (HTTP 403: the plan or the key\'s scope does not include search), so Webclaw searches are stopped; the other sources keep running.',
+  const wcb=wc?.blocked;
+  if(wcb==='rejected'||wcb==='not_allowed'||wcb==='not_a_key')add('action','webclaw_rejected',wcb==='rejected'?'Webclaw rejected the saved API key (HTTP 401), so Webclaw searches are stopped; DataForSEO within its caps, Brave if a key is saved, and the free sources keep running.'
+    :wcb==='not_a_key'?'The saved Webclaw API key is the vault key or a GitHub token, not a Webclaw key, so nothing was sent to Webclaw and its searches are stopped; the other sources keep running.'
+    :'Webclaw refused searches with the saved API key (HTTP 403: the plan or the key\'s scope does not include search), so Webclaw searches are stopped; the other sources keep running.',
     'Copy an API key with search access from your Webclaw account and save it under ⚙ Settings as "Webclaw API key", then press Save & run now.');
+  // Out of budget for the period is never silent: no plan credits left (purchased packs are never spent) is worth a look, since
+  // the balance read is advisory; the owner's own monthly cap is a note. A rate-limit wait ends by itself.
+  if(wc?.paused==='plan_credits')add('warn','webclaw_paused','Webclaw reports no plan credits left beyond purchased credit packs, which are never spent, so Webclaw searches wait for the plan\'s next monthly credits; DataForSEO within its caps, Brave if a key is saved, and the free sources keep running.',
+    'Nothing to do if the plan\'s credits are used up. If your Webclaw dashboard shows plan credits left, a developer checks how scripts/autopilot/search.mjs reads the balance (checkBalance).');
+  else if(wc?.paused==='monthly_cap')add('info','webclaw_paused',`Webclaw's monthly budget (WEBCLAW_MONTHLY_CREDITS, ${Number(wc.monthly_cap)||0} credits) is used up, so Webclaw searches resume next month; the other sources keep running.`,
+    'Raise the repository variable WEBCLAW_MONTHLY_CREDITS, within your Webclaw plan, only if you want more searches this month.');
+  // Requests refused or an unexpected answer cycle after cycle: the endpoint or its fields have probably changed.
+  if((wcb==='refused'||wcb==='bad_response')&&(Number(wc.stopped_cycles)||0)>=2)add('warn','webclaw_format',`Webclaw ${wcb==='refused'?'refused the search requests':'answered the searches in an unexpected shape'} in ${Number(wc.stopped_cycles)} cycles in a row, so its search API has probably changed (the endpoint or the result fields); Webclaw searches stop each cycle while the other sources keep running.`,
+    'A developer compares one raw Webclaw search answer with scripts/autopilot/search.mjs (the /v1/search request and the results\' url, title and snippet fields) and updates it.');
   if(!v.ready)add('action','verifier_off',v.key?'Inbox verification is switched off (daily limit is 0), so no email can ever be sent.':'No inbox verifier is connected, so no email can ever be sent.',
     v.key?'Set "Mailbox checks per day" to 25 under ⚙ Settings (or leave it blank for 25, the Verifalia free plan\'s daily credits).':'Add a free Verifalia login under ⚙ Settings.');
   // The verifier's most recent answer is the truth: old hold reasons never override a later successful login.
@@ -342,8 +357,7 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     'Editors link to tools, original data and in-depth guides. List that site\'s best such page under "assets" in functions/_lib/sites.js, or publish one.');
   const bal=c.dataforseo?.balance_usd,ext=spend.external||{};
   if(c.dataforseo?.status==='connected'&&Number.isFinite(bal)){
-    // With Webclaw running, searches go on: only DataForSEO's own searches and link gap stop.
-    const wcOn=!!spend.webclaw&&!spend.webclaw.blocked;
+    // With Webclaw running (wcOn above), searches go on: only DataForSEO's own searches and link gap stop.
     if(bal<0.05)add('action','dataforseo_funds',wcOn?`The DataForSEO balance is used up (${Math.max(0,bal).toFixed(2)} USD), so DataForSEO searches and link-gap discovery are paused; Webclaw searches and the free sources (the link neighbourhood and second-look checks) continue.`
       :`The DataForSEO balance is used up (${Math.max(0,bal).toFixed(2)} USD), so paid search and link-gap discovery are paused; free sources (the link neighbourhood and second-look checks) continue.`,
       'Top up at app.dataforseo.com (Billing) within the existing caps; paid discovery resumes by itself on the next cycle. How discovery is funded (a top-up, a Webclaw key or a Brave Search key) is your decision.');

@@ -77,9 +77,24 @@ export const FIELDS=[
 ];
 /**
  * A Webclaw key that cannot be right ('' when it may be): one word of 10 to 512 characters, as copied from the Webclaw dashboard; a
- * pasted "Bearer " prefix is allowed (it is stripped before saving). No prefix check: the sources disagree on wc_ or wc-.
+ * pasted "Bearer " prefix is allowed (it is stripped before saving). No prefix check: the sources disagree on wc_ or wc-. Never a
+ * GitHub token or a vault key (48 hex characters, what "Copy vault key" puts on the clipboard): the field is a password field, so
+ * a wrong paste is invisible, and the engine would send it to Webclaw in every request (it refuses the same, NOT_A_WEBCLAW_KEY).
  */
-export function apiKeyProblem(name,v){if(name!=='WEBCLAW_API_KEY')return '';const k=String(v||'').trim().replace(/^bearer\s+/i,'');return /\s/.test(k)||k.length<10||k.length>512?'That Webclaw API key does not look right (one word with no spaces, as copied from your Webclaw dashboard). Nothing was saved.':''}
+export function apiKeyProblem(name,v){if(name!=='WEBCLAW_API_KEY')return '';const k=String(v||'').trim().replace(/^bearer\s+/i,'');
+  if(/^(?:github_pat_|gh[opsur]_|[0-9a-f]{48}$)/i.test(k))return 'That is a vault key or a GitHub token, not a Webclaw key. Nothing was saved.';
+  return /\s/.test(k)||k.length<10||k.length>512?'That Webclaw API key does not look right (one word with no spaces, as copied from your Webclaw dashboard). Nothing was saved.':''}
+/**
+ * Why a secret field's value must not be saved ('' when it may be): this device's vault key or GitHub control token pasted into
+ * a provider's field would go to that provider (the vault key opens every prospect, address and conversation in the published
+ * vault), then the field's own check (apiKeyProblem). The message never repeats the value.
+ */
+export function secretProblem(f,v,{vaultKey='',token=''}={}){
+  if(f?.kind!=='secret')return '';
+  const x=String(v||'').trim(),bare=x.replace(/^bearer\s+/i,'').trim(),own=[vaultKey,token].map(k=>String(k||'').trim()).filter(k=>k.length>=8);
+  if(own.some(k=>k===x||k===bare))return `That is your ${String(vaultKey||'').trim()===x||String(vaultKey||'').trim()===bare?'vault key':'GitHub control token'}, not a ${f.label}. Nothing was saved.`;
+  return apiKeyProblem(f.name,v);
+}
 // Settings travel as one encrypted secret (no Variables permission needed); this browser remembers them for display.
 const local=(k,fallback)=>({get:()=>{try{return JSON.parse(localStorage.getItem(k))??fallback}catch{return fallback}},set:v=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}});
 const savedSettings=local('linkforge-settings',{});
@@ -195,14 +210,8 @@ export async function renderAutopilot(h){
   // Say plainly what is still unconnected: pressing Run alone never saves credentials.
   const notConnected=ui.configured?[['DataForSEO',['DATAFORSEO_LOGIN','DATAFORSEO_PASSWORD']],['Gmail',['GMAIL_ADDRESS','GMAIL_APP_PASSWORD']]].filter(([,keys])=>keys.some(k=>!ui.configured.secrets.has(k))).map(([label])=>label):[];
   // A rejection only counts if that run used the credentials saved now (not ones re-entered since).
-  const conn=c.connections||{},updated=ui.diag?.secretUpdated||{};
-  const SERVICES={dataforseo:['DataForSEO',['DATAFORSEO_LOGIN','DATAFORSEO_PASSWORD']],gmail:['Gmail',['GMAIL_ADDRESS','GMAIL_APP_PASSWORD']]};
-  ui.rejected=new Set();const rejectedMsgs=[];
-  for(const [k,[label,keys]] of Object.entries(SERVICES)){
-    if(conn[k]?.status!=='rejected')continue;
-    if(keys.some(x=>updated[x]&&updated[x]>s.generated_at))continue; // re-entered after this run: wait for the next one
-    keys.forEach(x=>ui.rejected.add(x));rejectedMsgs.push(`<li><b>${label}:</b> ${e(conn[k].error||'login rejected')}</li>`);
-  }
+  const rej=rejectedLogins(s,ui.diag?.secretUpdated||{});
+  ui.rejected=rej.fields;const rejectedMsgs=rej.items.map(([label,text])=>`<li><b>${label}:</b> ${e(text)}</li>`);
   const banner=(rejectedMsgs.length?`<div class="alert-warning ap-missing"><strong>The last run couldn't log in:</strong><ul class="ap-list">${rejectedMsgs.join('')}</ul>Re-enter them in <b>step 2</b> below and press <b>Save &amp; run now</b>.</div>`:'')
     +(notConnected.length?`<div class="alert-warning ap-missing"><strong>Not connected yet: ${e(notConnected.join(' and '))}.</strong> Runs do research only until you fill in <b>step 2</b> below and press <b>Save &amp; run now</b>. ▶ Run by itself doesn't save credentials.</div>`:'');
   // Settings stay folded away once Autopilot is configured (the public summary says so); the hero's Settings button opens them.
@@ -518,7 +527,7 @@ function autoResend(marks,{token=false,stopped=false,ctl={}}={}){
 
 // ---- Your to-do: every owner task in one list, most important first, each with a one-tap action ----
 export const TODO_PRIO={blocker:10,token:15,decision:20,overdue:30,reply:40,form:50,due:55,funding:60,settings:70,alert:80,index:90};
-const GMAIL_DRAFTS='https://mail.google.com/mail/u/0/#drafts',DFS_BILLING='https://app.dataforseo.com/';
+const GMAIL_DRAFTS='https://mail.google.com/mail/u/0/#drafts',DFS_BILLING='https://app.dataforseo.com/',WEBCLAW_DASH='https://webclaw.io/dashboard';
 const gmailSearch=q=>'https://mail.google.com/mail/u/0/#search/'+encodeURIComponent(q);
 const lastReply=p=>[...(p?.history||[])].reverse().find(x=>x?.type==='reply');
 /**
@@ -823,8 +832,8 @@ export function pipelinePanel(s,h,{now=Date.now()}={}){
     :`${n(r.ready)} ready now${r.held?` (and ${n(r.held)} held: paused sites or publishers you skipped)`:''}; about ${n(Math.round(r.inflow))} new ones with a usable address arrive a day (last ${r.inflowDays} day${r.inflowDays===1?'':'s'}).${r.cap&&r.inflow<r.cap?' Inflow is the limit: every new source helps.':r.cap?' Inflow keeps up with sending.':''}`)+why;
   const run=`<div class="pg-runway ${tone}"><p class="pg-head">${e(headline)}</p><span class="pg-track" aria-hidden="true"><i data-w="${days==null?0:Math.min(100,Math.round(100*days/14))}"></i></span><small>${e(flow)}${r.mode!=='send'?` ${r.mode==='draft'?'Drafts mode: pitches are written into Gmail Drafts.':'Sending is off.'}`:''}</small></div>`;
   const conn=s?.capabilities?.connections?.dataforseo,broke=!!conn?.out_of_funds||s?.spend?.balance_usd===0;
-  // Searches still run without DataForSEO funds while Brave or an unblocked Webclaw is saved.
-  const alt=!!s?.spend?.brave||(!!s?.spend?.webclaw&&!s.spend.webclaw.blocked);
+  // Searches still run without DataForSEO funds while Brave is saved, or Webclaw is neither stopped nor out of budget (paused).
+  const w=s?.spend?.webclaw,alt=!!s?.spend?.brave||(!!w&&!w.blocked&&!w.paused);
   let src;
   if(rows){
     // The second look re-checks pages already found and qualified: it adds addresses, not new finds, so it is not in "found".
@@ -915,9 +924,29 @@ export function sitesPanel(rows,h,{vaultOpen=false,token=false,s=null,keptAt='st
       :empty('No sites crawled yet','The next cycle crawls every configured site.'));
 }
 
+/**
+ * The credentials the last run could not use ({fields: field names, items: [label, text]}): a rejected DataForSEO or Gmail login
+ * (capabilities.connections) and a Webclaw key it refused or that is not a Webclaw key (spend.webclaw.blocked; Webclaw is not a
+ * connection). Only while that run used what is saved now: a credential saved again after it waits for the next run.
+ */
+export function rejectedLogins(s,updated={}){
+  const fields=new Set(),items=[],conn=s?.capabilities?.connections||{},after=keys=>keys.some(x=>updated?.[x]&&updated[x]>s?.generated_at);
+  const SERVICES={dataforseo:['DataForSEO',['DATAFORSEO_LOGIN','DATAFORSEO_PASSWORD']],gmail:['Gmail',['GMAIL_ADDRESS','GMAIL_APP_PASSWORD']]};
+  for(const [k,[label,keys]] of Object.entries(SERVICES)){
+    if(conn[k]?.status!=='rejected'||after(keys))continue;
+    keys.forEach(x=>fields.add(x));items.push([label,String(conn[k].error||'login rejected')]);
+  }
+  const wcb=s?.spend?.webclaw?.blocked,wcWhy={rejected:'API key rejected (HTTP 401)',not_allowed:'the key may not run searches (HTTP 403)',not_a_key:'the saved value is the vault key or a GitHub token, not a Webclaw key'}[wcb];
+  if(wcWhy&&!after(['WEBCLAW_API_KEY'])){fields.add('WEBCLAW_API_KEY');items.push(['Webclaw',wcWhy])}
+  return {fields,items};
+}
+
 // ---- Engine room: the technical detail, folded away ----
 /** Why Webclaw stopped for a cycle (spend.webclaw.blocked, a fixed code from search.mjs), in the owner's words. */
-const WEBCLAW_STOP={rejected:'key rejected',not_allowed:'plan or key scope has no search',no_credits:'no credits until the monthly reset',rate_limited:'rate limited',unavailable:'service unreachable',refused:'request refused',bad_response:'unexpected answer'};
+const WEBCLAW_STOP={rejected:'key rejected',not_allowed:'plan or key scope has no search',no_credits:'no credits until the monthly reset',rate_limited:'rate limited',unavailable:'service unreachable',refused:'request refused',bad_response:'unexpected answer',
+  not_a_key:'the saved value is not a Webclaw key'};
+/** Why Webclaw cannot search for the rest of the period although nothing stopped it (spend.webclaw.paused, WebclawSearch.paused()). */
+const WEBCLAW_PAUSE={monthly_cap:'monthly budget used up',plan_credits:'no plan credits left (purchased packs are never spent)',rate_limited:'waiting out a rate limit'};
 export function engineRoom(s,h,{tasks=ownerTasks(s),control=null,open=false,now=Date.now(),keyOpens=false}={}){
   const {escapeHTML:e,n,niceTime,panel,statusTag}=h,f=s?.funnel||{};
   const steps=[['Prospects evaluated','prospects_evaluated'],['Qualified publishers','qualified'],['Contacted','contacted'],['Replied','replied'],['Links won','won']];
@@ -927,7 +956,7 @@ export function engineRoom(s,h,{tasks=ownerTasks(s),control=null,open=false,now=
   const stageRows=Object.entries(s?.stages||{}).map(([k,v])=>`<div class="site-row"><div class="site-monogram" aria-hidden="true">${v?.ok?'✓':v?.ok===false?'!':'–'}</div><div><strong>${e(k.replaceAll('_',' '))}</strong><small>${e(v?.ok===false?v.error:v?.skipped?'Skipped: '+v.skipped:v?.result?Object.entries(v.result).filter(([,x])=>typeof x!=='object').map(([a,b])=>`${a.replaceAll('_',' ')} ${b}`).join(' · '):'ok')}</small></div>${v?.ok==null&&/not connected|not set\b/i.test(String(v?.skipped||''))?'<span class="tag">Not set up</span>':statusTag(v?.ok?'completed':v?.ok===false?'failed':'hold')}</div>`).join('');
   const sp=s?.spend||{},money=x=>'$'+(Number(x)||0).toFixed(2);
   const facts=[`Search spend ${money(sp.today_usd)} today, ${money(sp.month_usd)} this month (caps ${money(sp.daily_cap_usd)} / ${money(sp.monthly_cap_usd)})${sp.balance_usd!=null?`; DataForSEO balance ${money(sp.balance_usd)}`:''}`,
-    sp.webclaw?`Webclaw: ${n(sp.webclaw.credits_this_month)} of ${n(sp.webclaw.monthly_cap)} credits this month (counted at ${n(sp.webclaw.credits_per_search)} a search)${sp.webclaw.plan_credits_left!=null?`, ${n(sp.webclaw.plan_credits_left)} plan credits left`:''}${sp.webclaw.blocked?` · stopped this cycle: ${WEBCLAW_STOP[sp.webclaw.blocked]||'unexpected answer'}`:''}`:'',
+    sp.webclaw?`Webclaw: ${n(sp.webclaw.credits_this_month)} of ${n(sp.webclaw.monthly_cap)} credits this month (counted at ${n(sp.webclaw.credits_per_search)} a search)${sp.webclaw.plan_credits_left!=null?`, ${n(sp.webclaw.plan_credits_left)} plan credits left`:''}${sp.webclaw.balance_read===false?'; plan balance not readable: purchased packs are not excluded, the monthly cap alone limits searches':''}${sp.webclaw.blocked?` · stopped this cycle: ${WEBCLAW_STOP[sp.webclaw.blocked]||'unexpected answer'}`:sp.webclaw.paused?` · paused: ${WEBCLAW_PAUSE[sp.webclaw.paused]||'out of budget'}`:''}`:'',
     s?.owner_actions?.at?`Owner actions: ${n(toInt(s.owner_actions.applied))} applied, ${n(toInt(s.owner_actions.rejected))} rejected (${niceTime(s.owner_actions.at)})`:'',
     control?.error?`Live GitHub status unavailable: ${control.error}`:''].filter(Boolean);
   const log=`<details class="data-note" data-keep="enginelog"${ui.open.enginelog?' open':''}><summary><strong>Last run log</strong></summary><div class="pre-detail ap-log">${e((s?.log||[]).join('\n'))}</div></details>`;
@@ -988,6 +1017,9 @@ const sendingActs=s=>{const v=s?.capabilities?.verifier,c=capacityToday(s);retur
 export const ALERT_FIX={
   gmail_send_blocked:()=>[settingsAct('GMAIL_APP_PASSWORD')],gmail_rejected:()=>[settingsAct('GMAIL_APP_PASSWORD')],mailbox_rebuild_pending:()=>[settingsAct('GMAIL_APP_PASSWORD')],
   dataforseo_rejected:()=>[settingsAct('DATAFORSEO_LOGIN')],webclaw_rejected:()=>[settingsAct('WEBCLAW_API_KEY')],
+  // Webclaw out of plan credits: its own dashboard shows the balance; a changed search API: the run log shows Webclaw's lines.
+  webclaw_paused:()=>[{type:'link',href:WEBCLAW_DASH,label:'Open Webclaw'}],
+  webclaw_format:(a,{runUrl})=>[{type:'link',href:runUrl||`${REPO}/actions/workflows/autopilot.yml`,label:'Open the run log'}],
   verifier_off:(a,{s})=>[settingsAct(s?.capabilities?.verifier?.key?'EMAIL_VERIFY_DAILY_LIMIT':'VERIFALIA_USERNAME')],
   verifier_rejected:()=>[settingsAct('VERIFALIA_USERNAME')],verifier_permission:()=>[{type:'link',href:VERIFALIA_APP,label:'Open Verifalia users'},settingsAct('VERIFALIA_USERNAME')],
   hold_with_verified:()=>[settingsAct('OUTREACH_MODE')],templates_only:()=>[settingsAct('GROQ_API_KEY')],
@@ -1748,8 +1780,8 @@ export function bindAutopilot(reload){
     };
     if(gscJson){try{const j=JSON.parse(gscJson[1]);if(j.type!=='service_account'||!j.private_key||!j.client_email)throw 0}catch{return showErr('The Search Console field must be the complete service-account JSON key file (type "service_account"). Nothing was saved.','GSC_SERVICE_ACCOUNT_JSON')}}
     if(bad)return showErr(bad[0].name==='GMAIL_APP_PASSWORD'?'A Gmail app password is exactly 16 letters. Nothing was saved.':`${bad[0].label} doesn't look like an email address. Nothing was saved.`,bad[0].name);
-    const keyBad=values.map(([f,v])=>apiKeyProblem(f.name,v)).find(Boolean);
-    if(keyBad)return showErr(keyBad,'WEBCLAW_API_KEY');
+    const keyBad=values.map(([f,v])=>[f,secretProblem(f,v,{vaultKey:store.get(),token:control.token.get()})]).find(([,m])=>m);
+    if(keyBad)return showErr(keyBad[1],keyBad[0].name);
     // What the owner changed: every field shows the value saved here or the live one, so only a difference is an edit.
     const changed=new Set(FIELDS.filter(f=>f.kind==='setting').filter(f=>{const el=ev.target.elements?.namedItem?.(f.name);if(!el)return false;
       if(el.tagName==='SELECT')return el.value!==([...el.options].find(o=>o.defaultSelected)?.value??el.options[0]?.value);return String(el.value).trim()!==String(el.defaultValue).trim()}).map(f=>f.name));

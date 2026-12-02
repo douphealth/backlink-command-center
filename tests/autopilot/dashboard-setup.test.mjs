@@ -89,3 +89,36 @@ test('stages skipped because something is not connected read "Not set up"; Index
   assert.match(ix,/Not connected: <b>Search Console<\/b>/);assert.match(ix,/data-field="GSC_SERVICE_ACCOUNT_JSON"/);assert.match(ix,/data-field="BING_WEBMASTER_API_KEY"/);
   assert.equal(view.indexSetupLine({setup:live.setup.map(r=>({...r,done:true}))},h),'','nothing to say once both are connected');
 });
+
+// ---- Webclaw review round 1 ----
+test('W1PRI-1: the Webclaw field refuses a vault key or a GitHub token; no secret field accepts this device\'s vault key or control token',()=>{
+  const vaultKey='0123456789abcdef0123456789abcdef0123456789abcdef',token='github_pat_11ABCDEFG0123456789_abcdefghijklmnop';
+  for(const v of [vaultKey,vaultKey.toUpperCase(),token,'ghp_abcdefghijklmnopqrstuvwxyz0123456789','gho_abcdefghijklmnopqrst',`Bearer ${vaultKey}`])
+    assert.match(view.apiKeyProblem('WEBCLAW_API_KEY',v),/vault key or a GitHub token, not a Webclaw key\. Nothing was saved\./,v.slice(0,10));
+  assert.equal(view.apiKeyProblem('WEBCLAW_API_KEY','wc_live_abcdefghij'),'');
+  const field=n=>view.FIELDS.find(f=>f.name===n),ctx={vaultKey:'my-own-vault-key-123',token:'my-own-control-token-abc'};
+  for(const n of ['WEBCLAW_API_KEY','BRAVE_SEARCH_API_KEY','HUNTER_API_KEY','DATAFORSEO_PASSWORD','BING_WEBMASTER_API_KEY'])for(const v of [ctx.vaultKey,` ${ctx.token} `,`Bearer ${ctx.vaultKey}`]){
+    const m=view.secretProblem(field(n),v,ctx);assert.match(m,/Nothing was saved/,`${n}: ${v}`);assert.ok(!m.includes(ctx.vaultKey)&&!m.includes(ctx.token),'the message never repeats the value')}
+  assert.equal(view.secretProblem(field('BRAVE_SEARCH_API_KEY'),'brave-key-1234',ctx),'');
+  assert.equal(view.secretProblem(field('SENDER_NAME'),ctx.vaultKey,ctx),'','settings are not secrets');
+  assert.equal(view.secretProblem(field('HUNTER_API_KEY'),'x'.repeat(12),{vaultKey:'',token:''}),'','nothing saved on this device: nothing to compare');
+});
+
+test('W1INT-2: a Webclaw key the last run found unusable marks its field "rejected" until it is saved again',()=>{
+  const at='2026-12-02T10:00:00Z',s=b=>({generated_at:at,spend:{webclaw:{credits_this_month:10,monthly_cap:4000,...(b?{blocked:b}:{})}},capabilities:{connections:{dataforseo:{status:'connected'}}}});
+  for(const b of ['rejected','not_allowed','not_a_key']){const r=view.rejectedLogins(s(b),{});assert.ok(r.fields.has('WEBCLAW_API_KEY'),b);assert.match(r.items.map(x=>x.join(' ')).join(' '),/Webclaw/)}
+  for(const b of [null,'no_credits','rate_limited','refused'])assert.ok(!view.rejectedLogins(s(b),{}).fields.has('WEBCLAW_API_KEY'),String(b));
+  assert.ok(!view.rejectedLogins(s('rejected'),{WEBCLAW_API_KEY:'2026-12-02T11:00:00Z'}).fields.has('WEBCLAW_API_KEY'),'saved again after that run: wait for the next one');
+  const d=view.rejectedLogins({generated_at:at,capabilities:{connections:{dataforseo:{status:'rejected',error:'login refused'}}}},{});
+  assert.ok(d.fields.has('DATAFORSEO_LOGIN')&&d.fields.has('DATAFORSEO_PASSWORD'),'DataForSEO as before');
+  const html=view.settingsField(view.FIELDS.find(f=>f.name==='WEBCLAW_API_KEY'),{done:true,bad:true},h);assert.match(html,/rejected/);
+});
+
+test('W1INT-1 + W1API-2: the engine room names why Webclaw cannot search and says when the plan balance was not read',()=>{
+  const er=w=>view.engineRoom({...live,spend:{today_usd:0,month_usd:0,daily_cap_usd:1,monthly_cap_usd:10,webclaw:{credits_this_month:4000,monthly_cap:4000,credits_per_search:10,...w}}},h,{now:Date.now()});
+  assert.match(er({paused:'monthly_cap',plan_credits_left:900}),/Webclaw: 4,000 of 4,000 credits this month[^<]*paused: monthly budget used up/);
+  assert.match(er({paused:'plan_credits',plan_credits_left:0}),/paused: no plan credits left \(purchased packs are never spent\)/);
+  assert.match(er({paused:'rate_limited',balance_read:false}),/paused: waiting out a rate limit/);
+  assert.match(er({balance_read:false}),/plan balance not readable: purchased packs are not excluded/);
+  assert.match(er({blocked:'not_a_key'}),/stopped this cycle: the saved value is not a Webclaw key/);
+});

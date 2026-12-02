@@ -5,7 +5,10 @@
  * Webclaw (preferred): searches are paid from the plan's prepaid monthly credits and return the real result URLs (Google
  * results from DataForSEO arrive wrapped and ~40% of them cannot be resolved). It is counted in credits, conservatively
  * (10 a search, the highest documented rate, counted when the request is sent), capped per month (WEBCLAW_MONTHLY_CREDITS,
- * default 4,000) and paced per day; when the plan's balance can be read, purchased credit packs are never spent.
+ * default 4,000) and paced per day; when the plan's balance can be read, purchased credit packs are never spent. That balance
+ * read (GET /v1/usage) is not in Webclaw's published API reference, so it is advisory: it can lower the budget or stop a cycle
+ * on a 402 or 429, but a 401 there proves nothing (the search's own answer decides), and when it cannot be read the summary
+ * says so (spend.webclaw.balance_read false) and the monthly cap alone limits searches.
  *
  * Brave (last fallback): used only when neither Webclaw nor DataForSEO can run a search. Each plan includes a monthly credit
  * worth about 1,000 searches: requests are counted here and capped per month (default 900) so the included credit is not
@@ -39,6 +42,8 @@ export class BraveSearch{
   }
   remaining(){return this.enabled&&!this.blocked?Math.max(0,Math.min(this.limit-this.used(),this.dailyAllowance()-this.usedToday())):0}
   canSearch(){return this.remaining()>0}
+  /** The last published counts (spend.brave), so a new or out-of-date vault never restarts the monthly cap (carryCounts). */
+  carry(prev,at){carryCounts(this.state.brave_usage,this.state.brave_days,{month:prev?.requests_this_month,today:prev?.requests_today},at,this.now())}
   /** Same result shape as DataForSEO.serp: [{url,domain,title,description,rank}] or null when the search could not run. */
   serp(keyword,{location=2840,language='en'}={}){
     // One request at a time, spaced out: the included plan allows about one query per second.
@@ -61,11 +66,33 @@ export class BraveSearch{
   }
 }
 
+/**
+ * Raises this month's and today's counts to those of the last published summary when it is from this UTC month. The counts
+ * live in the vault, which a new vault key (from the dashboard or a stolen control token), a cycle whose results were never
+ * published, or a local run can leave behind; the published summary is what a later cycle reliably sees, and the control
+ * token cannot change it. Without a published daily count the month's is taken as today's (fewer searches, never more).
+ * Counts are only ever raised.
+ */
+export function carryCounts(usage,days,{month,today},at,now){
+  const t=Date.parse(at||'');if(!usage||!days||!Number.isFinite(t))return;
+  const day=new Date(now).toISOString().slice(0,10),m=day.slice(0,7),then=new Date(t).toISOString().slice(0,10);
+  if(then.slice(0,7)!==m||then>day)return;
+  const num=v=>v!=null&&v!==''&&Number.isFinite(Number(v))&&Number(v)>0?Math.floor(Number(v)):0;
+  const mc=num(month);if(mc>(usage[m]||0))usage[m]=mc;
+  if(then===day){const dc=Math.min(usage[m]||0,num(today??month));if(dc>(days[day]||0))days[day]=dc}
+}
+
 const WEBCLAW_API='https://api.webclaw.io/v1';
 /** Results asked for per search: 10 is valid under every Webclaw source (REST reference and MCP tool: num_results 1-10; search page: default 10). */
 export const WEBCLAW_RESULTS=10;
 /** Credits one search is counted at: 10 results at the highest documented rate (1 credit per result; the search page says 2 per 10). Over-counting can only under-use the cap. */
 export const WEBCLAW_CREDITS_PER_SEARCH=10;
+/**
+ * Values that are never a Webclaw key: a GitHub token (github_pat_, ghp_, gho_, ghs_, ghu_, ghr_) or a vault key (48 hex
+ * characters, what "Create a new vault key" makes). Pasted into the Webclaw field by mistake, they would otherwise go to
+ * Webclaw in every request's Authorization header.
+ */
+export const NOT_A_WEBCLAW_KEY=/^(?:github_pat_|gh[opsur]_|[0-9a-f]{48}$)/i;
 /** A result link we may use: http(s), a host, no credentials, not a Google page or redirect wrapper; fragment dropped; at most 2048 chars. */
 export function webclawResultUrl(v){
   let u;try{u=new URL(String(v||''))}catch{return null}
@@ -76,7 +103,8 @@ export class WebclawSearch{
   constructor({apiKey,state,monthlyCredits=4000,fetchImpl=fetch,log=()=>{},gapMs=1100,now=()=>Date.now(),timeoutMs=30000}){
     this.key=String(apiKey||'').trim().replace(/^bearer\s+/i,'').trim();this.state=state;this.limit=Math.max(0,Math.floor(Number(monthlyCredits)||0));
     this.fetch=fetchImpl;this.log=log;this.gapMs=gapMs;this.now=now;this.timeoutMs=timeoutMs;
-    this.calls=0;this.credits=0;this.errors=0;this.last=0;this.queue=Promise.resolve();this.blocked=null;this.balance=null;
+    this.calls=0;this.credits=0;this.errors=0;this.last=0;this.queue=Promise.resolve();this.blocked=null;this.balance=null;this.balanceRead=false;
+    this.refused=new Set(); // queries Webclaw refused this cycle (HTTP 400/413/422), retired by discoverProspects after a second refusal
     state.webclaw_usage??={};state.webclaw_days??={};
     for(const k of Object.keys(state.webclaw_usage).sort().slice(0,-13))delete state.webclaw_usage[k];
     for(const k of Object.keys(state.webclaw_days).sort().slice(0,-40))delete state.webclaw_days[k];
@@ -97,24 +125,57 @@ export class WebclawSearch{
     return Math.max(0,Math.floor(credits/WEBCLAW_CREDITS_PER_SEARCH));
   }
   canSearch(){return this.remaining()>0}
+  /**
+   * Why Webclaw cannot search for the rest of this period although nothing stopped it this cycle (a fixed code, published as
+   * spend.webclaw.paused), or null. Today's paced share being used up is not a pause: it renews tomorrow.
+   */
+  paused(){
+    if(!this.enabled||this.blocked)return null;
+    if(this.waiting())return 'rate_limited';
+    if(this.limit-this.used()<WEBCLAW_CREDITS_PER_SEARCH)return 'monthly_cap';
+    if(this.balance!=null&&this.balance<WEBCLAW_CREDITS_PER_SEARCH)return 'plan_credits';
+    return null;
+  }
+  /** The last published counts (spend.webclaw), so a new or out-of-date vault never restarts the cap or today's pacing. */
+  carry(prev,at){carryCounts(this.state.webclaw_usage,this.state.webclaw_days,{month:prev?.credits_this_month,today:prev?.credits_today},at,this.now())}
+  /**
+   * Once a cycle, after discovery: cycles in a row in which Webclaw ran and stopped on an answer it should not give (requests
+   * refused, an unexpected answer). Two or more mean its API has probably changed (alert webclaw_format). A cycle in which
+   * Webclaw sent nothing leaves the count as it is.
+   */
+  trouble(){
+    if(this.calls>0)this.state.webclaw_trouble=['refused','bad_response'].includes(this.blocked)?(this.state.webclaw_trouble||0)+1:0;
+    return this.state.webclaw_trouble||0;
+  }
+  /** HTTP 429: Retry-After (at most 6 h) is kept, so later cycles send nothing until then, then Webclaw stops for this cycle. */
+  rateLimited(res,where){const s=Number(res.headers?.get?.('retry-after'));
+    if(Number.isFinite(s)&&s>0)this.state.webclaw_retry_at=new Date(this.now()+Math.min(s,6*3600)*1000).toISOString();
+    return this.stop('rate_limited',`rate limit reached${where} (HTTP 429); stopped for this cycle`)}
   charge(n){const day=this.day(),month=day.slice(0,7);
     this.state.webclaw_usage[month]=(this.state.webclaw_usage[month]||0)+n;this.state.webclaw_days[day]=(this.state.webclaw_days[day]||0)+n;
     this.credits+=n;if(this.balance!=null)this.balance=Math.max(0,this.balance-n)}
   /** Stops Webclaw for this cycle; `reason` is a fixed code published in spend.webclaw.blocked. Log text never holds the query, key or response body. */
   stop(reason,why){if(!this.blocked){this.blocked=reason;this.log(`webclaw: ${why}`)}return null}
-  /** Once a cycle before discovery (GET /v1/usage, free per the docs): only the plan's own credits are spendable, never purchased packs. Any failure leaves the cap in charge. */
+  /**
+   * Once a cycle before discovery (GET /v1/usage): only the plan's own credits are spendable, never purchased packs. The
+   * endpoint is not in Webclaw's published API reference, so its answer is advisory (see the header): a 402 (no credits) or
+   * a 429 stops Webclaw, which can only spend less; a 401 is logged and the first search's own status decides; anything else
+   * leaves the monthly cap in charge, and balanceRead false is published. Nothing is sent inside a Retry-After wait.
+   */
   async checkBalance(){
-    if(!this.enabled||this.blocked)return null;
+    if(!this.enabled||this.blocked||this.waiting())return null;
+    const unread=why=>{this.log(`webclaw: the credit balance could not be read${why}; purchased credit packs are not excluded, and the monthly cap alone limits searches`);return null};
     let res,b;
     try{res=await this.fetch(`${WEBCLAW_API}/usage`,{headers:{Authorization:`Bearer ${this.key}`,Accept:'application/json'},signal:AbortSignal.timeout(10000)});
       b=res.ok?await res.json().catch(()=>null):null}
-    catch{this.log('webclaw: the credit balance could not be read; the monthly cap alone limits searches');return null}
-    if(res.status===401)return this.stop('rejected','the API key was rejected (HTTP 401); save a new one under ⚙ Settings');
+    catch{return unread('')}
     if(res.status===402)return this.stop('no_credits','no credits left (HTTP 402); searches resume after the monthly reset');
+    if(res.status===429)return this.rateLimited(res,' on the balance read');
     const left=b?.credits_remaining==null?NaN:Number(b.credits_remaining);
-    if(!Number.isFinite(left)){this.log(`webclaw: the credit balance could not be read (HTTP ${res.status}); the monthly cap alone limits searches`);return null}
+    if(!Number.isFinite(left))return unread(` (HTTP ${res.status}${res.status===401?': the search itself decides whether the key works':''})`);
     const bought=Math.max(0,Number(b.purchased_credits)||0);
-    this.balance=Math.max(0,Math.floor(left-Math.min(bought,left)));
+    this.balance=Math.max(0,Math.floor(left-Math.min(bought,left)));this.balanceRead=true;
+    if(left>0&&this.balance<WEBCLAW_CREDITS_PER_SEARCH)this.log('webclaw: the credits left are purchased credit packs, which are never spent; Webclaw searches wait for the plan\'s monthly credits');
     return this.balance;
   }
   /** Same shape as DataForSEO.serp: [{url,domain,title,description,rank}], [] for a real empty answer, null when the search could not run. */
@@ -138,17 +199,25 @@ export class WebclawSearch{
     if(res.status===401)return this.stop('rejected','the API key was rejected (HTTP 401); save a new one under ⚙ Settings');
     if(res.status===403)return this.stop('not_allowed','the API key may not run searches (HTTP 403: plan or key scope)');
     if(res.status===402)return this.stop('no_credits','no credits left (HTTP 402); searches resume after the monthly reset');
-    if(res.status===429){const s=Number(res.headers?.get?.('retry-after'));
-      if(Number.isFinite(s)&&s>0)this.state.webclaw_retry_at=new Date(this.now()+Math.min(s,6*3600)*1000).toISOString();
-      return this.stop('rate_limited','rate limit reached (HTTP 429); stopped for this cycle')}
+    if(res.status===429)return this.rateLimited(res,'');
     if(res.status>=500){if(++this.errors>=2)return this.stop('unavailable',`server error twice (HTTP ${res.status}); stopped for this cycle`);this.log(`webclaw: server error (HTTP ${res.status}); retried next cycle`);return null}
+    // 400/413/422 reject this request (a query Webclaw will not run), not the account: that query is retired by discoverProspects
+    // after a second refusal, and only a second refused query in the same cycle stops Webclaw. Any other 4xx (a missing endpoint)
+    // stops it at once.
+    if(res.status===400||res.status===413||res.status===422){this.refused.add(String(keyword||''));
+      if(this.refused.size>=2)return this.stop('refused',`two searches were refused (HTTP ${res.status}); stopped for this cycle`);
+      this.log(`webclaw: a search was refused (HTTP ${res.status}); that query is retired if it is refused again`);return null}
     if(!res.ok)return this.stop('refused',`the search request was refused (HTTP ${res.status}); stopped for this cycle`);
     if(!data||!Array.isArray(data.results))return this.stop('bad_response','the search answer had no result list; stopped for this cycle');
     this.errors=0;
     if(data.scrape===true){this.charge(WEBCLAW_CREDITS_PER_SEARCH*data.results.length);this.stop('bad_response','result pages were fetched although scrape:false was sent; stopped for this cycle')}
     const seen=new Set(),out=[];
-    data.results.forEach((r,i)=>{const url=webclawResultUrl(r?.url);if(!url||seen.has(url))return;seen.add(url);
+    // `url` (the REST reference) or `link` (the open-source client's field name).
+    data.results.forEach((r,i)=>{const url=webclawResultUrl(r?.url??r?.link);if(!url||seen.has(url))return;seen.add(url);
       out.push({url,domain:hostOf(url),title:String(r.title??'').slice(0,300),description:String(r.snippet??r.description??'').slice(0,500),rank:Number.isInteger(r.position)&&r.position>0?r.position:i+1})});
+    // Results with none usable (all Google wrappers, or a field renamed) mean a changed answer, not an empty search: retried next
+    // cycle like DataForSEO.serp's same case, so no query is marked done for nothing.
+    if(data.results.length>=3&&!out.length)return this.stop('bad_response','the search answer had no usable result link; stopped for this cycle');
     return out.slice(0,num);
   }
 }

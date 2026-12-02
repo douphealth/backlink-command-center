@@ -19,7 +19,7 @@ import {SITES} from '../../functions/_lib/sites.js';
 import {crawlPortfolio} from './crawl.mjs';
 import {rankPortfolio,internalLinkPlan} from './score.mjs';
 import {DataForSEO,trackExternalSpend} from './dataforseo.mjs';
-import {BraveSearch,WebclawSearch,WEBCLAW_CREDITS_PER_SEARCH} from './search.mjs';
+import {BraveSearch,WebclawSearch,WEBCLAW_CREDITS_PER_SEARCH,NOT_A_WEBCLAW_KEY} from './search.mjs';
 import {pitchable,pitchableAssets,bestPitchAsset} from './assets.mjs';
 import {gscDemand,dfsDemand} from './demand.mjs';
 import {discoverProspects,requalify,recontact,enrichBrokenLinks,freshQueryCount,noteRejection,QUALIFY_VERSION} from './prospect.mjs';
@@ -375,6 +375,12 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Not a connection: a rejected key stops Webclaw searches only (spend.webclaw.blocked, alert webclaw_rejected).
   const webclaw=cfg.webclaw.apiKey&&!cfg.dryRun?new WebclawSearch({...cfg.webclaw,state,fetchImpl,log}):null;
   if(cfg.webclaw.apiKey&&cfg.dryRun)log('webclaw: not used in a dry run (its credit count could not be saved)');
+  // The vault key or a GitHub token pasted into the Webclaw field is never sent to Webclaw: it is stopped before any request.
+  if(webclaw&&(webclaw.key===String(cfg.dataKey||'').trim()||NOT_A_WEBCLAW_KEY.test(webclaw.key)))
+    webclaw.stop('not_a_key','the saved Webclaw API key is the vault key or a GitHub token, not a Webclaw key, so nothing is sent to Webclaw; save the key from your Webclaw dashboard under ⚙ Settings');
+  // Monthly and daily counts carry over from the last published summary, so a new vault (a new vault key) or an out-of-date one
+  // never restarts the caps: the control token can replace the vault key but cannot change what was published.
+  webclaw?.carry(previous.spend?.webclaw,previous.generated_at);brave?.carry(previous.spend?.brave,previous.generated_at);
   // ---- 0. Connections: free checks that saved credentials really work (nothing is charged or sent) ----
   const mailer=injectedMailer||(cfg.dryRun?dryMailer(log):gmailTransport(env));
   const connections={
@@ -461,7 +467,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // usable DataForSEO login (missing, rejected or out of funds) and without Brave, only the paid sources are skipped: the free
   // sources (link neighbourhood, pages we cite, resource-page probes, publisher deep-dive) keep the inflow going.
   // Gate: the open vault only. Each paid source checks its own credentials and balance inside discoverProspects; Webclaw reads
-  // its plan's balance first (free), so purchased credit packs are never spent.
+  // its plan's balance first, so purchased credit packs are never spent while that balance can be read (search.mjs checkBalance).
   if(webclaw&&vaultOk)await webclaw.checkBalance();
   await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,
     neighborPages:cfg.neighborPages,altSearch:brave,primarySearch:webclaw,crawl,
@@ -545,6 +551,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const sendCap=cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit;
   // Outcome watchdog inputs (vault only, counts only): what discovery found this cycle, and whether paid search still finds anything.
   const found=vaultOk?recordDiscovery(state,{stages,spentUsd:dfs.spent,now}):null;
+  const wcTrouble=webclaw&&vaultOk?webclaw.trouble():0; // cycles in a row Webclaw stopped on a refused or unexpected answer
   const paidDiscovery=vaultOk?paidDiscoveryBreaker(state,{now}):null;
   if(paidDiscovery?.paused_now)log(`watchdog: paid searches found no new sites in ${paidDiscovery.cycles} cycles in a row; paid search paused until ${paidDiscovery.paused_until} (free sources continue)`);
   const history=(previous.history||[]).filter(h=>h.date!==today&&ageDays(h.date)<120),prevToday=(previous.history||[]).find(h=>h.date===today);
@@ -577,9 +584,12 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     totals:{sites:SITES.length,pages_crawled:crawl.reduce((n,s)=>n+s.pages.length,0),urls_discovered:crawl.reduce((n,s)=>n+(s.discovered||0),0),
       promotable:ranked.length,internal_suggestions:internal.length,promoting_now:chosen.length},
     spend:{today_usd:Number(dfs.spend('day').toFixed(4)),month_usd:Number(dfs.spend('month').toFixed(4)),daily_cap_usd:cfg.dfs.dailyUsd,monthly_cap_usd:cfg.dfs.monthlyUsd,calls_this_run:dfs.calls,
-      ...(brave?{brave:{requests_this_month:brave.used(),monthly_cap:brave.limit,requests_this_run:brave.calls}}:{}),
-      // Numbers and fixed codes only (spend.webclaw.blocked is one of WebclawSearch's stop codes).
-      ...(webclaw?{webclaw:{credits_this_month:webclaw.used(),monthly_cap:webclaw.limit,credits_per_search:WEBCLAW_CREDITS_PER_SEARCH,credits_this_run:webclaw.credits,searches_this_run:webclaw.calls,...(webclaw.balance!=null?{plan_credits_left:webclaw.balance}:{}),...(webclaw.blocked?{blocked:webclaw.blocked}:{})}}:{}),
+      ...(brave?{brave:{requests_this_month:brave.used(),requests_today:brave.usedToday(),monthly_cap:brave.limit,requests_this_run:brave.calls}}:{}),
+      // Numbers and fixed codes only: blocked is one of WebclawSearch's stop codes, paused one of WebclawSearch.paused()'s; a
+      // plan balance that could not be read is balance_read:false (purchased packs are then not excluded).
+      ...(webclaw?{webclaw:{credits_this_month:webclaw.used(),credits_today:webclaw.usedToday(),monthly_cap:webclaw.limit,credits_per_search:WEBCLAW_CREDITS_PER_SEARCH,credits_this_run:webclaw.credits,searches_this_run:webclaw.calls,
+        ...(webclaw.balance!=null?{plan_credits_left:webclaw.balance}:{balance_read:false}),...(webclaw.blocked?{blocked:webclaw.blocked}:{}),...(webclaw.paused()?{paused:webclaw.paused()}:{}),
+        ...(wcTrouble&&['refused','bad_response'].includes(webclaw.blocked)?{stopped_cycles:wcTrouble}:{})}}:{}),
       balance_usd:Number.isFinite(dfs.balance)?Number(dfs.balance.toFixed(2)):null,...(externalSpend?{external:externalSpend}:previous.spend?.external?{external:previous.spend.external}:{})},
     outreach,
     // The funnel and outreach numbers are republished from an earlier cycle when the vault cannot be opened.

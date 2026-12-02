@@ -247,3 +247,10 @@ test('the whole page with GitHub rate-limited and no token: the hero still works
   const calls=gh;await view.renderAutopilot(h);assert.equal(gh,calls,'rate-limited: GitHub is not asked again until the limit resets');
   for(const k of ['overview','prospects','sites','pages','index','learning'])assert.match(html,new RegExp(`role="tab" id="ap-tab-${k}" aria-controls="ap-pane-${k}"`),k);
 });
+
+test('W1INT-1: with DataForSEO empty, Search reads "paid · paused" while Webclaw is out of budget for the period, "paid" while it searches',()=>{
+  const go=webclaw=>view.pipelinePanel(summary({spend:{balance_usd:0,webclaw},sources7d:{neighbour:{candidates:1,qualified:1,with_email:1},search:{candidates:1,qualified:0,with_email:0}}}),h,{now:NOW});
+  for(const paused of ['monthly_cap','plan_credits','rate_limited'])assert.match(go({credits_this_month:4000,monthly_cap:4000,paused}),/<strong>Search<\/strong><span class="tag amber">paid · paused<\/span>/,paused);
+  assert.match(go({credits_this_month:40,monthly_cap:4000}),/<strong>Search<\/strong><span class="tag blue">paid<\/span>/);
+  assert.match(go({blocked:'rejected'}),/<strong>Search<\/strong><span class="tag amber">paid · paused<\/span>/);
+});
