@@ -139,6 +139,19 @@ test('dataforseo_funds now says paid discovery is paused and free sources contin
   const a=find(diagnose({capabilities:{verifier:{ready:true},connections:{dataforseo:{status:'connected',balance_usd:0}}},funnel:{ready:30}}),'dataforseo_funds');
   assert.equal(a.level,'action');assert.match(a.message,/paid search and link-gap discovery are paused; free sources .* continue/);
   assert.doesNotMatch(a.message,/no new prospects can be found/);
+  assert.match(a.fix,/a top-up, a Webclaw key or a Brave Search key/);
+});
+test('dataforseo_funds with Webclaw running says only DataForSEO searches are paused; a blocked Webclaw changes nothing',()=>{
+  const go=spend=>find(diagnose({capabilities:{verifier:{ready:true},connections:{dataforseo:{status:'connected',balance_usd:0}}},funnel:{ready:30},spend}),'dataforseo_funds');
+  assert.match(go({webclaw:{credits_this_month:40,monthly_cap:4000}}).message,/DataForSEO searches and link-gap discovery are paused; Webclaw searches and the free sources .* continue/);
+  assert.match(go({webclaw:{blocked:'no_credits'}}).message,/paid search and link-gap discovery are paused; free sources .* continue/);
+});
+test('webclaw_rejected: a 401 or 403 from Webclaw is an action naming the key; no credits or no Webclaw raises nothing',()=>{
+  const go=spend=>find(diagnose({capabilities:{verifier:{ready:true}},funnel:{ready:30},spend}),'webclaw_rejected');
+  const r=go({webclaw:{blocked:'rejected'}});assert.equal(r.level,'action');assert.match(r.message,/HTTP 401/);assert.match(r.fix,/Webclaw API key/);
+  assert.match(go({webclaw:{blocked:'not_allowed'}}).message,/HTTP 403/);
+  for(const s of [{webclaw:{blocked:'no_credits'}},{webclaw:{blocked:'rate_limited'}},{webclaw:{credits_this_month:10}},{},undefined])assert.equal(go(s),undefined,JSON.stringify(s));
+  assert.doesNotMatch(r.message+r.fix,/webclaw\.io/i,'published text names no host');
 });
 test('every new code is public-safe: no addresses, no @',()=>{
   const all=diagnose({...withSignals({owner_conditions:{paid:1},owner_oldest_days:1,paid_discovery:{dead:true,cycles:3,queries:9,spend_usd:0.1,paused_until:'2026-11-28T00:00:00Z'},

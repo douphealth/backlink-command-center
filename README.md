@@ -66,7 +66,7 @@ Buttons that change something (▶ Run, ■ Stop, one-tap actions, Settings) nee
 ### Today
 
 1. **The status hero** says, from the public summary alone: "Running a cycle now", "Stopped", "The last run failed" (with a link to the run log), "No cycle for N hours", "Working, N problems to fix" or "Working on its own". Its four facts are the last cycle, when pitches next go out (or "Drafts only", "Off", "Stopped", "After the credits reset"), emails sent today against today's cap, and engine health. Its buttons are **▶ Run now**, **■ Stop** and **⚙ Settings**.
-2. **Your to-do**, most important first: alerts that need action, a control-token problem, publishers who said yes with a condition, overdue return links, replies waiting for an answer, contact-form messages to paste (one optional task in all), return links due within 7 days, how to fund discovery (top up DataForSEO or add a Brave key), missing required setup, other alerts, and pages that cannot be indexed. Without the vault key the list shows counts and an Unlock form; with it, each reply, return link and form message is its own card.
+2. **Your to-do**, most important first: alerts that need action, a control-token problem, publishers who said yes with a condition, overdue return links, replies waiting for an answer, contact-form messages to paste (one optional task in all), return links due within 7 days, how to fund discovery (top up DataForSEO, or add a Webclaw or Brave key), missing required setup, other alerts, and pages that cannot be indexed. Without the vault key the list shows counts and an Unlock form; with it, each reply, return link and form message is its own card.
 3. **This week**: emails sent, replies, positive replies, links won and exchanges offered against the previous 7 days; 14-day charts of emails per day (first pitches and follow-ups, with the daily cap) and of new prospects with a usable address; all-time totals.
 4. **Prospect pipeline**: how many days of pitches the ready queue holds at the daily cap, how many usable prospects arrive a day, and the last 7 days per source, each tagged free or paid.
 5. **Engine room** (folded): health notes with their fixes, sending and the verification ledger, the outreach funnel, each stage of the last cycle, search spend, and the last run log.
@@ -104,8 +104,9 @@ Each action carries the time it was tapped, so one replayed from a device that w
 | Hacker News stories (Algolia search API) | Free | nothing | 8 searches a cycle; each search repeated after 30 days at the earliest |
 | Second look at qualified pages without an address | Free | nothing | 60 a cycle (fixed), every 60 days or when contact discovery improves |
 | Broken-link building on qualified pages | Free | nothing | dead links re-checked seconds before the email |
-| Google searches for topic, resource and roundup pages; unlinked brand mentions (every 14 days per site) | Paid | DataForSEO | `DATAFORSEO_DAILY_USD` / `DATAFORSEO_MONTHLY_USD` caps; search volume tunes itself between 8 and 40 a cycle |
-| Brave Search, only when DataForSEO cannot run a search | Paid plan with an included monthly credit | `BRAVE_SEARCH_API_KEY` | `BRAVE_MONTHLY_REQUESTS` a month (default 900), paced per day |
+| Google searches for topic, resource and roundup pages; unlinked brand mentions (every 14 days per site), when Webclaw has no credit left | Paid | DataForSEO | `DATAFORSEO_DAILY_USD` / `DATAFORSEO_MONTHLY_USD` caps; search volume tunes itself between 8 and 40 a cycle |
+| Webclaw search (first choice when its key is saved): the same Google-style searches, with real result links | Your Webclaw plan's monthly credits | `WEBCLAW_API_KEY` | `WEBCLAW_MONTHLY_CREDITS` credits a month (default 4000, counted at 10 a search), paced per day; never purchased credit packs |
+| Brave Search, only when neither Webclaw nor DataForSEO can run a search | Paid plan with an included monthly credit | `BRAVE_SEARCH_API_KEY` | `BRAVE_MONTHLY_REQUESTS` a month (default 900), paced per day |
 | Competitor link gap: pages that link to a competitor from their content | Paid | DataForSEO Backlinks API | 2 calls a cycle (fixed), up to 200 rows each, within the DataForSEO caps |
 | Page demand: DataForSEO traffic estimates | Paid | DataForSEO | refreshed at most weekly per site, only for sites without Search Console |
 | Search Console demand, URL Inspection and performance | Free | `GSC_SERVICE_ACCOUNT_JSON` | 60 inspections per site per day |
@@ -166,7 +167,8 @@ Secrets and variables live under **GitHub → Settings → Secrets and variables
 | `GROQ_API_KEY`, `GEMINI_API_KEY` | Secret · saved by the dashboard | none | | Free AI pitch writers (Groq first when both are saved). |
 | `GSC_SERVICE_ACCOUNT_JSON` | Secret · saved by the dashboard | none | the whole service-account JSON key | Search Console demand, URL Inspection and performance. Add its `client_email` as a user on each property. |
 | `BING_WEBMASTER_API_KEY` | Secret · saved by the dashboard | none | | Daily Bing URL submission. |
-| `BRAVE_SEARCH_API_KEY` | Secret · saved by the dashboard | none | | Fallback search when DataForSEO cannot run one. |
+| `WEBCLAW_API_KEY` | Secret · saved by the dashboard | none | | Preferred search provider; only our own search keywords are sent. |
+| `BRAVE_SEARCH_API_KEY` | Secret · saved by the dashboard | none | | Last fallback search, when neither Webclaw nor DataForSEO can run one. |
 | `LINKFORGE_AI_KEY` | Secret · by hand | none | | With `LINKFORGE_AI_BASE_URL` and `LINKFORGE_AI_MODEL`: any other OpenAI-compatible writer. All three are needed. |
 | `SENDER_NAME` | ⚙ Settings or variable | none | a person's name | Signs every email. Required: without it the outreach stage does not run. |
 | `SENDER_NAMES` | ⚙ Settings | none | one `domain = Name` per line | A sign-off per site; other sites use `SENDER_NAME`. |
@@ -192,6 +194,7 @@ Secrets and variables live under **GitHub → Settings → Secrets and variables
 | `FOLLOWUP_MAX_DAYS` | Variable | `21` | 1–90, and never less than `FOLLOWUP_DAYS` + 7 | No follow-up goes out later than this after the first email. |
 | `DATAFORSEO_DAILY_USD` | Variable | `0.50` USD | 0 or more | Hard daily cap on DataForSEO spend (provider-reported cost ledger). |
 | `DATAFORSEO_MONTHLY_USD` | Variable | `10` USD | 0 or more | Hard monthly cap on DataForSEO spend. |
+| `WEBCLAW_MONTHLY_CREDITS` | Variable | `4000` | 0–500000 | Webclaw credits a month, counted at 10 a search, paced per day; never more than the plan's own credits when the balance can be read. |
 | `BRAVE_MONTHLY_REQUESTS` | Variable | `900` | 0 or more | Brave requests a month, paced per day. |
 | `AUTOPILOT_NEIGHBOR_PAGES` | Variable | `12` | 0–40 | Qualified pages mined for the link neighbourhood each cycle. |
 | `AUTOPILOT_MIN_HOURS` | Variable | `5` hours | | When a cron backup slot starts a cycle outside the busy hours. |
@@ -210,7 +213,7 @@ Secrets and variables live under **GitHub → Settings → Secrets and variables
 ## Guardrails
 
 - **Recipients**: a literally published, first-party address (never a guessed or generated one), with a positive mailbox verification under 24 hours old before every first pitch and follow-up. Catch-all and unknown never pass. Suppressions and opt-outs are honoured; one publisher (a domain, its parents and subdomains) is contacted at most once per 90 days; nobody is emailed twice; contact forms are never submitted automatically. The full list, with the code and tests behind each rule, is in `RECIPIENT-SAFETY.md`.
-- **Spend**: DataForSEO stays within `DATAFORSEO_DAILY_USD` and `DATAFORSEO_MONTHLY_USD`, with the provider-reported cost of every call in a ledger; an empty balance pauses paid search for that cycle only. Verifalia uses free credits only unless `VERIFALIA_ALLOW_PAID=YES`; Hunter is called only within its own daily budget (0 by default); Brave stays within `BRAVE_MONTHLY_REQUESTS`. Spending on the same DataForSEO account by other tools is measured and reported.
+- **Spend**: DataForSEO stays within `DATAFORSEO_DAILY_USD` and `DATAFORSEO_MONTHLY_USD`, with the provider-reported cost of every call in a ledger; an empty balance pauses paid search for that cycle only. Verifalia uses free credits only unless `VERIFALIA_ALLOW_PAID=YES`; Hunter is called only within its own daily budget (0 by default); Webclaw within `WEBCLAW_MONTHLY_CREDITS`; Autopilot stops at Webclaw's first HTTP 402 (no credits); Brave stays within `BRAVE_MONTHLY_REQUESTS`. Spending on the same DataForSEO account by other tools is measured and reported.
 - **Deliverability**: plain-text mail, 15–45 s apart, the warm-up ramp, at most 2 first emails a day per pitched page, no bulk-mail header by default.
 - **Honesty**: pitches state only facts from the crawled page; no email claims a link is already placed, invents traffic or authority figures, calls a 3-way partner site independent, or promises anything Autopilot cannot track. A backlink counts only when the link is found on the live page. No fee is ever paid or agreed by Autopilot: the first fee request in a conversation gets the owner's standing no-fee 3-way answer (`EXCHANGE_REPLIES=send`, the default, automatically under every recipient gate); a second fee request, one in a conversation you answered or settled yourself, one whose publisher rules out swaps, one with no related page to offer, and every other paid offer go to you.
 - **Privacy**: the public summary, the run logs, the workflow inputs and the alert issues carry counts only: no prospect addresses, domains, page URLs or names. The summary is checked for email addresses twice before it is published. See `SECURITY.md`.
@@ -219,12 +222,12 @@ Secrets and variables live under **GitHub → Settings → Secrets and variables
 
 Autopilot does the rest by itself. These need you:
 
-- **Accounts and keys**: the GitHub control token (renewed yearly; it expires after 366 days), a Gmail app password, a Verifalia user, and optionally DataForSEO, Search Console, Bing, Brave, Hunter and AI keys. How to rotate each is in `OPERATIONS.md`.
+- **Accounts and keys**: the GitHub control token (renewed yearly; it expires after 366 days), a Gmail app password, a Verifalia user, and optionally DataForSEO, Search Console, Bing, Webclaw, Brave, Hunter and AI keys. How to rotate each is in `OPERATIONS.md`.
 - **Decisions in replies**: a publisher who said yes with a condition (a fee, a guest post, a link back from a site we did not offer). Autopilot never agrees to terms by itself.
 - **Sending drafts**: answers in Gmail Drafts (with `REPLY_MODE=draft`) and every pitch in `draft` mode.
 - **Contact forms**: pasting the prepared messages, which Autopilot never submits.
 - **Return links**: placing the link you promised in a 3-way exchange, on the page of your other site that the card names.
-- **Funding**: DataForSEO top-ups within the caps, a Brave key, a larger verification budget, paid Verifalia credits (`VERIFALIA_ALLOW_PAID`), Hunter's budget, and emailing DACH publishers (`OUTREACH_DACH`) are your decisions.
+- **Funding**: DataForSEO top-ups within the caps, a Webclaw key (and its plan), a Brave key, a larger verification budget, paid Verifalia credits (`VERIFALIA_ALLOW_PAID`), Hunter's budget, and emailing DACH publishers (`OUTREACH_DACH`) are your decisions.
 - **Your sites**: fixing a failing site or unindexable pages, and listing each site's best tools, data and guides under `assets` in `functions/_lib/sites.js`.
 - **Alerts**: each `linkforge-alert` GitHub issue says what to do (OPERATIONS.md, "Alerts").
 

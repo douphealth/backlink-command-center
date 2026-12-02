@@ -70,10 +70,16 @@ export const FIELDS=[
   {name:'EMAIL_VERIFY_DAILY_LIMIT',label:'Mailbox checks per day',type:'number',kind:'setting',min:0,max:100,placeholder:'25 (default)',help:'Leave blank for 25 a day (Verifalia\'s free daily credits, Standard checks, free credits only). 0 turns verification, and so sending, off'},
   {name:'GSC_SERVICE_ACCOUNT_JSON',label:'Google Search Console service-account JSON',type:'textarea',kind:'secret',help:'Paste the whole JSON key file. Add its client_email as a user on each Search Console property. Unlocks the Google index monitor and clicks tracking'},
   {name:'BING_WEBMASTER_API_KEY',label:'Bing Webmaster Tools API key',type:'password',kind:'secret',help:'Bing Webmaster Tools → Settings → API access. New and changed pages are submitted to Bing daily',link:'https://www.bing.com/webmasters'},
-  {name:'BRAVE_SEARCH_API_KEY',label:'Brave Search API key (optional fallback search)',type:'password',kind:'secret',help:'Used only when DataForSEO cannot run a search (balance or cap used up). Capped at 900 requests a month',link:'https://brave.com/search/api/'},
+  {name:'WEBCLAW_API_KEY',label:'Webclaw API key (search, preferred)',type:'password',kind:'secret',help:'Runs prospect searches first, within WEBCLAW_MONTHLY_CREDITS a month (default 4,000 credits, counted at 10 a search). Only our own search keywords are sent',link:'https://webclaw.io/dashboard'},
+  {name:'BRAVE_SEARCH_API_KEY',label:'Brave Search API key (optional fallback search)',type:'password',kind:'secret',help:'Used only when neither Webclaw nor DataForSEO can run a search. Capped at 900 requests a month',link:'https://brave.com/search/api/'},
   {name:'HUNTER_API_KEY',label:'Hunter API key (optional second opinion)',type:'password',kind:'secret',help:'Used within its own daily budget below: as a second opinion when Verifalia cannot decide (unknown, not catch-all), and as the fallback when Verifalia\'s free credits for the day are used up (most weekdays). Size the budget for both. hunter.io → API keys',link:'https://hunter.io/api-keys'},
   {name:'HUNTER_DAILY_LIMIT',label:'Hunter checks per day',type:'number',kind:'setting',min:0,max:50,placeholder:'0 (off)',help:'Check your Hunter plan\'s free monthly quota first; about quota / 30'},
 ];
+/**
+ * A Webclaw key that cannot be right ('' when it may be): one word of 10 to 512 characters, as copied from the Webclaw dashboard; a
+ * pasted "Bearer " prefix is allowed (it is stripped before saving). No prefix check: the sources disagree on wc_ or wc-.
+ */
+export function apiKeyProblem(name,v){if(name!=='WEBCLAW_API_KEY')return '';const k=String(v||'').trim().replace(/^bearer\s+/i,'');return /\s/.test(k)||k.length<10||k.length>512?'That Webclaw API key does not look right (one word with no spaces, as copied from your Webclaw dashboard). Nothing was saved.':''}
 // Settings travel as one encrypted secret (no Variables permission needed); this browser remembers them for display.
 const local=(k,fallback)=>({get:()=>{try{return JSON.parse(localStorage.getItem(k))??fallback}catch{return fallback}},set:v=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}});
 const savedSettings=local('linkforge-settings',{});
@@ -176,7 +182,7 @@ export async function renderAutopilot(h){
   const held={paused:Array.isArray(s.paused_sites)?s.paused_sites:[],skipped:ui.vault?.owner_skipped||null};
   // This device's key opened the vault file published now (not an older copy): only then is it offered for a locked engine vault.
   const keyOpens=!!ui.vault&&(ui.vaultSealed||'')===(ui.boxSealed||'');
-  const todo=todoItems(s,{prospects:vp,pending:marks,pasted,now,tokenProblem,held,brave:(s.setup||[]).some(x=>/BRAVE/.test(x.key)&&x.done),runUrl:httpUrl(ui.control?.run?.url),keyOpens});
+  const todo=todoItems(s,{prospects:vp,pending:marks,pasted,now,tokenProblem,held,searchKey:(s.setup||[]).some(x=>/WEBCLAW|BRAVE/.test(x.key)&&x.done),runUrl:httpUrl(ui.control?.run?.url),keyOpens});
   const ny=ownerTasks(s,vp?{forms:formsLeft(vp,{...pasted,...queuedForms(marks)},held)}:{});
   const hero=heroPanel(s,h,{control:ui.control,now,todo:todo.count,busy:ui.busy,token,next:todo.items.find(x=>!x.queued&&x.count>0&&x.kind!=='form')||todo.items.find(x=>!x.queued&&x.count>0)});
   autoResend(marks,{token,stopped,ctl});
@@ -259,7 +265,7 @@ const agoAt=(t,now=Date.now())=>{const m=Math.round((now-(typeof t==='number'?t:
 export const OWNER_CODES=new Set(['owner_decision_pending','replies_waiting','exchange_owed','forms_ready']);
 /** Short to-do titles for alerts whose message is long; the message itself becomes the detail. */
 const ALERT_TITLE={sender_identity_incomplete:'Add your postal address for the email footer',gmail_send_blocked:'Gmail refused to send this cycle',gmail_rejected:'Gmail refused the login',
-  dataforseo_rejected:'DataForSEO refused the login',verifier_off:'Connect a mailbox verifier, or nothing is sent',verifier_rejected:'The mailbox verifier refused the login',vault_locked:'The vault could not be opened',
+  dataforseo_rejected:'DataForSEO refused the login',webclaw_rejected:'Webclaw refused the API key',verifier_off:'Connect a mailbox verifier, or nothing is sent',verifier_rejected:'The mailbox verifier refused the login',vault_locked:'The vault could not be opened',
   mailbox_rebuild_pending:'Sending waits for the mailbox read-back',sending_stalled:'No new publisher was emailed on recent send days',templates_only:'No AI pitch writer is connected'};
 /** Two texts as sentences: a full stop is added where the first has none. */
 const sentences=(a,b)=>{const x=String(a||'').trim(),y=String(b||'').trim();return x&&y?`${x}${/[.!?)]$/.test(x)?'':'.'} ${y}`:x||y};
@@ -528,7 +534,7 @@ const freshDraft=p=>{const d=p?.reply_draft;return !!d?.at&&d.mode==='draft'&&!(
  * With the vault open, replies, return links and contact forms are listed one by one; locked, they are counted from the public
  * summary and the item asks for the vault. Plain text only: the panel escapes everything.
  */
-export function todoItems(s,{prospects=null,pending={},pasted={},now=Date.now(),tokenProblem=false,brave=false,formLimit=3,held=null,runUrl='',keyOpens=false}={}){
+export function todoItems(s,{prospects=null,pending={},pasted={},now=Date.now(),tokenProblem=false,searchKey=false,formLimit=3,held=null,runUrl='',keyOpens=false}={}){
   const P=TODO_PRIO,items=[],att=(s?.attention||[]).filter(a=>a&&typeof a==='object'),said=code=>att.find(a=>a.code===code)?.message||'';
   const add=x=>items.push({count:1,tone:'normal',actions:[],queued:pending?.[x.key]||null,...x});
   // Alerts that ask the owner for something (notes stay in the engine room); funding questions become one item.
@@ -546,9 +552,10 @@ export function todoItems(s,{prospects=null,pending={},pasted={},now=Date.now(),
     const level=fund.some(a=>a.level==='action')?'warn':'normal';
     // "Top up" only when a DataForSEO login is saved; without one the question is whether to connect it at all.
     const dfs=s?.capabilities?.connections?.dataforseo?.status,verb=dfs==='missing'||(!dfs&&s?.capabilities?.dataforseo===false)?'Connect':'Top up';
-    add({key:'funding',prio:P.funding,tone:level,kind:'funding',title:brave?`${verb} DataForSEO to find more prospects`:`${verb} DataForSEO or add a Brave Search key to find more prospects`,
+    // searchKey: a Webclaw or Brave key is saved, so the item asks only about DataForSEO.
+    add({key:'funding',prio:P.funding,tone:level,kind:'funding',title:searchKey?`${verb} DataForSEO to find more prospects`:`${verb} DataForSEO or add a Webclaw key to find more prospects`,
       detail:fund.map(a=>a.message).join(' '),note:'Free sources keep running by themselves; how discovery is funded is your call.',
-      actions:[{type:'link',href:DFS_BILLING,label:'DataForSEO billing'},...(brave?[]:[{type:'ap',ap:'open-connect',field:'BRAVE_SEARCH_API_KEY',label:'Add a Brave key'}])]});
+      actions:[{type:'link',href:DFS_BILLING,label:'DataForSEO billing'},...(searchKey?[]:[{type:'ap',ap:'open-connect',field:'WEBCLAW_API_KEY',label:'Add a Webclaw key'}])]});
   }
   // A required setup row that is missing (DASH-4): one tap to its field (the vault key: the unlock, where a new key is made).
   for(const r of setupRows(s).filter(x=>x.required&&!x.done))add({key:'setup:'+(r.field||'LINKFORGE_DATA_KEY'),prio:P.settings,tone:'urgent',kind:'settings',title:`Set up: ${r.label}`,
@@ -751,7 +758,7 @@ export function runway(s,{now=Date.now()}={}){
 }
 export const SOURCE_INFO={neighbour:['Link neighbourhood','Sites that pages we already qualified recommend','free'],cited:['Pages our articles cite','Publishers our own articles link to','free'],
   deepdive:['Publisher deep-dive','A better page on publishers found before','free'],hn:['Hacker News stories','Articles linked from Hacker News','free'],
-  search:['Search','Google searches (DataForSEO, or Brave as fallback)','paid'],linkgap:['Competitor link gap','Pages that link to a competitor','paid'],second_look:['Second look','Qualified pages re-checked for an address','free']};
+  search:['Search','Google searches (Webclaw first, then DataForSEO, then Brave)','paid'],linkgap:['Competitor link gap','Pages that link to a competitor','paid'],second_look:['Second look','Qualified pages re-checked for an address','free']};
 /** Inflow by source over 7 days (summary.sources7d), the most productive first; null for an older summary without it. */
 export function sourceRows(s){
   const src=s?.sources7d;if(!src||typeof src!=='object'||Array.isArray(src))return null;
@@ -815,13 +822,15 @@ export function pipelinePanel(s,h,{now=Date.now()}={}){
   const flow=(r.inflow==null?`New prospects per day are counted from the next cycle on.${r.held?` ${n(r.held)} ready inboxes are held (paused sites or publishers you skipped) and not counted.`:''}`
     :`${n(r.ready)} ready now${r.held?` (and ${n(r.held)} held: paused sites or publishers you skipped)`:''}; about ${n(Math.round(r.inflow))} new ones with a usable address arrive a day (last ${r.inflowDays} day${r.inflowDays===1?'':'s'}).${r.cap&&r.inflow<r.cap?' Inflow is the limit: every new source helps.':r.cap?' Inflow keeps up with sending.':''}`)+why;
   const run=`<div class="pg-runway ${tone}"><p class="pg-head">${e(headline)}</p><span class="pg-track" aria-hidden="true"><i data-w="${days==null?0:Math.min(100,Math.round(100*days/14))}"></i></span><small>${e(flow)}${r.mode!=='send'?` ${r.mode==='draft'?'Drafts mode: pitches are written into Gmail Drafts.':'Sending is off.'}`:''}</small></div>`;
-  const conn=s?.capabilities?.connections?.dataforseo,broke=!!conn?.out_of_funds||s?.spend?.balance_usd===0,brave=!!s?.spend?.brave;
+  const conn=s?.capabilities?.connections?.dataforseo,broke=!!conn?.out_of_funds||s?.spend?.balance_usd===0;
+  // Searches still run without DataForSEO funds while Brave or an unblocked Webclaw is saved.
+  const alt=!!s?.spend?.brave||(!!s?.spend?.webclaw&&!s.spend.webclaw.blocked);
   let src;
   if(rows){
     // The second look re-checks pages already found and qualified: it adds addresses, not new finds, so it is not in "found".
     const second=rows.find(x=>x.name==='second_look'),found=rows.filter(x=>x!==second);
     const max=Math.max(1,...rows.map(x=>x.with_email)),tot=k=>found.reduce((a,x)=>a+x[k],0),sl=second?.with_email||0;
-    const tag=x=>x.cost==='paid'?(broke&&!(x.name==='search'&&brave)?'<span class="tag amber">paid · paused</span>':'<span class="tag blue">paid</span>'):'<span class="tag green">free</span>';
+    const tag=x=>x.cost==='paid'?(broke&&!(x.name==='search'&&alt)?'<span class="tag amber">paid · paused</span>':'<span class="tag blue">paid</span>'):'<span class="tag green">free</span>';
     const line=x=>x===second?`${n(x.candidates)} qualified pages re-checked · ${n(x.with_email)} usable addresses found`:`${n(x.candidates)} found · ${n(x.qualified)} qualified · ${n(x.with_email)} with a usable address`;
     src=`<ul class="pg-sources">${rows.map(x=>`<li class="${x.candidates?'':'pg-idle'}"><div class="pg-src-top"><strong>${e(x.label)}</strong>${tag(x)}<b class="pg-src-n">${n(x.with_email)}</b></div><span class="pg-track" aria-hidden="true"><i data-w="${Math.round(100*x.with_email/max)}"></i></span><small>${line(x)}${x.what?` · ${e(x.what)}`:''}</small></li>`).join('')}</ul>
       <p class="ap-note">Last 7 days: ${n(tot('candidates'))} new publishers found, ${n(tot('qualified'))} qualified, <b>${n(tot('with_email')+sl)}</b> with an address the send rules accept${sl?` (${n(sl)} of them from the second look)`:''}.</p>`;
@@ -907,6 +916,8 @@ export function sitesPanel(rows,h,{vaultOpen=false,token=false,s=null,keptAt='st
 }
 
 // ---- Engine room: the technical detail, folded away ----
+/** Why Webclaw stopped for a cycle (spend.webclaw.blocked, a fixed code from search.mjs), in the owner's words. */
+const WEBCLAW_STOP={rejected:'key rejected',not_allowed:'plan or key scope has no search',no_credits:'no credits until the monthly reset',rate_limited:'rate limited',unavailable:'service unreachable',refused:'request refused',bad_response:'unexpected answer'};
 export function engineRoom(s,h,{tasks=ownerTasks(s),control=null,open=false,now=Date.now(),keyOpens=false}={}){
   const {escapeHTML:e,n,niceTime,panel,statusTag}=h,f=s?.funnel||{};
   const steps=[['Prospects evaluated','prospects_evaluated'],['Qualified publishers','qualified'],['Contacted','contacted'],['Replied','replied'],['Links won','won']];
@@ -916,6 +927,7 @@ export function engineRoom(s,h,{tasks=ownerTasks(s),control=null,open=false,now=
   const stageRows=Object.entries(s?.stages||{}).map(([k,v])=>`<div class="site-row"><div class="site-monogram" aria-hidden="true">${v?.ok?'✓':v?.ok===false?'!':'–'}</div><div><strong>${e(k.replaceAll('_',' '))}</strong><small>${e(v?.ok===false?v.error:v?.skipped?'Skipped: '+v.skipped:v?.result?Object.entries(v.result).filter(([,x])=>typeof x!=='object').map(([a,b])=>`${a.replaceAll('_',' ')} ${b}`).join(' · '):'ok')}</small></div>${v?.ok==null&&/not connected|not set\b/i.test(String(v?.skipped||''))?'<span class="tag">Not set up</span>':statusTag(v?.ok?'completed':v?.ok===false?'failed':'hold')}</div>`).join('');
   const sp=s?.spend||{},money=x=>'$'+(Number(x)||0).toFixed(2);
   const facts=[`Search spend ${money(sp.today_usd)} today, ${money(sp.month_usd)} this month (caps ${money(sp.daily_cap_usd)} / ${money(sp.monthly_cap_usd)})${sp.balance_usd!=null?`; DataForSEO balance ${money(sp.balance_usd)}`:''}`,
+    sp.webclaw?`Webclaw: ${n(sp.webclaw.credits_this_month)} of ${n(sp.webclaw.monthly_cap)} credits this month (counted at ${n(sp.webclaw.credits_per_search)} a search)${sp.webclaw.plan_credits_left!=null?`, ${n(sp.webclaw.plan_credits_left)} plan credits left`:''}${sp.webclaw.blocked?` · stopped this cycle: ${WEBCLAW_STOP[sp.webclaw.blocked]||'unexpected answer'}`:''}`:'',
     s?.owner_actions?.at?`Owner actions: ${n(toInt(s.owner_actions.applied))} applied, ${n(toInt(s.owner_actions.rejected))} rejected (${niceTime(s.owner_actions.at)})`:'',
     control?.error?`Live GitHub status unavailable: ${control.error}`:''].filter(Boolean);
   const log=`<details class="data-note" data-keep="enginelog"${ui.open.enginelog?' open':''}><summary><strong>Last run log</strong></summary><div class="pre-detail ap-log">${e((s?.log||[]).join('\n'))}</div></details>`;
@@ -975,7 +987,7 @@ const issueAct=code=>({type:'link',href:`${REPO}/issues?q=${encodeURIComponent(`
 const sendingActs=s=>{const v=s?.capabilities?.verifier,c=capacityToday(s);return [{type:'ap',ap:'goto-sending',label:'Open Sending'},...(c.creditsLeft===0||v?.balance?.free_credits===0?[{type:'link',href:VERIFALIA_APP,label:'Verifalia credits'}]:[])]};
 export const ALERT_FIX={
   gmail_send_blocked:()=>[settingsAct('GMAIL_APP_PASSWORD')],gmail_rejected:()=>[settingsAct('GMAIL_APP_PASSWORD')],mailbox_rebuild_pending:()=>[settingsAct('GMAIL_APP_PASSWORD')],
-  dataforseo_rejected:()=>[settingsAct('DATAFORSEO_LOGIN')],
+  dataforseo_rejected:()=>[settingsAct('DATAFORSEO_LOGIN')],webclaw_rejected:()=>[settingsAct('WEBCLAW_API_KEY')],
   verifier_off:(a,{s})=>[settingsAct(s?.capabilities?.verifier?.key?'EMAIL_VERIFY_DAILY_LIMIT':'VERIFALIA_USERNAME')],
   verifier_rejected:()=>[settingsAct('VERIFALIA_USERNAME')],verifier_permission:()=>[{type:'link',href:VERIFALIA_APP,label:'Open Verifalia users'},settingsAct('VERIFALIA_USERNAME')],
   hold_with_verified:()=>[settingsAct('OUTREACH_MODE')],templates_only:()=>[settingsAct('GROQ_API_KEY')],
@@ -1736,6 +1748,8 @@ export function bindAutopilot(reload){
     };
     if(gscJson){try{const j=JSON.parse(gscJson[1]);if(j.type!=='service_account'||!j.private_key||!j.client_email)throw 0}catch{return showErr('The Search Console field must be the complete service-account JSON key file (type "service_account"). Nothing was saved.','GSC_SERVICE_ACCOUNT_JSON')}}
     if(bad)return showErr(bad[0].name==='GMAIL_APP_PASSWORD'?'A Gmail app password is exactly 16 letters. Nothing was saved.':`${bad[0].label} doesn't look like an email address. Nothing was saved.`,bad[0].name);
+    const keyBad=values.map(([f,v])=>apiKeyProblem(f.name,v)).find(Boolean);
+    if(keyBad)return showErr(keyBad,'WEBCLAW_API_KEY');
     // What the owner changed: every field shows the value saved here or the live one, so only a difference is an edit.
     const changed=new Set(FIELDS.filter(f=>f.kind==='setting').filter(f=>{const el=ev.target.elements?.namedItem?.(f.name);if(!el)return false;
       if(el.tagName==='SELECT')return el.value!==([...el.options].find(o=>o.defaultSelected)?.value??el.options[0]?.value);return String(el.value).trim()!==String(el.defaultValue).trim()}).map(f=>f.name));
@@ -1751,7 +1765,7 @@ export function bindAutopilot(reload){
     // Saving never switches a stopped Autopilot back on (only ▶ Run does): the settings wait for the next run.
     const stopped=isStopped(),items=`${count} item${count===1?'':'s'}`;
     await act('connect',async()=>{
-      for(const [f,v] of secrets)await control.setSecret(f.name,f.name==='GMAIL_APP_PASSWORD'?v.replace(/\s+/g,''):v);
+      for(const [f,v] of secrets)await control.setSecret(f.name,f.name==='GMAIL_APP_PASSWORD'?v.replace(/\s+/g,''):f.name==='WEBCLAW_API_KEY'?v.replace(/^bearer\s+/i,'').trim():v);
       if(alone)await control.setSecret('SENDER_POSTAL_ADDRESS',postal);
       if(writeSettings){await control.setSecret(control.SETTINGS_SECRET,JSON.stringify(settings));savedSettings.set(settings);savedSettingsAt.set(new Date().toISOString())}
       ui.showConnect=false;

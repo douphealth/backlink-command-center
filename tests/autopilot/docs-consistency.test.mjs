@@ -109,7 +109,7 @@ test('README: documented defaults and ranges are the ones loadConfig applies',()
   loadReference();
   const cfg=env=>loadConfig(env,[]);
   const GET={OUTREACH_DAILY_LIMIT:c=>c.outreach.dailyLimit,FOLLOWUP_DAYS:c=>c.outreach.followupDays,FOLLOWUP_MAX_DAYS:c=>c.outreach.followupMaxDays,
-    DATAFORSEO_DAILY_USD:c=>c.dfs.dailyUsd,DATAFORSEO_MONTHLY_USD:c=>c.dfs.monthlyUsd,BRAVE_MONTHLY_REQUESTS:c=>c.brave.monthlyRequests,
+    DATAFORSEO_DAILY_USD:c=>c.dfs.dailyUsd,DATAFORSEO_MONTHLY_USD:c=>c.dfs.monthlyUsd,WEBCLAW_MONTHLY_CREDITS:c=>c.webclaw.monthlyCredits,BRAVE_MONTHLY_REQUESTS:c=>c.brave.monthlyRequests,
     AUTOPILOT_NEIGHBOR_PAGES:c=>c.neighborPages,AUTOPILOT_LINKGAP_CALLS:c=>c.linkGapCalls,AUTOPILOT_SECOND_LOOK:c=>c.secondLook,AUTOPILOT_PREVERIFY:c=>c.preverifyMax,
     EXCHANGE_PER_SITE_MONTH:c=>c.exchange.perPartnerSiteMonth,FORM_QUEUE_DAILY:c=>c.forms.daily,HUNTER_DAILY_LIMIT:c=>c.verifier.hunterDailyLimit};
   for(const [n,get] of Object.entries(GET)){

@@ -78,10 +78,10 @@ test('the to-do list without the vault: one prioritised list from public counts,
   assert.equal(m.count,7,'1 decision + 2 replies + the forms (once) + funding + the postal address + indexation');
   const by=Object.fromEntries(m.items.map(x=>[x.key,x]));
   assert.equal(by.replies.count,2,'replies waiting other than the decision');
-  assert.equal(by.funding.title,'Top up DataForSEO or add a Brave Search key to find more prospects');
+  assert.equal(by.funding.title,'Top up DataForSEO or add a Webclaw key to find more prospects');
   assert.match(by.funding.detail,/balance is used up[\s\S]*Only 45 queued inboxes/,'both funding alerts in one item');
-  assert.deepEqual(by.funding.actions.map(a=>a.href||a.field),['https://app.dataforseo.com/','BRAVE_SEARCH_API_KEY']);
-  assert.ok(!view.todoItems(summary(),{now:NOW,brave:true}).items.find(x=>x.key==='funding').actions.some(a=>a.field),'no Brave button once a Brave key is saved');
+  assert.deepEqual(by.funding.actions.map(a=>a.href||a.field),['https://app.dataforseo.com/','WEBCLAW_API_KEY']);
+  assert.ok(!view.todoItems(summary(),{now:NOW,searchKey:true}).items.find(x=>x.key==='funding').actions.some(a=>a.field),'no key button once a Webclaw or Brave key is saved');
   assert.equal(by['alert:sender_identity_incomplete'].title,'Add your postal address for the email footer');
   assert.deepEqual(by['alert:sender_identity_incomplete'].actions[0],{type:'ap',ap:'open-connect',label:'Open Settings',field:'SENDER_POSTAL_ADDRESS'});
   assert.deepEqual(by.index.actions[0],{type:'tab',tab:'index',label:'Open Indexation'});

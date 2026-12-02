@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {discoverProspects,neighborSources,footprintOf} from '../../scripts/autopilot/prospect.mjs';
 import {BraveSearch,braveQuery} from '../../scripts/autopilot/search.mjs';
+import {DataForSEO} from '../../scripts/autopilot/dataforseo.mjs';
 import {planWake,isFresh} from '../../scripts/autopilot/waker.mjs';
 
 const html=b=>new Response(b,{headers:{'content-type':'text/html; charset=utf-8'}});
@@ -64,6 +65,13 @@ test('Brave fallback: same result shape, real URLs, monthly cap, unsupported ope
   const bad=new BraveSearch({apiKey:'wrong',state:{},gapMs:0,fetchImpl:async()=>json({},401)});
   assert.equal(await bad.serp('q'),null);assert.equal(bad.canSearch(),false,'a rejected key stops further requests');
   assert.equal(new BraveSearch({apiKey:'',state:{}}).canSearch(),false);
+});
+
+test('a DataForSEO search that returns only unrecoverable Google redirect links is retried, and its query is never logged',async()=>{
+  const logs=[],wrapped=i=>({type:'organic',url:`https://www.google.com/goto?url=opaque${i}`,domain:'google.com',breadcrumb:'https://www.google.com › search',title:`T${i}`,rank_absolute:i+1});
+  const dfs=new DataForSEO({login:'l',password:'p',state:{},log:m=>logs.push(m),fetchImpl:async()=>json({status_code:20000,cost:0.002,tasks:[{status_code:20000,result:[{items:[0,1,2].map(wrapped)}]}]})});
+  assert.equal(await dfs.serp('secretphrase "useful links" -site:plantastichaven.com'),null,'retried next run, not marked done');
+  assert.ok(logs.some(l=>/only unrecoverable Google redirect links/.test(l)));assert.ok(!logs.join('\n').includes('secretphrase'),'no query text in a published log line');
 });
 
 test('searches switch to the fallback only when DataForSEO cannot pay for them',async()=>{

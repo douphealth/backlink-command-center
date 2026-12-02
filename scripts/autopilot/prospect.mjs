@@ -512,7 +512,7 @@ export function citedCandidates(state,sites,crawl,{pitchList=()=>[]}={}){
  * Run discovery for the chosen assets. Mutates `state.prospects` / `state.domains`.
  * Returns counters for the run report.
  */
-export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,pairPool=null,neighborPages=12,hnQueries=8,altSearch=null,crawl=null,citedPerSite=6,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,deadline=Infinity,log=()=>{}}){
+export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,pairPool=null,neighborPages=12,hnQueries=8,altSearch=null,primarySearch=null,crawl=null,citedPerSite=6,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,deadline=Infinity,log=()=>{}}){
   state.prospects??={};state.domains??={};state.queries??={};
   // Page-level and transient rejections expire, so a recovered server or an improved page can be evaluated again.
   const backfilled=backfillRejections(state),expired=expireRejections(state);
@@ -699,12 +699,16 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   for(let i=0;i<jobs.length;){
     // A full candidate list stops topic searches, never the (fortnightly, highest-converting) brand-mention searches.
     if(Date.now()>=serpUntil||Date.now()>=deadline||stats.queries>=maxQueries||(fresh.length>=maxNewPerRun*2&&jobs[i].kind!=='mention'))break;
-    // DataForSEO serves searches while it can pay for them; otherwise the optional fallback provider does.
-    const viaAlt=(paidSerpPaused||!dfs.canSpend('serp'))&&!!altSearch?.canSearch?.();
-    const n=Math.min(4,maxQueries-stats.queries,jobs.length-i,viaAlt?altSearch.remaining():paidSerpPaused?0:dfs.affordable?dfs.affordable('serp'):(dfs.canSpend('serp')?1:0));
+    // Webclaw (prepaid plan credits, real result links) serves searches while it has budget, also during the DataForSEO pause;
+    // DataForSEO serves only the batches Webclaw cannot, within its caps; Brave is the last fallback.
+    const viaPrimary=!!primarySearch?.canSearch?.();
+    const viaAlt=!viaPrimary&&(paidSerpPaused||!dfs.canSpend('serp'))&&!!altSearch?.canSearch?.();
+    const n=Math.min(4,maxQueries-stats.queries,jobs.length-i,viaPrimary?primarySearch.remaining():viaAlt?altSearch.remaining():paidSerpPaused?0:dfs.affordable?dfs.affordable('serp'):(dfs.canSpend('serp')?1:0));
     if(n<=0)break;
     const batch=jobs.slice(i,i+n);i+=n;
-    const results=await Promise.all(batch.map(j=>(viaAlt?altSearch:dfs).serp(j.query,{depth:serpDepth,...marketOf(bySite.get(j.asset.site))})));
+    const via=viaPrimary?primarySearch:viaAlt?altSearch:dfs;
+    const results=await Promise.all(batch.map(j=>via.serp(j.query,{depth:serpDepth,...marketOf(bySite.get(j.asset.site))})));
+    if(viaPrimary)stats.webclaw_queries=(stats.webclaw_queries||0)+batch.length;
     if(viaAlt)stats.fallback_queries=(stats.fallback_queries||0)+batch.length;
     batch.forEach((job,k)=>{if(results[k]===null)stats.failed_queries=(stats.failed_queries||0)+1;else take(job,results[k])}); // provider error: retried next run
   }

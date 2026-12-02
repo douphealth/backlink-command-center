@@ -195,6 +195,7 @@ jobs:
           GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
           BING_WEBMASTER_API_KEY: ${{ secrets.BING_WEBMASTER_API_KEY }}
           BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
+          WEBCLAW_API_KEY: ${{ secrets.WEBCLAW_API_KEY }}
           # Free pitch writer: Cloudflare Workers AI behind the dashboard, authorised by this run's identity token.
           LINKFORGE_AI_ENDPOINT: ${{ inputs.ai_endpoint || vars.LINKFORGE_AI_ENDPOINT || 'https://backlink-command-center.pages.dev/api/ai/v1' }}
           LINKFORGE_CLOUDFLARE_MODEL: ${{ vars.LINKFORGE_CLOUDFLARE_MODEL }}
@@ -207,6 +208,7 @@ jobs:
           LINKFORGE_GEMINI_MODEL: ${{ vars.LINKFORGE_GEMINI_MODEL }}
           LINKFORGE_AI_WRITER: ${{ vars.LINKFORGE_AI_WRITER }}
           BRAVE_MONTHLY_REQUESTS: ${{ vars.BRAVE_MONTHLY_REQUESTS }}
+          WEBCLAW_MONTHLY_CREDITS: ${{ vars.WEBCLAW_MONTHLY_CREDITS }}
           AUTOPILOT_NEIGHBOR_PAGES: ${{ vars.AUTOPILOT_NEIGHBOR_PAGES }}
           SENDER_POSTAL_ADDRESS: ${{ secrets.SENDER_POSTAL_ADDRESS }}
           SENDER_NAME: ${{ vars.SENDER_NAME }}

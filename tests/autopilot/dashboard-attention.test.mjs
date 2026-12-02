@@ -74,7 +74,7 @@ test('self-healing notes never count as owner tasks, and still show in Engine he
 test('settings codes open the field to fix; the AI writer code says none is connected',()=>{
   const field=(code,over)=>view.todoItems(s0([{level:'action',code,message:'m',fix:'f'}],over)).items[0].actions.find(a=>a.ap==='open-connect')?.field;
   assert.equal(field('gmail_send_blocked'),'GMAIL_APP_PASSWORD');assert.equal(field('gmail_rejected'),'GMAIL_APP_PASSWORD');assert.equal(field('mailbox_rebuild_pending'),'GMAIL_APP_PASSWORD');
-  assert.equal(field('dataforseo_rejected'),'DATAFORSEO_LOGIN');assert.equal(field('verifier_rejected'),'VERIFALIA_USERNAME');assert.equal(field('hold_with_verified'),'OUTREACH_MODE');
+  assert.equal(field('dataforseo_rejected'),'DATAFORSEO_LOGIN');assert.equal(field('webclaw_rejected'),'WEBCLAW_API_KEY');assert.equal(field('verifier_rejected'),'VERIFALIA_USERNAME');assert.equal(field('hold_with_verified'),'OUTREACH_MODE');
   assert.equal(field('verifier_off'),'EMAIL_VERIFY_DAILY_LIMIT','a saved login with the limit at 0: the limit');
   assert.equal(field('verifier_off',{capabilities:{verifier:{ready:false,key:false}}}),'VERIFALIA_USERNAME','no login: the login');
   assert.equal(field('templates_only'),'GROQ_API_KEY');

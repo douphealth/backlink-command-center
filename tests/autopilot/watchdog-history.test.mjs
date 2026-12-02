@@ -32,6 +32,9 @@ test('discovery is logged per cycle (last 12, counts only)',()=>{
   assert.deepEqual(e,{at:'2026-11-25T10:00:00.000Z',paid_queries:8,candidates:7,serp_candidates:4,linkgap_calls:1,with_email:5,spend:0.1235});
   for(let i=0;i<14;i++)recordDiscovery(state,{now:at(`2026-11-26T${String(i).padStart(2,'0')}:00:00Z`)});
   assert.equal(state.discovery_log.length,12);assert.equal(state.discovery_log.at(-1).with_email,0,'a skipped prospects stage records zero inflow');
+  // paid_queries counts DataForSEO searches only: Webclaw searches are left out like Brave's.
+  assert.equal(recordDiscovery({},{stages:{prospects:{ok:true,result:{queries:10,fallback_queries:2,webclaw_queries:5}}}}).paid_queries,3);
+  assert.equal(recordDiscovery({},{stages:{prospects:{ok:true,result:{queries:6,webclaw_queries:6}}}}).paid_queries,0,'a cycle served by Webclaw alone never feeds the DataForSEO breaker');
 });
 test('3 cycles of paid searches finding nothing pause paid search for 3 days, once',()=>{
   const state={},log=(t,q,c)=>recordDiscovery(state,{stages:{prospects:{ok:true,result:{queries:q,new_domains:c,candidates:c}}},spentUsd:0.12,now:at(t)});
