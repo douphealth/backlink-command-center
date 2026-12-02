@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {WebclawSearch,WEBCLAW_CREDITS_PER_SEARCH,WEBCLAW_RESULTS,WEBCLAW_DRY_RUN_SEARCHES,webclawResultUrl} from '../../scripts/autopilot/search.mjs';
+import {WebclawSearch,WEBCLAW_CREDITS_PER_SEARCH,WEBCLAW_RESULTS,webclawResultUrl} from '../../scripts/autopilot/search.mjs';
 import {discoverProspects} from '../../scripts/autopilot/prospect.mjs';
 import {runAutopilot} from '../../scripts/autopilot/run.mjs';
 
@@ -162,7 +162,7 @@ test('a Webclaw search that could not run is counted as failed and retried next 
 });
 
 // ---- A whole cycle with a Webclaw key (mocked): counts only in public, the key and the queries never published ----
-test('cycle: Webclaw serves the searches and publishes counts and fixed codes only; a dry run checks the key with at most WEBCLAW_DRY_RUN_SEARCHES searches',async()=>{
+test('cycle: Webclaw serves the searches and publishes counts and fixed codes only; a dry run checks the key with the free balance read and never searches',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'lf-webclaw-'));
   try{
     const run=async argv=>{
@@ -194,23 +194,40 @@ test('cycle: Webclaw serves the searches and publishes counts and fixed codes on
     assert.ok(summary.setup.some(r=>r.key==='WEBCLAW_API_KEY'&&r.done),'the setup row says the key is saved');
     assert.ok(!summary.setup.some(r=>r.key==='BRAVE_SEARCH_API_KEY'),'the Brave row is hidden while only a Webclaw key is saved');
     assert.ok(!('webclaw' in summary.capabilities.connections),'Webclaw is not a connection (a rejected key never fails the connections stage)');
-    // A dry run saves no count, so it checks the key with a fixed, small number of real searches (counts only in the log).
-    assert.equal(WEBCLAW_DRY_RUN_SEARCHES,2);
-    const dry=await run(['--dry-run']);
-    const dsearch=dry.calls.filter(c=>c.host==='api.webclaw.io'&&c.path==='/v1/search');
-    assert.equal(dsearch.length,WEBCLAW_DRY_RUN_SEARCHES,'a dry run sends exactly the check searches, never more');
-    assert.equal(dry.calls.filter(c=>c.path==='/v1/usage').length,1,'and reads the balance once');
-    assert.equal(dry.summary.spend.webclaw.searches_this_run,WEBCLAW_DRY_RUN_SEARCHES);
-    const strip=l=>String(l).replace(/^\d\d:\d\d:\d\d /,'');const line=dry.summary.log.map(strip).find(l=>/^webclaw: dry run check:/.test(l));
-    assert.equal(line,'webclaw: dry run check: 2 of at most 2 searches sent, 2 answered with 4 result links, 500 plan credits left at the start; the key works');
-    const dtext=JSON.stringify(dry.summary);assert.ok(!dtext.includes(KEY));
-    for(const c of dsearch){const q=JSON.parse(c.body).query;assert.ok(!dtext.includes(q)&&!dtext.includes(JSON.stringify(q).slice(1,-1)),'no dry-run query is published or logged')}
-    // A rejected key is named in the dry run's check line, with no search beyond the first.
-    const bad=await (async()=>{const calls=[];const {summary}=await runAutopilot({env:{LINKFORGE_DATA_KEY:'k'.repeat(24),LINKFORGE_VAULT_RESET_AT:new Date(Date.now()+1e3).toISOString(),SENDER_NAME:'Alex',WEBCLAW_API_KEY:KEY},
+    // A dry run saves no count (SPEND-1): it checks the key with the free balance read only and never searches with Webclaw,
+    // however many dry runs are started, so WEBCLAW_MONTHLY_CREDITS stays a hard bound. One counts-only line gives the result.
+    const strip=l=>String(l).replace(/^\d\d:\d\d:\d\d /,'');
+    const check=sum=>sum.log.map(strip).filter(l=>/^webclaw: dry run key check/.test(l));
+    const dryRun=async(fetchFor,env={})=>{const calls=[];const {summary}=await runAutopilot({env:{LINKFORGE_DATA_KEY:'k'.repeat(24),LINKFORGE_VAULT_RESET_AT:new Date(Date.now()+1e3).toISOString(),SENDER_NAME:'Alex',WEBCLAW_API_KEY:KEY,...env},
       argv:['--dry-run'],write:false,useCache:false,paths:{summary:join(dir,'autopilot.json'),vault:join(dir,'vault.json'),cache:join(dir,'crawl.json')},
-      fetchImpl:async(url,o={})=>{const u=new URL(String(url));calls.push({host:u.hostname,path:u.pathname});return u.hostname==='api.webclaw.io'?json({error:'unauthorized'},401):new Response('',{status:404})}});return {summary,calls}})();
-    assert.equal(bad.calls.filter(c=>c.path==='/v1/search').length,1);
-    assert.equal(bad.summary.log.map(strip).find(l=>/^webclaw: dry run check:/.test(l)),'webclaw: dry run check: 1 of at most 2 searches sent, 0 answered with 0 result links, balance not readable; stopped: rejected');
+      fetchImpl:async(url,o={})=>{const u=new URL(String(url));calls.push({host:u.hostname,path:u.pathname});return u.hostname==='api.webclaw.io'?fetchFor(u.pathname):new Response('',{status:404})}});return {summary,calls}};
+    const ok=await dryRun(path=>path==='/v1/usage'?json({credits_remaining:8361,purchased_credits:0}):json({results:[{url:'https://a.example/x'}]}));
+    assert.equal(ok.calls.filter(c=>c.path==='/v1/search').length,0,'a dry run never searches with Webclaw');
+    assert.equal(ok.calls.filter(c=>c.path==='/v1/usage').length,1,'it reads the balance once');
+    assert.deepEqual(check(ok.summary),['webclaw: dry run key check (the free balance read only; a dry run never searches with Webclaw): the key works, 8361 plan credits left']);
+    assert.equal(ok.summary.spend.webclaw.searches_this_run,0);assert.equal(ok.summary.spend.webclaw.credits_this_run,0);
+    assert.ok(!JSON.stringify(ok.summary).includes(KEY),'the key is never published');
+    const no=await dryRun(()=>json({error:'unauthorized'},401));
+    assert.equal(no.calls.filter(c=>c.path==='/v1/search').length,0);
+    assert.deepEqual(check(no.summary),['webclaw: dry run key check (the free balance read only; a dry run never searches with Webclaw): not proven, the balance read answered HTTP 401 (a wrong key, or a key that may not read it); the first live cycle\'s search decides']);
+    const none=await dryRun(()=>json({error:'no credits'},402));
+    assert.deepEqual(check(none.summary),['webclaw: dry run key check (the free balance read only; a dry run never searches with Webclaw): Webclaw stopped (no_credits)']);
+    const down=await dryRun(()=>new Response('oops',{status:503}));
+    assert.deepEqual(check(down.summary),['webclaw: dry run key check (the free balance read only; a dry run never searches with Webclaw): not proven, the balance read answered HTTP 503']);
+    const thrown=await dryRun(()=>{throw new Error('ECONNRESET')});
+    assert.deepEqual(check(thrown.summary),['webclaw: dry run key check (the free balance read only; a dry run never searches with Webclaw): not proven, the balance could not be reached']);
+    const off=await dryRun(()=>json({}),{WEBCLAW_MONTHLY_CREDITS:'0'});
+    assert.equal(off.calls.filter(c=>c.host==='api.webclaw.io').length,0,'Webclaw off: nothing is sent');
+    assert.deepEqual(check(off.summary),['webclaw: dry run key check (the free balance read only; a dry run never searches with Webclaw): not checked, Webclaw is off (WEBCLAW_MONTHLY_CREDITS is below one search)']);
+    const bad=await dryRun(()=>json({}),{WEBCLAW_API_KEY:'wc key with spaces'});
+    assert.equal(bad.calls.filter(c=>c.host==='api.webclaw.io').length,0,'not a key: nothing is sent');
+    assert.deepEqual(check(bad.summary),['webclaw: dry run key check (the free balance read only; a dry run never searches with Webclaw): Webclaw stopped (not_a_key)']);
+    // The vault cannot be opened: no read, and the line says so instead of promising a check that never runs.
+    const locked=await (async()=>{const calls=[];const {summary}=await runAutopilot({env:{SENDER_NAME:'Alex',WEBCLAW_API_KEY:KEY},argv:['--dry-run'],write:false,useCache:false,
+      paths:{summary:join(dir,'nosuch.json'),vault:join(dir,'nosuch-vault.json'),cache:join(dir,'crawl.json')},
+      fetchImpl:async(url)=>{const u=new URL(String(url));calls.push(u.hostname);return new Response('',{status:404})}});return {summary,calls}})();
+    assert.ok(!locked.calls.includes('api.webclaw.io'));
+    assert.deepEqual(check(locked.summary),['webclaw: dry run key check (the free balance read only; a dry run never searches with Webclaw): not checked, the vault could not be opened']);
   }finally{await rm(dir,{recursive:true,force:true})}
 });
 
@@ -358,13 +375,14 @@ test('W1PRI-1 (engine backstop): a vault key or GitHub token saved as the Webcla
   }
 });
 
-test('maxSearches bounds one run\'s searches below every other limit; answered and links count real answers only',async()=>{
+test('maxSearches bounds one run\'s searches below every other limit',async()=>{
   const {w,seen}=(()=>{const seen=[];const w=new WebclawSearch({apiKey:'k_abcdefghijkl',state:{},monthlyCredits:4000,maxSearches:2,gapMs:0,now:()=>T,
     fetchImpl:async(u)=>{seen.push(new URL(u).pathname);return json({results:[{url:'https://a.example/x'},{url:'https://b.example/y'},{url:'https://b.example/y'}]})}});return {w,seen}})();
   assert.equal(w.remaining(),2);
   assert.equal((await w.serp('a')).length,2);assert.equal((await w.serp('b')).length,2);
   assert.equal(await w.serp('c'),null,'the third search is never sent');assert.equal(seen.length,2);
-  assert.equal(w.remaining(),0);assert.equal(w.answered,2);assert.equal(w.links,4);assert.equal(w.blocked,null,'a run limit is not a stop');
+  assert.equal(w.remaining(),0);assert.equal(w.blocked,null,'a run limit is not a stop');
   const u=new WebclawSearch({apiKey:'k_abcdefghijkl',state:{},monthlyCredits:4000,gapMs:0,now:()=>T,fetchImpl:async()=>json({})});
   assert.equal(u.maxSearches,Infinity,'no run limit unless one is given');
+  for(const v of [0,-3,NaN,'x',null])assert.equal(new WebclawSearch({apiKey:'k_abcdefghijkl',state:{},maxSearches:v}).maxSearches,0,`maxSearches ${String(v)} means none, never no limit`);
 });

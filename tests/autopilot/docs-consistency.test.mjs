@@ -277,3 +277,13 @@ test('Webclaw: SECURITY says what a new vault key does to the monthly counts, an
   // W2API-1: the cap holds over any 31 days, so over any billing month.
   assert.match(doc['OPERATIONS.md'],/any 31 days in a row/);assert.match(doc['README.md'],/any 31 days in a row/);
 });
+
+test('SPEND-1/SPEND-2: SECURITY.md and OPERATIONS.md say what a dry run sends to Webclaw (the balance read only, never a search)',()=>{
+  const sec=readFileSync(join(ROOT,'SECURITY.md'),'utf8'),ops=readFileSync(join(ROOT,'OPERATIONS.md'),'utf8'),run=readFileSync(join(ROOT,'scripts/autopilot/run.mjs'),'utf8');
+  assert.match(run,/cfg\.dryRun\?\{maxSearches:0\}/,'the code: a dry run builds Webclaw with no search allowed');
+  for(const [name,d] of [['SECURITY.md',sec],['OPERATIONS.md',ops]]){
+    assert.match(d,/dry run never searches with Webclaw/i,`${name} says a dry run never searches with Webclaw`);
+    assert.match(d,/free balance read/i,`${name} says the dry run's key check is the free balance read`);
+    assert.doesNotMatch(d,/at most 2 real searches|dry run never calls Webclaw/i,`${name} has no stale dry-run wording`);
+  }
+});

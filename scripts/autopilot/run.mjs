@@ -19,7 +19,7 @@ import {SITES} from '../../functions/_lib/sites.js';
 import {crawlPortfolio} from './crawl.mjs';
 import {rankPortfolio,internalLinkPlan} from './score.mjs';
 import {DataForSEO,trackExternalSpend} from './dataforseo.mjs';
-import {BraveSearch,WebclawSearch,WEBCLAW_CREDITS_PER_SEARCH,WEBCLAW_DRY_RUN_SEARCHES,NOT_A_WEBCLAW_KEY} from './search.mjs';
+import {BraveSearch,WebclawSearch,WEBCLAW_CREDITS_PER_SEARCH,NOT_A_WEBCLAW_KEY} from './search.mjs';
 import {unpublishedFlag} from './unpublished.mjs';
 import {pitchable,pitchableAssets,bestPitchAsset} from './assets.mjs';
 import {gscDemand,dfsDemand} from './demand.mjs';
@@ -316,6 +316,18 @@ export function funnel(state){
     ...exchangeCounts(state)};
 }
 
+/** A dry run's Webclaw key check, from the balance read alone: a number, a fixed code or an HTTP status, never the key. */
+export function dryRunKeyCheck(w,vaultOk){
+  if(!vaultOk)return 'not checked, the vault could not be opened';
+  if(w.blocked)return `Webclaw stopped (${w.blocked})`;
+  if(w.off())return 'not checked, Webclaw is off (WEBCLAW_MONTHLY_CREDITS is below one search)';
+  if(w.balanceRead)return `the key works, ${w.balance} plan credits left`;
+  if(w.waiting())return 'not checked, a rate-limit wait from an earlier cycle has not ended';
+  if(w.balanceStatus==='unreachable')return 'not proven, the balance could not be reached';
+  if(w.balanceStatus===401)return 'not proven, the balance read answered HTTP 401 (a wrong key, or a key that may not read it); the first live cycle\'s search decides';
+  if(Number.isInteger(w.balanceStatus))return `not proven, the balance read answered HTTP ${w.balanceStatus}${w.balanceStatus<300?' without a balance':''}`;
+  return 'not checked';
+}
 export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=fetch,mailer:injectedMailer,write=true,useCache=true,paths={}}={}){
   const cfg=loadConfig(env,argv),started=Date.now(),deadline=started+cfg.minutes*60e3;
   const P={...PATHS,...paths}; // summary, vault and crawl-cache files (tests run whole cycles against a temporary folder)
@@ -374,11 +386,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   if(vaultOk){const r=unparkAfterFundsOutage(state);if(r)log(`repair: DataForSEO lookups (${r.reopened.join(', ')}) parked by the empty balance are reopened`)}
   const dfs=new DataForSEO({...cfg.dfs,state,fetchImpl,log});
   const brave=cfg.brave.apiKey?new BraveSearch({...cfg.brave,state,fetchImpl,log}):null;
-  // A dry run does not save the vault, so Webclaw credits it spent would be missing from the monthly count: it only checks the
-  // key and the answers, with WEBCLAW_DRY_RUN_SEARCHES real searches at most (a fixed number, never a setting).
+  // A dry run does not save the vault, so any Webclaw credit it spent would be in no count, however many dry runs are started
+  // (SPEND-1): it never searches with Webclaw (maxSearches 0) and only checks the key with the balance read, which spends none.
   // Not a connection: a rejected key stops Webclaw searches only (spend.webclaw.blocked, alert webclaw_rejected).
-  const webclaw=cfg.webclaw.apiKey?new WebclawSearch({...cfg.webclaw,...(cfg.dryRun?{maxSearches:WEBCLAW_DRY_RUN_SEARCHES}:{}),state,fetchImpl,log}):null;
-  if(webclaw&&cfg.dryRun)log(`webclaw: a dry run checks the key with at most ${WEBCLAW_DRY_RUN_SEARCHES} real searches; their credits are in no count (a dry run saves nothing)`);
+  const webclaw=cfg.webclaw.apiKey?new WebclawSearch({...cfg.webclaw,...(cfg.dryRun?{maxSearches:0}:{}),state,fetchImpl,log}):null;
   // The vault key or a GitHub token pasted into the Webclaw field is never sent to Webclaw: it is stopped before any request.
   if(webclaw&&(webclaw.key===String(cfg.dataKey||'').trim()||NOT_A_WEBCLAW_KEY.test(webclaw.key)))
     webclaw.stop('not_a_key','the saved Webclaw API key is the vault key or a GitHub token, not a Webclaw key, so nothing is sent to Webclaw; save the key from your Webclaw dashboard under ⚙ Settings');
@@ -484,13 +495,11 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Gate: the open vault only. Each paid source checks its own credentials and balance inside discoverProspects; Webclaw reads
   // its plan's balance first, so purchased credit packs are never spent while that balance can be read (search.mjs checkBalance).
   if(webclaw&&vaultOk)await webclaw.checkBalance();
-  const wcStartBalance=webclaw?.balanceRead?webclaw.balance:null;
+  if(webclaw&&cfg.dryRun)log(`webclaw: dry run key check (the free balance read only; a dry run never searches with Webclaw): ${dryRunKeyCheck(webclaw,vaultOk)}`);
   await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,
     neighborPages:cfg.neighborPages,altSearch:brave,primarySearch:webclaw,crawl,
     pairPool:linkable,maxQueries:cfg.maxQueries??(state.tuning?.max_queries||TUNING.start),serpDepth:cfg.serpDepth,deadline:deadline-7*60e3,log}),
     privateWhy,{until:deadline-5.5*60e3});
-  // A dry run's key check, counts and fixed codes only (no query, key or result).
-  if(webclaw&&cfg.dryRun&&vaultOk)log(`webclaw: dry run check: ${webclaw.calls} of at most ${WEBCLAW_DRY_RUN_SEARCHES} searches sent, ${webclaw.answered} answered with ${webclaw.links} result links, ${wcStartBalance!=null?`${wcStartBalance} plan credits left at the start`:webclaw.balanceTried?'balance not readable':'balance not read'}${webclaw.blocked?`; stopped: ${webclaw.blocked}`:webclaw.answered?'; the key works':webclaw.paused()?`; paused: ${webclaw.paused()}`:'; no search was needed'}`);
   // Published with the stage: why paid search and link gap did not run (the free sources still did).
   if(stages.prospects&&stages.prospects.ok!==null&&!dfs.enabled)stages.prospects.paid_skipped=dfs.authError||'DataForSEO credentials not set';
   await stage('bing_submit',vaultOk&&!!env.BING_WEBMASTER_API_KEY&&crawl.length>0,()=>submitToBing({state,env,sites:SITES,crawl,ranked,fetchImpl,deadline:deadline-6*60e3,log}),

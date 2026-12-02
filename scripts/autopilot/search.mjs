@@ -109,18 +109,14 @@ export function webclawResultUrl(v){
   if(!/^https?:$/.test(u.protocol)||!u.hostname||u.username||u.password||isGoogleHost(u.hostname))return null;
   u.hash='';const s=u.toString();return s.length<=2048?s:null;
 }
-/**
- * A dry run saves no vault, so the credits it spent would be in no count: it only checks the key, with this many real searches at
- * most (fixed here, never a setting). Their results flow into the dry run's prospects like a live cycle's.
- */
-export const WEBCLAW_DRY_RUN_SEARCHES=2;
 export class WebclawSearch{
   constructor({apiKey,state,monthlyCredits=4000,maxSearches=Infinity,fetchImpl=fetch,log=()=>{},gapMs=1100,now=()=>Date.now(),timeoutMs=30000}){
     this.key=String(apiKey||'').trim().replace(/^bearer\s+/i,'').trim();this.state=state;this.limit=Math.max(0,Math.floor(Number(monthlyCredits)||0));
     this.fetch=fetchImpl;this.log=log;this.gapMs=gapMs;this.now=now;this.timeoutMs=timeoutMs;
     this.calls=0;this.credits=0;this.errors=0;this.last=0;this.queue=Promise.resolve();this.blocked=null;this.balance=null;this.balanceRead=false;
-    this.maxSearches=Number.isFinite(Number(maxSearches))?Math.max(0,Math.floor(Number(maxSearches))):Infinity; // searches this run, at most
-    this.answered=0;this.links=0; // searches Webclaw answered this run, and the usable result links they returned
+    // Searches this run, at most: a dry run passes 0 (it saves no count, so it never searches). Anything but a number is 0.
+    this.maxSearches=maxSearches===Infinity?Infinity:Math.max(0,Math.floor(Number(maxSearches))||0);
+    this.balanceStatus=null; // the balance read's HTTP status, or 'unreachable' (a dry run's key check reports it)
     this.refused=new Set(); // queries Webclaw refused this cycle (HTTP 400/413/422): discoverProspects hands them to the next provider
     this.balanceTried=false; // a balance read was sent this cycle (an unreadable balance is published only then)
     state.webclaw_usage??={};state.webclaw_days??={};
@@ -157,7 +153,7 @@ export class WebclawSearch{
   waiting(){const t=Date.parse(this.state.webclaw_retry_at||'');return Number.isFinite(t)&&t>this.now()}
   /**
    * Searches (not credits) left now: the cap over this UTC month and over the last 31 days, today's paced share, the plan's
-   * own credits (when read) and this run's limit (a dry run's check), whichever is smallest.
+   * own credits (when read) and this run's limit (none in a dry run), whichever is smallest.
    */
   remaining(){
     if(!this.enabled||this.blocked||this.waiting())return 0;
@@ -218,7 +214,8 @@ export class WebclawSearch{
     let res,b;
     try{res=await this.fetch(`${WEBCLAW_API}/usage`,{headers:{Authorization:`Bearer ${this.key}`,Accept:'application/json'},signal:AbortSignal.timeout(10000)});
       b=res.ok?await res.json().catch(()=>null):null}
-    catch{return unread('')}
+    catch{this.balanceStatus='unreachable';return unread('')}
+    this.balanceStatus=res.status;
     if(res.status===402)return this.stop('no_credits','no credits left (HTTP 402); searches resume after the monthly reset');
     if(res.status===429)return this.rateLimited(res,' on the balance read');
     const left=b?.credits_remaining==null?NaN:Number(b.credits_remaining);
@@ -271,7 +268,6 @@ export class WebclawSearch{
     // Results with none usable (all Google wrappers, or a field renamed) mean a changed answer, not an empty search: retried next
     // cycle like DataForSEO.serp's same case, so no query is marked done for nothing.
     if(data.results.length>=3&&!out.length)return this.stop('bad_response','the search answer had no usable result link; stopped for this cycle');
-    const kept=out.slice(0,num);this.answered++;this.links+=kept.length;
-    return kept;
+    return out.slice(0,num);
   }
 }
