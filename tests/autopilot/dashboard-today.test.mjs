@@ -78,10 +78,10 @@ test('the to-do list without the vault: one prioritised list from public counts,
   assert.equal(m.count,7,'1 decision + 2 replies + the forms (once) + funding + the postal address + indexation');
   const by=Object.fromEntries(m.items.map(x=>[x.key,x]));
   assert.equal(by.replies.count,2,'replies waiting other than the decision');
-  assert.equal(by.funding.title,'Top up DataForSEO or add a Brave Search key to find more prospects');
+  assert.equal(by.funding.title,'Top up DataForSEO or add a Webclaw key to find more prospects');
   assert.match(by.funding.detail,/balance is used up[\s\S]*Only 45 queued inboxes/,'both funding alerts in one item');
-  assert.deepEqual(by.funding.actions.map(a=>a.href||a.field),['https://app.dataforseo.com/','BRAVE_SEARCH_API_KEY']);
-  assert.ok(!view.todoItems(summary(),{now:NOW,brave:true}).items.find(x=>x.key==='funding').actions.some(a=>a.field),'no Brave button once a Brave key is saved');
+  assert.deepEqual(by.funding.actions.map(a=>a.href||a.field),['https://app.dataforseo.com/','WEBCLAW_API_KEY']);
+  assert.ok(!view.todoItems(summary(),{now:NOW,searchKey:true}).items.find(x=>x.key==='funding').actions.some(a=>a.field),'no key button once a Webclaw or Brave key is saved');
   assert.equal(by['alert:sender_identity_incomplete'].title,'Add your postal address for the email footer');
   assert.deepEqual(by['alert:sender_identity_incomplete'].actions[0],{type:'ap',ap:'open-connect',label:'Open Settings',field:'SENDER_POSTAL_ADDRESS'});
   assert.deepEqual(by.index.actions[0],{type:'tab',tab:'index',label:'Open Indexation'});
@@ -246,4 +246,11 @@ test('the whole page with GitHub rate-limited and no token: the hero still works
   assert.ok(!EMAIL.test(html.replace(/https?:\/\/\S+/g,'')),'no email address on the locked page');
   const calls=gh;await view.renderAutopilot(h);assert.equal(gh,calls,'rate-limited: GitHub is not asked again until the limit resets');
   for(const k of ['overview','prospects','sites','pages','index','learning'])assert.match(html,new RegExp(`role="tab" id="ap-tab-${k}" aria-controls="ap-pane-${k}"`),k);
+});
+
+test('W1INT-1: with DataForSEO empty, Search reads "paid · paused" while Webclaw is out of budget for the period, "paid" while it searches',()=>{
+  const go=webclaw=>view.pipelinePanel(summary({spend:{balance_usd:0,webclaw},sources7d:{neighbour:{candidates:1,qualified:1,with_email:1},search:{candidates:1,qualified:0,with_email:0}}}),h,{now:NOW});
+  for(const paused of ['monthly_cap','plan_credits','rate_limited'])assert.match(go({credits_this_month:4000,monthly_cap:4000,paused}),/<strong>Search<\/strong><span class="tag amber">paid · paused<\/span>/,paused);
+  assert.match(go({credits_this_month:40,monthly_cap:4000}),/<strong>Search<\/strong><span class="tag blue">paid<\/span>/);
+  assert.match(go({blocked:'rejected'}),/<strong>Search<\/strong><span class="tag amber">paid · paused<\/span>/);
 });

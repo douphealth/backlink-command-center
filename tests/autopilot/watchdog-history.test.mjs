@@ -32,6 +32,9 @@ test('discovery is logged per cycle (last 12, counts only)',()=>{
   assert.deepEqual(e,{at:'2026-11-25T10:00:00.000Z',paid_queries:8,candidates:7,serp_candidates:4,linkgap_calls:1,with_email:5,spend:0.1235});
   for(let i=0;i<14;i++)recordDiscovery(state,{now:at(`2026-11-26T${String(i).padStart(2,'0')}:00:00Z`)});
   assert.equal(state.discovery_log.length,12);assert.equal(state.discovery_log.at(-1).with_email,0,'a skipped prospects stage records zero inflow');
+  // paid_queries counts DataForSEO searches only: Webclaw searches are left out like Brave's.
+  assert.equal(recordDiscovery({},{stages:{prospects:{ok:true,result:{queries:10,fallback_queries:2,webclaw_queries:5}}}}).paid_queries,3);
+  assert.equal(recordDiscovery({},{stages:{prospects:{ok:true,result:{queries:6,webclaw_queries:6}}}}).paid_queries,0,'a cycle served by Webclaw alone never feeds the DataForSEO breaker');
 });
 test('3 cycles of paid searches finding nothing pause paid search for 3 days, once',()=>{
   const state={},log=(t,q,c)=>recordDiscovery(state,{stages:{prospects:{ok:true,result:{queries:q,new_domains:c,candidates:c}}},spentUsd:0.12,now:at(t)});
@@ -102,4 +105,13 @@ test('a full cycle publishes the outcome history, the outreach split and passes 
   assert.equal(state.discovery_log.length,1);
   assert.ok(!summary.attention.some(a=>['sending_stalled','low_throughput','vault_locked'].includes(a.code)),summary.attention.map(a=>a.code).join());
   assert.ok(!/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(JSON.stringify(summary)),'no email in the public summary');
+});
+
+test('W1SPE-2: the paid-search breaker reads DataForSEO\'s own counts, so Webclaw finds never keep a dead DataForSEO "alive"',()=>{
+  const state={},cycle=t=>recordDiscovery(state,{stages:{prospects:{ok:true,result:{queries:12,webclaw_queries:1,paid_queries:11,new_domains:1,paid_new_domains:0,candidates:1}}},spentUsd:0.02,now:at(t)});
+  const e=cycle('2026-11-24T08:00:00Z');assert.equal(e.paid_queries,11);assert.equal(e.serp_candidates,0,'the site Webclaw found is not DataForSEO\'s');
+  cycle('2026-11-24T13:00:00Z');cycle('2026-11-24T18:00:00Z');
+  assert.equal(paidDiscoveryBreaker(state,{now:at('2026-11-24T18:01:00Z')}).dead,true,'3 DataForSEO cycles that found nothing trip it, mixed in with Webclaw or not');
+  // A batch Webclaw stopped partway: only DataForSEO's real searches count.
+  assert.equal(recordDiscovery({},{stages:{prospects:{ok:true,result:{queries:3,webclaw_queries:0,paid_queries:3,new_domains:2,paid_new_domains:2}}}}).paid_queries,3);
 });

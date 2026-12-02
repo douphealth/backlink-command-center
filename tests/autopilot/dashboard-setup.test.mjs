@@ -15,7 +15,7 @@ const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const h={escapeHTML,n:x=>Number(x||0).toLocaleString('en-US'),external:(url,label)=>`<a href="${escapeHTML(url)}">${escapeHTML(label||url)} ↗</a>`,niceTime:t=>t?String(t).slice(0,16):'Not recorded',
   statusTag:s=>`<span class="tag st-${escapeHTML(s)}">${escapeHTML(s)}</span>`,panel:(title,sub,body,link='')=>`<section class="panel"><h2>${escapeHTML(title)}</h2><p>${escapeHTML(sub)}</p>${link}${body}</section>`,
   table:(hd,rows)=>`<table><tr>${hd.map(x=>`<th>${escapeHTML(x)}</th>`).join('')}</tr>${rows.join('')}</table>`,empty:(t='',d='')=>`<div class="empty"><strong>${escapeHTML(t)}</strong>${escapeHTML(d)}</div>`};
-// The live configuration of 2026-12-01: 7 of 12 done, the 5 left optional.
+// The live configuration of 2026-12-01: 7 of 13 done, the 6 left optional (Webclaw and Brave both offered while neither key is saved).
 const cfg=loadConfig({LINKFORGE_DATA_KEY:'k'.repeat(32),DATAFORSEO_LOGIN:'a',DATAFORSEO_PASSWORD:'b',GMAIL_ADDRESS:'me@owned.example',GMAIL_APP_PASSWORD:'x'.repeat(16),SENDER_NAME:'Alex',
   VERIFALIA_USERNAME:'u',VERIFALIA_PASSWORD:'p',OUTREACH_MODE:'send',LINKFORGE_AI_ENDPOINT:'https://backlink-command-center.pages.dev/api/ai/v1',
   ACTIONS_ID_TOKEN_REQUEST_URL:'https://token.actions.invalid/x',ACTIONS_ID_TOKEN_REQUEST_TOKEN:'not-a-token'},[]); // config only: nothing is fetched
@@ -24,26 +24,48 @@ const live={setup:setupChecklist(cfg),capabilities:{ai_writer:'cloudflare',outre
 
 test('each setup row maps to the field that sets it up; the vault key to the unlock; the free AI writer says which one is active',()=>{
   const rows=view.setupRows(live);
-  assert.equal(rows.length,12);
+  assert.equal(rows.length,13);
   const by=Object.fromEntries(rows.map(r=>[r.label,r]));
   assert.equal(by['Private vault key'].ap,'unlock');
   assert.equal(by['DataForSEO API'].field,'DATAFORSEO_LOGIN');assert.equal(by['Gmail app password'].field,'GMAIL_ADDRESS');
   assert.equal(by['Hands-free sending'].field,'OUTREACH_MODE');assert.equal(by['Mailbox verifier (needed to send)'].field,'VERIFALIA_USERNAME');
   assert.equal(by['Free AI pitch writer'].field,'GROQ_API_KEY');assert.equal(by['Free AI pitch writer'].note,'Cloudflare Workers AI (free) active');
   for(const r of rows)if(!r.ap)assert.ok(view.FIELDS.some(f=>f.name===r.field),`${r.label}: ${r.field}`);
-  assert.deepEqual(rows.filter(r=>!r.done).map(r=>r.field),['SENDER_POSTAL_ADDRESS','ANTHROPIC_API_KEY','GSC_SERVICE_ACCOUNT_JSON','BRAVE_SEARCH_API_KEY','BING_WEBMASTER_API_KEY']);
+  assert.deepEqual(rows.filter(r=>!r.done).map(r=>r.field),['SENDER_POSTAL_ADDRESS','ANTHROPIC_API_KEY','GSC_SERVICE_ACCOUNT_JSON','WEBCLAW_API_KEY','BRAVE_SEARCH_API_KEY','BING_WEBMASTER_API_KEY']);
 });
 
 test('Settings opens with the checklist: done, needed or optional, what each unlocks, and Set up on each missing one',()=>{
   const html=view.setupPanel(live,h);
-  assert.match(html,/7 of 12 done · 5 optional left/);
+  assert.match(html,/7 of 13 done · 6 optional left/);
   assert.match(html,/Search Console[\s\S]*?Real index status of every important page[\s\S]*?data-ap="open-connect" data-field="GSC_SERVICE_ACCOUNT_JSON"/);
   assert.match(html,/Bing Webmaster API[\s\S]*?data-field="BING_WEBMASTER_API_KEY"/);
   assert.match(html,/Cloudflare Workers AI \(free\) active/);
-  assert.equal((html.match(/Set up →/g)||[]).length,5,'one per missing row');
+  assert.equal((html.match(/Set up →/g)||[]).length,6,'one per missing row');
   assert.equal(view.setupPanel({},h),'','an older summary without the checklist shows nothing');
   const missing=view.setupPanel({...live,setup:live.setup.map(r=>r.key==='SENDER_NAME'?{...r,done:false}:r)},h);
   assert.match(missing,/1 needed/);assert.match(missing,/Sender name[\s\S]*?Needed/);
+});
+
+test('with a Webclaw key saved and no Brave key, the Brave row is hidden: Brave stays the last fallback, not a to-do',()=>{
+  const rows=view.setupRows({...live,setup:setupChecklist({...cfg,webclaw:{...cfg.webclaw,apiKey:'wc_live_abcdefghij'}})});
+  assert.equal(rows.length,12);assert.ok(!rows.some(r=>/BRAVE/.test(r.key)));
+  assert.equal(rows.find(r=>r.key==='WEBCLAW_API_KEY').done,true);assert.equal(rows.find(r=>r.key==='WEBCLAW_API_KEY').field,'WEBCLAW_API_KEY');
+  assert.match(view.setupPanel({...live,setup:setupChecklist({...cfg,webclaw:{...cfg.webclaw,apiKey:'wc_live_abcdefghij'}})},h),/8 of 12 done · 4 optional left/);
+  const both=view.setupRows({...live,setup:setupChecklist({...cfg,webclaw:{...cfg.webclaw,apiKey:'wc_live_abcdefghij'},brave:{...cfg.brave,apiKey:'brave-key-1234'}})});
+  assert.equal(both.length,13,'a saved Brave key keeps its row');assert.equal(both.find(r=>r.key==='BRAVE_SEARCH_API_KEY').done,true);
+  for(const r of setupChecklist(cfg))assert.doesNotMatch(r.unlocks,/webclaw\.io/i,'published setup text names no host');
+});
+
+test('the Settings form refuses a Webclaw key that cannot be right; other keys are not checked',()=>{
+  const msg=view.apiKeyProblem('WEBCLAW_API_KEY','wc_abc def');assert.ok(msg);assert.match(msg,/Nothing was saved/);
+  assert.equal(view.apiKeyProblem('WEBCLAW_API_KEY','Bearer wc_abcdefghij12'),'','a pasted Bearer prefix is allowed');
+  assert.equal(view.apiKeyProblem('WEBCLAW_API_KEY',' wc_live_abcdefghij '),'','surrounding spaces are trimmed');
+  assert.equal(view.apiKeyProblem('WEBCLAW_API_KEY','wc-other-prefix-123'),'','no prefix check');
+  assert.ok(view.apiKeyProblem('WEBCLAW_API_KEY','short'));assert.ok(view.apiKeyProblem('WEBCLAW_API_KEY','x'.repeat(513)));
+  assert.equal(view.apiKeyProblem('BRAVE_SEARCH_API_KEY','a b'),'');assert.equal(view.apiKeyProblem('ANTHROPIC_API_KEY','short'),'');
+  const f=view.FIELDS.find(x=>x.name==='WEBCLAW_API_KEY');
+  assert.equal(f.kind,'secret');assert.equal(f.type,'password');assert.equal(f.link,'https://webclaw.io/dashboard');
+  assert.ok(view.FIELDS.findIndex(x=>x.name==='WEBCLAW_API_KEY')<view.FIELDS.findIndex(x=>x.name==='BRAVE_SEARCH_API_KEY'),'listed before Brave');
 });
 
 test('a required setup row that is missing is a to-do with the field to fill; optional ones are not',()=>{
@@ -66,4 +88,37 @@ test('stages skipped because something is not connected read "Not set up"; Index
   const ix=view.indexSetupLine(live,h);
   assert.match(ix,/Not connected: <b>Search Console<\/b>/);assert.match(ix,/data-field="GSC_SERVICE_ACCOUNT_JSON"/);assert.match(ix,/data-field="BING_WEBMASTER_API_KEY"/);
   assert.equal(view.indexSetupLine({setup:live.setup.map(r=>({...r,done:true}))},h),'','nothing to say once both are connected');
+});
+
+// ---- Webclaw review round 1 ----
+test('W1PRI-1: the Webclaw field refuses a vault key or a GitHub token; no secret field accepts this device\'s vault key or control token',()=>{
+  const vaultKey='0123456789abcdef0123456789abcdef0123456789abcdef',token='github_pat_11ABCDEFG0123456789_abcdefghijklmnop';
+  for(const v of [vaultKey,vaultKey.toUpperCase(),token,'ghp_abcdefghijklmnopqrstuvwxyz0123456789','gho_abcdefghijklmnopqrst',`Bearer ${vaultKey}`])
+    assert.match(view.apiKeyProblem('WEBCLAW_API_KEY',v),/vault key or a GitHub token, not a Webclaw key\. Nothing was saved\./,v.slice(0,10));
+  assert.equal(view.apiKeyProblem('WEBCLAW_API_KEY','wc_live_abcdefghij'),'');
+  const field=n=>view.FIELDS.find(f=>f.name===n),ctx={vaultKey:'my-own-vault-key-123',token:'my-own-control-token-abc'};
+  for(const n of ['WEBCLAW_API_KEY','BRAVE_SEARCH_API_KEY','HUNTER_API_KEY','DATAFORSEO_PASSWORD','BING_WEBMASTER_API_KEY'])for(const v of [ctx.vaultKey,` ${ctx.token} `,`Bearer ${ctx.vaultKey}`]){
+    const m=view.secretProblem(field(n),v,ctx);assert.match(m,/Nothing was saved/,`${n}: ${v}`);assert.ok(!m.includes(ctx.vaultKey)&&!m.includes(ctx.token),'the message never repeats the value')}
+  assert.equal(view.secretProblem(field('BRAVE_SEARCH_API_KEY'),'brave-key-1234',ctx),'');
+  assert.equal(view.secretProblem(field('SENDER_NAME'),ctx.vaultKey,ctx),'','settings are not secrets');
+  assert.equal(view.secretProblem(field('HUNTER_API_KEY'),'x'.repeat(12),{vaultKey:'',token:''}),'','nothing saved on this device: nothing to compare');
+});
+
+test('W1INT-2: a Webclaw key the last run found unusable marks its field "rejected" until it is saved again',()=>{
+  const at='2026-12-02T10:00:00Z',s=b=>({generated_at:at,spend:{webclaw:{credits_this_month:10,monthly_cap:4000,...(b?{blocked:b}:{})}},capabilities:{connections:{dataforseo:{status:'connected'}}}});
+  for(const b of ['rejected','not_allowed','not_a_key']){const r=view.rejectedLogins(s(b),{});assert.ok(r.fields.has('WEBCLAW_API_KEY'),b);assert.match(r.items.map(x=>x.join(' ')).join(' '),/Webclaw/)}
+  for(const b of [null,'no_credits','rate_limited','refused'])assert.ok(!view.rejectedLogins(s(b),{}).fields.has('WEBCLAW_API_KEY'),String(b));
+  assert.ok(!view.rejectedLogins(s('rejected'),{WEBCLAW_API_KEY:'2026-12-02T11:00:00Z'}).fields.has('WEBCLAW_API_KEY'),'saved again after that run: wait for the next one');
+  const d=view.rejectedLogins({generated_at:at,capabilities:{connections:{dataforseo:{status:'rejected',error:'login refused'}}}},{});
+  assert.ok(d.fields.has('DATAFORSEO_LOGIN')&&d.fields.has('DATAFORSEO_PASSWORD'),'DataForSEO as before');
+  const html=view.settingsField(view.FIELDS.find(f=>f.name==='WEBCLAW_API_KEY'),{done:true,bad:true},h);assert.match(html,/rejected/);
+});
+
+test('W1INT-1 + W1API-2: the engine room names why Webclaw cannot search and says when the plan balance was not read',()=>{
+  const er=w=>view.engineRoom({...live,spend:{today_usd:0,month_usd:0,daily_cap_usd:1,monthly_cap_usd:10,webclaw:{credits_this_month:4000,monthly_cap:4000,credits_per_search:10,...w}}},h,{now:Date.now()});
+  assert.match(er({paused:'monthly_cap',plan_credits_left:900}),/Webclaw: 4,000 of 4,000 credits this month[^<]*paused: monthly budget used up/);
+  assert.match(er({paused:'plan_credits',plan_credits_left:0}),/paused: no plan credits left \(purchased packs are never spent\)/);
+  assert.match(er({paused:'rate_limited',balance_read:false}),/paused: waiting out a rate limit/);
+  assert.match(er({balance_read:false}),/plan balance not readable: purchased packs are not excluded/);
+  assert.match(er({blocked:'not_a_key'}),/stopped this cycle: the saved value is not a Webclaw key/);
 });

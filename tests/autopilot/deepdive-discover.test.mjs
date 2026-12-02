@@ -131,6 +131,6 @@ test('stage gate: with no DataForSEO or Brave credentials the prospects stage st
   const r=summary.stages.prospects;assert.equal(r.ok,true);assert.match(r.paid_skipped,/credentials not set/);
   for(const k of ['publishers','sitemaps','pages_checked','candidates','qualified','with_email'])assert.equal(typeof r.result.sources.deepdive[k],'number',k);
   assert.equal(r.result.with_email,Object.values(r.result.sources).reduce((n,s)=>n+s.with_email,0));
-  assert.ok(!calls.includes('api.dataforseo.com')&&!calls.includes('api.search.brave.com'),'no paid call');
+  assert.ok(!calls.includes('api.dataforseo.com')&&!calls.includes('api.search.brave.com')&&!calls.includes('api.webclaw.io'),'no paid call');
   assert.ok(!/@|https?:\/\//.test(JSON.stringify(r.result.sources)),'counts only');
 });

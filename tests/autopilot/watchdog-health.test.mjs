@@ -139,6 +139,19 @@ test('dataforseo_funds now says paid discovery is paused and free sources contin
   const a=find(diagnose({capabilities:{verifier:{ready:true},connections:{dataforseo:{status:'connected',balance_usd:0}}},funnel:{ready:30}}),'dataforseo_funds');
   assert.equal(a.level,'action');assert.match(a.message,/paid search and link-gap discovery are paused; free sources .* continue/);
   assert.doesNotMatch(a.message,/no new prospects can be found/);
+  assert.match(a.fix,/a top-up, a Webclaw key or a Brave Search key/);
+});
+test('dataforseo_funds with Webclaw running says only DataForSEO searches are paused; a blocked Webclaw changes nothing',()=>{
+  const go=spend=>find(diagnose({capabilities:{verifier:{ready:true},connections:{dataforseo:{status:'connected',balance_usd:0}}},funnel:{ready:30},spend}),'dataforseo_funds');
+  assert.match(go({webclaw:{credits_this_month:40,monthly_cap:4000}}).message,/DataForSEO searches and link-gap discovery are paused; Webclaw searches and the free sources .* continue/);
+  assert.match(go({webclaw:{blocked:'no_credits'}}).message,/paid search and link-gap discovery are paused; free sources .* continue/);
+});
+test('webclaw_rejected: a 401 or 403 from Webclaw is an action naming the key; no credits or no Webclaw raises nothing',()=>{
+  const go=spend=>find(diagnose({capabilities:{verifier:{ready:true}},funnel:{ready:30},spend}),'webclaw_rejected');
+  const r=go({webclaw:{blocked:'rejected'}});assert.equal(r.level,'action');assert.match(r.message,/HTTP 401/);assert.match(r.fix,/Webclaw API key/);
+  assert.match(go({webclaw:{blocked:'not_allowed'}}).message,/HTTP 403/);
+  for(const s of [{webclaw:{blocked:'no_credits'}},{webclaw:{blocked:'rate_limited'}},{webclaw:{credits_this_month:10}},{},undefined])assert.equal(go(s),undefined,JSON.stringify(s));
+  assert.doesNotMatch(r.message+r.fix,/webclaw\.io/i,'published text names no host');
 });
 test('every new code is public-safe: no addresses, no @',()=>{
   const all=diagnose({...withSignals({owner_conditions:{paid:1},owner_oldest_days:1,paid_discovery:{dead:true,cycles:3,queries:9,spend_usd:0.1,paused_until:'2026-11-28T00:00:00Z'},
@@ -147,4 +160,39 @@ test('every new code is public-safe: no addresses, no @',()=>{
     stages:{outreach:{ok:true,result:{send_blocked:'quota for ed@pub.example exceeded'}}}});
   for(const c of ['owner_decision_pending','sending_stalled','paid_discovery_dead','prospect_inflow_low','vault_size','sender_identity_incomplete','replies_waiting','gmail_send_blocked'])assert.ok(find(all,c),c);
   assert.doesNotMatch(JSON.stringify(all),/@/);
+});
+
+// ---- Webclaw review round 1 ----
+const DFS0={verifier:{ready:true},connections:{dataforseo:{status:'connected',balance_usd:0}}};
+test('W1INT-1: a Webclaw that cannot search this period (cap used, no plan credits, a rate-limit wait) is not "running" for the funding alert',()=>{
+  const go=spend=>find(diagnose({capabilities:DFS0,funnel:{ready:30},spend}),'dataforseo_funds');
+  for(const paused of ['monthly_cap','plan_credits','rate_limited']){
+    const m=go({webclaw:{credits_this_month:4000,monthly_cap:4000,paused}}).message;
+    assert.match(m,/paid search and link-gap discovery are paused; free sources .* continue/,paused);assert.doesNotMatch(m,/Webclaw searches/,paused);
+  }
+  assert.match(go({webclaw:{credits_this_month:40,monthly_cap:4000}}).message,/Webclaw searches and the free sources/);
+});
+test('W1INT-4: dataforseo_rejected says only DataForSEO stopped while Webclaw searches; unchanged otherwise',()=>{
+  const go=spend=>find(diagnose({capabilities:{verifier:{ready:true},connections:{dataforseo:{status:'rejected'}}},funnel:{ready:30},spend}),'dataforseo_rejected');
+  assert.match(go({webclaw:{credits_this_month:40,monthly_cap:4000}}).message,/DataForSEO searches and link-gap discovery are stopped; Webclaw searches and the free sources .* keep running/);
+  for(const spend of [{},{webclaw:{blocked:'rejected'}},{webclaw:{paused:'monthly_cap'}}])
+    assert.equal(go(spend).message,'DataForSEO rejected the saved login, so paid searches and link-gap discovery are stopped; the free sources (link neighbourhood, pages we cite, second looks) keep running.',JSON.stringify(spend));
+});
+test('W1PRI-1: a vault key or GitHub token saved as the Webclaw key is an action that says nothing was sent',()=>{
+  const a=find(diagnose({capabilities:{verifier:{ready:true}},funnel:{ready:30},spend:{webclaw:{blocked:'not_a_key'}}}),'webclaw_rejected');
+  assert.equal(a.level,'action');assert.match(a.message,/vault key or a GitHub token/);assert.match(a.message,/nothing was sent to Webclaw/);assert.match(a.fix,/Webclaw API key/);
+});
+test('W1API-2(c): a Webclaw paused for plan credits warns (never silent); a used-up monthly budget is a note; a rate-limit wait says nothing',()=>{
+  const go=paused=>find(diagnose({capabilities:{verifier:{ready:true}},funnel:{ready:30},spend:{webclaw:{credits_this_month:100,monthly_cap:4000,paused}}}),'webclaw_paused');
+  const p=go('plan_credits');assert.equal(p.level,'warn');assert.match(p.message,/purchased credit packs/);assert.match(p.message,/never spent/);
+  const c=go('monthly_cap');assert.equal(c.level,'info');assert.match(c.message+c.fix,/WEBCLAW_MONTHLY_CREDITS/);
+  assert.equal(go('rate_limited'),undefined);assert.equal(go(undefined),undefined);
+  assert.doesNotMatch(p.message+p.fix+c.message+c.fix,/webclaw\.io/i,'published text names no host');
+});
+test('W1API-3: Webclaw refusing requests or answering in an unexpected shape in 2 cycles in a row warns that its API probably changed',()=>{
+  const go=w=>find(diagnose({capabilities:{verifier:{ready:true}},funnel:{ready:30},spend:{webclaw:w}}),'webclaw_format');
+  assert.equal(go({blocked:'refused',stopped_cycles:1}),undefined,'one cycle is not a pattern');
+  const r=go({blocked:'refused',stopped_cycles:2});assert.equal(r.level,'warn');assert.match(r.message,/2 cycles in a row/);assert.match(r.fix,/search\.mjs/);
+  assert.equal(go({blocked:'bad_response',stopped_cycles:3}).level,'warn');
+  assert.equal(go({blocked:'rate_limited',stopped_cycles:3}),undefined);
 });

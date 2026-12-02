@@ -19,7 +19,8 @@ import {SITES} from '../../functions/_lib/sites.js';
 import {crawlPortfolio} from './crawl.mjs';
 import {rankPortfolio,internalLinkPlan} from './score.mjs';
 import {DataForSEO,trackExternalSpend} from './dataforseo.mjs';
-import {BraveSearch} from './search.mjs';
+import {BraveSearch,WebclawSearch,WEBCLAW_CREDITS_PER_SEARCH,NOT_A_WEBCLAW_KEY} from './search.mjs';
+import {unpublishedFlag} from './unpublished.mjs';
 import {pitchable,pitchableAssets,bestPitchAsset} from './assets.mjs';
 import {gscDemand,dfsDemand} from './demand.mjs';
 import {discoverProspects,requalify,recontact,enrichBrokenLinks,freshQueryCount,noteRejection,QUALIFY_VERSION} from './prospect.mjs';
@@ -89,8 +90,8 @@ export function parseSenderNames(value){
  *  1. OUTREACH_HOLD=YES (repository variable): the workflow forces OUTREACH_MODE=off in LINKFORGE_SETTINGS before this
  *     runs. It is the emergency brake and wins over everything below.
  *  2. Dashboard ⚙ Settings: the LINKFORGE_SETTINGS secret (JSON), only the keys in DASHBOARD_SETTINGS. Once saved there, a
- *     repository variable of the same name is ignored. Credentials, spend caps (DATAFORSEO_*_USD, BRAVE_MONTHLY_REQUESTS),
- *     paid verification (VERIFALIA_ALLOW_PAID) and the AUTOPILOT_* knobs can never come from it.
+ *     repository variable of the same name is ignored. Credentials, spend caps (DATAFORSEO_*_USD, WEBCLAW_MONTHLY_CREDITS,
+ *     BRAVE_MONTHLY_REQUESTS), paid verification (VERIFALIA_ALLOW_PAID) and the AUTOPILOT_* knobs can never come from it.
  *  3. Repository secrets and variables, as the workflow's "Run Autopilot cycle" step passes them. A value the workflow does
  *     not pass has no effect, however it is set in GitHub.
  *  4. The defaults below. An empty or unreadable value falls back to its default; every number is clamped to its range.
@@ -125,6 +126,11 @@ export function loadConfig(env=process.env,argv=process.argv){
       // A follow-up goes out FOLLOWUP_DAYS after the first email and never more than FOLLOWUP_MAX_DAYS after it (default 21;
       // at least a week after it falls due, outreach.mjs followupMaxDays; at most 90, the publisher's contact window).
       dailyLimit:int(env.OUTREACH_DAILY_LIMIT,12,0,100),followupDays:int(env.FOLLOWUP_DAYS,6,2,30),followupMaxDays:int(env.FOLLOWUP_MAX_DAYS,21,1,90),sendWindow:true,gapMs:()=>15000+Math.floor(Math.random()*30000)},
+    // Webclaw, the preferred search: credits in any UTC month and in any 31 days in a row (a plan's credits run per billing month,
+    // from the subscription date, and every billing month lies inside some 31 days), counted at 10 a search. The default is 80%
+    // of the smallest paid plan (Starter, 5,000 credits a month on the pricing page); 500000 is the largest plan (Scale); under
+    // 10 turns Webclaw off. Never from ⚙ Settings.
+    webclaw:{apiKey:env.WEBCLAW_API_KEY||'',monthlyCredits:int(env.WEBCLAW_MONTHLY_CREDITS,4000,0,500000)},
     brave:{apiKey:env.BRAVE_SEARCH_API_KEY||'',monthlyRequests:int(env.BRAVE_MONTHLY_REQUESTS,900,0,Infinity)},neighborPages:int(env.AUTOPILOT_NEIGHBOR_PAGES,12,0,40),
     claude:{apiKey:env.ANTHROPIC_API_KEY||'',model:env.LINKFORGE_CLAUDE_MODEL||'claude-opus-5-5',
       providers:aiProviders(env)},
@@ -197,7 +203,9 @@ export function setupChecklist(cfg){
     {key:'ANTHROPIC_API_KEY',label:'Claude pitch writer',done:!!cfg.claude.apiKey,unlocks:'Writes a unique, page-specific email for every prospect',required:false},
     {key:'Cloudflare Workers AI (built in), or GROQ_API_KEY / GEMINI_API_KEY',label:'Free AI pitch writer',done:cfg.claude.providers.length>0,unlocks:'Writes a page-specific email for every prospect at no cost when no Anthropic key is set (templates otherwise)',required:false},
     {key:'GSC_SERVICE_ACCOUNT_JSON',label:'Search Console',done:cfg.gsc,unlocks:'Real index status of every important page, clicks/impressions tracking, striking-distance targeting',required:false},
-    {key:'BRAVE_SEARCH_API_KEY',label:'Brave Search (fallback search)',done:!!cfg.brave.apiKey,unlocks:'Keeps prospect searches running when the DataForSEO balance or cap is used up (monthly request cap, default 900)',required:false},
+    {key:'WEBCLAW_API_KEY',label:'Webclaw search (preferred)',done:!!cfg.webclaw.apiKey,unlocks:'Runs prospect searches first from your Webclaw plan\'s monthly credits, with real result links (DataForSEO and Brave only when it has no credit left), within WEBCLAW_MONTHLY_CREDITS a month (default 4,000, counted at 10 a search), paced per day',required:false},
+    // Brave is the last fallback: its row is hidden once a Webclaw key is saved, unless a Brave key is saved too.
+    ...(!cfg.webclaw.apiKey||cfg.brave.apiKey?[{key:'BRAVE_SEARCH_API_KEY',label:'Brave Search (fallback search)',done:!!cfg.brave.apiKey,unlocks:'Last fallback search when neither Webclaw nor DataForSEO can run one (monthly request cap, default 900)',required:false}]:[]),
     {key:'BING_WEBMASTER_API_KEY',label:'Bing Webmaster API',done:cfg.bing,unlocks:'Daily submission of new, changed and non-indexed pages to Bing (also feeds Copilot, DuckDuckGo and ChatGPT search)',required:false},
   ];
   return items;
@@ -308,14 +316,31 @@ export function funnel(state){
     ...exchangeCounts(state)};
 }
 
+/** A dry run's Webclaw key check, from the balance read alone: a number, a fixed code or an HTTP status, never the key. */
+export function dryRunKeyCheck(w,vaultOk){
+  if(!vaultOk)return 'not checked, the vault could not be opened';
+  if(w.blocked)return `Webclaw stopped (${w.blocked})`;
+  if(w.off())return 'not checked, Webclaw is off (WEBCLAW_MONTHLY_CREDITS is below one search)';
+  // A balance read shows the key is accepted, not that its plan or scope may search (the first live search shows that).
+  if(w.balanceRead)return `the key is accepted, ${w.balance} plan credits left`;
+  if(w.waiting())return 'not checked, a rate-limit wait from an earlier cycle has not ended';
+  if(w.balanceStatus==='unreachable')return 'not proven, the balance could not be reached';
+  if(w.balanceStatus===401)return 'not proven, the balance read answered HTTP 401 (a wrong key, or a key that may not read it); the first live cycle\'s search decides';
+  if(Number.isInteger(w.balanceStatus))return `not proven, the balance read answered HTTP ${w.balanceStatus}${w.balanceStatus<300?' without a balance':''}`;
+  return 'not checked';
+}
 export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=fetch,mailer:injectedMailer,write=true,useCache=true,paths={}}={}){
   const cfg=loadConfig(env,argv),started=Date.now(),deadline=started+cfg.minutes*60e3;
   const P={...PATHS,...paths}; // summary, vault and crawl-cache files (tests run whole cycles against a temporary folder)
   const rawEnv=env; // before the dashboard settings are merged in: the configured outreach mode under OUTREACH_HOLD (senderSummary)
   env=verifierDefaults(withDashboardSettings(env)); // the recipient verifier reads its opt-in and budget from here
   (await import('./outreach.mjs')).setSendPolicy({saturday:cfg.outreach.saturday}); // Saturday-morning send windows follow the owner's setting, for every stage
-  // Logs are published in the public summary: never let an address through.
-  const logs=[],log=m=>{const line=String(m).replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi,'[email]');logs.push(`${new Date().toISOString().slice(11,19)} ${line}`);console.log(line)};
+  // Logs are published in the public summary: never let an address through, nor a saved search key (a provider error that
+  // echoed it, for instance). Keys under 8 characters are not real keys and would mask ordinary words.
+  // The summary is redacted again as JSON text, where a key with a quote or backslash would appear escaped.
+  const keys=[...new Set([String(cfg.webclaw.apiKey||'').trim().replace(/^bearer\s+/i,'').trim(),String(cfg.brave.apiKey||'').trim()].filter(k=>k.length>=8).flatMap(k=>[k,JSON.stringify(k).slice(1,-1)]))];
+  const redact=t=>{let x=String(t);for(const k of keys)x=x.split(k).join('[key]');return x};
+  const logs=[],log=m=>{const line=redact(String(m).replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi,'[email]'));logs.push(`${new Date().toISOString().slice(11,19)} ${line}`);console.log(line)};
   const stages={};
   // `until`: a hard end time for stages that only read or enrich state. The cycle always reaches
   // the output step, so one slow publisher or provider can never cost the whole run's results.
@@ -362,6 +387,27 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   if(vaultOk){const r=unparkAfterFundsOutage(state);if(r)log(`repair: DataForSEO lookups (${r.reopened.join(', ')}) parked by the empty balance are reopened`)}
   const dfs=new DataForSEO({...cfg.dfs,state,fetchImpl,log});
   const brave=cfg.brave.apiKey?new BraveSearch({...cfg.brave,state,fetchImpl,log}):null;
+  // A dry run does not save the vault, so any Webclaw credit it spent would be in no count, however many dry runs are started
+  // (SPEND-1): it never searches with Webclaw (maxSearches 0) and only checks the key with the balance read, which spends none.
+  // Not a connection: a rejected key stops Webclaw searches only (spend.webclaw.blocked, alert webclaw_rejected).
+  const webclaw=cfg.webclaw.apiKey?new WebclawSearch({...cfg.webclaw,...(cfg.dryRun?{maxSearches:0}:{}),state,fetchImpl,log}):null;
+  // The vault key or a GitHub token pasted into the Webclaw field is never sent to Webclaw: it is stopped before any request.
+  if(webclaw&&(webclaw.key===String(cfg.dataKey||'').trim()||NOT_A_WEBCLAW_KEY.test(webclaw.key)))
+    webclaw.stop('not_a_key','the saved Webclaw API key is the vault key or a GitHub token, not a Webclaw key, so nothing is sent to Webclaw; save the key from your Webclaw dashboard under ⚙ Settings');
+  // Monthly and daily counts carry over from the last published summary, so a new vault (a new vault key) or an out-of-date one
+  // never restarts the caps: the control token can replace the vault key but cannot change what was published.
+  webclaw?.carry(previous.spend?.webclaw,previous.generated_at);brave?.carry(previous.spend?.brave,previous.generated_at);
+  // But a run cancelled after its searches (■ Stop, or anyone holding the control token), or one that failed or timed out,
+  // publishes nothing, and this run would spend today's share again. The workflow counts such live cycles since the last
+  // published one from GitHub's own run records (LINKFORGE_UNPUBLISHED_CYCLES, unpublished.mjs; unknown when the lookup failed,
+  // counted as one): the rest of today's share is then counted as spent. Read before the dashboard settings are merged in.
+  // A dry run saves nothing and never searches with Webclaw (only its free balance read), so it never counts today's share as spent.
+  const unpublished=cfg.dryRun?0:unpublishedFlag(rawEnv.LINKFORGE_UNPUBLISHED_CYCLES);
+  if(unpublished!==0){
+    const why=unpublished==null?'whether an earlier live cycle went unpublished could not be checked':`${unpublished} earlier live cycle${unpublished===1?'':'s'} since the last published one never published (cancelled, failed or timed out)`;
+    if(webclaw)log(`webclaw: ${why}, so what it spent is in no count: the rest of today's share (${webclaw.assumeTodaySpent()} credits) is counted as spent and Webclaw searches resume tomorrow`);
+    if(brave)log(`brave: ${why}, so the rest of today's share (${brave.assumeTodaySpent()} requests) is counted as spent`);
+  }
   // ---- 0. Connections: free checks that saved credentials really work (nothing is charged or sent) ----
   const mailer=injectedMailer||(cfg.dryRun?dryMailer(log):gmailTransport(env));
   const connections={
@@ -444,12 +490,15 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   await stage('requalify',vaultOk,()=>requalify({state,dfs,fetchImpl,deadline:deadline-8*60e3,log}),privateWhy,{until:deadline-7*60e3});
   // Free: plain page fetches of prospects that already passed qualification but had no usable address.
   await stage('second_look',vaultOk,()=>recontact({state,fetchImpl,deadline:deadline-8*60e3,max:cfg.secondLook,log}),privateWhy,{until:deadline-7*60e3});
-  // Runs even with no fresh asset searches: brand-mention searches have their own schedule. Without a usable DataForSEO login
-  // (missing, rejected or out of funds) and without Brave, only the paid sources are skipped (canSpend is false): the free
+  // Runs even with no fresh asset searches: brand-mention searches have their own schedule. Without Webclaw budget, without a
+  // usable DataForSEO login (missing, rejected or out of funds) and without Brave, only the paid sources are skipped: the free
   // sources (link neighbourhood, pages we cite, resource-page probes, publisher deep-dive) keep the inflow going.
-  // Gate: the open vault only. Each paid source checks its own credentials and balance inside discoverProspects.
+  // Gate: the open vault only. Each paid source checks its own credentials and balance inside discoverProspects; Webclaw reads
+  // its plan's balance first, so purchased credit packs are never spent while that balance can be read (search.mjs checkBalance).
+  if(webclaw&&vaultOk)await webclaw.checkBalance();
+  if(webclaw&&cfg.dryRun)log(`webclaw: dry run key check: ${dryRunKeyCheck(webclaw,vaultOk)} (the free balance read only; a dry run never searches with Webclaw)`);
   await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,
-    neighborPages:cfg.neighborPages,altSearch:brave,crawl,
+    neighborPages:cfg.neighborPages,altSearch:brave,primarySearch:webclaw,crawl,
     pairPool:linkable,maxQueries:cfg.maxQueries??(state.tuning?.max_queries||TUNING.start),serpDepth:cfg.serpDepth,deadline:deadline-7*60e3,log}),
     privateWhy,{until:deadline-5.5*60e3});
   // Published with the stage: why paid search and link gap did not run (the free sources still did).
@@ -530,8 +579,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const sendCap=cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit;
   // Outcome watchdog inputs (vault only, counts only): what discovery found this cycle, and whether paid search still finds anything.
   const found=vaultOk?recordDiscovery(state,{stages,spentUsd:dfs.spent,now}):null;
+  const wcTrouble=webclaw&&vaultOk?webclaw.trouble():0; // cycles in a row Webclaw stopped on a refused or unexpected answer
   const paidDiscovery=vaultOk?paidDiscoveryBreaker(state,{now}):null;
-  if(paidDiscovery?.paused_now)log(`watchdog: paid searches found no new sites in ${paidDiscovery.cycles} cycles in a row; paid search paused until ${paidDiscovery.paused_until} (free sources continue)`);
+  // The breaker reads and pauses DataForSEO's searches only; Webclaw keeps searching through the pause while it has budget.
+  if(paidDiscovery?.paused_now)log(`watchdog: DataForSEO searches found no new sites in ${paidDiscovery.cycles} cycles in a row; DataForSEO searches paused until ${paidDiscovery.paused_until} (${webclaw?.canSearch()?'Webclaw searches and ':''}free sources continue)`);
   const history=(previous.history||[]).filter(h=>h.date!==today&&ageDays(h.date)<120),prevToday=(previous.history||[]).find(h=>h.date===today);
   const dayBase=f&&{date:today,...f,spend_usd:Number(dfs.spend('day').toFixed(4)),
     ...(search?.length?{search_clicks_7d:search.reduce((n,x)=>n+x.clicks,0),search_impressions_7d:search.reduce((n,x)=>n+x.impressions,0),striking_distance_pages:search.reduce((n,x)=>n+x.striking_distance,0)}:{}),
@@ -562,7 +613,13 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     totals:{sites:SITES.length,pages_crawled:crawl.reduce((n,s)=>n+s.pages.length,0),urls_discovered:crawl.reduce((n,s)=>n+(s.discovered||0),0),
       promotable:ranked.length,internal_suggestions:internal.length,promoting_now:chosen.length},
     spend:{today_usd:Number(dfs.spend('day').toFixed(4)),month_usd:Number(dfs.spend('month').toFixed(4)),daily_cap_usd:cfg.dfs.dailyUsd,monthly_cap_usd:cfg.dfs.monthlyUsd,calls_this_run:dfs.calls,
-      ...(brave?{brave:{requests_this_month:brave.used(),monthly_cap:brave.limit,requests_this_run:brave.calls}}:{}),
+      ...(brave?{brave:{requests_this_month:brave.used(),requests_today:brave.usedToday(),monthly_cap:brave.limit,requests_this_run:brave.calls}}:{}),
+      // Numbers and fixed codes only: blocked is one of WebclawSearch's stop codes, paused one of WebclawSearch.paused()'s; a
+      // plan balance that could not be read is balance_read:false (purchased packs are then not excluded), said only when a read
+      // was sent: a locked vault, a value that is not a key or a rate-limit wait sends none.
+      ...(webclaw?{webclaw:{credits_this_month:webclaw.used(),credits_today:webclaw.usedToday(),monthly_cap:webclaw.limit,credits_per_search:WEBCLAW_CREDITS_PER_SEARCH,credits_this_run:webclaw.credits,searches_this_run:webclaw.calls,
+        ...(webclaw.balance!=null?{plan_credits_left:webclaw.balance}:webclaw.balanceTried?{balance_read:false}:{}),...(webclaw.blocked?{blocked:webclaw.blocked}:{}),...(webclaw.paused()?{paused:webclaw.paused()}:{}),
+        ...(wcTrouble&&['refused','bad_response'].includes(webclaw.blocked)?{stopped_cycles:wcTrouble}:{})}}:{}),
       balance_usd:Number.isFinite(dfs.balance)?Number(dfs.balance.toFixed(2)):null,...(externalSpend?{external:externalSpend}:previous.spend?.external?{external:previous.spend.external}:{})},
     outreach,
     // The funnel and outreach numbers are republished from an earlier cycle when the vault cannot be opened.
@@ -621,7 +678,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   if(write&&!cfg.dryRun){
     await mkdir(dirname(P.summary),{recursive:true});
     const vault=sealer?await sealer.seal():null;if(vault)summary.capabilities.vault_bytes=vault.bytes;
-    await writeFile(P.summary,JSON.stringify(summary,null,1)+'\n');
+    await writeFile(P.summary,redact(JSON.stringify(summary,null,1))+'\n');
     if(vault)await writeFile(P.vault,vault.text);
   }
   log(`autopilot finished in ${summary.duration_s}s`);

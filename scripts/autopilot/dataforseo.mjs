@@ -118,7 +118,7 @@ export class DataForSEO{
     // Google now wraps result links (google.com/goto?url=…); the publisher is recovered from the breadcrumb.
     const organic=items.filter(x=>x.type==='organic').map(unwrapItem);
     const usable=organic.filter(x=>x.domain&&!isGoogleHost(x.domain));
-    if(organic.length>=3&&!usable.length){this.log(`dataforseo: "${keyword}" returned only unrecoverable Google redirect links; retried next run`);return null}
+    if(organic.length>=3&&!usable.length){this.log('dataforseo: a search returned only unrecoverable Google redirect links; retried next run');return null}
     this.wrapped=(this.wrapped||0)+organic.filter(x=>x.goto).length;
     const seen=new Set(usable.map(x=>x.domain));
     return [...usable,...carouselItems(items).filter(x=>!seen.has(x.domain)&&seen.add(x.domain))];

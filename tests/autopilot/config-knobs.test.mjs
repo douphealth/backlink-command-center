@@ -38,6 +38,7 @@ test('the remaining numeric knobs are clamped to safe ranges',()=>{
     ['AUTOPILOT_PREVERIFY',c=>c.preverifyMax,{def:10,min:0,max:50}],
     ['OUTREACH_DAILY_LIMIT',c=>c.outreach.dailyLimit,{def:12,min:0,max:100}],
     ['FOLLOWUP_DAYS',c=>c.outreach.followupDays,{def:6,min:2,max:30}],
+    ['WEBCLAW_MONTHLY_CREDITS',c=>c.webclaw.monthlyCredits,{def:4000,min:0,max:500000}],
     ['BRAVE_MONTHLY_REQUESTS',c=>c.brave.monthlyRequests,{def:900,min:0,max:Infinity}],
     ['DATAFORSEO_DAILY_USD',c=>c.dfs.dailyUsd,{def:0.5,min:0,max:Infinity,fraction:true}],
     ['DATAFORSEO_MONTHLY_USD',c=>c.dfs.monthlyUsd,{def:10,min:0,max:Infinity,fraction:true}],
@@ -58,9 +59,10 @@ test('precedence: ⚙ Settings beat repository variables, which beat defaults; S
   assert.equal(loadConfig({OUTREACH_MODE:'draft',LINKFORGE_SETTINGS:JSON.stringify({OUTREACH_MODE:'send'})},[]).outreach.mode,'send');
   assert.equal(loadConfig({OUTREACH_DAILY_LIMIT:'8',LINKFORGE_SETTINGS:JSON.stringify({OUTREACH_DAILY_LIMIT:'500'})},[]).outreach.dailyLimit,100,'clamped after the merge too');
   assert.equal(loadConfig({OUTREACH_MODE:'send',LINKFORGE_SETTINGS:'{not json'},[]).outreach.mode,'send','unreadable settings change nothing');
-  const c=loadConfig({LINKFORGE_SETTINGS:JSON.stringify({DATAFORSEO_DAILY_USD:'100',DATAFORSEO_MONTHLY_USD:'900',VERIFALIA_ALLOW_PAID:'YES',BRAVE_MONTHLY_REQUESTS:'99999',
+  const c=loadConfig({LINKFORGE_SETTINGS:JSON.stringify({DATAFORSEO_DAILY_USD:'100',DATAFORSEO_MONTHLY_USD:'900',VERIFALIA_ALLOW_PAID:'YES',BRAVE_MONTHLY_REQUESTS:'99999',WEBCLAW_MONTHLY_CREDITS:'99999',WEBCLAW_API_KEY:'x',
     AUTOPILOT_LINKGAP_CALLS:'4',AUTOPILOT_PREVERIFY:'50',AUTOPILOT_SEND_WINDOW:'off',VERIFALIA_USERNAME:'u',VERIFALIA_PASSWORD:'p'})},[]);
   assert.equal(c.dfs.dailyUsd,0.5);assert.equal(c.dfs.monthlyUsd,10);assert.equal(c.brave.monthlyRequests,900);
+  assert.equal(c.webclaw.monthlyCredits,4000,'the Webclaw cap never comes from ⚙ Settings');assert.equal(c.webclaw.apiKey,'','nor its key');
   assert.equal(c.linkGapCalls,2);assert.equal(c.preverifyMax,10);assert.equal(c.outreach.sendWindow,true);
   assert.deepEqual(c.verifier.providers,[],'credentials are secrets, never read from the settings blob');
 });

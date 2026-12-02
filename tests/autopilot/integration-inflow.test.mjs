@@ -122,7 +122,7 @@ test('two cycles: deep-dive and Hacker News feed the inflow, owner actions apply
     assert.ok(s.paused_sites[R.domain]);
     // The prospects stage ran with no paid credentials; paid sources said why they did not run.
     assert.equal(st.prospects.ok,true);assert.match(st.prospects.paid_skipped,/credentials not set/);
-    assert.ok(!log1.some(u=>/dataforseo|brave/.test(u)),'no paid host was called');
+    assert.ok(!log1.some(u=>/dataforseo|brave|webclaw/.test(u)),'no paid host was called');
     // Deep-dive: the rejected publisher's sitemap page about our topic qualified, with an address, in the same cycle.
     const r1=st.prospects.result;
     const dd=Object.values(s.prospects).find(p=>p.domain===DD&&p.status!=='rejected');

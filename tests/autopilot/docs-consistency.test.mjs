@@ -109,7 +109,7 @@ test('README: documented defaults and ranges are the ones loadConfig applies',()
   loadReference();
   const cfg=env=>loadConfig(env,[]);
   const GET={OUTREACH_DAILY_LIMIT:c=>c.outreach.dailyLimit,FOLLOWUP_DAYS:c=>c.outreach.followupDays,FOLLOWUP_MAX_DAYS:c=>c.outreach.followupMaxDays,
-    DATAFORSEO_DAILY_USD:c=>c.dfs.dailyUsd,DATAFORSEO_MONTHLY_USD:c=>c.dfs.monthlyUsd,BRAVE_MONTHLY_REQUESTS:c=>c.brave.monthlyRequests,
+    DATAFORSEO_DAILY_USD:c=>c.dfs.dailyUsd,DATAFORSEO_MONTHLY_USD:c=>c.dfs.monthlyUsd,WEBCLAW_MONTHLY_CREDITS:c=>c.webclaw.monthlyCredits,BRAVE_MONTHLY_REQUESTS:c=>c.brave.monthlyRequests,
     AUTOPILOT_NEIGHBOR_PAGES:c=>c.neighborPages,AUTOPILOT_LINKGAP_CALLS:c=>c.linkGapCalls,AUTOPILOT_SECOND_LOOK:c=>c.secondLook,AUTOPILOT_PREVERIFY:c=>c.preverifyMax,
     EXCHANGE_PER_SITE_MONTH:c=>c.exchange.perPartnerSiteMonth,FORM_QUEUE_DAILY:c=>c.forms.daily,HUNTER_DAILY_LIMIT:c=>c.verifier.hunterDailyLimit};
   for(const [n,get] of Object.entries(GET)){
@@ -257,4 +257,33 @@ test('RECIPIENT-SAFETY and README: every statement of when an answer goes out au
   assert.doesNotMatch(readme,/Paid offers always go to the owner\./);assert.match(readme,/first fee request in a conversation gets the owner's standing no-fee 3-way answer \(`EXCHANGE_REPLIES=send`, the default/);
   // Automatic answers keep the send window (RECIPIENT-SAFETY says every rule holds for them alike).
   assert.match(rs,/Automatic answers keep the same hours/);
+});
+
+// ---- Webclaw (W1INT-3, W1PRI-2, W1SPE-1): the spend promises say exactly when they hold ----
+test('Webclaw: every promise about purchased credit packs says it holds only while the plan balance can be read',()=>{
+  for(const d of ['README.md','OPERATIONS.md','SECURITY.md']){
+    const hits=doc[d].split('\n').filter(l=>/purchased (credit )?packs/i.test(l));
+    for(const l of hits)assert.match(l,/balance can be read|reports (the|its) balance|while (Webclaw|the plan('s)? balance)/i,`${d}: ${l.slice(0,160)}`);
+  }
+  assert.ok(doc['README.md'].split('\n').some(l=>/purchased/.test(l)&&/WEBCLAW_API_KEY/.test(l)),'the README Sources row still states the rule');
+});
+test('Webclaw: SECURITY says what a new vault key does to the monthly counts, and that the Webclaw and Brave counts carry over',()=>{
+  const bullet=doc['SECURITY.md'].split('\n').find(l=>l.startsWith('- **What a stolen token can do**'));
+  assert.match(bullet,/DataForSEO (cost )?ledger/i);assert.match(bullet,/published summary/i);assert.match(bullet,/WEBCLAW_MONTHLY_CREDITS/);
+  assert.match(doc['OPERATIONS.md'],/only while every cycle is published|a cycle whose results are not published/i,'OPERATIONS says what an unpublished cycle does to the Webclaw count');
+  // W2PRI-1 + W2SPE-1: the token can cancel a run so it never publishes; the next cycle counts it from GitHub's run records.
+  assert.match(bullet,/cancel a run after its searches/i);assert.match(bullet,/unpublished\.mjs/);assert.match(bullet,/at most one day's share/);
+  assert.match(doc['OPERATIONS.md'],/■ Stop or a cancel during a live cycle/);
+  // W2API-1: the cap holds over any 31 days, so over any billing month.
+  assert.match(doc['OPERATIONS.md'],/any 31 days in a row/);assert.match(doc['README.md'],/any 31 days in a row/);
+});
+
+test('SPEND-1/SPEND-2: SECURITY.md and OPERATIONS.md say what a dry run sends to Webclaw (the balance read only, never a search)',()=>{
+  const sec=readFileSync(join(ROOT,'SECURITY.md'),'utf8'),ops=readFileSync(join(ROOT,'OPERATIONS.md'),'utf8'),run=readFileSync(join(ROOT,'scripts/autopilot/run.mjs'),'utf8');
+  assert.match(run,/cfg\.dryRun\?\{maxSearches:0\}/,'the code: a dry run builds Webclaw with no search allowed');
+  for(const [name,d] of [['SECURITY.md',sec],['OPERATIONS.md',ops]]){
+    assert.match(d,/dry run never searches with Webclaw/i,`${name} says a dry run never searches with Webclaw`);
+    assert.match(d,/free balance read/i,`${name} says the dry run's key check is the free balance read`);
+    assert.doesNotMatch(d,/at most 2 real searches|dry run never calls Webclaw/i,`${name} has no stale dry-run wording`);
+  }
 });

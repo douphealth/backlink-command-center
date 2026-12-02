@@ -102,17 +102,23 @@ export function freshQueryCount(asset,site,state,{reuseDays=45}={}){
   return queriesFor(asset,site).filter(x=>ageDays(state.queries?.[`${asset.site}|${x.q}`])>reuseDays).length;
 }
 
-/** Choose the most productive unused queries per asset (untried footprints get a fair chance). */
+/**
+ * Choose the most productive unused queries per asset (untried footprints get a fair chance). Many footprints use only the
+ * site's topic, so two assets of one site would rank the same query first: each site|query is picked once per call (a repeat
+ * search costs credits and finds only duplicates), and a later asset gets its next unused query instead. A query Webclaw
+ * refused twice (state.search_refused) comes last, so while no other provider can run it, it does not hold an asset's slot.
+ */
 export function pickQueries(assets,sites,state,{perAsset=2,reuseDays=45}={}){
   state.queries??={};
-  const bySite=new Map(sites.map(s=>[s.domain,s])),out=[],yieldBy=footprintYield(state,sites);
+  const bySite=new Map(sites.map(s=>[s.domain,s])),out=[],yieldBy=footprintYield(state,sites),picked=new Set();
   // Rank by pitchable yield x novelty (share of results that are sites never evaluated before).
   const nov=fp=>{const x=state.fp_novelty?.[fp];return x?(x.n+1)/(x.q+2):0.5};
   const score=fp=>(yieldBy[fp]?.rate??1/3)*nov(fp);
+  const refused=(a,x)=>(state.search_refused?.[`${a.site}|${x.q}`]||0)>=2?1:0;
   for(const a of assets){
-    const fresh=queriesFor(a,bySite.get(a.site)).filter(x=>ageDays(state.queries[`${a.site}|${x.q}`])>reuseDays)
-      .sort((x,y)=>score(y.fp)-score(x.fp));
-    for(const x of fresh.slice(0,perAsset))out.push({asset:a,query:x.q,footprint:x.fp});
+    const fresh=queriesFor(a,bySite.get(a.site)).filter(x=>ageDays(state.queries[`${a.site}|${x.q}`])>reuseDays&&!picked.has(`${a.site}|${x.q}`))
+      .sort((x,y)=>refused(a,x)-refused(a,y)||score(y.fp)-score(x.fp));
+    for(const x of fresh.slice(0,perAsset)){picked.add(`${a.site}|${x.q}`);out.push({asset:a,query:x.q,footprint:x.fp})}
   }
   return out;
 }
@@ -512,7 +518,7 @@ export function citedCandidates(state,sites,crawl,{pitchList=()=>[]}={}){
  * Run discovery for the chosen assets. Mutates `state.prospects` / `state.domains`.
  * Returns counters for the run report.
  */
-export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,pairPool=null,neighborPages=12,hnQueries=8,altSearch=null,crawl=null,citedPerSite=6,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,deadline=Infinity,log=()=>{}}){
+export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,pairPool=null,neighborPages=12,hnQueries=8,altSearch=null,primarySearch=null,crawl=null,citedPerSite=6,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,deadline=Infinity,log=()=>{}}){
   state.prospects??={};state.domains??={};state.queries??={};
   // Page-level and transient rejections expire, so a recovered server or an improved page can be evaluated again.
   const backfilled=backfillRejections(state),expired=expireRejections(state);
@@ -527,8 +533,12 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   const mentions=mentionJobs(live,state).map(m=>({query:m.query,footprint:'mention',kind:'mention',
     asset:{site:m.site.domain,url:`https://${m.site.domain}/`,title:brandOf(m.site),type:'brand'}}));
   const jobs=[...mentions,...pickQueries(assets,sites,state,{perAsset})];
+  // A query Webclaw refused twice is never sent to it again: DataForSEO or Brave run it when they can (notPrimary).
+  for(const j of jobs)if((state.search_refused?.[`${j.asset.site}|${j.query}`]||0)>=2)j.notPrimary=true;
   // with_email: new prospects whose address passes the send gate's rules (ready to verify), not merely any address found.
-  const stats={queries:0,mention_queries:0,serp_results:0,candidates:0,qualified:0,mentions:0,already_linked:0,rejected:0,with_email:0,held_address:0,contact_form:0,broken_links:0,
+  // paid_queries / paid_new_domains: the DataForSEO searches that returned a result and the new sites they admitted, the only
+  // evidence the paid-search breaker reads (recordDiscovery); Webclaw's and Brave's are counted apart.
+  const stats={queries:0,paid_queries:0,paid_new_domains:0,mention_queries:0,serp_results:0,candidates:0,qualified:0,mentions:0,already_linked:0,rejected:0,with_email:0,held_address:0,contact_form:0,broken_links:0,
     rejections_expired:expired,...(backfilled?{rejections_backfilled:backfilled}:{})};
   // Per source (counts only, published): candidates, qualified and with_email. with_email above stays the total.
   const row=()=>({candidates:0,qualified:0,with_email:0});
@@ -672,9 +682,10 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   }
   // Searches get at most 40% of the time left, so their results can still be qualified in this run.
   const serpUntil=Number.isFinite(deadline)?Date.now()+Math.max(0,deadline-Date.now())*0.4:Infinity;
-  const take=(job,results)=>{
+  const take=(job,results,paid=false)=>{
     const site=bySite.get(job.asset.site);
-    state.queries[`${site.domain}|${job.query}`]=NOW();stats.queries++;stats.serp_results+=results.length;
+    state.queries[`${site.domain}|${job.query}`]=NOW();stats.queries++;stats.serp_results+=results.length;if(paid)stats.paid_queries++;
+    if(state.search_refused)delete state.search_refused[`${site.domain}|${job.query}`];
     if(job.kind==='mention'){state.mentions_at[site.domain]=NOW();stats.mention_queries++}
     const asset={site:job.asset.site,url:job.asset.url,title:job.asset.title,h1:job.asset.h1,type:job.asset.type,terms:(job.asset.terms||[]).slice(0,30)};
     const before=fresh.length;state.fp_novelty??={};
@@ -693,25 +704,55 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     }
     // Novelty learning: how many never-seen sites each search pattern still finds (old data halves over time).
     const nv=state.fp_novelty[job.footprint]??={q:0,n:0};if(nv.q>=40){nv.q/=2;nv.n/=2}nv.q++;nv.n+=Math.min(1,(fresh.length-before)/3);
-    stats.new_domains=(stats.new_domains||0)+(fresh.length-before);
+    stats.new_domains=(stats.new_domains||0)+(fresh.length-before);if(paid)stats.paid_new_domains+=fresh.length-before;
   };
+  // A query Webclaw refused (HTTP 400/413/422: this request, not the account) goes back to this cycle's list for DataForSEO or
+  // Brave; Webclaw tries it once more in a later cycle, and after its second refusal never again (notPrimary). It is marked
+  // searched only when a provider ran it (take(), which also clears the count), so a query nobody ran never goes on cooldown.
+  const refusedOnce=job=>{const key=`${job.asset.site}|${job.query}`,r=state.search_refused??={};stats.refused_queries=(stats.refused_queries||0)+1;
+    r[key]=(r[key]||0)+1;
+    for(const k of Object.keys(r).slice(0,-200))delete r[k]};
   // Live SERPs take ~10 s each: run them 4 at a time (never more than the spend cap allows).
   for(let i=0;i<jobs.length;){
     // A full candidate list stops topic searches, never the (fortnightly, highest-converting) brand-mention searches.
     if(Date.now()>=serpUntil||Date.now()>=deadline||stats.queries>=maxQueries||(fresh.length>=maxNewPerRun*2&&jobs[i].kind!=='mention'))break;
-    // DataForSEO serves searches while it can pay for them; otherwise the optional fallback provider does.
-    const viaAlt=(paidSerpPaused||!dfs.canSpend('serp'))&&!!altSearch?.canSearch?.();
-    const n=Math.min(4,maxQueries-stats.queries,jobs.length-i,viaAlt?altSearch.remaining():paidSerpPaused?0:dfs.affordable?dfs.affordable('serp'):(dfs.canSpend('serp')?1:0));
-    if(n<=0)break;
-    const batch=jobs.slice(i,i+n);i+=n;
-    const results=await Promise.all(batch.map(j=>(viaAlt?altSearch:dfs).serp(j.query,{depth:serpDepth,...marketOf(bySite.get(j.asset.site))})));
-    if(viaAlt)stats.fallback_queries=(stats.fallback_queries||0)+batch.length;
-    batch.forEach((job,k)=>{if(results[k]===null)stats.failed_queries=(stats.failed_queries||0)+1;else take(job,results[k])}); // provider error: retried next run
+    // Webclaw (prepaid plan credits, real result links) serves searches while it has budget, also during the DataForSEO pause;
+    // DataForSEO serves only the batches Webclaw cannot, within its caps; Brave is the last fallback. A query Webclaw refused
+    // (notPrimary) skips it, and waits for a later cycle when no other provider can run it now.
+    const primaryOk=!!primarySearch?.canSearch?.(),skipPrimary=!!jobs[i].notPrimary;
+    const viaPrimary=primaryOk&&!skipPrimary;
+    const viaAlt=!viaPrimary&&(paidSerpPaused||!dfs.canSpend('serp'))&&!!altSearch?.canSearch?.();
+    const n=Math.min(4,maxQueries-stats.queries,jobs.length-i,viaPrimary?primarySearch.remaining():viaAlt?altSearch.remaining():paidSerpPaused?0:dfs.affordable?dfs.affordable('serp'):(dfs.canSpend('serp')?1:0));
+    if(n<=0){if(skipPrimary){i++;continue}break}
+    // One provider a batch: Webclaw's batch stops at a query it refused; another provider's takes only such queries while
+    // Webclaw still has budget for the rest.
+    let len=0;while(len<n&&(viaPrimary?!jobs[i+len].notPrimary:!primaryOk||jobs[i+len].notPrimary))len++;
+    const batch=jobs.slice(i,i+len);i+=len;
+    const via=viaPrimary?primarySearch:viaAlt?altSearch:dfs,sent0=via!==dfs&&typeof via.calls==='number'?via.calls:NaN;
+    const results=await Promise.all(batch.map(j=>via.serp(j.query,{depth:serpDepth,...marketOf(bySite.get(j.asset.site))})));
+    // Webclaw and Brave send one request at a time: once one stops (an error, a 429, its budget), the rest of the batch returns
+    // null without a request. When the provider can no longer search, every search of the batch it did not answer (never sent,
+    // or sent and failed, the one that stopped it included) goes back to the list for the next provider in this cycle, as
+    // before Webclaw, instead of counting as failed; otherwise one job (the brand mention, first in the list) would be given
+    // up every cycle a dead key or a used-up plan stops Webclaw on its first request. A refused query goes back flagged so
+    // Webclaw never gets it again this cycle. A stopped provider never searches again in the cycle, so the loop moves on.
+    const stopped=via.calls-sent0>=0&&!via.canSearch(),back=[];
+    // Counted like `queries`: searches that returned a result.
+    const served=results.filter(r=>r!==null).length;
+    if(viaPrimary)stats.webclaw_queries=(stats.webclaw_queries||0)+served;
+    if(viaAlt)stats.fallback_queries=(stats.fallback_queries||0)+served;
+    batch.forEach((job,k)=>{if(results[k]!==null)take(job,results[k],via===dfs);
+      else if(via.refused?.has?.(job.query)){refusedOnce(job);back.push({...job,notPrimary:true})}
+      else if(stopped)back.push(job);
+      else stats.failed_queries=(stats.failed_queries||0)+1}); // provider error: retried next run
+    if(back.length)jobs.splice(i,0,...back);
   }
   // One cheap request sizes every new candidate domain; drop giants and dead sites before fetching anything.
   // Audience is sized in the site's own market: a UK publisher has little US traffic and must not be dropped for it.
-  const byMarket=new Map();
-  for(const f of fresh)if(!('etv' in f)){const m=marketOf(bySite.get(f.site)),k=`${m.location}|${m.language}`;(byMarket.get(k)??byMarket.set(k,{m,domains:new Set()}).get(k)).domains.add(f.domain)}
+  // While the watchdog pauses paid searches, the sites Webclaw or Brave found are not sized by a paid DataForSEO lookup either:
+  // they are qualified unsized, like a page a free source finds, so the pause never adds DataForSEO spend.
+  const byMarket=new Map(),searched=f=>f.kind==='resource'||f.kind==='mention';
+  for(const f of fresh)if(!('etv' in f)&&!(paidSerpPaused&&searched(f))){const m=marketOf(bySite.get(f.site)),k=`${m.location}|${m.language}`;(byMarket.get(k)??byMarket.set(k,{m,domains:new Set()}).get(k)).domains.add(f.domain)}
   let traffic=null;
   for(const {m,domains} of byMarket.values()){
     if(!dfs.canSpend('traffic'))break;
@@ -805,7 +846,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   if(dd.publishers||dd.candidates)log(`publisher deep-dive (free): ${dd.publishers} publishers already evaluated, ${dd.sitemaps} sitemaps read, ${dd.urls||0} URLs scored, ${dd.candidates} pages to evaluate; ${dd.pages_checked} pages checked, ${dd.qualified} qualified, ${dd.with_email} with a usable email`);
   // HN's own line (its qualified/with_email equal the shared tally above), only when it searched or had candidates.
   if(stats.sources.hn.queries||stats.sources.hn.errors||stats.sources.hn.sites_resting||stats.sources.hn.candidates)hnSettle(stats,checked,log);
-  log(`prospects: ${stats.from_queue} from the saved queue, ${stats.deferred} saved for next run; ${stats.linkgap_calls} competitor link-gap pulls (${stats.linkgap_candidates} candidates); ${stats.cited_candidates} from our own citations; ${stats.neighbor_candidates} from the link neighbourhood; ${stats.queries} queries (${stats.mention_queries} brand-mention)${paidSerpPaused?' [paid searches paused]':''}, ${stats.resolved||0} Google-wrapped results resolved, ${stats.unresolved||0} unresolvable; ${stats.candidates} candidates, ${stats.qualified} qualified (${stats.mentions} unlinked mentions), ${stats.with_email} with a usable email, ${stats.held_address} with only an address the send rules hold${stats.held_by_shape?` (${Object.entries(stats.held_by_shape).map(([k,n])=>`${k} x${n}`).join(', ')})`:''}, ${stats.broken_links} with a dead link we can replace, ${stats.already_linked} already linking; ${stats.rejections_expired} old rejections expired`);
+  log(`prospects: ${stats.from_queue} from the saved queue, ${stats.deferred} saved for next run; ${stats.linkgap_calls} competitor link-gap pulls (${stats.linkgap_candidates} candidates); ${stats.cited_candidates} from our own citations; ${stats.neighbor_candidates} from the link neighbourhood; ${stats.queries} queries (${stats.mention_queries} brand-mention)${paidSerpPaused?' [DataForSEO searches paused]':''}, ${stats.resolved||0} Google-wrapped results resolved, ${stats.unresolved||0} unresolvable; ${stats.candidates} candidates, ${stats.qualified} qualified (${stats.mentions} unlinked mentions), ${stats.with_email} with a usable email, ${stats.held_address} with only an address the send rules hold${stats.held_by_shape?` (${Object.entries(stats.held_by_shape).map(([k,n])=>`${k} x${n}`).join(', ')})`:''}, ${stats.broken_links} with a dead link we can replace, ${stats.already_linked} already linking; ${stats.rejections_expired} old rejections expired`);
   return stats;
 }
 

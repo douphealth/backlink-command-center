@@ -118,7 +118,7 @@ test('hero: drafts mode counts drafts; the sub-line names the next task',()=>{
 
 test('funding: "Connect" when no DataForSEO login is saved, "Top up" when it is',()=>{
   const s=status=>({capabilities:{connections:{dataforseo:{status}}},attention:[{level:'warn',code:'prospect_inflow_low',message:'No new publisher addresses.'}]});
-  assert.match(view.todoItems(s('missing'),{now:NOW}).items.find(x=>x.key==='funding').title,/^Connect DataForSEO or add a Brave Search key/);
+  assert.match(view.todoItems(s('missing'),{now:NOW}).items.find(x=>x.key==='funding').title,/^Connect DataForSEO or add a Webclaw key/);
   assert.match(view.todoItems(s('connected'),{now:NOW}).items.find(x=>x.key==='funding').title,/^Top up DataForSEO/);
 });
 
