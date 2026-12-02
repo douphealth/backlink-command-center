@@ -109,11 +109,18 @@ export function webclawResultUrl(v){
   if(!/^https?:$/.test(u.protocol)||!u.hostname||u.username||u.password||isGoogleHost(u.hostname))return null;
   u.hash='';const s=u.toString();return s.length<=2048?s:null;
 }
+/**
+ * A dry run saves no vault, so the credits it spent would be in no count: it only checks the key, with this many real searches at
+ * most (fixed here, never a setting). Their results flow into the dry run's prospects like a live cycle's.
+ */
+export const WEBCLAW_DRY_RUN_SEARCHES=2;
 export class WebclawSearch{
-  constructor({apiKey,state,monthlyCredits=4000,fetchImpl=fetch,log=()=>{},gapMs=1100,now=()=>Date.now(),timeoutMs=30000}){
+  constructor({apiKey,state,monthlyCredits=4000,maxSearches=Infinity,fetchImpl=fetch,log=()=>{},gapMs=1100,now=()=>Date.now(),timeoutMs=30000}){
     this.key=String(apiKey||'').trim().replace(/^bearer\s+/i,'').trim();this.state=state;this.limit=Math.max(0,Math.floor(Number(monthlyCredits)||0));
     this.fetch=fetchImpl;this.log=log;this.gapMs=gapMs;this.now=now;this.timeoutMs=timeoutMs;
     this.calls=0;this.credits=0;this.errors=0;this.last=0;this.queue=Promise.resolve();this.blocked=null;this.balance=null;this.balanceRead=false;
+    this.maxSearches=Number.isFinite(Number(maxSearches))?Math.max(0,Math.floor(Number(maxSearches))):Infinity; // searches this run, at most
+    this.answered=0;this.links=0; // searches Webclaw answered this run, and the usable result links they returned
     this.refused=new Set(); // queries Webclaw refused this cycle (HTTP 400/413/422): discoverProspects hands them to the next provider
     this.balanceTried=false; // a balance read was sent this cycle (an unreadable balance is published only then)
     state.webclaw_usage??={};state.webclaw_days??={};
@@ -149,13 +156,13 @@ export class WebclawSearch{
   }
   waiting(){const t=Date.parse(this.state.webclaw_retry_at||'');return Number.isFinite(t)&&t>this.now()}
   /**
-   * Searches (not credits) left now: the cap over this UTC month and over the last 31 days, today's paced share and the plan's
-   * own credits (when read), whichever is smallest.
+   * Searches (not credits) left now: the cap over this UTC month and over the last 31 days, today's paced share, the plan's
+   * own credits (when read) and this run's limit (a dry run's check), whichever is smallest.
    */
   remaining(){
     if(!this.enabled||this.blocked||this.waiting())return 0;
     const credits=Math.min(this.limit-this.used(),this.limit-this.usedWindow(),this.dailyAllowance()-this.usedToday(),this.balance??Infinity);
-    return Math.max(0,Math.floor(credits/WEBCLAW_CREDITS_PER_SEARCH));
+    return Math.max(0,Math.min(Math.floor(credits/WEBCLAW_CREDITS_PER_SEARCH),this.maxSearches-this.calls));
   }
   canSearch(){return this.remaining()>0}
   /** WEBCLAW_MONTHLY_CREDITS under one search (0 included) turns Webclaw off: no search and no balance read, every month. */
@@ -264,6 +271,7 @@ export class WebclawSearch{
     // Results with none usable (all Google wrappers, or a field renamed) mean a changed answer, not an empty search: retried next
     // cycle like DataForSEO.serp's same case, so no query is marked done for nothing.
     if(data.results.length>=3&&!out.length)return this.stop('bad_response','the search answer had no usable result link; stopped for this cycle');
-    return out.slice(0,num);
+    const kept=out.slice(0,num);this.answered++;this.links+=kept.length;
+    return kept;
   }
 }

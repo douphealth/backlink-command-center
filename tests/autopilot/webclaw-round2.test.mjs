@@ -281,7 +281,7 @@ const noShell=spawnSync('sh',['-c','exit 0']).status!==0&&'sh is not available';
 test('W2SPE-1: the workflow step looks the runs up with the read-only token and passes only a number (or unknown) to the cycle',{skip:noShell},()=>{
   const ap=workflow('autopilot.yml').jobs.autopilot,at=name=>ap.steps.findIndex(x=>x.name===name),s=step(ap,LIVE_CYCLE_STEP);
   assert.ok(s,'the step exists');assert.equal(s.id,'unpublished');
-  assert.equal(s.if,"steps.due.outputs.due == 'true' && !inputs.dry_run",'live cycles only: a dry run never uses Webclaw and never marks itself');
+  assert.equal(s.if,"steps.due.outputs.due == 'true' && !inputs.dry_run",'live cycles only: a dry run saves nothing (its Webclaw check is bounded instead) and never marks itself');
   assert.equal(at(LIVE_CYCLE_STEP)+1,at('Run Autopilot cycle'),'right before the cycle, so a run that marked itself went on to search');
   assert.deepEqual(s.env,{GH_TOKEN:'${{ github.token }}',REPO:'${{ github.repository }}'},'no secret');assert.equal(s['continue-on-error'],true);
   assert.match(s.run,/node scripts\/autopilot\/unpublished\.mjs/);
