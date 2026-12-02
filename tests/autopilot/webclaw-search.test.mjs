@@ -49,7 +49,8 @@ test('Webclaw credits: the monthly cap, paced per day, counted at 10 a search; n
   assert.deepEqual(await w.serp('q'),[],'a real empty answer is [] (the query is done)');
   assert.equal(w.remaining(),0);assert.equal(w.canSearch(),false);
   assert.equal(await w.serp('q2'),null,'no budget: null and no request');assert.equal(calls,1);
-  assert.equal(new WebclawSearch({apiKey:'k',state:{},monthlyCredits:25,now:()=>T}).remaining(),2);
+  // The month's last day: 25 credits left, but never above the steady daily rate (W2SPE-2), which is at least one search.
+  assert.equal(new WebclawSearch({apiKey:'k',state:{},monthlyCredits:25,now:()=>T}).remaining(),1);
   assert.equal(new WebclawSearch({apiKey:'k',state:{},monthlyCredits:9,now:()=>T}).remaining(),0,'under one search of credit');
   let none=0;const off=new WebclawSearch({apiKey:'',state:{},now:()=>T,fetchImpl:async()=>{none++;return json({results:[]})}});
   assert.equal(off.enabled,false);assert.equal(off.remaining(),0);assert.equal(await off.serp('q'),null);assert.equal(await off.checkBalance(),null);assert.equal(none,0);
@@ -237,7 +238,7 @@ test('W1API-2(a): an unreadable balance is published as such; W1API-2(c) + W1INT
   assert.equal(x.w.balance,0,'purchased packs stay unspent');assert.equal(x.w.canSearch(),false);assert.equal(x.w.blocked,null);assert.equal(x.w.paused(),'plan_credits');
   assert.ok(x.logs.some(l=>/purchased/.test(l)&&/never spent/.test(l)),x.logs.join('|'));
   x=mkw({state:{webclaw_usage:{'2026-11':4000}}});assert.equal(x.w.paused(),'monthly_cap');
-  x=mkw({monthlyCredits:0});assert.equal(x.w.paused(),'monthly_cap');
+  x=mkw({monthlyCredits:0});assert.equal(x.w.paused(),'off','a cap under one search is Webclaw switched off (W2INT-2)');
   x=mkw({state:{webclaw_retry_at:new Date(T+60e3).toISOString()}});assert.equal(x.w.paused(),'rate_limited');
   // Today's paced share used up is not a pause (it renews tomorrow); a stopped Webclaw has its blocked code instead.
   x=mkw({now:()=>Date.parse('2026-11-01T10:00:00Z'),monthlyCredits:300,state:{webclaw_days:{'2026-11-01':10},webclaw_usage:{'2026-11':10}}});assert.equal(x.w.canSearch(),false);assert.equal(x.w.paused(),null);
@@ -252,7 +253,7 @@ test('W1API-3: one refused query (HTTP 400/413/422) never stops Webclaw; two in 
   x=mkw({search:()=>json({},404)});await x.w.serp('a');assert.equal(x.w.blocked,'refused','404: the endpoint itself, so the account-level stop');assert.equal(x.w.refused.size,0);
 });
 
-test('W1API-3: a query Webclaw refuses is retried once, then retired; the searches behind it are served every cycle',async()=>{
+test('W1API-3: a query Webclaw refuses is retried once, then never sent to it again; the searches behind it are served every cycle',async()=>{
   const state=quiet({});let bad='';const sent=[];
   const cycle=async()=>{const w=new WebclawSearch({apiKey:'k',state,gapMs:0,fetchImpl:async(u,o)=>{const q=JSON.parse(o.body).query;bad||=q;sent.push(q);
     return q===bad?json({error:'invalid query'},400):json({results:[{url:`https://pub${sent.length}.example/links`,title:'t'}]})}});
@@ -262,7 +263,9 @@ test('W1API-3: a query Webclaw refuses is retried once, then retired; the search
   const key=Object.keys(state.queries).find(k=>k.endsWith('|'+bad));assert.equal(key,undefined,'not burned after one refusal');
   sent.length=0;const c2=await cycle();
   assert.equal(sent[0],bad,'retried first next cycle');assert.equal(c2.refused_queries,1);
-  assert.ok(Object.keys(state.queries).some(k=>k.endsWith('|'+bad)),'retired (on cooldown) after the second refusal');
+  // W2E2E-2: with no other provider to run it, it is never marked searched (no provider ran it), but Webclaw never gets it again.
+  assert.ok(!Object.keys(state.queries).some(k=>k.endsWith('|'+bad)),'not on cooldown: nobody ran it');
+  assert.equal(Object.entries(state.search_refused).find(([k])=>k.endsWith('|'+bad))?.[1],2,'refused twice');
   sent.length=0;await cycle();assert.ok(!sent.includes(bad),'not sent again');
 });
 
@@ -275,13 +278,13 @@ test('W1E2E-1: a 2xx answer with 3+ results and none usable is a bad answer (nul
   x=mkw({search:()=>json({results:[{title:'g',url:'https://www.google.com/search?q=x'}]})});assert.deepEqual(await x.w.serp('q'),[],'one or two unusable results are a real (empty) answer');
 });
 
-test('W1E2E-2 + W1SPE-2: a batch Webclaw stopped partway counts only what it sent; the unsent searches go to DataForSEO, which alone feeds the breaker',async()=>{
+test('W1E2E-2 + W1SPE-2 + W2SPE-3: a batch Webclaw stopped partway counts only what it sent; the searches it did not answer go to DataForSEO, which alone feeds the breaker',async()=>{
   const state=quiet({});let n=0;
   const w=new WebclawSearch({apiKey:'k',state,gapMs:0,fetchImpl:async()=>{n++;return json({},429)}});
   const d=dataforseo(true);
   const st=await discover({state,dfs:d,primarySearch:w});
   assert.equal(n,1,'one request sent');assert.equal(w.blocked,'rate_limited');
-  assert.ok(!st.webclaw_queries,'no Webclaw search returned a result');assert.equal(st.failed_queries,1,'only the sent search failed');
+  assert.ok(!st.webclaw_queries,'no Webclaw search returned a result');assert.ok(!st.failed_queries,'the sent search that stopped Webclaw went to DataForSEO too (W2SPE-3)');
   assert.ok(d.calls.length>=2,`DataForSEO served the unsent ones (${d.calls.length})`);assert.equal(st.queries,d.calls.length);
   assert.equal(st.paid_queries,d.calls.length,'DataForSEO searches counted by provider');
   const {recordDiscovery}=await import('../../scripts/autopilot/health.mjs');

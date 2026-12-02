@@ -76,13 +76,16 @@ export const FIELDS=[
   {name:'HUNTER_DAILY_LIMIT',label:'Hunter checks per day',type:'number',kind:'setting',min:0,max:50,placeholder:'0 (off)',help:'Check your Hunter plan\'s free monthly quota first; about quota / 30'},
 ];
 /**
- * A Webclaw key that cannot be right ('' when it may be): one word of 10 to 512 characters, as copied from the Webclaw dashboard; a
+ * A Webclaw key that cannot be right ('' when it may be): one word of 10 to 512 printable ASCII characters (an HTTP header can carry
+ * nothing else; the engine refuses the same, WEBCLAW_KEY_CHARS), as copied from the Webclaw dashboard; a
  * pasted "Bearer " prefix is allowed (it is stripped before saving). No prefix check: the sources disagree on wc_ or wc-. Never a
  * GitHub token or a vault key (48 hex characters, what "Copy vault key" puts on the clipboard): the field is a password field, so
  * a wrong paste is invisible, and the engine would send it to Webclaw in every request (it refuses the same, NOT_A_WEBCLAW_KEY).
  */
 export function apiKeyProblem(name,v){if(name!=='WEBCLAW_API_KEY')return '';const k=String(v||'').trim().replace(/^bearer\s+/i,'');
   if(/^(?:github_pat_|gh[opsur]_|[0-9a-f]{48}$)/i.test(k))return 'That is a vault key or a GitHub token, not a Webclaw key. Nothing was saved.';
+  // An invisible character, a typographic dash or quote copied with the key: no HTTP request can carry it (the engine refuses it too).
+  if(/[^\x20-\x7e\s]/.test(k))return 'That Webclaw API key holds a character no API key has (an invisible character, or a typographic dash or quote copied with it). Copy it again from your Webclaw dashboard. Nothing was saved.';
   return /\s/.test(k)||k.length<10||k.length>512?'That Webclaw API key does not look right (one word with no spaces, as copied from your Webclaw dashboard). Nothing was saved.':''}
 /**
  * Why a secret field's value must not be saved ('' when it may be): this device's vault key or GitHub control token pasted into
@@ -274,7 +277,7 @@ const agoAt=(t,now=Date.now())=>{const m=Math.round((now-(typeof t==='number'?t:
 export const OWNER_CODES=new Set(['owner_decision_pending','replies_waiting','exchange_owed','forms_ready']);
 /** Short to-do titles for alerts whose message is long; the message itself becomes the detail. */
 const ALERT_TITLE={sender_identity_incomplete:'Add your postal address for the email footer',gmail_send_blocked:'Gmail refused to send this cycle',gmail_rejected:'Gmail refused the login',
-  dataforseo_rejected:'DataForSEO refused the login',webclaw_rejected:'Webclaw refused the API key',verifier_off:'Connect a mailbox verifier, or nothing is sent',verifier_rejected:'The mailbox verifier refused the login',vault_locked:'The vault could not be opened',
+  dataforseo_rejected:'DataForSEO refused the login',webclaw_rejected:'Replace the saved Webclaw API key',verifier_off:'Connect a mailbox verifier, or nothing is sent',verifier_rejected:'The mailbox verifier refused the login',vault_locked:'The vault could not be opened',
   mailbox_rebuild_pending:'Sending waits for the mailbox read-back',sending_stalled:'No new publisher was emailed on recent send days',templates_only:'No AI pitch writer is connected'};
 /** Two texts as sentences: a full stop is added where the first has none. */
 const sentences=(a,b)=>{const x=String(a||'').trim(),y=String(b||'').trim();return x&&y?`${x}${/[.!?)]$/.test(x)?'':'.'} ${y}`:x||y};
@@ -936,7 +939,7 @@ export function rejectedLogins(s,updated={}){
     if(conn[k]?.status!=='rejected'||after(keys))continue;
     keys.forEach(x=>fields.add(x));items.push([label,String(conn[k].error||'login rejected')]);
   }
-  const wcb=s?.spend?.webclaw?.blocked,wcWhy={rejected:'API key rejected (HTTP 401)',not_allowed:'the key may not run searches (HTTP 403)',not_a_key:'the saved value is the vault key or a GitHub token, not a Webclaw key'}[wcb];
+  const wcb=s?.spend?.webclaw?.blocked,wcWhy={rejected:'API key rejected (HTTP 401)',not_allowed:'the key may not run searches (HTTP 403)',not_a_key:'the saved value is not a Webclaw key (the vault key, a GitHub token, or a character no API key has)'}[wcb];
   if(wcWhy&&!after(['WEBCLAW_API_KEY'])){fields.add('WEBCLAW_API_KEY');items.push(['Webclaw',wcWhy])}
   return {fields,items};
 }
@@ -946,7 +949,7 @@ export function rejectedLogins(s,updated={}){
 const WEBCLAW_STOP={rejected:'key rejected',not_allowed:'plan or key scope has no search',no_credits:'no credits until the monthly reset',rate_limited:'rate limited',unavailable:'service unreachable',refused:'request refused',bad_response:'unexpected answer',
   not_a_key:'the saved value is not a Webclaw key'};
 /** Why Webclaw cannot search for the rest of the period although nothing stopped it (spend.webclaw.paused, WebclawSearch.paused()). */
-const WEBCLAW_PAUSE={monthly_cap:'monthly budget used up',plan_credits:'no plan credits left (purchased packs are never spent)',rate_limited:'waiting out a rate limit'};
+const WEBCLAW_PAUSE={off:'off (WEBCLAW_MONTHLY_CREDITS is below one search)',monthly_cap:'monthly budget used up',plan_credits:'no plan credits left (purchased packs are never spent)',rate_limited:'waiting out a rate limit'};
 export function engineRoom(s,h,{tasks=ownerTasks(s),control=null,open=false,now=Date.now(),keyOpens=false}={}){
   const {escapeHTML:e,n,niceTime,panel,statusTag}=h,f=s?.funnel||{};
   const steps=[['Prospects evaluated','prospects_evaluated'],['Qualified publishers','qualified'],['Contacted','contacted'],['Replied','replied'],['Links won','won']];

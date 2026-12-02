@@ -226,12 +226,15 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   // Webclaw is not a connection (a rejected key must not fail the connections stage): its own code, from spend.webclaw.blocked.
   const wcb=wc?.blocked;
   if(wcb==='rejected'||wcb==='not_allowed'||wcb==='not_a_key')add('action','webclaw_rejected',wcb==='rejected'?'Webclaw rejected the saved API key (HTTP 401), so Webclaw searches are stopped; DataForSEO within its caps, Brave if a key is saved, and the free sources keep running.'
-    :wcb==='not_a_key'?'The saved Webclaw API key is the vault key or a GitHub token, not a Webclaw key, so nothing was sent to Webclaw and its searches are stopped; the other sources keep running.'
+    :wcb==='not_a_key'?'The saved Webclaw API key is not a Webclaw key: it is the vault key or a GitHub token, or it holds a character no API key has (a space, a typographic dash or an invisible character copied with it), so nothing was sent to Webclaw and its searches are stopped; the other sources keep running.'
     :'Webclaw refused searches with the saved API key (HTTP 403: the plan or the key\'s scope does not include search), so Webclaw searches are stopped; the other sources keep running.',
     'Copy an API key with search access from your Webclaw account and save it under ⚙ Settings as "Webclaw API key", then press Save & run now.');
   // Out of budget for the period is never silent: no plan credits left (purchased packs are never spent) is worth a look, since
-  // the balance read is advisory; the owner's own monthly cap is a note. A rate-limit wait ends by itself.
-  if(wc?.paused==='plan_credits')add('warn','webclaw_paused','Webclaw reports no plan credits left beyond purchased credit packs, which are never spent, so Webclaw searches wait for the plan\'s next monthly credits; DataForSEO within its caps, Brave if a key is saved, and the free sources keep running.',
+  // the balance read is advisory; the owner's own monthly cap is a note. A rate-limit wait ends by itself. A cap under one search
+  // is Webclaw switched off: it never resumes by itself, so the note says so instead of "next month".
+  if(wc?.paused==='off')add('info','webclaw_paused',`WEBCLAW_MONTHLY_CREDITS (${Number(wc.monthly_cap)||0} credits) is below one search (${Number(wc.credits_per_search)||10} credits), so Webclaw is off: nothing is sent to it, and the other sources keep running.`,
+    'Nothing to do if you switched Webclaw off on purpose. To use it, set the repository variable WEBCLAW_MONTHLY_CREDITS to at least 10, within your Webclaw plan (or delete it for the default, 4,000).');
+  else if(wc?.paused==='plan_credits')add('warn','webclaw_paused','Webclaw reports no plan credits left beyond purchased credit packs, which are never spent, so Webclaw searches wait for the plan\'s next monthly credits; DataForSEO within its caps, Brave if a key is saved, and the free sources keep running.',
     'Nothing to do if the plan\'s credits are used up. If your Webclaw dashboard shows plan credits left, a developer checks how scripts/autopilot/search.mjs reads the balance (checkBalance).');
   else if(wc?.paused==='monthly_cap')add('info','webclaw_paused',`Webclaw's monthly budget (WEBCLAW_MONTHLY_CREDITS, ${Number(wc.monthly_cap)||0} credits) is used up, so Webclaw searches resume next month; the other sources keep running.`,
     'Raise the repository variable WEBCLAW_MONTHLY_CREDITS, within your Webclaw plan, only if you want more searches this month.');
@@ -290,9 +293,12 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
       }
     }
   }
+  // The breaker reads DataForSEO's searches only, and its pause stops only DataForSEO: while Webclaw can search (wcOn), it keeps
+  // spending the plan's credits through the pause, so the texts name DataForSEO instead of "paid search".
   const pd=signals.paid_discovery;
-  if(pd?.dead)add('action','paid_discovery_dead',`Paid searches in the last ${plural(pd.cycles||3,'cycle','cycles')}${Number.isFinite(pd.queries)?` (${plural(pd.queries,'query','queries')}, ${(Number(pd.spend_usd)||0).toFixed(2)} USD)`:''} found 0 new sites, so paid search is paused until ${String(pd.paused_until||'').slice(0,16).replace('T',' ')} UTC; free sources continue.`,
-    'Usually the search provider changed its result format or the searches are exhausted: check one raw DataForSEO SERP response against scripts/autopilot/serp-unwrap.mjs. Paid search resumes by itself after the pause, and this alert returns if it still finds nothing.');
+  if(pd?.dead){const who=wcOn?'DataForSEO searches':'Paid searches',paused=wcOn?'DataForSEO searches are paused':'paid search is paused';
+    add('action','paid_discovery_dead',`${who} in the last ${plural(pd.cycles||3,'cycle','cycles')}${Number.isFinite(pd.queries)?` (${plural(pd.queries,'query','queries')}, ${(Number(pd.spend_usd)||0).toFixed(2)} USD)`:''} found 0 new sites, so ${paused} until ${String(pd.paused_until||'').slice(0,16).replace('T',' ')} UTC; ${wcOn?'Webclaw searches and the free sources continue':'free sources continue'}.`,
+    `Usually the search provider changed its result format or the searches are exhausted: check one raw DataForSEO SERP response against scripts/autopilot/serp-unwrap.mjs. ${wcOn?'DataForSEO searches resume by themselves':'Paid search resumes by itself'} after the pause, and this alert returns if it still finds nothing.`)}
   if(heldCount>=3){
     const [top,n]=topHold;
     add('info','holds',`${heldCount} queued inboxes are held; most often (${n}) because ${holdWhy(top)}.`,

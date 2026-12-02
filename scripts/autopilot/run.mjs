@@ -20,6 +20,7 @@ import {crawlPortfolio} from './crawl.mjs';
 import {rankPortfolio,internalLinkPlan} from './score.mjs';
 import {DataForSEO,trackExternalSpend} from './dataforseo.mjs';
 import {BraveSearch,WebclawSearch,WEBCLAW_CREDITS_PER_SEARCH,NOT_A_WEBCLAW_KEY} from './search.mjs';
+import {unpublishedFlag} from './unpublished.mjs';
 import {pitchable,pitchableAssets,bestPitchAsset} from './assets.mjs';
 import {gscDemand,dfsDemand} from './demand.mjs';
 import {discoverProspects,requalify,recontact,enrichBrokenLinks,freshQueryCount,noteRejection,QUALIFY_VERSION} from './prospect.mjs';
@@ -125,8 +126,10 @@ export function loadConfig(env=process.env,argv=process.argv){
       // A follow-up goes out FOLLOWUP_DAYS after the first email and never more than FOLLOWUP_MAX_DAYS after it (default 21;
       // at least a week after it falls due, outreach.mjs followupMaxDays; at most 90, the publisher's contact window).
       dailyLimit:int(env.OUTREACH_DAILY_LIMIT,12,0,100),followupDays:int(env.FOLLOWUP_DAYS,6,2,30),followupMaxDays:int(env.FOLLOWUP_MAX_DAYS,21,1,90),sendWindow:true,gapMs:()=>15000+Math.floor(Math.random()*30000)},
-    // Webclaw, the preferred search: credits a month, counted at 10 a search. The default is 80% of the smallest paid plan
-    // (Starter, 5,000 credits a month on the pricing page); 500000 is the largest plan (Scale). Never from ⚙ Settings.
+    // Webclaw, the preferred search: credits in any UTC month and in any 31 days in a row (a plan's credits run per billing month,
+    // from the subscription date, and every billing month lies inside some 31 days), counted at 10 a search. The default is 80%
+    // of the smallest paid plan (Starter, 5,000 credits a month on the pricing page); 500000 is the largest plan (Scale); under
+    // 10 turns Webclaw off. Never from ⚙ Settings.
     webclaw:{apiKey:env.WEBCLAW_API_KEY||'',monthlyCredits:int(env.WEBCLAW_MONTHLY_CREDITS,4000,0,500000)},
     brave:{apiKey:env.BRAVE_SEARCH_API_KEY||'',monthlyRequests:int(env.BRAVE_MONTHLY_REQUESTS,900,0,Infinity)},neighborPages:int(env.AUTOPILOT_NEIGHBOR_PAGES,12,0,40),
     claude:{apiKey:env.ANTHROPIC_API_KEY||'',model:env.LINKFORGE_CLAUDE_MODEL||'claude-opus-5-5',
@@ -381,6 +384,16 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Monthly and daily counts carry over from the last published summary, so a new vault (a new vault key) or an out-of-date one
   // never restarts the caps: the control token can replace the vault key but cannot change what was published.
   webclaw?.carry(previous.spend?.webclaw,previous.generated_at);brave?.carry(previous.spend?.brave,previous.generated_at);
+  // But a run cancelled after its searches (■ Stop, or anyone holding the control token), or one that failed or timed out,
+  // publishes nothing, and this run would spend today's share again. The workflow counts such live cycles since the last
+  // published one from GitHub's own run records (LINKFORGE_UNPUBLISHED_CYCLES, unpublished.mjs; unknown when the lookup failed,
+  // counted as one): the rest of today's share is then counted as spent. Read before the dashboard settings are merged in.
+  const unpublished=unpublishedFlag(rawEnv.LINKFORGE_UNPUBLISHED_CYCLES);
+  if(unpublished!==0){
+    const why=unpublished==null?'whether an earlier live cycle went unpublished could not be checked':`${unpublished} earlier live cycle${unpublished===1?'':'s'} since the last published one never published (cancelled, failed or timed out)`;
+    if(webclaw)log(`webclaw: ${why}, so what it spent is in no count: the rest of today's share (${webclaw.assumeTodaySpent()} credits) is counted as spent and Webclaw searches resume tomorrow`);
+    if(brave)log(`brave: ${why}, so the rest of today's share (${brave.assumeTodaySpent()} requests) is counted as spent`);
+  }
   // ---- 0. Connections: free checks that saved credentials really work (nothing is charged or sent) ----
   const mailer=injectedMailer||(cfg.dryRun?dryMailer(log):gmailTransport(env));
   const connections={
@@ -553,7 +566,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const found=vaultOk?recordDiscovery(state,{stages,spentUsd:dfs.spent,now}):null;
   const wcTrouble=webclaw&&vaultOk?webclaw.trouble():0; // cycles in a row Webclaw stopped on a refused or unexpected answer
   const paidDiscovery=vaultOk?paidDiscoveryBreaker(state,{now}):null;
-  if(paidDiscovery?.paused_now)log(`watchdog: paid searches found no new sites in ${paidDiscovery.cycles} cycles in a row; paid search paused until ${paidDiscovery.paused_until} (free sources continue)`);
+  // The breaker reads and pauses DataForSEO's searches only; Webclaw keeps searching through the pause while it has budget.
+  if(paidDiscovery?.paused_now)log(`watchdog: DataForSEO searches found no new sites in ${paidDiscovery.cycles} cycles in a row; DataForSEO searches paused until ${paidDiscovery.paused_until} (${webclaw?.canSearch()?'Webclaw searches and ':''}free sources continue)`);
   const history=(previous.history||[]).filter(h=>h.date!==today&&ageDays(h.date)<120),prevToday=(previous.history||[]).find(h=>h.date===today);
   const dayBase=f&&{date:today,...f,spend_usd:Number(dfs.spend('day').toFixed(4)),
     ...(search?.length?{search_clicks_7d:search.reduce((n,x)=>n+x.clicks,0),search_impressions_7d:search.reduce((n,x)=>n+x.impressions,0),striking_distance_pages:search.reduce((n,x)=>n+x.striking_distance,0)}:{}),
@@ -586,9 +600,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     spend:{today_usd:Number(dfs.spend('day').toFixed(4)),month_usd:Number(dfs.spend('month').toFixed(4)),daily_cap_usd:cfg.dfs.dailyUsd,monthly_cap_usd:cfg.dfs.monthlyUsd,calls_this_run:dfs.calls,
       ...(brave?{brave:{requests_this_month:brave.used(),requests_today:brave.usedToday(),monthly_cap:brave.limit,requests_this_run:brave.calls}}:{}),
       // Numbers and fixed codes only: blocked is one of WebclawSearch's stop codes, paused one of WebclawSearch.paused()'s; a
-      // plan balance that could not be read is balance_read:false (purchased packs are then not excluded).
+      // plan balance that could not be read is balance_read:false (purchased packs are then not excluded), said only when a read
+      // was sent: a locked vault, a value that is not a key or a rate-limit wait sends none.
       ...(webclaw?{webclaw:{credits_this_month:webclaw.used(),credits_today:webclaw.usedToday(),monthly_cap:webclaw.limit,credits_per_search:WEBCLAW_CREDITS_PER_SEARCH,credits_this_run:webclaw.credits,searches_this_run:webclaw.calls,
-        ...(webclaw.balance!=null?{plan_credits_left:webclaw.balance}:{balance_read:false}),...(webclaw.blocked?{blocked:webclaw.blocked}:{}),...(webclaw.paused()?{paused:webclaw.paused()}:{}),
+        ...(webclaw.balance!=null?{plan_credits_left:webclaw.balance}:webclaw.balanceTried?{balance_read:false}:{}),...(webclaw.blocked?{blocked:webclaw.blocked}:{}),...(webclaw.paused()?{paused:webclaw.paused()}:{}),
         ...(wcTrouble&&['refused','bad_response'].includes(webclaw.blocked)?{stopped_cycles:wcTrouble}:{})}}:{}),
       balance_usd:Number.isFinite(dfs.balance)?Number(dfs.balance.toFixed(2)):null,...(externalSpend?{external:externalSpend}:previous.spend?.external?{external:previous.spend.external}:{})},
     outreach,

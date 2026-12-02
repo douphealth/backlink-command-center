@@ -271,4 +271,9 @@ test('Webclaw: SECURITY says what a new vault key does to the monthly counts, an
   const bullet=doc['SECURITY.md'].split('\n').find(l=>l.startsWith('- **What a stolen token can do**'));
   assert.match(bullet,/DataForSEO (cost )?ledger/i);assert.match(bullet,/published summary/i);assert.match(bullet,/WEBCLAW_MONTHLY_CREDITS/);
   assert.match(doc['OPERATIONS.md'],/only while every cycle is published|a cycle whose results are not published/i,'OPERATIONS says what an unpublished cycle does to the Webclaw count');
+  // W2PRI-1 + W2SPE-1: the token can cancel a run so it never publishes; the next cycle counts it from GitHub's run records.
+  assert.match(bullet,/cancel a run after its searches/i);assert.match(bullet,/unpublished\.mjs/);assert.match(bullet,/at most one day's share/);
+  assert.match(doc['OPERATIONS.md'],/■ Stop or a cancel during a live cycle/);
+  // W2API-1: the cap holds over any 31 days, so over any billing month.
+  assert.match(doc['OPERATIONS.md'],/any 31 days in a row/);assert.match(doc['README.md'],/any 31 days in a row/);
 });

@@ -105,7 +105,7 @@ Each action carries the time it was tapped, so one replayed from a device that w
 | Second look at qualified pages without an address | Free | nothing | 60 a cycle (fixed), every 60 days or when contact discovery improves |
 | Broken-link building on qualified pages | Free | nothing | dead links re-checked seconds before the email |
 | Google searches for topic, resource and roundup pages; unlinked brand mentions (every 14 days per site), when Webclaw has no credit left | Paid | DataForSEO | `DATAFORSEO_DAILY_USD` / `DATAFORSEO_MONTHLY_USD` caps; search volume tunes itself between 8 and 40 a cycle |
-| Webclaw search (first choice when its key is saved): the same Google-style searches, with real result links | Your Webclaw plan's monthly credits | `WEBCLAW_API_KEY` | `WEBCLAW_MONTHLY_CREDITS` credits a month (default 4000, counted at 10 a search), paced per day; only the plan's own credits, never purchased credit packs, while the plan balance can be read (otherwise the monthly cap alone) |
+| Webclaw search (first choice when its key is saved): the same Google-style searches, with real result links | Your Webclaw plan's monthly credits | `WEBCLAW_API_KEY` | `WEBCLAW_MONTHLY_CREDITS` credits in any calendar month and in any 31 days in a row, so in any billing month (default 4000, counted at 10 a search), paced per day at most at the steady rate; only the plan's own credits, never purchased credit packs, while the plan balance can be read (otherwise the monthly cap alone) |
 | Brave Search, only when neither Webclaw nor DataForSEO can run a search | Paid plan with an included monthly credit | `BRAVE_SEARCH_API_KEY` | `BRAVE_MONTHLY_REQUESTS` a month (default 900), paced per day |
 | Competitor link gap: pages that link to a competitor from their content | Paid | DataForSEO Backlinks API | 2 calls a cycle (fixed), up to 200 rows each, within the DataForSEO caps |
 | Page demand: DataForSEO traffic estimates | Paid | DataForSEO | refreshed at most weekly per site, only for sites without Search Console |
@@ -194,7 +194,7 @@ Secrets and variables live under **GitHub → Settings → Secrets and variables
 | `FOLLOWUP_MAX_DAYS` | Variable | `21` | 1–90, and never less than `FOLLOWUP_DAYS` + 7 | No follow-up goes out later than this after the first email. |
 | `DATAFORSEO_DAILY_USD` | Variable | `0.50` USD | 0 or more | Hard daily cap on DataForSEO spend (provider-reported cost ledger). |
 | `DATAFORSEO_MONTHLY_USD` | Variable | `10` USD | 0 or more | Hard monthly cap on DataForSEO spend. |
-| `WEBCLAW_MONTHLY_CREDITS` | Variable | `4000` | 0–500000 | Webclaw credits a month, counted at 10 a search, paced per day; never more than the plan's own credits when the balance can be read. |
+| `WEBCLAW_MONTHLY_CREDITS` | Variable | `4000` | 0–500000 | Webclaw credits in any calendar month and in any 31 days in a row (so in any billing month, whatever day the plan renews), counted at 10 a search, paced per day at most at the steady rate; never more than the plan's own credits when the balance can be read. Under 10 (0 included) turns Webclaw off. |
 | `BRAVE_MONTHLY_REQUESTS` | Variable | `900` | 0 or more | Brave requests a month, paced per day. |
 | `AUTOPILOT_NEIGHBOR_PAGES` | Variable | `12` | 0–40 | Qualified pages mined for the link neighbourhood each cycle. |
 | `AUTOPILOT_MIN_HOURS` | Variable | `5` hours | | When a cron backup slot starts a cycle outside the busy hours. |
@@ -268,6 +268,6 @@ The engine is `scripts/autopilot/`:
 - Pages and ranking: `crawl`, `score`, `assets`, `indexation`, `demand`, `searchconsole`, `bing`, `html-blocks`, `article`, `util`.
 - Discovery: `prospect`, `deepdive`, `hn`, `search`, `dataforseo`, `serp-unwrap`, `broken`, `learn`.
 - Recipients and mail: `recipient-policy`, `outreach`, `mail`, `pitch`, `replies`, `forms`, `exchange`, `rebuild`.
-- State and control: `vault`, `owner-actions`, `health`.
+- State and control: `vault`, `owner-actions`, `unpublished` (live cycles that never published), `health`.
 
 The Pages Functions and shared configuration are in `functions/` (`_lib/sites.js`, `_lib/ai-writer.js`, `_lib/actions-oidc.js`, `_lib/gsc.js` with `_lib/db.js`), the dashboard in `public/` (`autopilot-view.js`, `github-control.js`, `sealed-box.js`, `app.js`), and the workflows in `.github/workflows/` (`autopilot.yml`, `autopilot-waker.yml`, `ci.yml`).

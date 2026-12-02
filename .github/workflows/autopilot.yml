@@ -171,10 +171,26 @@ jobs:
             [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) echo "LINKFORGE_RUN_STARTED_AT=$t" >> "$GITHUB_ENV" ;;
             *) echo "Run start time unknown" ;;
           esac
+      # W2SPE-1 / W2PRI-1: Webclaw's and Brave's month and day counts reach the next cycle only through a published cycle, and a
+      # run cancelled after its searches (■ Stop, or anyone holding the control token), or one that failed or timed out, publishes
+      # nothing. GitHub's own run records show such runs: this step counts the live cycles since the last published one that
+      # never published (scripts/autopilot/unpublished.mjs, a number only), and the cycle then counts the rest of today's Webclaw
+      # and Brave share as spent before it searches. Live cycles only, right before the cycle: a run whose step succeeded went on
+      # to search. A failed lookup reaches the cycle as "unknown", which counts like one unpublished cycle.
+      - name: Count earlier live cycles that never published
+        id: unpublished
+        if: steps.due.outputs.due == 'true' && !inputs.dry_run
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node scripts/autopilot/unpublished.mjs
       - name: Run Autopilot cycle
         if: steps.due.outputs.due == 'true'
         env:
           AUTOPILOT_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          # Live cycles since the last published one that never published (the step above): a number, or unknown.
+          LINKFORGE_UNPUBLISHED_CYCLES: ${{ inputs.dry_run && '0' || steps.unpublished.outputs.count || 'unknown' }}
           # Passed through the environment, never written into the script (no injection); run.mjs applies them after the vault opens.
           OWNER_ACTIONS: ${{ inputs.owner_actions }}
           # The owner actions each dashboard device keeps on GitHub until a cycle has applied them (one secret per device,
