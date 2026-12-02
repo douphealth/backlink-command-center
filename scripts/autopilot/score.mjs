@@ -88,9 +88,18 @@ export function rankPortfolio(crawl,{demand={},maxPerSite=25}={}){
         words:p.words,interactive:!!p.interactive,modified:p.modified||p.lastmod||null,reasons:reasons.slice(0,5),terms:p.terms||[],...(p.configured?{flagship:true}:{})});
     }
   }
-  // Programmatic siblings (e.g. /compare/x-vs-y) compete with each other: keep the best two per template.
+  // A non-root route family (e.g. /compare/x-vs-y) can indicate programmatic siblings.
+  // A flat WordPress permalink structure does not: /plant-light-requirements/ and
+  // /split-leaf-philodendron-care/ share only the site root, not an editorial template.
+  // Never infer a template family from that root; otherwise the 40+ sibling pitch
+  // gate also rejects legitimate, unrelated articles.
   const clusters=new Map();
-  for(const a of out){const key=a.site+new URL(a.url).pathname.replace(/\/[^/]+\/?$/,'');(clusters.get(key)||clusters.set(key,[]).get(key)).push(a)}
+  for(const a of out){
+    const parent=new URL(a.url).pathname.replace(/\/[^/]+\/?$/,'');
+    if(!parent||parent==='/')continue;
+    const key=a.site+parent;
+    (clusters.get(key)||clusters.set(key,[]).get(key)).push(a);
+  }
   for(const list of clusters.values()){if(list.length<6)continue;
     list.sort((a,b)=>b.promotion-a.promotion).slice(2).forEach(a=>{a.promotion=Math.max(0,a.promotion-12);a.reasons.push(`One of ${list.length} templated sibling pages — promote the hub first`)})}
   out.sort((a,b)=>b.promotion-a.promotion||b.linkability-a.linkability);
