@@ -321,7 +321,8 @@ export function dryRunKeyCheck(w,vaultOk){
   if(!vaultOk)return 'not checked, the vault could not be opened';
   if(w.blocked)return `Webclaw stopped (${w.blocked})`;
   if(w.off())return 'not checked, Webclaw is off (WEBCLAW_MONTHLY_CREDITS is below one search)';
-  if(w.balanceRead)return `the key works, ${w.balance} plan credits left`;
+  // A balance read shows the key is accepted, not that its plan or scope may search (the first live search shows that).
+  if(w.balanceRead)return `the key is accepted, ${w.balance} plan credits left`;
   if(w.waiting())return 'not checked, a rate-limit wait from an earlier cycle has not ended';
   if(w.balanceStatus==='unreachable')return 'not proven, the balance could not be reached';
   if(w.balanceStatus===401)return 'not proven, the balance read answered HTTP 401 (a wrong key, or a key that may not read it); the first live cycle\'s search decides';
@@ -400,7 +401,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // publishes nothing, and this run would spend today's share again. The workflow counts such live cycles since the last
   // published one from GitHub's own run records (LINKFORGE_UNPUBLISHED_CYCLES, unpublished.mjs; unknown when the lookup failed,
   // counted as one): the rest of today's share is then counted as spent. Read before the dashboard settings are merged in.
-  // A dry run saves nothing, so it never counts today's share as spent (its own check searches are bounded instead).
+  // A dry run saves nothing and never searches with Webclaw (only its free balance read), so it never counts today's share as spent.
   const unpublished=cfg.dryRun?0:unpublishedFlag(rawEnv.LINKFORGE_UNPUBLISHED_CYCLES);
   if(unpublished!==0){
     const why=unpublished==null?'whether an earlier live cycle went unpublished could not be checked':`${unpublished} earlier live cycle${unpublished===1?'':'s'} since the last published one never published (cancelled, failed or timed out)`;
@@ -495,7 +496,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Gate: the open vault only. Each paid source checks its own credentials and balance inside discoverProspects; Webclaw reads
   // its plan's balance first, so purchased credit packs are never spent while that balance can be read (search.mjs checkBalance).
   if(webclaw&&vaultOk)await webclaw.checkBalance();
-  if(webclaw&&cfg.dryRun)log(`webclaw: dry run key check (the free balance read only; a dry run never searches with Webclaw): ${dryRunKeyCheck(webclaw,vaultOk)}`);
+  if(webclaw&&cfg.dryRun)log(`webclaw: dry run key check: ${dryRunKeyCheck(webclaw,vaultOk)} (the free balance read only; a dry run never searches with Webclaw)`);
   await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,
     neighborPages:cfg.neighborPages,altSearch:brave,primarySearch:webclaw,crawl,
     pairPool:linkable,maxQueries:cfg.maxQueries??(state.tuning?.max_queries||TUNING.start),serpDepth:cfg.serpDepth,deadline:deadline-7*60e3,log}),
