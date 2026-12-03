@@ -16,7 +16,7 @@
  *  - A prepared message without a reply after 21 days expires (form_expired) and is never prepared again.
  * Only counts are logged and returned; the message, the form URL and the offer stay in the sealed vault.
  */
-import {fetchPage,hostOf,sameSite,stripTags,normUrl,DAY,contactedFamily} from './util.mjs';
+import {fetchPage,hostOf,rootDomain,sameSite,stripTags,normUrl,DAY,contactedFamily} from './util.mjs';
 import {stripComments,blocks,replaceBlocks} from './html-blocks.mjs';
 import {contactForm,QUALIFY_VERSION} from './prospect.mjs';
 import {isSuppressed,jurisdictionHold,normalizeEmail} from './recipient-policy.mjs';
@@ -191,7 +191,7 @@ const repliedAfter=(p,t)=>!!p.replied_at||(p.history||[]).some(h=>h.type==='repl
 export const formBacklogCap=(config={},daily=0)=>{const b=Number(config.backlog);return Math.max(0,Math.floor(config.backlog!==undefined&&config.backlog!==null&&config.backlog!==''&&Number.isFinite(b)?b:2*daily))};
 /**
  * One cycle of the queue. `config`: {daily, backlog, fromAddress, senderName, senderNames, allowDach, exchangeMode, exchangeScope
- * (or exchange.scope), pickAsset, blockedAssets, hold, maxChecks, requireMailbox}. `hold` (a reason code) stops new messages but not expiry. A full backlog
+ * (or exchange.scope), pickAsset, blockedAssets, failingSites, hold, maxChecks, requireMailbox}. `hold` (a reason code) stops new messages but not expiry. A full backlog
  * (config.backlog messages waiting to be pasted) holds new ones too: stats.held 'owner_queue_full', stats.waiting.
  * `exchangePartner(p,site)` returns a 3-way offer or null. Returns counts only.
  */
@@ -231,6 +231,8 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
   // outreach.mjs exchangeScope; config.exchange.scope or config.exchangeScope): by default the message leads with its value alone.
   const proactive=(config.exchange?.scope??config.exchangeScope)==='pitches';
   const exchangeOn=proactive&&typeof exchangePartner==='function'&&(config.exchangeMode??'abc')==='abc',optOut=formOptOut();
+  // Our sites failing right now (config.failingSites, exchange.mjs failingSites of the indexation report): no message links to one.
+  const failing=new Set([...(config.failingSites||[])].map(d=>rootDomain(String(d||'').trim())));
   const maxChecks=Math.max(1,Math.floor(Number(config.maxChecks)||Math.max(3,daily*3)));let checks=0;
   const skip=k=>{stats.skipped++;(stats.skipped_by??={})[k]=(stats.skipped_by[k]||0)+1};
   // Pair the page like outreach does: the configured picker (undefined keeps the pairing, null = nothing worth pitching),
@@ -254,6 +256,7 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
     if(!sameSite(hostOf(p.contact_form),p.domain)){skip('form_not_first_party');continue}
     if(p.site_kind&&p.site_kind!=='publisher'){skip('not_a_publisher');continue}
     const site=siteBy.get(p.site);if(!site){skip('unknown_site');continue}
+    if(failing.has(rootDomain(site.domain))){skip('asset_site_failing');continue} // our site is in an outage: it waits
     const senderName=senderFor(p);if(!senderName){skip('no_sender_name');continue}
     let pick;try{pick=pairFor(p,site)}catch{pick=undefined}
     if(pick===null){skip('no_pitchable_page');continue}

@@ -1012,6 +1012,8 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   // Weeks after the first email a follow-up reads as a new cold pitch: past FOLLOWUP_MAX_DAYS the conversation is left alone.
   if(ageDays(initial.at)>maxAge){expireFollowup(p);stats.followups_expired=(stats.followups_expired||0)+1;continue}
   if(ownerHold(state,p)){stats.owner_held=(stats.owner_held||0)+1;continue} // paused site, or a publisher the owner skipped (dashboard)
+  // Our site is failing right now (an outage in this cycle's crawl): no follow-up pointing at it; it waits, clock unchanged.
+  if(failingSites.has(bare(p.site))){stats.asset_site_failing=(stats.asset_site_failing||0)+1;continue}
   // A follow-up goes in the same thread. A pitch restored from the Sent folder has no message id to reply to.
   if(!initial.message_id){p.no_followup=true;p.no_followup_reason='Original email not on record, so it cannot be followed up in the same thread';stats.followups_unthreaded=(stats.followups_unthreaded||0)+1;continue}
   // Defence in depth (R4R2-S2): the Sent folder shows mail to them after the last email on record (sent by hand, or an
@@ -1088,6 +1090,8 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   // One publisher per 90 days: the domain, its parent or any subdomain of it (blog.example.com and example.com are one).
   if(suppressed(state,p.email,p.domain)||contactedWithin(state,p.domain,90)){p.status='skipped_duplicate';stats.skipped++;continue}
   const site=siteBy.get(p.site);if(!site){p.status='stale_asset';stats.skipped++;continue}
+  // Our site is failing right now: no pitch links an editor to it. It stays queued, before any verification credit.
+  if(failingSites.has(bare(site.domain))){stats.asset_site_failing=(stats.asset_site_failing||0)+1;continue}
   if(config.blockedAssets?.has(normUrlKey(p.asset_url))){stats.asset_not_indexable=(stats.asset_not_indexable||0)+1;continue} // wait until the page is fixed
   {const t=emailedWithin(emailed,p.email);if(t){sameAddress(p,t);continue}}
   // No slot for a cached answer, nor for a publisher-side hold under 3 days old: the same pages give the same answer, and a
