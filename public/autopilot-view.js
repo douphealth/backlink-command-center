@@ -125,8 +125,18 @@ export function showApTab(k){
   document.querySelectorAll('[data-ap-tab]').forEach(x=>{const on=x.dataset.apTab===k;x.classList.toggle('active',on);x.setAttribute('aria-selected',String(on))});
   document.querySelectorAll('[data-ap-pane]').forEach(x=>x.classList.toggle('hidden',x.dataset.apPane!==k));
   document.querySelectorAll('.nav-link[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===k&&!!document.querySelector('[data-ap-pane]')));
+  revealTab();
   // The quotes on Today can be measured only once their pane shows (a render while another tab was open could not: R6UI-1).
   if(k==='overview')fitQuotes();
+}
+/**
+ * On a phone the tab strip scrolls sideways, so the tab shown is scrolled into it (DASH-M1), after a tap and after every render
+ * (a refresh rebuilds the strip at its start). Only the strip scrolls, never the page.
+ */
+function revealTab(){
+  const bar=document.querySelector('.ap-tabs'),t=bar?.querySelector?.('.ap-tab.active');if(!t||typeof bar.getBoundingClientRect!=='function')return;
+  const b=bar.getBoundingClientRect(),r=t.getBoundingClientRect();
+  if(r.left<b.left)bar.scrollLeft-=b.left-r.left+8;else if(r.right>b.right)bar.scrollLeft+=r.right-b.right+8;
 }
 const navCount=(id,v,warn=false)=>{const x=document.getElementById(id);if(x){x.textContent=v==null?'—':Number(v).toLocaleString('en-US');x.classList.toggle('warn',!!(warn&&v))}};
 const vaultResetAt=local('linkforge-vault-reset-at','');
@@ -1691,7 +1701,7 @@ export function bindAutopilot(reload){
   reloadView=reload;
   // The CSP forbids inline style attributes; set bar widths through the CSSOM instead.
   const main=document.getElementById('main');
-  if(main)new MutationObserver(()=>{main.querySelectorAll('[data-w]').forEach(el=>{el.style.width=el.dataset.w+'%'});main.querySelectorAll('[data-l]').forEach(el=>{el.style.left=el.dataset.l+'%'});fitQuotes()}).observe(main,{childList:true});
+  if(main)new MutationObserver(()=>{main.querySelectorAll('[data-w]').forEach(el=>{el.style.width=el.dataset.w+'%'});main.querySelectorAll('[data-l]').forEach(el=>{el.style.left=el.dataset.l+'%'});fitQuotes();revealTab()}).observe(main,{childList:true});
   if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){let t=null;window.addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(fitQuotes,150)})}
   document.fonts?.addEventListener?.('loadingdone',()=>fitQuotes());
   // Folded sections keep their state across the automatic refreshes.

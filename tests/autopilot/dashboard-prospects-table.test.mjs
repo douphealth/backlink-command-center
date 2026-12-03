@@ -86,3 +86,22 @@ test('search, filter and Lock render from the cached summary; a hard render fetc
   for(const f of handlers.click)await f({target:{id:'ap-lock',closest:()=>null}});
   assert.equal(calls.length,n,'Lock asks for nothing');assert.doesNotMatch(last,/x1\.example/,'the vault closed');
 });
+
+// DASH-M1: on a phone the tab strip scrolls sideways; the tab shown is scrolled into the strip (only the strip moves, never the page).
+test('showApTab scrolls the active tab into the tab strip',()=>{
+  const rect=(left,width)=>()=>({left,right:left+width,top:0,bottom:40,width,height:40});
+  const tabs=['overview','pages','index','prospects','sites','learning'].map((k,i)=>({dataset:{apTab:k},classList:{on:false,toggle(c,on){if(c==='active')this.on=on}},setAttribute(){},
+    getBoundingClientRect:rect(8+i*110-0,100)}));
+  const bar={scrollLeft:0,getBoundingClientRect:rect(0,386),querySelector:s=>s==='.ap-tab.active'?tabs.find(t=>t.classList.on):null};
+  // The strip's content moves left as it scrolls.
+  for(const t of tabs){const r=t.getBoundingClientRect;t.getBoundingClientRect=()=>{const x=r();return {...x,left:x.left-bar.scrollLeft,right:x.right-bar.scrollLeft}}}
+  const saved={...globalThis.document};
+  Object.assign(globalThis.document,{querySelector:s=>s==='.ap-tabs'?bar:null,querySelectorAll:s=>s==='[data-ap-tab]'?tabs:[]});
+  try{
+    view.showApTab('learning');
+    const r=tabs[5].getBoundingClientRect();assert.ok(r.left>=0&&r.right<=386,`Learning is inside the strip (${r.left}..${r.right}, scrolled ${bar.scrollLeft})`);
+    view.showApTab('overview');
+    const o=tabs[0].getBoundingClientRect();assert.ok(o.left>=0&&o.right<=386,'back to Today: scrolled back');
+    const before=bar.scrollLeft;view.showApTab('pages');assert.equal(bar.scrollLeft,before,'a tab already in view: the strip stays');
+  }finally{Object.assign(globalThis.document,saved)}
+});
