@@ -64,7 +64,7 @@ test('search, filter and Lock render from the cached summary; a hard render fetc
     if(files[url])return json(files[url]);if(String(url).startsWith('https://api.github.com/'))return json(String(url).includes('/runs')?{workflow_runs:[]}:{state:'active'});
     return new Response('',{status:404})};
   const H={...h,n:x=>String(x??0),external:(u,l)=>l||u,niceTime:t=>String(t),panel:(t,s,b)=>`<h2>${t}</h2>${b}`,table:(hd,r)=>`<table>${r.join('')}</table>`,empty:t=>t,intro:()=>''};
-  let last='';view.bindAutopilot(async o=>{last=await view.renderAutopilot(H,o);return last});
+  let last='';for(const k in handlers)delete handlers[k];view.bindAutopilot(async o=>{last=await view.renderAutopilot(H,o);return last});
   mem.set('linkforge-autopilot-key',KEY);
   last=await view.renderAutopilot(H);
   const summaries=()=>calls.filter(u=>u==='/data/autopilot.json').length,github=()=>calls.filter(u=>u.startsWith('https://api.github.com/')).length;
@@ -136,4 +136,35 @@ test('Best pages, Indexation, Learning and the locked Backlinks tables stack on 
     for(const c of cells)assert.match(c,/data-th="[^"]+"/,`${k}: ${c}`);
   }
   assert.match(pane('pages'),/<td data-th="URL &amp; why">/);assert.match(pane('index'),/<td data-th="Striking distance \(4–20\)">/);
+});
+
+// DASH-M5: the Prospects table shows 50 rows at a time (a phone stacks every row as a card), with "Show 50 more" up to the
+// 200-row cap; a search or a filter change starts again at 50, and a search still looks through every prospect.
+test('prospects: 50 rows, then 50 more per tap up to 200; search and filter reset; search finds any row',async()=>{
+  const {sealJson}=await import('../../scripts/autopilot/vault.mjs');
+  const KEY='prospects-rows-vault-key-0123456789',prospects={};
+  for(let i=0;i<300;i++){const id='r'+String(i).padStart(3,'0');prospects[id]=p(id,'ready',{score:1000-i})}
+  const files={'/data/autopilot.json':{generated_at:new Date().toISOString(),capabilities:{outreach_mode:'send'},outreach:{mode:'send'},funnel:{ready:300},sites:[]},
+    '/data/vault.json':await sealJson(JSON.stringify({prospects}),KEY)};
+  globalThis.fetch=async url=>{const json=b=>new Response(JSON.stringify(b),{headers:{'content-type':'application/json'}});
+    if(files[url])return json(files[url]);if(String(url).startsWith('https://api.github.com/'))return json(String(url).includes('/runs')?{workflow_runs:[]}:{state:'active'});return new Response('',{status:404})};
+  const H={...h,n:x=>String(x??0),external:(u,l)=>l||u,niceTime:t=>String(t),panel:(t,s,b)=>`<h2>${t}</h2>${b}`,table:(hd,r)=>`<table>${r.join('')}</table>`,empty:t=>t,intro:()=>''};
+  let last='';for(const k in handlers)delete handlers[k];view.bindAutopilot(async o=>{last=await view.renderAutopilot(H,o);return last});
+  mem.set('linkforge-autopilot-key',KEY);
+  for(const f of handlers.change)await f({target:{id:'ap-filter',value:'active'}});
+  last=await view.renderAutopilot(H);
+  const rows=()=>(last.match(/<tr><td data-th="Publisher">/g)||[]).length;
+  const more=async()=>{const b={dataset:{ap:'more-rows'},getAttribute:()=>null};for(const f of handlers.click)await f({target:{closest:s=>s==='[data-ap]'?b:null,id:''}})};
+  assert.equal(rows(),50);assert.match(last,/data-ap="more-rows"[^>]*>Show 50 more<\/button>/);assert.match(last,/Showing 50 of 300/);
+  assert.doesNotMatch(last,/Showing 200 of 300: search to find one/,'the cap note only once the cap is reached');
+  await more();assert.equal(rows(),100);
+  await more();await more();assert.equal(rows(),200);
+  assert.doesNotMatch(last,/data-ap="more-rows"/,'never past the 200-row cap');assert.match(last,/Showing 200 of 300: search to find one/);
+  // A search starts again at 50 and finds a row past the cap.
+  for(const f of handlers.input)f({target:{id:'ap-search',value:'r280.example'}});await new Promise(r=>setTimeout(r,320));
+  assert.equal(rows(),1);assert.match(last,/r280\.example/);
+  for(const f of handlers.input)f({target:{id:'ap-search',value:''}});await new Promise(r=>setTimeout(r,320));
+  assert.equal(rows(),50,'back to 50 after a search');
+  await more();for(const f of handlers.change)await f({target:{id:'ap-filter',value:'ready'}});assert.equal(rows(),50,'a filter change resets to 50');
+  mem.delete('linkforge-autopilot-key');
 });
