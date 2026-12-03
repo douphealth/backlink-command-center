@@ -276,6 +276,10 @@ test('RECIPIENT-SAFETY and README: no proactive exchange offers by default, exch
   assert.match(row('LINK_EXCHANGE'),/first pitches, contact-form messages and follow-ups never offer one/);
   assert.match(row('EXCHANGE_REPLIES'),/`send` and `draft` both save them in Gmail Drafts/);
   assert.doesNotMatch(readme,/`send` lets them go out by themselves/);
+  // v8 ACQ-EX-1: the opt-in is named where the setting is, and it is the value the engine reads.
+  assert.match(row('LINK_EXCHANGE'),/`abc_pitches` is the explicit opt-in to proactive offers/);
+  assert.match(rs,/`LINK_EXCHANGE=abc_pitches`; every other value, including `abc`, keeps the scope `replies`/);
+  assert.equal(loadConfig({LINK_EXCHANGE:'abc_pitches'},[]).exchange.scope,'pitches');
 });
 
 // ---- Webclaw (W1INT-3, W1PRI-2, W1SPE-1): the spend promises say exactly when they hold ----

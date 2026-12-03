@@ -58,6 +58,11 @@ export function sendsOn(state,date){
     if(h.mode!=='draft'&&String(h.at||'').startsWith(date)){if(h.type==='initial')first++;else if(h.type==='followup')fu++}
   return {first_pitches:first,followups:fu,sent:first+fu};
 }
+/** First pitches sent that day that also offered a 3-way exchange (v8 ACQ-EX-2; variant *link_exchange). Target: 0 by default. */
+const offersOn=(state,date)=>{let n=0;
+  for(const p of Object.values(state.prospects||{}))for(const h of p.history||[])
+    if(h.type==='initial'&&h.mode!=='draft'&&String(h.at||'').startsWith(date)&&/link_exchange/.test(String(h.variant||'')))n++;
+  return n};
 /**
  * True when at least one queued inbox is inside its recipient's business hours right now (a cycle that could have sent).
  * An inbox the owner holds (its site paused, its publisher skipped) could not have been emailed, so it never counts.
@@ -71,7 +76,7 @@ export function dailyEntry(prev,base,{state,newWithEmail=0,readySendable=null,in
   const p=prev?.date===base.date?prev:{},s=sendsOn(state||{},base.date);
   // Per prospect source (counts only), added up over the day's cycles: what each source found, qualified and gave an address.
   const bySource=p.sources||sources?addSources(p.sources,sources):null;
-  return {...base,first_pitches:s.first_pitches,followups:s.followups,sent:s.sent,verifier_used:Number(verifierUsed)||0,
+  return {...base,first_pitches:s.first_pitches,first_pitches_with_offer:offersOn(state||{},base.date),followups:s.followups,sent:s.sent,verifier_used:Number(verifierUsed)||0,
     new_with_email:(Number(p.new_with_email)||0)+(Number(newWithEmail)||0),ready_sendable:readySendable,
     cycles:(Number(p.cycles)||0)+1,in_window_cycles:(Number(p.in_window_cycles)||0)+(inWindow?1:0),...(Number.isFinite(cap)?{cap}:{}),...(bySource?{sources:bySource}:{})};
 }
@@ -351,6 +356,9 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     'Unlock the vault on the dashboard, open Prospects > Exchanges and add each link as shown there: a contextual link to their article from the page of your other site that is named. Autopilot finds it on the next crawl and closes this alert.');
   else if(xOwed>0)add('warn','exchange_owed',`${plural(xOwed,'publisher has','publishers have')} linked to you in a link exchange; the return link you promised is due within 7 days of their link (none is overdue yet).`,
     'Unlock the vault on the dashboard, open Prospects > Exchanges and add each link from the page shown there. Autopilot verifies it from the crawl by itself.');
+  // v8 ACQ-EX-1: proactive 3-way offers (LINK_EXCHANGE=abc_pitches) are the owner's explicit choice; while on, say what it risks.
+  if(sender?.exchange_scope==='pitches'&&sender?.link_exchange!=='off')add('warn','exchange_offers_proactive','Proactive link-exchange offers are on: first pitches, contact-form messages and follow-ups may offer a return link from another site of yours, and exchange answers may go out by themselves. Google\'s spam policies count excessive link exchanges as a link scheme.',
+    'To lead with the value of your page alone (the default), open ⚙ Settings and set LINK_EXCHANGE back to abc (exchange only when a publisher asks, as a draft for you) or off. Offers already made are still tracked and honoured.');
   if(xOverdue>=EXCHANGE_PAUSE_AT&&sender?.link_exchange!=='off')add('info','exchanges_paused',`New link-exchange offers are paused while ${plural(xOverdue,'promised return link is','promised return links are')} overdue; pitches still go out, asking for the link only.`,
     `Add the overdue return links (Prospects > Exchanges). Offers resume by themselves once fewer than ${EXCHANGE_PAUSE_AT} are overdue.`);
   // Contact-form-only publishers: messages prepared for the owner to paste (forms.mjs). Autopilot never submits a form.

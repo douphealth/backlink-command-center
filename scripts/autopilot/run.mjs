@@ -139,7 +139,9 @@ export function loadConfig(env=process.env,argv=process.argv){
       providers:aiProviders(env)},
     // 3-way (ABC) link exchange: publisher B links to our site A; in return one of our OTHER sites (C, never A) links to B
     // from a genuinely related page. Capped per partner site and page so no site turns into a link farm. 'off' disables it.
-    exchange:{mode:env.LINK_EXCHANGE==='off'?'off':'abc',replies:['send','draft','off'].includes(env.EXCHANGE_REPLIES)?env.EXCHANGE_REPLIES:'send',perPartnerSiteMonth:int(env.EXCHANGE_PER_SITE_MONTH,6,0,20),perPartnerPage:2,fulfilDays:7},
+    // v8 ACQ-EX-1: value first. A 3-way offer in first pitches, form messages and follow-ups (and answers that go out by themselves)
+    // needs the explicit opt-in LINK_EXCHANGE=abc_pitches; 'abc' and anything else is the default scope 'replies' (outreach.mjs exchangeScope).
+    exchange:{mode:env.LINK_EXCHANGE==='off'?'off':'abc',scope:env.LINK_EXCHANGE==='abc_pitches'?'pitches':'replies',replies:['send','draft','off'].includes(env.EXCHANGE_REPLIES)?env.EXCHANGE_REPLIES:'send',perPartnerSiteMonth:int(env.EXCHANGE_PER_SITE_MONTH,6,0,20),perPartnerPage:2,fulfilDays:7},
     // Contact-form-only publishers: messages prepared per day for the owner to paste (never submitted automatically). 0 = off.
     // `backlog`: at most this many wait unpasted at once (FORM_QUEUE_BACKLOG, default twice the daily number), since each one
     // retires its publisher for 90 days.
@@ -164,7 +166,7 @@ const verifierReady=cfg=>cfg.verifier.providers.length>0&&cfg.verifier.enabled&&
 export function senderSummary(cfg,{hold=false,configuredMode=null}={}){
   const o=cfg.outreach;
   return {sender_name:!!o.senderName,postal_address:!!o.postalAddress,per_site_names:Object.keys(o.senderNames||{}).length,reply_mode:o.replyMode,allow_dach:o.allowDach,
-    list_unsubscribe:o.listUnsubscribe,saturday:o.saturday,link_exchange:cfg.exchange.mode,exchange_replies:cfg.exchange.replies,form_queue_daily:cfg.forms.daily,form_queue_backlog:cfg.forms.backlog,
+    list_unsubscribe:o.listUnsubscribe,saturday:o.saturday,link_exchange:cfg.exchange.mode,exchange_scope:cfg.exchange.scope==='pitches'?'pitches':'replies',exchange_replies:cfg.exchange.replies,form_queue_daily:cfg.forms.daily,form_queue_backlog:cfg.forms.backlog,
     // The configured values next to the effective ones (R1UX-6), so Settings never saves what the engine only derived: the outreach
     // mode the owner chose (OUTREACH_HOLD forces the effective one, capabilities.outreach_mode, to off) and whether the backlog
     // was set or is twice the daily number.
@@ -536,7 +538,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Never for a prospect the owner holds (its site paused, or its publisher skipped): no stage offers it an exchange.
   // Our sites in an outage this cycle (exchange.mjs failingSites): no first pitch, follow-up, form message or proof links to one.
   const failing=failingSites(indexation);
-  const exchangePartner=vaultOk&&cfg.exchange.mode==='abc'?(p,site,o={})=>ownerHold(state,p)?null:pickPartner(p,site,{index:partnerIndex,state,cfg:cfg.exchange,now:new Date(),loose:!!o?.loose}):null;
+  const exchangePartner=vaultOk&&cfg.exchange.mode==='abc'?(p,site,o={})=>ownerHold(state,p)?null:pickPartner(p,site,{index:partnerIndex,state,cfg:cfg.exchange,now:new Date(),loose:cfg.exchange.scope==='pitches'&&!!o?.loose}):null; // the wider match only with proactive offers on
   // ---- 5. Mail ----
   // The production transport demands verified-mailbox proof for every recipient: without a verifier nothing could go out.
   const noVerifier=typeof mailer?.authorizeRecipient==='function'&&!verifierReady(cfg);
