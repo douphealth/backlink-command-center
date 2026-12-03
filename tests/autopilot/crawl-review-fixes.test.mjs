@@ -3,7 +3,7 @@
 // built from the cache. Mocked fetch and clock; no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {crawlPortfolio,discoverSite,mergeCrawlCache} from '../../scripts/autopilot/crawl.mjs';
+import {crawlPortfolio,discoverSite,mergeCrawlCache,lastmodMs} from '../../scripts/autopilot/crawl.mjs';
 import {indexationReport} from '../../scripts/autopilot/indexation.mjs';
 import {failingSites,buildPartnerIndex} from '../../scripts/autopilot/exchange.mjs';
 
@@ -73,6 +73,16 @@ test('T1-C3: a sitemap URL that answers a page instead of XML is reported as suc
   const one=e=>indexationReport([{site:'x.com',pages:[],sitemap_errors:[e]}]).sites[0].alert;
   assert.equal(one({status:503,reason:'server'}),'the sitemap answered HTTP 503.');
   assert.equal(one({status:0,reason:'timeout'}),'the sitemap read failed (timeout).');
+});
+
+test('T1-C4: common non-W3C lastmod forms are read as dates (UTC when no offset)',()=>{
+  assert.equal(lastmodMs('2026-12-03 10:00:00'),Date.parse('2026-12-03T10:00:00Z'));
+  assert.equal(lastmodMs('2026-12-03 10:00'),Date.parse('2026-12-03T10:00:00Z'));
+  assert.equal(lastmodMs('2026-12-03 10:00:00+02:00'),Date.parse('2026-12-03T08:00:00Z'));
+  assert.equal(lastmodMs('2026-12-03 10:00:00 +0200'),Date.parse('2026-12-03T08:00:00Z'));
+  assert.equal(lastmodMs('2026-12'),Date.parse('2026-12-01T00:00:00Z'),'W3C year-month');
+  assert.equal(lastmodMs('2026'),Date.parse('2026-01-01T00:00:00Z'),'W3C year');
+  for(const bad of ['2026-13','2026-02-30 10:00','2026-12-03 25:00','yesterday','12/03/2026'])assert.ok(Number.isNaN(lastmodMs(bad)),bad);
 });
 
 test('T1-C5: stale problem rows are kept apart from the live issue list the dashboard renders',()=>{

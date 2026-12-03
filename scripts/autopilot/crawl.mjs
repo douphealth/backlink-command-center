@@ -26,14 +26,17 @@ export function crawlable(url,domain){
 /** Sitemap entries, with the shared linear parser (a lazy regex over an unclosed <loc> backtracks for minutes, beyond any deadline). */
 const locs=xml=>sitemapEntries(xml)?.locs||[];
 /**
- * A sitemap lastmod as epoch ms (CC-3): compared as a date, never as a string, so UTC offsets are read right. A date-only
- * value is 00:00Z that day; a date-time without an offset is read as UTC (never as the runner's local time). NaN = unknown.
+ * A sitemap lastmod as epoch ms (CC-3): compared as a date, never as a string, so UTC offsets are read right. W3C forms
+ * (YYYY, YYYY-MM, YYYY-MM-DD, with a time) plus the common 'YYYY-MM-DD HH:MM[:SS]' some generators write. A date without a
+ * time is 00:00Z (the 1st of the month or year when shorter); a time without an offset is read as UTC (never as the runner's
+ * local time). NaN = unknown.
  */
 export function lastmodMs(s){
-  const v=String(s??'').trim(),m=v.match(/^(\d{4}-\d\d-\d\d)(T\d\d:\d\d(?::\d\d(?:\.\d+)?)?)?(Z|[+-]\d\d:?\d\d)?$/i);
-  const day=m&&Date.parse(m[1]+'T00:00:00Z');
-  if(!m||!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==m[1])return NaN; // also 2026-02-30
-  return m[2]?Date.parse(m[1]+m[2]+(m[3]?m[3].replace(/^([+-]\d\d)(\d\d)$/,'$1:$2').toUpperCase():'Z')):day;
+  const m=String(s??'').trim().match(/^(\d{4})(?:-(\d\d)(?:-(\d\d)(?:[T ](\d\d:\d\d(?::\d\d(?:\.\d+)?)?))?\s*(Z|[+-]\d\d:?\d\d)?)?)?$/i);
+  if(!m)return NaN;
+  const date=`${m[1]}-${m[2]||'01'}-${m[3]||'01'}`,day=Date.parse(date+'T00:00:00Z');
+  if(!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==date)return NaN; // also 2026-02-30
+  return m[4]?Date.parse(`${date}T${m[4]}${m[5]?m[5].toUpperCase().replace(/^([+-]\d\d)(\d\d)$/,'$1:$2'):'Z'}`):day;
 }
 /** Why a sitemap read failed (ACT-1). A 404/410 is not_found: no failure on a guessed URL, but a listed sitemap that is gone is. */
 const mapFailure=res=>res.status===0?(res.error==='timeout'?'timeout':'network'):res.status===401||res.status===403?'forbidden':res.status>=500||res.status===429?'server':res.status===200?'not_xml':res.status===404||res.status===410?'not_found':'http';
