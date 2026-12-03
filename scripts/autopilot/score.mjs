@@ -155,7 +155,8 @@ export function internalLinkPlan(crawl,assets,{perAsset=5,topPerSite=12,sitewide
   const counts=new Map(),plan=[],money=monetizedPages(crawl),record=new Map(crawl.flatMap(s=>s.pages.flatMap(p=>[[key(p.url),p],[key(p.final_url||p.url),p]])));
   for(const a of assets){
     const target=key(a.url);if(linkedSitewide.get(a.site)?.has(target))continue;
-    const onward=new Set((record.get(target)?.internal_links||[]).map(key).filter(u=>u!==target&&money.has(u))).size;
+    // Monetized pages the target links to in its own content area, not through the menu (a page linked site-wide).
+    const onward=new Set((record.get(target)?.internal_links||[]).map(key).filter(u=>u!==target&&money.has(u)&&!linkedSitewide.get(a.site)?.has(u))).size;
     const n=counts.get(a.site)||0;if(n>=topPerSite)continue;counts.set(a.site,n+1);
     const phrase=keyPhrase(a.h1||a.title,5),core=[...new Set(tokens(phrase))];if(core.length<2)continue;
     const bigrams=core.slice(0,-1).map((w,i)=>w+' '+core[i+1]);

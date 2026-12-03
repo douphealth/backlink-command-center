@@ -3,7 +3,7 @@
  * incremental fetching (skip fresh pages, conditional GET), and on-page feature
  * extraction used for linkability scoring and internal-link planning.
  */
-import {fetchPage,pool,normUrl,sameSite,rootDomain,mainText,tagText,metaContent,links,jsonLd,topTerms,ageDays,NOW,attr,sleep,sitemapEntries,parseRobots,robotsAllows} from './util.mjs';
+import {fetchPage,pool,normUrl,sameSite,rootDomain,mainText,tagText,metaContent,links,jsonLd,topTerms,ageDays,NOW,attr,sleep,sitemapEntries,parseRobots,robotsAllows,ROBOTS_LIMITS} from './util.mjs';
 import {evaluatePublicPage} from '../refresh-public-intelligence.mjs';
 import {outboundCandidates,contentHtml} from './broken.mjs';
 import {pageIssue,BLOCKING,TRANSIENT,sitemapProblem} from './indexation.mjs';
@@ -48,7 +48,8 @@ export const ROBOTS_AGENTS=['googlebot','bingbot','oai-searchbot','perplexitybot
  * (no robots.txt: everything allowed); 5xx, 429 or no answer -> 'unknown', which never gates anything.
  */
 function robotsAccess(res){
-  if(res.status===200){const body=res.body||'';return {status:'ok',http:200,agents:Object.fromEntries(ROBOTS_AGENTS.map(a=>[a,parseRobots(body,a)]))}}
+  // A body cut at the read limit ends mid-line: that line is dropped, so a cut Disallow never disallows more than it says.
+  if(res.status===200){let body=res.body||'';if(res.truncated)body=body.slice(0,Math.max(0,body.lastIndexOf('\n'),body.lastIndexOf('\r')));return {status:'ok',http:200,agents:Object.fromEntries(ROBOTS_AGENTS.map(a=>[a,parseRobots(body,a)]))}}
   if(res.status>=400&&res.status<500&&res.status!==429)return {status:'none',http:res.status};
   return {status:'unknown',http:res.status||0};
 }
@@ -71,7 +72,7 @@ const mapFailure=res=>res.status===0?(res.error==='timeout'?'timeout':'network')
  */
 export async function discoverSite(site,{fetchImpl,maxSitemaps=30,maxUrls=50000,retryMs=1500}={}){
   const domain=site.domain,queue=[],seenMaps=new Set(),urls=new Map(),sources=[],failed=[],guesses=new Set(),guessFailed=[];
-  const robots=await fetchPage(`https://${domain}/robots.txt`,{accept:'text/plain',fetchImpl,timeout:8000});
+  const robots=await fetchPage(`https://${domain}/robots.txt`,{accept:'text/plain',fetchImpl,timeout:8000,maxBytes:ROBOTS_LIMITS.bytes});
   if(robots.status===200)for(const m of robots.body.matchAll(/^\s*sitemap:\s*(\S+)/gim))queue.push(m[1].trim());
   const robotsSitemaps=[...new Set(queue)];
   let truncated=false,requested=0;
@@ -260,7 +261,7 @@ export async function crawlPortfolio(sites,{cache={},fetchImpl=fetch,perHost=4,d
     log(`crawl ${site.domain}: ${pages.length}/${found.urls.length} urls known, ${coverage.fresh_14d} checked within 14 days; fetched ${fetched}, 304 ${notModified}, reused ${reused}`+
       (outage?`; ${failing} answered HTTP ${outage.status}${outage.hint?` (${outage.hint})`:''}${outage.stopped?`, crawl stopped early (${skipped} not requested)`:''}`:''));
     const robotsInfo={status:access?.status||'unknown',http:access?.http??0,...(access?.status==='ok'?{blocked}:{})};
-    return {site:site.domain,sitemaps:found.sitemaps,robots_sitemaps:found.robots_sitemaps||[],robots_access:robotsInfo,discovered:found.discovered,pages,coverage,
+    return {site:site.domain,sitemaps:found.sitemaps,...(found.robots_sitemaps?.length?{robots_sitemaps:found.robots_sitemaps}:{}),robots_access:robotsInfo,discovered:found.discovered,pages,coverage,
       ...(found.sitemap_errors.length?{sitemap_errors:found.sitemap_errors,sitemap_failed:found.sitemap_errors.length}:{}),...(found.reused_known?{reused_known:found.reused_known}:{}),...(outage?{outage}:{})};
   });
   return results.filter(r=>r&&!r.error);

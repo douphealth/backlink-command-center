@@ -95,3 +95,24 @@ test('AEO-3: robots-blocked records are not refetched daily (no extra crawl cost
   assert.deepEqual(again[0].pages.find(p=>p.url===PRIVATE).robots_blocked,['googlebot'],'reused records get the current robots verdict');
   assert.ok(calls.length);
 });
+
+test('AEO-3 review: a robots.txt cut at the read limit never blocks more than it says (the cut last line is dropped)',async()=>{
+  // Served in 16 KB chunks, as a network does: the body read stops after a chunk boundary, which here falls inside
+  // 'Disallow: /private-other/'. Its cut prefix ('/priv…') would otherwise disallow /private/ too.
+  const head='User-agent: Googlebot\n',line='Disallow: /private-other/\n',cutAt=16384*25; // a chunk boundary, 13 characters into `line` ('Disallow: /pr')
+  const robots=head+'# '+'x'.repeat(cutAt-13-head.length-3)+'\n'+line+'# '+'y'.repeat(200000)+'\n';
+  assert.equal(robots.slice(cutAt-13,cutAt),'Disallow: /pr');
+  const chunked=body=>{const b=new TextEncoder().encode(body);let i=0;return new ReadableStream({pull(c){if(i>=b.length)return c.close();c.enqueue(b.slice(i,i+=16384))}})};
+  const s=server('');
+  const fetchImpl=async url=>String(url).endsWith('/robots.txt')?new Response(chunked(robots),{headers:{'content-type':'text/plain'}}):s.fetchImpl(url);
+  const crawl=await crawlPortfolio([{domain:SITE,assets:[]}],{fetchImpl,retryMs:1});
+  assert.equal(crawl[0].robots_access.status,'ok');
+  assert.equal(crawl[0].pages.find(p=>p.url===PRIVATE).robots_blocked,undefined);
+  assert.equal(rankPortfolio(crawl,{topics:new Map()}).length,2);
+});
+
+test('AEO-3 review: robots_sitemaps is published only when robots.txt names a sitemap (sitemapReport then falls back to the sitemaps read)',async()=>{
+  const {crawl}=await crawlWith('User-agent: *\nAllow: /\n');
+  assert.equal('robots_sitemaps' in crawl[0],false);
+  assert.ok(crawl[0].sitemaps.length);
+});

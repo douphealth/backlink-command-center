@@ -85,3 +85,12 @@ test('GA-7: an internal-link suggestion notes "passes readers to N monetized pag
   const plain=internalLinkPlan([{site:D,pages:[{...target,internal_links:[]},...pages.slice(1)]}],[asset]);
   assert.ok(plain.length&&plain.every(s=>s.revenue_note===undefined));
 });
+
+test('GA-7 review: a monetized page linked from (nearly) every page sits in the menu: it is not counted as a revenue path',()=>{
+  const mon={affiliate_links:2,networks:['amazon'],sponsored:0},menu=`https://${D}/best-hose`;
+  const terms=['watering','calculator','watering calculator','houseplants'];
+  const target=page('watering-calculator',{title:'Watering Calculator for Houseplants',h1:'Watering Calculator for Houseplants',internal_links:[menu]});
+  const pages=[target,page('best-hose',{monetization:mon,internal_links:[menu]}),...['s1','s2','s3','s4'].map(s=>page(s,{words:900,terms,internal_links:[menu]}))];
+  const plan=internalLinkPlan([{site:D,pages}],[{site:D,url:target.url,title:target.title,h1:target.h1,promotion:80}]);
+  assert.ok(plan.length);assert.ok(plan.every(s=>s.revenue_note===undefined));
+});
