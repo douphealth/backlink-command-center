@@ -299,6 +299,10 @@ export function qualifyPage(url,html,{asset,site,ourDomains,provenLinker=false,c
   const ext=new Set();let linksToUs=null;
   for(const l of outs){const h=hostOf(l.url);if(!h||sameSite(h,host))continue;ext.add(rootDomain(h));
     if(!linksToUs&&ourDomains.some(d=>sameSite(h,d)))linksToUs=l}
+  // Where our link sits (W2-A BL-1): in the article content, or only in the page's furniture (nav, sidebar, footer, blogroll).
+  // The content link is the one recorded when there is one.
+  if(linksToUs){const inContent=links(contentHtml(html),url).find(l=>{const h=hostOf(l.url);return !!h&&ourDomains.some(d=>sameSite(h,d))});
+    linksToUs=inContent?{...inContent,placement:'content'}:{...linksToUs,placement:'boilerplate'}}
   const pageTerms=new Set(tokens(`${title} ${h1} ${h2.join(' ')} ${text.slice(0,20000)}`));
   const want=[...new Set(tokens(`${site.topic} ${keyPhrase(asset.h1||asset.title,4)}`))];
   const matched=want.filter(w=>pageTerms.has(w));
@@ -919,12 +923,14 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       ...(c.competitor_link?{competitor_link:c.competitor_link}:{}),...(c.authority?{authority:c.authority}:{}),...(c.cited_by_us?{cited_by_us:c.cited_by_us}:{})};
     if(res.status!==200||!res.body)return {...base,status:'rejected',reason:`HTTP ${res.status||res.error}`};
     const rec={...base,page_url:normUrl(res.url)||url,title:q.title||c.serp_title,score:q.score,relevance:q.relevance,external_domains:q.external_domains,
-      resource_page:q.resource_page,fit_section:q.fit_section,fit_excerpt:q.fit_excerpt,...(q.list_page?{list_page:q.list_page}:{}),author:q.author,excerpt:q.excerpt,last_year_mentioned:q.last_year_mentioned};
+      resource_page:q.resource_page,fit_section:q.fit_section,fit_excerpt:q.fit_excerpt,...(q.list_page?{list_page:q.list_page}:{}),author:q.author,excerpt:q.excerpt,last_year_mentioned:q.last_year_mentioned,
+      // The body we read was cut at the size limit (W2-A BL-2): a link further down the page was not seen.
+      ...(res.truncated?{page_truncated:true}:{})};
     // A page any free source found that already cites a competitor from its content (ACQ-CG-1): the alternative pitch, paired with
     // the page we pitch ('specific' or, for a hub page, 'topic'); without a pairing nothing is claimed.
     if(!rec.competitor_link&&q.competitor&&!mention){const pair=pairAsset({title:rec.title,anchor:q.competitor.anchor,url_to:q.competitor.url},[asset],site);
       if(pair)rec.competitor_link={...q.competitor,context:'',dead:false,match:pair.match,asset_url:asset.url}}
-    if(q.linksToUs)return {...rec,status:'already_linked',reason:'Already links to us',existing_link:{url:q.linksToUs.url,anchor:q.linksToUs.anchor,rel:q.linksToUs.rel}};
+    if(q.linksToUs)return {...rec,status:'already_linked',reason:'Already links to us',existing_link:{url:q.linksToUs.url,anchor:q.linksToUs.anchor,rel:q.linksToUs.rel,placement:q.linksToUs.placement}};
     // A mention is relevant by definition; it only has to really name us (search engines are fuzzy).
     if(mention){if(!mentionsUs(res.body,site,{names:namesFor(site,state)}))return {...rec,status:'rejected',reason:'Brand not actually mentioned'};
       if(siteInfoPage(rec.page_url,rec.title))return {...rec,status:'rejected',reason:'Automated site-info page, not an editorial mention'};

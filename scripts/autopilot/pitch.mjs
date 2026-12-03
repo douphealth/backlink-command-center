@@ -162,7 +162,7 @@ export function alternativePitch(p,asset,{senderName,site,exchange}={}){
       c.match==='specific'?`In "${short(p.title,90)}" you link to ${linkLabel(c)}, ${opener}`:`In "${short(p.title,90)}" you link to ${linkLabel(c)}. ${opener}`,'',
       `${short(asset.title,100)}: ${asset.url}`,'',v.text,'',
       `Would you consider adding it next to the existing link, with "${title}" as the link text?${ex?' '+exchangeLine(p,ex):''}`,'',
-      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:alternative_to_linked_resource',ex),facts_used:v.facts};
+      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:alternative_to_linked_resource',ex),facts_used:v.facts,context:contextFor(p,asset)};
 }
 /**
  * The owner's list-inclusion ask: who we are, one direct ask to be added to their list (in the matched
@@ -175,7 +175,7 @@ export function listInclusionPitch(p,asset,{senderName,site,exchange}={}){
       `${intro(site)} Would you consider adding ${title} to ${placeOf(p,true)}?${ex?' '+exchangeLine(p,ex):''}${proof?' '+sentence(proof):''}${cited?' '+cited:''}`,'',
       asset.url,'',
       `If it fits, the entry could simply be "${title}" with a link to the page above.${ex?'':' Happy to send anything you need.'}`,'',
-      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:list_inclusion',ex),facts_used:proof?[proof]:[]};
+      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:list_inclusion',ex),facts_used:proof?[proof]:[],context:contextFor(p,asset)};
 }
 export function templatePitch(p,asset,{senderName,site,exchange}={}){
   const o={senderName,site,exchange};
@@ -191,7 +191,7 @@ export function templatePitch(p,asset,{senderName,site,exchange}={}){
     asset.url,'',`${v.text}${cited?' '+cited:''}`,'',
     `If it fits, the edit would be one link${usableSection(p.fit_section)?' in that section':' on the page'}, with "${title}" as the link text.`,'',
     OPT_OUT,'',...signOff(senderName,site)].join('\n');
-  return {subject,body,writer:'template',variant:'template:resource_suggestion',facts_used:v.facts};
+  return {subject,body,writer:'template',variant:'template:resource_suggestion',facts_used:v.facts,context:contextFor(p,asset)};
 }
 /**
  * The 3-way offer (cfg.exchange.mode 'abc'): the one direct ask, then one sentence offering a link to their article
@@ -207,7 +207,7 @@ export function exchangePitch(p,asset,{senderName,site,exchange}={}){
     asset.url,'',v.text,'',
     `The edit would be one link${usableSection(p.fit_section)?' in that section':''}, with "${title}" as the link text.`,'',
     OPT_OUT,'',...signOff(senderName,site)].join('\n');
-  return {subject,body,writer:'template',...variantOf('template:resource_suggestion',ex),facts_used:v.facts};
+  return {subject,body,writer:'template',...variantOf('template:resource_suggestion',ex),facts_used:v.facts,context:contextFor(p,asset)};
 }
 const DEAD={not_found:'returns a "page not found" error',gone:'returns a "page removed" error',domain_gone:'points to a domain that no longer exists'};
 const deadLink=b=>b.anchor&&b.anchor.length>=3?`the link to "${short(b.anchor,60)}" (${b.host})`:`the link to ${b.host}`;
@@ -221,7 +221,7 @@ export function brokenLinkPitch(p,asset,{senderName,site,exchange}={}){
       `${deadSpot(p,b)}, ${deadLink(b)} ${DEAD[b.reason]||'no longer works'}.`,'',
       `If you'd like a replacement, our ${title} might work: ${asset.url}`,'',v.text,'',
       `Would you consider pointing ${b.anchor&&b.anchor.length>=3?`"${short(b.anchor,60)}"`:'that link'} to the page above instead?${ex?' '+exchangeLine(p,ex):''}`,'',
-      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:broken_link_replacement',ex),facts_used:v.facts};
+      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:broken_link_replacement',ex),facts_used:v.facts,context:contextFor(p,asset)};
 }
 /** The editor already mentions us without a link: thank them, ask for the link. */
 export function mentionPitch(p,asset,{senderName,site}){
@@ -230,7 +230,7 @@ export function mentionPitch(p,asset,{senderName,site}){
     body:[`Hi ${name||'there'},`,'',
       `Thanks for mentioning ${brand} in ${sec?`your "${short(sec,70)}" section of `:''}"${short(p.title,90)}".`,'',
       `Would you consider turning the mention into a link, so readers can find it in one click? Here's the address: ${asset.url}`,'',
-      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',variant:'template:unlinked_mention',facts_used:[]};
+      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',variant:'template:unlinked_mention',facts_used:[],context:'mention'};
 }
 /**
  * The one follow-up, in the same thread: the owner's honest one-line nudge. It adds a fact only when the first
@@ -623,6 +623,14 @@ const exchangeFacts=(p,ex)=>({exchange:{partner_site:bareHost(ex.partner_site),p
   same_page:!ex.their_url||samePage(ex.their_url,p.page_url),relationship:'a separate site I run'}});
 /** Which first pitch a prospect gets: the same order as templatePitch. */
 const situationOf=(p,asset)=>p.kind==='mention'?'unlinked_mention':p.broken_link?'broken_link_replacement':altLink(p,asset)?'alternative_to_linked_resource':isListPage(p)?'list_inclusion':'resource_suggestion';
+/**
+ * Which verified spot on their page a first pitch names (pitch.context, read by outreach.mjs for by_context): the mention, the dead
+ * link, the competitor link paired with this asset, the list's section, a content section, our page citing theirs, else the title.
+ */
+export function contextFor(p,asset){const s=situationOf(p,asset);
+  if(s==='unlinked_mention')return 'mention';if(s==='broken_link_replacement')return 'broken_link';if(s==='alternative_to_linked_resource')return 'competitor_link';
+  if(s==='list_inclusion'?listSection(p):usableSection(p.fit_section))return s==='list_inclusion'?'list_section':'section';
+  return p.cited_by_us?.our_url?'cited_by_us':'title_only'}
 /** What the AI writer is told for a first pitch: only crawl- and page-derived facts, and the situation it is in. */
 function pitchFacts(p,asset,site,{senderName,exchange=null}){
   const situation=situationOf(p,asset);
@@ -815,7 +823,7 @@ export class PitchWriter{
         // Only hosts we captured ourselves (a dead link's, a competitor link's) are named: never a domain from their page text.
         ||namedSitesProblem(o,asset,{exchange:ex,site,publisher:p.domain||p.page_url,hosts:[facts.broken_link?.site,facts.competitor_link?.site].filter(Boolean),titles})
         ||claimProblem(o,{p,asset,facts,situation:facts.situation})||(grounded(o,facts)?null:'number_not_in_facts')}};
-    const done=(o,writer)=>({subject:o.subject.trim(),body:o.body.trim(),writer,facts_used:factsIn(`${o.subject}\n${o.body}`,stated),
+    const done=(o,writer)=>({subject:o.subject.trim(),body:o.body.trim(),writer,facts_used:factsIn(`${o.subject}\n${o.body}`,stated),...(followup?{}:{context:template.context}),
       ...(ex&&!followup?{variant:'ai:link_exchange',base_variant:`ai:${facts.situation}`,exchange:ex}:{variant:`ai:${facts.situation}`,...(ex?{exchange:ex}:{})})});
     if(!this.client){
       const r=await this.chat(facts);
