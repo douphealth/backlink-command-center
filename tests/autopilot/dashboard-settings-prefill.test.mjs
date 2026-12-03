@@ -121,3 +121,30 @@ test('R2UX-3: the Settings form passes the fields the owner emptied to settingsP
   const submit=src.slice(src.indexOf("if(ev.target.id!=='ap-connect-form')return;"));
   assert.match(submit,/const cleared=new Set\(/);assert.match(submit,/settingsPlan\(\{values,changed,cleared,/);
 });
+
+test('ACQ-EX-1: LINK_EXCHANGE has a third option, abc_pitches, and each option says honestly when an offer is made',()=>{
+  const f=F.LINK_EXCHANGE,o=Object.fromEntries(f.options);
+  assert.deepEqual(f.options.map(([v])=>v),['abc','abc_pitches','off']);assert.equal(f.default,'abc','the default makes no proactive offer');
+  assert.match(o.abc,/only when a publisher asks/i);assert.match(o.abc,/draft/i);assert.doesNotMatch(o.abc,/first pitch/i);
+  assert.match(o.abc_pitches,/first pitches/i);assert.match(o.abc_pitches,/contact-form/i);assert.match(o.abc_pitches,/link scheme/i,'names the Google spam-policy risk');
+  // The engine publishes link_exchange (its mode) and, from wave 2, exchange_scope; either way the form shows what runs.
+  const v=sender=>view.settingValue(f,{},{sender});
+  assert.equal(v({link_exchange:'abc'}),'abc');assert.equal(v({link_exchange:'abc',exchange_scope:'replies'}),'abc');
+  assert.equal(v({link_exchange:'abc',exchange_scope:'pitches'}),'abc_pitches');assert.equal(v({link_exchange:'abc_pitches'}),'abc_pitches');
+  assert.equal(v({link_exchange:'off',exchange_scope:'pitches'}),'off');assert.equal(v({}),'abc');
+  assert.equal(view.settingValue(f,{LINK_EXCHANGE:'abc_pitches'},{sender:{link_exchange:'abc'}}),'abc_pitches','this browser\'s own copy wins');
+  assert.match(view.settingsField(f,{s:{sender:{link_exchange:'abc',exchange_scope:'pitches'}}},h),/<option value="abc_pitches" selected/);
+  // EXCHANGE_REPLIES=send goes out by itself only while proactive offers are on; otherwise the engine saves it as a draft.
+  assert.match(Object.fromEntries(F.EXCHANGE_REPLIES.options).send,/draft unless/i);
+});
+
+test('ACQ-EX-1: the 3-way exchange note says when offers are made, from the live setting',()=>{
+  const n=x=>Number(x||0).toLocaleString('en-US'),f={exchanges_offered:54,exchanges_accepted:0};
+  const note=sender=>view.exchangeFunnel({funnel:f,sender},{escapeHTML,n});
+  for(const s of [{link_exchange:'abc'},{link_exchange:'abc',exchange_scope:'replies'},undefined]){
+    assert.doesNotMatch(note(s),/Pitches offer a return link/,'no claim that pitches offer one while they do not');
+    assert.match(note(s),/only when a publisher asks/i);
+  }
+  for(const s of [{link_exchange:'abc',exchange_scope:'pitches'},{link_exchange:'abc_pitches'}])assert.match(note(s),/First pitches and contact-form messages offer a return link/);
+  assert.match(note({link_exchange:'off'}),/New offers are off/);
+});
