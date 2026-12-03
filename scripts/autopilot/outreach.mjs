@@ -104,23 +104,29 @@ export function isoWeek(t){
  * Sends recorded before variants existed are 'unrecorded', and their follow-ups were always the fixed template.
  * exposure_days = days since that writer, variant or week first went out, so a young variant's wide interval reads as
  * "too early", not "worse". Rates are per message sent.
+ * by_situation (v8 ACQ-EX-2): first pitches only, by the value they led with (base_variant, else variant, without the
+ * ai:/template: prefix, so an exchange pitch counts under its broken-link, list or mention situation); with_offer = those
+ * that also offered a 3-way exchange (variant *link_exchange); a publisher's reply is credited to the situation of its first pitch.
  */
 export function sendStats(state,now=Date.now()){
- const DIMS=['writer','variant','week'],by={writer:{},variant:{},week:{}},key=s=>String(s).replace(/[^a-z0-9:_.-]/gi,'_').slice(0,60);
+ const DIMS=['writer','variant','week'],by={writer:{},variant:{},week:{},situation:{}},key=s=>String(s).replace(/[^a-z0-9:_.-]/gi,'_').slice(0,60);
  const keyOf=h=>({writer:key(h.variant||h.type==='initial'?h.writer||'template':'template'),variant:key(h.variant||'unrecorded'),week:isoWeek(h.at)||'unknown'});
- const row=(dim,k)=>by[dim][k]??={sent:0,replied:0,positive:0,first_at:null};
+ const sit=h=>{const v=h.base_variant||h.variant;return v?key(String(v).replace(/^(?:ai|template):/,'')):'unrecorded'};
+ const row=(dim,k)=>by[dim][k]??={sent:0,replied:0,positive:0,first_at:null,...(dim==='situation'?{with_offer:0}:{})};
  for(const p of Object.values(state.prospects||{})){
   const sends=(p.history||[]).filter(h=>(h.type==='initial'||h.type==='followup')&&h.mode!=='draft');if(!sends.length)continue;
-  for(const h of sends){const k=keyOf(h);for(const dim of DIMS){const r=row(dim,k[dim]);r.sent++;if(h.at&&(!r.first_at||h.at<r.first_at))r.first_at=h.at}}
+  for(const h of sends){const k=keyOf(h);for(const dim of DIMS){const r=row(dim,k[dim]);r.sent++;if(h.at&&(!r.first_at||h.at<r.first_at))r.first_at=h.at}
+   if(h.type==='initial'){const r=row('situation',sit(h));r.sent++;if(/link_exchange/.test(String(h.variant||'')))r.with_offer++;if(h.at&&(!r.first_at||h.at<r.first_at))r.first_at=h.at}}
   const replies=(p.history||[]).filter(h=>h.type==='reply');if(!replies.length&&!p.replied_at)continue;
-  const first=replies[0],answered=(first?.in_reply_to&&sends.find(h=>h.message_id===first.in_reply_to))||sends.find(h=>h.type==='initial')||sends[0];
+  const first=replies[0],initial=sends.find(h=>h.type==='initial'),answered=(first?.in_reply_to&&sends.find(h=>h.message_id===first.in_reply_to))||initial||sends[0];
   const k=keyOf(answered),positive=replies.some(h=>h.sentiment==='positive')||['positive','won'].includes(p.status);
   for(const dim of DIMS){const r=row(dim,k[dim]);r.replied++;if(positive)r.positive++}
+  if(initial){const r=row('situation',sit(initial));r.replied++;if(positive)r.positive++}
  }
  const fmt=([k,r])=>[k,{sent:r.sent,replied:r.replied,positive:r.positive,reply_rate:Number((r.replied/r.sent).toFixed(3)),reply_ci95:wilson(r.replied,r.sent),
-  exposure_days:r.first_at?Math.max(0,Math.floor((now-Date.parse(r.first_at))/DAY)):null}];
+  exposure_days:r.first_at?Math.max(0,Math.floor((now-Date.parse(r.first_at))/DAY)):null,...(r.with_offer!==undefined?{with_offer:r.with_offer}:{})}];
  const top=m=>Object.fromEntries(Object.entries(m).sort((a,b)=>b[1].sent-a[1].sent).slice(0,20).map(fmt));
- return {by_writer:top(by.writer),by_variant:top(by.variant),by_week:Object.fromEntries(Object.entries(by.week).sort((a,b)=>a[0].localeCompare(b[0])).slice(-12).map(fmt))};
+ return {by_writer:top(by.writer),by_variant:top(by.variant),by_week:Object.fromEntries(Object.entries(by.week).sort((a,b)=>a[0].localeCompare(b[0])).slice(-12).map(fmt)),by_situation:top(by.situation)};
 }
 /**
  * Holds no wait can fix: the publisher's mail server accepts everything, the inbox is gone, answered "unknown" twice, or has

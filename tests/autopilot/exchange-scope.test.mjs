@@ -4,7 +4,7 @@
 // automatically. Offers already made are still tracked, verified and honoured. No network: fetch and the mailer are injected.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runOutreach,checkLinks,exchangeScope} from '../../scripts/autopilot/outreach.mjs';
+import {runOutreach,checkLinks,exchangeScope,sendStats} from '../../scripts/autopilot/outreach.mjs';
 import {prepareForms} from '../../scripts/autopilot/forms.mjs';
 import {answerReplies} from '../../scripts/autopilot/replies.mjs';
 import {buildPartnerIndex,trackExchanges} from '../../scripts/autopilot/exchange.mjs';
@@ -166,4 +166,36 @@ test('offers made before v8 are still tracked, verified and honoured: their link
   // The default exchange config (no scope): the obligation is verified from the crawl of our partner page.
   await trackExchanges({state,index,cfg:{mode:'abc',replies:'send',fulfilDays:7},fetchImpl:async()=>{throw Error('no fetch expected')}});
   assert.equal(p.exchange.status,'fulfilled');
+});
+
+// v8 ACQ-EX-2: the value a first pitch led with (its situation) and whether it carried an offer, counts only.
+test('sendStats publishes by_situation for first pitches: the base situation of an exchange pitch, with_offer, and replies credited to the first pitch',()=>{
+  const h=(o,i)=>({type:'initial',at:ago(10-i),mode:'send',message_id:`<m${i}@x>`,...o});
+  const state={prospects:{
+    a:{domain:'a.example',email:'ed@a.example',status:'positive',history:[h({variant:'ai:link_exchange',base_variant:'ai:broken_link_replacement',writer:'ai'},1),
+      {type:'followup',at:ago(5),mode:'send',variant:'template:followup',message_id:'<f1@x>'},{type:'reply',at:ago(4),in_reply_to:'<f1@x>',sentiment:'positive'}]},
+    b:{domain:'b.example',history:[h({variant:'template:link_exchange',base_variant:'template:broken_link_replacement'},2)]},
+    c:{domain:'c.example',history:[h({variant:'template:list_inclusion'},3),{type:'reply',at:ago(2),in_reply_to:'<m3@x>',sentiment:'neutral'}]},
+    d:{domain:'d.example',history:[h({variant:'ai:unlinked_mention',writer:'ai'},4)]},
+    e:{domain:'e.example',history:[h({},5)]},
+    f:{domain:'f.example',history:[h({variant:'ai:list_inclusion',mode:'draft'},6)]}}};
+  const s=sendStats(state),by=s.by_situation;
+  assert.deepEqual(Object.keys(by).sort(),['broken_link_replacement','list_inclusion','unlinked_mention','unrecorded']);
+  assert.deepEqual([by.broken_link_replacement.sent,by.broken_link_replacement.with_offer,by.broken_link_replacement.replied,by.broken_link_replacement.positive],[2,2,1,1]);
+  assert.deepEqual([by.list_inclusion.sent,by.list_inclusion.with_offer,by.list_inclusion.replied,by.list_inclusion.positive],[1,0,1,0]);
+  assert.deepEqual([by.unlinked_mention.sent,by.unlinked_mention.with_offer],[1,0]);assert.deepEqual([by.unrecorded.sent,by.unrecorded.with_offer],[1,0]);
+  assert.ok(by.broken_link_replacement.reply_ci95&&'exposure_days' in by.list_inclusion);
+  // reply attribution of the other dimensions is unchanged: the follow-up got the reply
+  assert.equal(s.by_variant['template:followup'].replied,1);assert.equal(s.by_variant['ai:link_exchange'].replied,0);
+  // keys pass the sanitiser and nothing but counts is published
+  for(const k of Object.keys(by))assert.match(k,/^[a-z0-9:_.-]{1,60}$/i);
+  assert.doesNotMatch(JSON.stringify(s),/example|@/);
+  // a hostile variant name is sanitised like every other key
+  const t=sendStats({prospects:{x:{history:[h({variant:'ai:<b>ed@x.com</b>'},1)]}}});
+  for(const k of Object.keys(t.by_situation))assert.match(k,/^[a-z0-9:_.-]{1,60}$/i);
+});
+test('sendStats: an exchange pitch recorded without its base keeps the link_exchange situation and still counts with_offer; old states load',()=>{
+  const s=sendStats({prospects:{a:{history:[{type:'initial',at:ago(3),variant:'ai:link_exchange'}]}}});
+  assert.deepEqual([s.by_situation.link_exchange.sent,s.by_situation.link_exchange.with_offer],[1,1]);
+  assert.deepEqual(sendStats({}).by_situation,{});
 });
