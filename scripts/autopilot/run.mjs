@@ -33,7 +33,7 @@ import {gscClient,monitorIndex,indexReport,searchPerformance,sitemapReport} from
 import {analyticsSession,ga4Daily,analyticsSummary,analyticsTotals} from './analytics.mjs';
 import {submitToBing,bingStatus} from './bing.mjs';
 import {PitchWriter,aiProviders} from './pitch.mjs';
-import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,gmailTransport,dailyCap,outreachStatus,backlinkOf} from './outreach.mjs';
+import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,linkCheckSoon,gmailTransport,dailyCap,outreachStatus,backlinkOf} from './outreach.mjs';
 import {seedLedger,recheckLedger,targetHealth,ledgerCounts,pruneLedger} from './backlinks.mjs';
 import {assetStats,learningSummary} from './learn.mjs';
 import {answerReplies,ownerDecisionPending,answerDue} from './replies.mjs';
@@ -660,13 +660,14 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
       !vaultOk?privateWhy:noVerifier?'mailbox verifier not configured':braked?'outreach is off, so no inbox is verified':!mailer?.authorizeRecipient?'no Gmail transport':rebuildHold(state,stages.rebuild),{until:deadline-30e3});
   }finally{await mailer?.close?.().catch(()=>{})}
   // ---- 6. Link verification ----
-  const linkPages=new Set(); // pages checkLinks read this cycle (W2-A): the ledger re-check does not read them again
+  const linkPages=new Set(); // pages checkLinks read this cycle (W2-A): the ledger re-check does not read them again, nor (F8)
+  // the pages checkLinks reads within 2 days (linkCheckSoon): one read per period, not one by each check
   await stage('link_checks',vaultOk,()=>checkLinks({state,ourDomains:SITES.map(s=>s.domain),fetchImpl,deadline,fulfilDays:cfg.exchange.fulfilDays,pageCap:cfg.exchange.perPartnerPage,read:linkPages,log}),privateWhy,{until:deadline+90e3});
   // v8 BL-5/6/10: the backlink ledger (vault only). Links prospects record are added (idempotent; the first run is the migration),
   // due links are re-read (at most RECHECK_MAX pages, conditional GET) and the pages of ours they point to are checked (at most
   // TARGET_MAX GETs, our hosts only), all before the cycle deadline. Counts only leave the stage.
   await stage('backlink_recheck',vaultOk,async()=>{const ourDomains=SITES.map(s=>s.domain),seed=seedLedger(state,{ourDomains});
-    const r=state.backlinks?await recheckLedger({state,fetchImpl,ourDomains,deadline,skip:linkPages,log}):{fetched:0};
+    const r=state.backlinks?await recheckLedger({state,fetchImpl,ourDomains,deadline,skip:new Set([...linkPages,...linkCheckSoon(state)]),log}):{fetched:0};
     const t=state.backlinks?await targetHealth(state.backlinks,crawl,{fetchImpl,ourDomains,deadline}):null;
     return {seeded:seed.added,fetched:r.fetched||0,...(r.pages_due!=null?{pages_due:r.pages_due,not_modified:r.not_modified,live:r.live,recovered:r.recovered,missing:r.missing,lost:r.lost,unverifiable:r.unverifiable,deferred:r.deferred}:{}),
       ...(t?{targets_fetched:t.fetched,target_issues:t.broken}:{})}},privateWhy,{until:deadline+30e3});

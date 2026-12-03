@@ -1323,6 +1323,33 @@ export function backlinkOf(p){
  if(p.status==='already_linked'){const e=p.existing_link||{};return {kind:'existing',state:e.lost_at?'lost':e.missing_since?'missing':'live',checked_at}}
  return null;
 }
+/** Whether checkLinks reads `p`'s page at time `t` (ms; default now). */
+export function linkCheckDue(p,t=Date.now()){
+ if(!p||typeof p!=='object')return false;
+ const age=x=>x?(t-Date.parse(x))/DAY:Infinity,now=new Date(t).toISOString(),passed=x=>!x||x<=now;
+ if(p.status==='won'){const w=p.won||{};
+  // BL-4: a page that keeps failing waits for its back-off (or 14 days after the last attempt), whatever checked_at says.
+  return (w.missing_since?passed(p.next_link_check):age(w.checked_at)>14)&&(passed(p.next_link_check)||age(p.link_check?.at)>=14);
+ }
+ if(p.status==='already_linked'){const e=p.existing_link;if(!e?.url||!p.page_url||!passed(p.next_link_check))return false;
+  return e.lost_at?age(e.lost_at)<=LOST_RECHECK_DAYS:Boolean(e.missing_since)||age(e.checked_at)>=EXISTING_DAYS}
+ // A lost link is re-read for 180 days after the loss, whenever we first wrote to them (older records without a date: as below).
+ if(p.status==='lost'){const l=lostAt(p);if(l)return age(l)<=LOST_RECHECK_DAYS&&passed(p.next_link_check)}
+ // A contact-form message the owner was given to paste (forms.mjs, history 'form_prepared') counts as a first contact too.
+ const first=(p.history||[]).find(h=>h.type==='initial'||h.type==='form_prepared')||(p.exchange?.via==='form'&&p.exchange.offered_at?{at:p.exchange.offered_at}:null);
+ return Boolean(first)&&age(first.at)<150&&!['declined','bounced'].includes(p.status)&&passed(p.next_link_check);
+}
+/**
+ * F8: the pages checkLinks will read within `within` ms (2 days): the ledger re-check (backlinks.mjs recheckLedger `skip`) leaves
+ * them to it, so a won page is read once per period, not at 14 d by one and 14 d +/- 1 d by the other. A page checkLinks has
+ * owed for more than `overdue` ms (a long queue under its cap) is not left to it: the ledger reads it as before.
+ */
+export function linkCheckSoon(state,{now=Date.now(),within=2*DAY,overdue=2*DAY}={}){
+ const out=[];
+ for(const p of Object.values(state?.prospects||{})){if(!linkCheckDue(p,now+within)||linkCheckDue(p,now-overdue))continue;
+  const u=(p.status==='won'||p.status==='lost')&&p.won?.kind==='won_elsewhere'&&p.won.page_url?p.won.page_url:p.page_url;if(u)out.push(u)}
+ return out;
+}
 /**
  * Won and lost links from the live page. 3-way exchanges (exchange.mjs): a link to the pitched site A on a page with an open
  * offer starts our return-link obligation in the same cycle (owed within `fulfilDays`), and a verified read without it cancels
@@ -1356,20 +1383,7 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
  const stats={checked:0,won:0,lost:0,unverifiable:0};let wide=0;
  const bump=k=>{stats[k]=(stats[k]||0)+1};
  const firstAt=p=>Math.min(...(p.history||[]).filter(h=>h.type==='initial'||h.type==='form_prepared').map(h=>Date.parse(h.at)).filter(Number.isFinite),...[Date.parse(p.exchange?.offered_at||'')].filter(Number.isFinite));
- const due=Object.values(state.prospects||{}).filter(p=>{
-  if(!p||typeof p!=='object')return false;
-  if(p.status==='won'){const w=p.won||{};
-   // BL-4: a page that keeps failing waits for its back-off (or 14 days after the last attempt), whatever checked_at says.
-   return (w.missing_since?passed(p.next_link_check):ageDays(w.checked_at)>14)&&(passed(p.next_link_check)||ageDays(p.link_check?.at)>=14);
-  }
-  if(p.status==='already_linked'){const e=p.existing_link;if(!e?.url||!p.page_url||!passed(p.next_link_check))return false;
-   return e.lost_at?ageDays(e.lost_at)<=LOST_RECHECK_DAYS:Boolean(e.missing_since)||ageDays(e.checked_at)>=EXISTING_DAYS}
-  // A lost link is re-read for 180 days after the loss, whenever we first wrote to them (older records without a date: as below).
-  if(p.status==='lost'){const t=lostAt(p);if(t)return ageDays(t)<=LOST_RECHECK_DAYS&&passed(p.next_link_check)}
-  // A contact-form message the owner was given to paste (forms.mjs, history 'form_prepared') counts as a first contact too.
-  const first=(p.history||[]).find(h=>h.type==='initial'||h.type==='form_prepared')||(p.exchange?.via==='form'&&p.exchange.offered_at?{at:p.exchange.offered_at}:null);
-  return first&&ageDays(first.at)<150&&!['declined','bounced'].includes(p.status)&&passed(p.next_link_check);
- });
+ const due=Object.values(state.prospects||{}).filter(p=>linkCheckDue(p));
  const ex=due.filter(p=>p.status==='already_linked');
  const exSlots=ex.slice(0,Math.max(0,Math.min(existingMax,max))); // their slots are kept within max: a long queue never starves them
  const list=[...due.filter(p=>p.status!=='already_linked').slice(0,Math.max(0,max-exSlots.length)),...exSlots];
