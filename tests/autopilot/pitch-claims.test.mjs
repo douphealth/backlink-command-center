@@ -218,3 +218,19 @@ test('W1T3-C4: a greeting in any usual form names the page\'s author or nobody',
   for(const g of ['Hi, Jane!','Jane,','Good morning Jane,','Jane Doe,','Hi there,'])assert.equal(check(g,'Dr. Jane Doe'),null,JSON.stringify(g));
   assert.equal(check('Good evening Sarah,','Dr. Jane Doe'),'greeting_not_author');
 });
+
+test('W1T3-C5: a Claude outage or timeout as the real SDK reports it is claude_unreachable / claude_timeout',async()=>{
+  const Anthropic=(await import('@anthropic-ai/sdk')).default;
+  const claude=create=>{const w=new PitchWriter({senderName:'Alex',log:()=>{}});w.client={beta:{messages:{create}}};return w};
+  const down=claude(async()=>{throw new Anthropic.APIConnectionError({cause:new TypeError('fetch failed')})});
+  await down.write(p,guide,site,{senderName:'Alex'});assert.deepEqual(down.reasons,{claude_unreachable:1});
+  const slow=claude(async()=>{throw new Anthropic.APIConnectionTimeoutError()});
+  await slow.write(p,guide,site,{senderName:'Alex'});assert.deepEqual(slow.reasons,{claude_timeout:1});
+  // A real client whose fetch rejects: the SDK wraps it in APIConnectionError.
+  const real=new PitchWriter({senderName:'Alex',log:()=>{}});
+  real.client=new Anthropic({apiKey:'test-key',maxRetries:0,fetch:async()=>{throw new TypeError('fetch failed')}});
+  await real.write(p,guide,site,{senderName:'Alex'});assert.deepEqual(real.reasons,{claude_unreachable:1});
+  // complete() (reply answers) names the same reasons.
+  const c=claude(async()=>{throw new Anthropic.APIConnectionError({cause:new TypeError('fetch failed')})});
+  assert.equal((await c.complete({system:'s',user:'u'})).why,'claude_unreachable');
+});

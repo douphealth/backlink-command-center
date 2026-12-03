@@ -616,6 +616,9 @@ function followupFacts(p,asset,site,{senderName,subject,exchange=null}){
     sender:{name:senderName,website:site?.domain||''},situation:'followup'};
 }
 
+/** Why a Claude call failed, by kind only: the SDK reports an outage or a timeout as an APIError with no status (APIConnectionError). */
+const claudeWhy=e=>e instanceof Anthropic.APIConnectionTimeoutError?'claude_timeout':e instanceof Anthropic.APIConnectionError||!(e instanceof Anthropic.APIError)?'claude_unreachable'
+  :`claude_http_${e.status??'error'}`;
 export class PitchWriter{
   constructor({apiKey,model='claude-opus-5-5',senderName,log=()=>{},providers=[],fetchImpl=fetch,sleep=ms=>new Promise(r=>setTimeout(r,ms))}){
     this.client=apiKey?new Anthropic({apiKey,maxRetries:2,timeout:60000}):null;
@@ -671,7 +674,7 @@ export class PitchWriter{
         return verdict(res.content.filter(b=>b.type==='text').map(b=>b.text).join(''),'claude');
       }catch(e){
         if(e instanceof Anthropic.AuthenticationError){this.log('claude: API key rejected; using templates');this.client=null}
-        return {why:e instanceof Anthropic.APIError?`claude_http_${e.status}`:'claude_unreachable'};
+        return {why:claudeWhy(e)};
       }
     }
     if(!this.ai)return {why:this.providers.find(x=>x.offWhy)?.offWhy||'writer_off'};
@@ -798,7 +801,7 @@ export class PitchWriter{
     }catch(e){
       if(e instanceof Anthropic.AuthenticationError){this.log('claude: API key rejected; using templates');this.client=null}
       // The reason names the status or the error's kind, never its message (which may echo the request's facts).
-      this.fail(e instanceof Anthropic.APIError?`claude_http_${e.status??'error'}`:'claude_unreachable',e instanceof Anthropic.APIError?'':String(e?.name||''));return template;
+      this.fail(claudeWhy(e),e instanceof Anthropic.APIError?'':String(e?.name||''));return template;
     }
   }
 }
