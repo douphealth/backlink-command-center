@@ -1,5 +1,5 @@
 import {BrowserStore} from './browser-store.js';
-import {renderAutopilot,bindAutopilot,showApTab,currentApTab} from './autopilot-view.js';
+import {renderAutopilot,bindAutopilot,showApTab,currentApTab,prefetchAutopilot} from './autopilot-view.js';
 const state={csrf:'',view:'autopilot',page:1,filters:{q:'',site:'all',status:'all'},overview:null,liveTimer:null,mode:'booting',local:null};
 const el=id=>document.getElementById(id);
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,7 +15,8 @@ const n=x=>NUM.format(Number(x||0));
 const niceStatus=s=>String(s||'unknown').replaceAll('_',' ').replace(/\b\w/g,x=>x.toUpperCase());
 const statusTag=s=>{let v=String(s||'').toLowerCase();let cl=/verified|completed|live|accepted|sent/.test(v)?'green':/hold|blocked|uncertain|reserved|failed|rejected/.test(v)?'red':/research|found|draft|review/.test(v)?'amber':'blue';return `<span class="tag ${cl}">${escapeHTML(niceStatus(s))}</span>`};
 async function api(path,opts={}){
-  if(state.mode==='browser')return state.local.api(path,opts);
+  // The legacy store is created at boot without waiting for it (DASH-P4); its views wait here.
+  if(state.mode==='browser'){await state.local.ready;return state.local.api(path,opts)}
   const init={credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json',...(opts.body?{'Content-Type':'application/json'}:{}),...(state.csrf?{'X-CSRF-Token':state.csrf}:{})},...opts};
   const r=await fetch('/api/'+path,init);
   const contentType=r.headers.get('content-type')||'';
@@ -129,8 +130,13 @@ function showLogin(problem=''){
   el('setup-message').textContent='Everything runs in one Cloudflare Worker. Sign in using your securely generated deployment code.';
   el('backend-state').textContent=problem||'No extra Cloudflare Access or D1 setup required. Sign-in codes are generated locally by the deployment command.';
 }
+// The view the page opens on: the address's hash (#besturls is the old name of Autopilot), else Autopilot.
+const bootView=()=>{const r=location.hash.slice(1)==='besturls'?'autopilot':location.hash.slice(1);return titles[r]?r:state.view};
+let prefetchedOnce=false;
 async function start(){
   const retry=el('setup-retry');retry.disabled=true;
+  // Autopilot needs neither /api/setup nor the legacy store: its data is asked for now, in parallel (DASH-P4). Once, at boot.
+  if(!prefetchedOnce&&bootView()==='autopilot'){prefetchedOnce=true;prefetchAutopilot()}
   try{
     let setup=null;
     try{
@@ -140,8 +146,7 @@ async function start(){
       if((response.headers.get('content-type')||'').includes('application/json')&&response.ok)setup=await response.json();
     }catch{ /* Older/static Pages builds can still provide a functional browser workspace. */ }
     if(!setup || setup.mode==='browser_workspace' || !setup.database_bound || !setup.auth_ready){
-      if(!state.local)state.local=new BrowserStore();
-      await state.local.ready;
+      if(!state.local)state.local=new BrowserStore(); // not awaited: only the legacy views use it (api() waits for it)
       state.mode='browser';state.csrf='browser-only';
     }else{
       state.mode='cloud';
@@ -157,13 +162,12 @@ async function start(){
       el('engine-indicator').innerHTML='<span class="green-lamp"></span> WORKSPACE READY';
       const sub=document.querySelector('.workspace-pill span');if(sub)sub.textContent='Saved on this device';
     }
-    const requested=location.hash.slice(1)==='besturls'?'autopilot':location.hash.slice(1);
-    state.view=titles[requested]?requested:state.view;
+    state.view=bootView();
     markNav();
     el('current-crumb').textContent=titles[state.view][0];await load();markNav();
   }catch(err){
     // Do not trap the user in a setup screen because of a backend/network error.
-    if(!state.local)state.local=new BrowserStore();await state.local.ready;
+    if(!state.local)state.local=new BrowserStore();
     state.mode='browser';state.csrf='browser-only';el('auth-screen').classList.add('hidden');el('shell').classList.remove('hidden');await load();
     toast('Cloud API unavailable. Browser workspace opened without paid calls.',true);
   }finally{retry.disabled=false;}

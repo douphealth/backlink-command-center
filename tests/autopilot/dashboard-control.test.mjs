@@ -162,3 +162,46 @@ test('setSecret loads TweetNaCl once, on first use, and still seals for GitHub',
     assert.ok(gh.state.secrets.A_SECRET.encrypted_value&&gh.state.secrets.B_SECRET&&gh.state.secrets.C_SECRET);
   }finally{globalThis.nacl=nacl;globalThis.document=saved;control.token.set('')}
 });
+
+// DASH-P4: the Autopilot view needs neither /api/setup nor the legacy tracker's store, so its summary and GitHub's workflow state
+// are asked for at boot, in parallel with /api/setup; the first render still waits for the control state (Run and Stop never
+// show a guess). The real index.html and app.js run in jsdom against a timed fetch mock. No network.
+async function boot(hash,{setupMs=500}={}){
+  const {JSDOM}=await import('jsdom'),{readFileSync}=await import('node:fs');
+  const html=readFileSync(new URL('../../public/index.html',import.meta.url),'utf8').replace(/<script type="module"[^>]*><\/script>/,'');
+  const dom=new JSDOM(html,{url:'https://backlink-command-center.pages.dev/'+hash,pretendToBeVisual:true});
+  const w=dom.window,t0=performance.now(),calls=[];
+  Object.assign(globalThis,{window:w,document:w.document,location:w.location,history:w.history,MutationObserver:w.MutationObserver,getSelection:w.getSelection});
+  w.HTMLElement.prototype.scrollIntoView=function(){};w.scrollTo=()=>{};
+  const json=(b,status=200)=>new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}});
+  const summary={generated_at:new Date().toISOString(),capabilities:{outreach_mode:'send'},outreach:{mode:'send'},funnel:{},sites:[]};
+  globalThis.fetch=async(url,init={})=>{const u=String(url),at=performance.now()-t0;calls.push({u,at});
+    if(u==='/api/setup')return new Promise(r=>setTimeout(()=>r(new Response('<html></html>',{headers:{'content-type':'text/html'}})),setupMs));
+    if(u==='/portfolio.json')return new Response('',{status:404});
+    if(u==='/data/autopilot.json')return json(summary);
+    if(u.startsWith('https://api.github.com/'))return new Promise(r=>setTimeout(()=>r(u.includes('/runs')?json({workflow_runs:[]}):json({state:'active'})),50));
+    return new Response('',{status:404});
+  };
+  await import('../../public/app.js?boot='+encodeURIComponent(hash));
+  const until=async(f,ms=5000)=>{const end=Date.now()+ms;while(!f()){if(Date.now()>end)throw Error('timed out');await new Promise(r=>setTimeout(r,10))}};
+  return {w,calls,until,close:()=>w.close()};
+}
+test('boot on Autopilot: the summary and the 3 GitHub status reads start before /api/setup answers; one summary fetch; Run/Stop wait for GitHub',async()=>{
+  control.token.set('');
+  const b=await boot('#autopilot');
+  try{
+    await b.until(()=>b.w.document.querySelector('.today-grid'));
+    const setup=b.calls.find(c=>c.u==='/api/setup'),sum=b.calls.filter(c=>c.u==='/data/autopilot.json'),gh=b.calls.filter(c=>c.u.startsWith('https://api.github.com/'));
+    assert.ok(setup);assert.equal(sum.length,1,'the prefetched summary is used, not fetched again');
+    assert.equal(gh.length,3);
+    for(const c of [...sum,...gh])assert.ok(c.at<setup.at+400,`${c.u} at ${Math.round(c.at)} ms, before /api/setup answers (500 ms)`);
+    assert.ok(b.w.document.getElementById('hero-run')||b.w.document.getElementById('hero-stop'),'the hero shows Run or Stop from GitHub\'s answer');
+  }finally{b.close()}
+});
+test('boot on a legacy view: nothing for Autopilot is fetched',async()=>{
+  const b=await boot('#prospects',{setupMs:20});
+  try{
+    await b.until(()=>b.w.document.querySelector('#main .table-toolbar, #main .empty'));
+    assert.deepEqual(b.calls.filter(c=>c.u==='/data/autopilot.json'||c.u.startsWith('https://api.github.com/')),[]);
+  }finally{b.close()}
+});

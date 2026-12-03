@@ -166,14 +166,29 @@ function schedulePoll(){
   pollTimer=setTimeout(()=>{if(['','#','#autopilot','#main'].includes(location.hash))reloadView()},ms);
 }
 
+/**
+ * Boot on the Autopilot view (DASH-P4): its summary and GitHub's workflow state are asked for at once, in parallel with the
+ * app's /api/setup and legacy store, which this view does not need. The first render uses them; it is never called while a
+ * module is merely imported, so a test import fetches nothing.
+ */
+let prefetched=null;
+export function prefetchAutopilot(){
+  if(prefetched)return;
+  const summary=fetchJson('/data/autopilot.json');summary.catch(()=>{});
+  prefetched={summary,control:refreshControl().catch(()=>{})};
+}
 export async function renderAutopilot(h){
   const {escapeHTML:e,external,n,niceTime,panel,table,empty}=h;
+  // The summary and GitHub's workflow state in parallel (the boot's prefetch once); the page waits for both, so ▶ Run and ■ Stop
+  // never show a state GitHub has not confirmed.
+  const pre=prefetched;prefetched=null;
+  const ctlRead=pre?pre.control:refreshControl().catch(()=>{});
   // A page that waits for something (a kept action, a run) keeps looking through one failed refresh: the network down after
   // a laptop wakes, or an error page from Pages (R6C-4).
-  let s;try{s=await fetchJson('/data/autopilot.json')}catch(err){if(err.offline){schedulePoll();return offlineCard(h)}throw err}
+  let s;try{s=await (pre?pre.summary:fetchJson('/data/autopilot.json'))}catch(err){if(err.offline){schedulePoll();return offlineCard(h)}throw err}
   lastSummary=s;
   if(!s){schedulePoll();return h.intro('autopilot')+`<div class="focus-bar"><div><strong>Autopilot has not published its first run yet.</strong><p>It runs in GitHub Actions several times a day and redeploys this dashboard automatically. Start it now from GitHub.</p></div><a class="primary" target="_blank" rel="noopener" href="${REPO}/actions/workflows/autopilot.yml">Run Autopilot ↗</a></div>`}
-  await refreshControl();
+  await ctlRead;
   const key=await vaultKey.keys();
   // The vault is read again whenever a newer cycle is published, so what the owner's actions changed shows up by itself.
   if(!key)ui.vault=null;
