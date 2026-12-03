@@ -28,8 +28,12 @@ const AI=[['chatgpt',/(^|\.)(chatgpt\.com|chat\.openai\.com)$|^chatgpt$/],['perp
 /** sessionSource -> 'chatgpt' | 'perplexity' | 'copilot' | 'gemini' | 'claude' | null. */
 export function aiReferrer(source){const s=String(source||'').toLowerCase().trim();return AI.find(([,re])=>re.test(s))?.[0]||null}
 
-/** {domain:'properties/<id>'} for our domains, from the web streams the service account can read. */
-export async function ga4Properties({session,sites,maxProperties=100}){
+/**
+ * {domain:'properties/<id>'} for our domains, from the web streams the service account can read (the first match).
+ * `all:true` -> {domain:['properties/<id>',...]}: every property with a web stream for the domain, in listing order
+ * (an owner may keep an old, empty property next to the live one).
+ */
+export async function ga4Properties({session,sites,maxProperties=100,all=false}){
   const own=new Set(sites.map(s=>s.domain)),props=[],out={};
   let token='';
   for(let page=0;page<5;page++){
@@ -41,10 +45,10 @@ export async function ga4Properties({session,sites,maxProperties=100}){
     for(const s of (await session.call(`${ADMIN}/${p}/dataStreams?pageSize=50`)).dataStreams||[]){
       const uri=s.webStreamData?.defaultUri;if(!uri)continue;
       let host='';try{host=rootDomain(new URL(/^https?:\/\//i.test(uri)?uri:'https://'+uri).hostname)}catch{}
-      if(own.has(host)&&!out[host])out[host]=p;
+      if(own.has(host)&&!(out[host]||=[]).includes(p))out[host].push(p);
     }
   }
-  return out;
+  return all?out:Object.fromEntries(Object.entries(out).map(([d,l])=>[d,l[0]]));
 }
 
 /** runReport rows -> [{<dimension>:value,...,<metric>:number}]. */
@@ -112,7 +116,7 @@ async function siteReport({session,domain,property,range,day,topPages}){
  * A permanent error (API disabled, no permission) waits for the next day; a transient one is retried next cycle.
  * -> {sites,tracking,no_data,no_property,cached,errors:{domain:code},error}
  */
-export async function ga4Daily({session,state,sites,now=Date.now(),deadline=Infinity,topPages=200,log=()=>{}}){
+export async function ga4Daily({session,state,sites,now=Date.now(),deadline=Infinity,topPages=200,maxCandidates=3,log=()=>{}}){
   state.ga4??={};const g=state.ga4;g.by_site??={};
   const day=iso(now),range={startDate:iso(now-28*DAY),endDate:iso(now-DAY)};
   const todo=sites.filter(s=>g.by_site[s.domain]?.day!==day);
@@ -121,19 +125,31 @@ export async function ga4Daily({session,state,sites,now=Date.now(),deadline=Infi
   if(!todo.length||!session)return tally();
   if(g.properties?.day!==day){
     if(g.discovery_error?.day===day){stats.error=g.error;return tally()}
-    try{g.properties={day,map:await ga4Properties({session,sites})};delete g.error;delete g.discovery_error}
+    try{const cand=await ga4Properties({session,sites,all:true});g.properties={day,map:Object.fromEntries(Object.entries(cand).map(([d,l])=>[d,l[0]])),candidates:cand};delete g.error;delete g.discovery_error}
     catch(e){const code=e.code||'unreachable';g.error=stats.error=code;if(PERMANENT.has(code))g.discovery_error={day,code};log(`google analytics: property discovery failed (${code})`);return tally()}
   }
-  const map=g.properties.map||{};
+  const map=g.properties.map||{},cands=g.properties.candidates||{};
   await pool(todo,4,async s=>{
     if(Date.now()>deadline)return;
-    const property=map[s.domain];
-    if(!property){g.by_site[s.domain]={day,tracking:false,reason:'no_property'};return}
-    try{g.by_site[s.domain]=await siteReport({session,domain:s.domain,property,range,day,topPages})}
+    // Every property streaming this site (old state: the single mapped one); the one that had data last time is asked first.
+    const prev=g.by_site[s.domain],list=[...new Set([...(cands[s.domain]||[]),map[s.domain]].filter(Boolean))].slice(0,maxCandidates);
+    if(!list.length){g.by_site[s.domain]={day,tracking:false,reason:'no_property'};return}
+    if(prev?.tracking&&list.includes(prev.property))list.sort((a,b)=>(b===prev.property)-(a===prev.property));
+    try{
+      // The first candidate with data wins; an empty one is no_data only when every candidate is empty; an error with no
+      // data anywhere is an error (the last observed numbers are kept), not no_data.
+      let empty=null,err=null,got=null;
+      for(const property of list){
+        try{const r=await siteReport({session,domain:s.domain,property,range,day,topPages});if(r.tracking){got=r;break}empty??=r}
+        catch(e){err??=e}
+      }
+      if(!got&&err)throw err;
+      g.by_site[s.domain]=got||empty;
+    }
     catch(e){
       const code=e.code||'unreachable',prev=g.by_site[s.domain];stats.errors[s.domain]=code;
       // Keep the last observed numbers (labelled by their own from/to); only a permanent error closes the day.
-      g.by_site[s.domain]={...(prev?.tracking?prev:{tracking:false,property}),error:code,...(PERMANENT.has(code)?{day}:{day:prev?.tracking?prev.day:null})};
+      g.by_site[s.domain]={...(prev?.tracking?prev:{tracking:false,property:list[0]}),error:code,...(PERMANENT.has(code)?{day}:{day:prev?.tracking?prev.day:null})};
     }
   });
   tally();

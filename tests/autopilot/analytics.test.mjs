@@ -15,7 +15,7 @@ test.beforeEach(()=>{globalThis.fetch=async()=>{throw Error('the global fetch mu
 test.afterEach(()=>{globalThis.fetch=realFetch});
 
 const row=(dims,mets)=>({dimensionValues:dims.map(value=>({value})),metricValues:mets.map(v=>({value:String(v)}))});
-function ga4Mock({revenueRestricted=false,adminDisabled=false,dataDisabled=false,noOutbound=false}={}){
+function ga4Mock({revenueRestricted=false,adminDisabled=false,dataDisabled=false,noOutbound=false,emptyDuplicate=false}={}){
   const n={oauth:0,admin:0,report:0},reports=[],scopes=[];
   const fetchImpl=async(u,o={})=>{u=String(u);
     if(u.includes('oauth2')){n.oauth++;scopes.push(JSON.parse(Buffer.from(new URLSearchParams(o.body).get('assertion').split('.')[1],'base64url')).scope);return Response.json({access_token:TOKEN})}
@@ -23,17 +23,17 @@ function ga4Mock({revenueRestricted=false,adminDisabled=false,dataDisabled=false
     if(u.startsWith('https://analyticsadmin.googleapis.com/v1beta/')){n.admin++;
       if(adminDisabled)return Response.json({error:{code:403,status:'PERMISSION_DENIED',message:'Google Analytics Admin API has not been used in project 9',details:[{reason:'SERVICE_DISABLED'}]}},{status:403});
       if(u.includes('/accountSummaries')){
-        if(!u.includes('pageToken'))return Response.json({accountSummaries:[{account:'accounts/1',propertySummaries:[{property:'properties/111'},{property:'properties/222'}]}],nextPageToken:'p2'});
+        if(!u.includes('pageToken'))return Response.json({accountSummaries:[{account:'accounts/1',propertySummaries:[...(emptyDuplicate?[{property:'properties/555'}]:[]),{property:'properties/111'},{property:'properties/222'}]}],nextPageToken:'p2'});
         return Response.json({accountSummaries:[{account:'accounts/2',propertySummaries:[{property:'properties/333'},{property:'properties/444'}]}]});
       }
       const streams={'111':[{type:'WEB_DATA_STREAM',webStreamData:{defaultUri:'https://www.a.com'}}],'222':[{type:'ANDROID_APP_DATA_STREAM',androidAppStreamData:{packageName:'com.a.app'}}],
-        '333':[{type:'WEB_DATA_STREAM',webStreamData:{defaultUri:'https://other.example'}}],'444':[{type:'WEB_DATA_STREAM',webStreamData:{defaultUri:'https://b.com/'}}]};
+        '333':[{type:'WEB_DATA_STREAM',webStreamData:{defaultUri:'https://other.example'}}],'555':[{type:'WEB_DATA_STREAM',webStreamData:{defaultUri:'https://www.a.com/'}}],'444':[{type:'WEB_DATA_STREAM',webStreamData:{defaultUri:'https://b.com/'}}]};
       return Response.json({dataStreams:streams[u.match(/properties\/(\d+)\/dataStreams/)[1]]});
     }
     if(u.startsWith('https://analyticsdata.googleapis.com/v1beta/properties/')&&u.endsWith(':runReport')){n.report++;
       const b=JSON.parse(o.body),prop=u.match(/properties\/(\d+):/)[1],dims=b.dimensions.map(d=>d.name),mets=b.metrics.map(m=>m.name);reports.push({prop,b});
       if(dataDisabled)return Response.json({error:{status:'PERMISSION_DENIED',details:[{reason:'SERVICE_DISABLED'}]}},{status:403});
-      if(prop==='444')return Response.json({dimensionHeaders:b.dimensions,metricHeaders:b.metrics,rowCount:0});
+      if(prop==='444'||prop==='555')return Response.json({dimensionHeaders:b.dimensions,metricHeaders:b.metrics,rowCount:0});
       if(dims[0]==='landingPage'){
         if(revenueRestricted&&mets.includes('totalRevenue'))return Response.json({error:{code:403,status:'PERMISSION_DENIED',message:'restricted metric totalRevenue'}},{status:403});
         const rows=[row(['/guide/','Organic Search'],[30,20,3,12.5]),row(['/guide/','Referral'],[10,6,1,0]),row(['/tool','Organic Search'],[50,40,0,0]),row(['(not set)','Direct'],[5,1,0,0])].map(r=>({...r,metricValues:r.metricValues.slice(0,mets.length)}));
@@ -132,4 +132,23 @@ test('public summary: own-site counts only (no revenue, no pages, no foreign hos
   assert.deepEqual(analyticsTotals(state.ga4),{ga4_sessions_28d:95,ga4_key_events_28d:4});
   assert.equal(analyticsSummary(undefined,SITES),null);assert.deepEqual(analyticsTotals(undefined),{});
   assert.ok(!JSON.stringify(state).includes(EMAIL)&&!JSON.stringify(state).includes(TOKEN));
+});
+
+// T6-C4: an abandoned duplicate property with a web stream for the same host (listed first) does not hide the live one.
+test('two properties stream the same site: the one with data is used and remembered; no_data only when every candidate is empty',async()=>{
+  const g=ga4Mock({emptyDuplicate:true}),state={};
+  assert.deepEqual(await ga4Properties({session:analyticsSession(env,{fetchImpl:g.fetchImpl}),sites:SITES}),{'a.com':'properties/555','b.com':'properties/444'},'the first match keeps its old shape');
+  assert.deepEqual(await ga4Properties({session:analyticsSession(env,{fetchImpl:g.fetchImpl}),sites:SITES,all:true}),{'a.com':['properties/555','properties/111'],'b.com':['properties/444']});
+  await ga4Daily({session:analyticsSession(env,{fetchImpl:g.fetchImpl}),state,sites:SITES,now:NOW});
+  const a=state.ga4.by_site['a.com'];
+  assert.deepEqual({tracking:a.tracking,property:a.property,sessions:a.sessions_28d},{tracking:true,property:'properties/111',sessions:95});
+  assert.equal(analyticsSummary(state.ga4,SITES)[0].tracking,true);
+  // The next day the property that had data is asked first: the empty duplicate is not queried again.
+  const before=g.reports.length;await ga4Daily({session:analyticsSession(env,{fetchImpl:g.fetchImpl}),state,sites:[SITES[0]],now:NOW+864e5});
+  assert.deepEqual([...new Set(g.reports.slice(before).map(r=>r.prop))],['111']);
+  assert.equal(state.ga4.by_site['b.com'].reason,'no_data');
+  // Old state (properties.map only) still loads.
+  const old={ga4:{properties:{day:'2026-12-03',map:{'a.com':'properties/111'}},by_site:{}}};
+  await ga4Daily({session:analyticsSession(env,{fetchImpl:g.fetchImpl}),state:old,sites:[SITES[0]],now:NOW});
+  assert.equal(old.ga4.by_site['a.com'].sessions_28d,95);
 });
