@@ -1257,6 +1257,8 @@ export function exchangeFunnel(s,{escapeHTML:e,n}){
 const SHORT_DAY=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}); // built once (DASH-P2)
 const shortDay=d=>{const t=new Date(String(d)+'T12:00:00Z');return Number.isNaN(t.getTime())?String(d||''):SHORT_DAY.format(t)};
 const LEDGER_COLS=[['checks','Checks'],['valid','Valid'],['invalid','Invalid'],['catch_all','Catch-all'],['unknown','Unknown'],['unknown_server','Server unknown'],['no_answer','No answer'],['screen_only','Screen only'],['emails_sent','Sent']];
+/** v8 CV-4/CV-6 ledger keys: shown only once a ledger day carries them; a day from before the tally shows —, not 0. */
+const LEDGER_NEW=[['rechecks','Re-checks'],['recheck_valid','Re-check valid'],['proofs_unused','Proofs unused'],['catch_all_skipped','Catch-all skipped'],['server_skipped','Server skipped']];
 /** Sends against the cap, verification credits, the ready queue split and the 14-day verification ledger. */
 /** When pitches can go out, in the recipient's own time: weekdays, plus Saturday mornings unless the owner turned them off. */
 const sendDays=s=>s?.sender?.saturday===false?'weekdays':'weekdays and Saturday mornings';
@@ -1289,8 +1291,13 @@ export function sendingPanel(s,h,{now=Date.now()}={}){
   const alerts=[blocked&&`Gmail refused to send this cycle (${({gmail_auth:'login refused',gmail_limit:'sending limit reached'}[blocked]||String(blocked).replaceAll('_',' ')).slice(0,120)}), so sending stopped until the next cycle.`,
     c.rebuild_required&&'Sending is held until the mailbox has been read back into the new vault.'].filter(Boolean).map(x=>`<div class="ap-send-alert">${e(x)}</div>`).join('');
   const L=(Array.isArray(v.ledger)?v.ledger:[]).slice(-14).reverse(),tot=k=>L.reduce((a,x)=>a+(Number(x?.[k])||0),0);
-  const ledger=L.length?`<div class="ap-mini ap-ledger table-wrap"><table><thead><tr><th>Day</th>${LEDGER_COLS.map(([,l])=>`<th>${l}</th>`).join('')}</tr></thead><tbody>${L.map(x=>`<tr><td>${e(shortDay(x.date))}</td>${LEDGER_COLS.map(([k])=>`<td>${n(x[k])}</td>`).join('')}</tr>`).join('')}</tbody>
-    <tfoot><tr><td>${L.length} days</td>${LEDGER_COLS.map(([k])=>`<td>${n(tot(k))}</td>`).join('')}</tr></tfoot></table></div><p class="ap-note">Catch-all and unknown never pass; a second unknown from the same inbox retires it. Server unknown: unknowns the mail server caused (timeout, unavailable), counted within Unknown. No answer: a credit that bought no verdict (still pending, or the provider failed). Screen only: free credits that would expire anyway (weekends, and evenings once the next day's sends are covered); a send still needs a fresh check.</p>`
+  const has=k=>L.some(x=>Number.isFinite(x?.[k])),extra=LEDGER_NEW.filter(([k])=>has(k)),cols=[...LEDGER_COLS,...extra],cell=(x,k)=>LEDGER_COLS.some(c=>c[0]===k)||Number.isFinite(x?.[k])?n(x?.[k]):'—';
+  const known=Number.isFinite(v.catch_all_domains_known)?Math.max(0,Math.floor(v.catch_all_domains_known)):null;
+  const newNote=[has('rechecks')&&'Re-checks: inboxes checked again after an unknown (Re-check valid: how many passed then).',has('proofs_unused')&&'Proofs unused: verified inboxes whose proof expired before a send used it.',
+    (has('catch_all_skipped')||has('server_skipped'))&&'Catch-all and Server skipped: credits not spent on a domain already known to accept everything, or on a mail server that kept failing.',
+    known!=null&&`${n(known)} catch-all domains known (90 days).`].filter(Boolean).join(' ');
+  const ledger=L.length?`<div class="ap-mini ap-ledger table-wrap"><table><thead><tr><th>Day</th>${cols.map(([,l])=>`<th>${l}</th>`).join('')}</tr></thead><tbody>${L.map(x=>`<tr><td>${e(shortDay(x.date))}</td>${cols.map(([k])=>`<td>${cell(x,k)}</td>`).join('')}</tr>`).join('')}</tbody>
+    <tfoot><tr><td>${L.length} days</td>${cols.map(([k])=>`<td>${n(tot(k))}</td>`).join('')}</tr></tfoot></table></div><p class="ap-note">Catch-all and unknown never pass; a second unknown from the same inbox retires it. Server unknown: unknowns the mail server caused (timeout, unavailable), counted within Unknown. No answer: a credit that bought no verdict (still pending, or the provider failed). Screen only: free credits that would expire anyway (weekends, and evenings once the next day's sends are covered); a send still needs a fresh check.${newNote?' '+e(newNote):''}</p>`
     :`<p class="ap-note">${Array.isArray(v.ledger)?'No mailbox checks in the last 14 days.':'The verification ledger appears after the next cycle.'}</p>`;
   return panel('Sending','Today against the caps, and what the verification credits bought',`<div class="panel-pad ap-send" id="ap-sending">${alerts}${sendM}${checkM}${cpeM}${split}<h3 class="ap-sub">Verification, last 14 days</h3>${ledger}</div>`);
 }

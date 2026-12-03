@@ -232,3 +232,19 @@ test('the whole Autopilot page: hero, to-do, progress and the engine room on Tod
   assert.match(quiet,/data-ap-tab="overview" aria-selected="true" tabindex="0">Today<\/button>/);
   assert.ok(!pane(quiet,'prospects').includes('ready.example'),'the vault closes with its key');
 });
+
+test('CV-4/CV-6: the verification ledger shows re-checks, re-check passes, unused proofs and skipped credits once the engine tallies them',()=>{
+  const L=ledger.slice(-14).map((x,i)=>i<7?x:{...x,rechecks:2,recheck_valid:1,proofs_unused:i%2,catch_all_skipped:3,server_skipped:1});
+  const html=view.sendingPanel(summary({capabilities:{...summary().capabilities,verifier:{...summary().capabilities.verifier,ledger:L,catch_all_domains_known:41}}}),h);
+  for(const head of ['Re-checks','Re-check valid','Proofs unused','Catch-all skipped','Server skipped'])assert.ok(html.includes(`<th>${head}</th>`),head);
+  const foot=html.slice(html.indexOf('<tfoot>'),html.indexOf('</tfoot>'));
+  assert.match(foot,/<td>14<\/td><td>7<\/td><td>4<\/td><td>21<\/td><td>7<\/td><\/tr>$/,'7 days carry them: 14 re-checks, 7 valid, 4 unused proofs, 21 and 7 skipped');
+  const old=html.slice(html.indexOf('<tbody>'),html.indexOf('</tbody>')).split('<tr>').at(-1);
+  assert.match(old,/<td>—<\/td><td>—<\/td><td>—<\/td><td>—<\/td><td>—<\/td><\/tr>$/,'a day from before the tally shows —, not 0');
+  assert.match(html,/Re-checks: inboxes checked again after an unknown/);assert.match(html,/41 catch-all domains known/);
+  // An older ledger: the nine columns of before, and no note about the new ones.
+  const before=view.sendingPanel(summary(),h);
+  for(const head of ['Re-checks','Proofs unused','Catch-all skipped'])assert.ok(!before.includes(`<th>${head}</th>`),head);
+  assert.doesNotMatch(before,/Re-checks:|catch-all domains known/);
+});
+
