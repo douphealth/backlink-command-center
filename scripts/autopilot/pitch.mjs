@@ -204,22 +204,24 @@ export function exchangePitch(p,asset,{senderName,site,exchange}={}){
 }
 const DEAD={not_found:'returns a "page not found" error',gone:'returns a "page removed" error',domain_gone:'points to a domain that no longer exists'};
 const deadLink=b=>b.anchor&&b.anchor.length>=3?`the link to "${short(b.anchor,60)}" (${b.host})`:`the link to ${b.host}`;
+/** Where on their page: 'In the "<section>" section of "<title>"' when the heading the dead link sits under is known (AIP-8). */
+const deadSpot=(p,b)=>{const sec=usableSection(b.section);return sec?`In the "${short(sec,70)}" section of "${short(p.title,90)}"`:`In "${short(p.title,90)}"`};
 /** A real dead link on their page (re-checked before sending) and our page as a replacement. */
 export function brokenLinkPitch(p,asset,{senderName,site,exchange}={}){
   const b=p.broken_link,name=greetName(p.author),title=short(asset.title,80),v=valueOf(asset,site),ex=usableOffer(exchange,site,asset,p);
   return {subject:`Broken link on "${short(p.title,48)}"`,
     body:[`Hi ${name||'there'},`,'',
-      `In "${short(p.title,90)}", ${deadLink(b)} ${DEAD[b.reason]||'no longer works'}.`,'',
+      `${deadSpot(p,b)}, ${deadLink(b)} ${DEAD[b.reason]||'no longer works'}.`,'',
       `If you'd like a replacement, our ${title} might work: ${asset.url}`,'',v.text,'',
       `Would you consider pointing ${b.anchor&&b.anchor.length>=3?`"${short(b.anchor,60)}"`:'that link'} to the page above instead?${ex?' '+exchangeLine(p,ex):''}`,'',
       OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:broken_link_replacement',ex),facts_used:v.facts};
 }
 /** The editor already mentions us without a link: thank them, ask for the link. */
 export function mentionPitch(p,asset,{senderName,site}){
-  const name=greetName(p.author),brand=short(asset.title||site.domain,60)||site.domain;
+  const name=greetName(p.author),brand=short(asset.title||site.domain,60)||site.domain,sec=usableSection(p.mention?.section);
   return {subject:`Thanks for mentioning ${short(brand,40)}`,
     body:[`Hi ${name||'there'},`,'',
-      `Thanks for mentioning ${brand} in "${short(p.title,90)}".`,'',
+      `Thanks for mentioning ${brand} in ${sec?`your "${short(sec,70)}" section of `:''}"${short(p.title,90)}".`,'',
       `Would you consider turning the mention into a link, so readers can find it in one click? Here's the address: ${asset.url}`,'',
       OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',variant:'template:unlinked_mention',facts_used:[]};
 }
@@ -464,7 +466,7 @@ const LINKISH=/^(?:[a-z]+:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/?#]\S*)?$/i;
 /** Verified text a draft may quote: their page's own words, the dead link's problem, our page's title and description, the offer's titles, the facts given. */
 export function claimSources(p,asset,facts){
   return [p?.title,p?.fit_section,p?.fit_excerpt,p?.excerpt,p?.list_page?.title,p?.list_page?.other_section,p?.competitor_link?.anchor,p?.competitor_link?.context,
-    p?.broken_link?.anchor,...Object.values(DEAD),p?.mention?.sentence,asset?.title,asset?.description,p?.exchange?.partner_title,p?.exchange?.their_title,...leaves(facts)]
+    p?.broken_link?.anchor,p?.broken_link?.section,...Object.values(DEAD),p?.mention?.sentence,p?.mention?.section,asset?.title,asset?.description,p?.exchange?.partner_title,p?.exchange?.their_title,...leaves(facts)]
     .filter(s=>typeof s==='string'&&s.trim()).map(core).filter(Boolean);
 }
 const NUM_WORDS={two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,
@@ -518,7 +520,7 @@ export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situat
   const first=core(greetName(p?.author)),name=greetingName(out.body);
   if(name&&![...(first?[first,core(p.author),core(String(p.author).split(/\s+/).filter(w=>!HONORIFIC.test(w)).join(' '))]:[]),'there'].includes(name))return 'greeting_not_author';
   const text=canonText(`${followup?'':out.subject||''}\n${out.body}`.replace(/https?:\/\/\S+/g,' ').replace(EMAIL_ADDR,' ')).split(canonText(OPT_OUT)).join(' ');
-  const sections=[p?.fit_section,p?.list_page?.other_section].map(usableSection).filter(Boolean).map(core);
+  const sections=[p?.fit_section,p?.list_page?.other_section,p?.broken_link?.section,p?.mention?.section].map(usableSection).filter(Boolean).map(core);
   for(const m of text.matchAll(SECTION_NAMED)){
     const [,under,det,q,bare,kind,tail]=m,raw=q??bare;
     // "your X section/heading", "the X section of your page", "under the X heading"; "part" only around a quoted name ("the best part of your article" is praise).
@@ -629,7 +631,9 @@ function pitchFacts(p,asset,site,{senderName,exchange=null}){
       ...(situation==='list_inclusion'?{}:{free_tool:isTool(asset)})},
     ...(situation==='list_inclusion'?{list:{name:listName(p),section:listSection(p)}}:{}),
     ...(situation==='alternative_to_linked_resource'?{competitor_link:{site:p.competitor_link.host,anchor:p.competitor_link.anchor||null,surrounding_text:p.competitor_link.context||null,same_subject:p.competitor_link.match==='specific'}}:{}),
-    ...(situation==='broken_link_replacement'?{broken_link:{anchor:p.broken_link.anchor||null,site:p.broken_link.host,problem:DEAD[p.broken_link.reason]||'no longer works'}}:{}),
+    ...(situation==='broken_link_replacement'?{broken_link:{anchor:p.broken_link.anchor||null,site:p.broken_link.host,problem:DEAD[p.broken_link.reason]||'no longer works',section:usableSection(p.broken_link.section)}}:{}),
+    // The mention's own sentence and section, copied from their page (AIP-8): what a thank-you may quote, never a claim of ours.
+    ...(situation==='unlinked_mention'&&p.mention?.sentence?{mention:{sentence:String(p.mention.sentence).slice(0,240),section:usableSection(p.mention.section)}}:{}),
     ...(cited&&situation!=='unlinked_mention'?{cited_by_us:{our_page:cited}}:{}),
     ...(exchange&&situation!=='unlinked_mention'?exchangeFacts(p,exchange):{}),
     sender:{name:senderName,website:site.domain},topic:site.topic,situation};

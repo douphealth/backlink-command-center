@@ -7,7 +7,7 @@
  */
 import {fetchPage,pool,tokens,keyPhrase,links,tagText,jsonLd,mainText,stripTags,findEmails,rankEmail,hostOf,sameSite,rootDomain,normUrl,hashId,ageDays,metaContent,NOW,DAY,wasContacted} from './util.mjs';
 import {blocks,replaceBlocks} from './html-blocks.mjs';
-import {findBrokenLink,assetTerms,outboundCandidates,contentHtml} from './broken.mjs';
+import {findBrokenLink,assetTerms,outboundCandidates,contentHtml,sectionAt} from './broken.mjs';
 import {extractEditorialCandidates,pageKind,isSuppressed,PARSER_VERSION,GENERIC_INBOX} from './recipient-policy.mjs';
 import {bestPitchAsset} from './assets.mjs';
 import {resolveWrapped} from './serp-unwrap.mjs';
@@ -126,19 +126,75 @@ export function pickQueries(assets,sites,state,{perAsset=2,reuseDays=45}={}){
 
 /* ---------- Unlinked brand mentions: pages that already talk about us but don't link ---------- */
 export const brandOf=site=>site.brand||site.domain.split('.')[0];
+const labelOf=site=>String(site?.domain||'').split('.')[0].toLowerCase();
+const flat=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+/**
+ * The brand as people write it ("Plantastic Haven", "Fix or Refund?"), v8 ACQ-UM-1: site.brand when set, and every segment of our own
+ * homepage's title or H1 (split on dashes, pipes and colons) whose letters equal the domain label. Read from the crawl record only.
+ */
+export function brandNames(site,home){
+  const out=[];const add=x=>{x=String(x||'').replace(/\s+/g,' ').trim();if(x&&!out.includes(x))out.push(x)};
+  if(site?.brand)add(site.brand);
+  for(const t of [home?.title,home?.h1])for(const seg of String(t||'').split(/\s+[—|–·:-]\s+|\s*\|\s*|:\s+/))if(flat(seg)&&flat(seg)===labelOf(site))add(seg);
+  return out;
+}
+const isHome=(url,domain)=>{try{const u=new URL(url);return u.pathname==='/'&&sameSite(u.hostname,domain)}catch{return false}};
+/** Brand names from this cycle's crawl (our homepage's record; no fetch), cached per site in state.brand_names (sealed vault). */
+export function cacheBrandNames(state,sites,crawl){
+  for(const s of sites){
+    const home=(crawl||[]).find(c=>c.site===s.domain)?.pages?.find(pg=>pg?.status===200&&isHome(pg.final_url||pg.url,s.domain));if(!home)continue;
+    const names=brandNames({domain:s.domain},home);state.brand_names??={};
+    if(names.length)state.brand_names[s.domain]=names.slice(0,3);else delete state.brand_names[s.domain];
+  }
+}
+const namesFor=(site,state)=>[...new Set([...(site?.brand?[site.brand]:[]),...[].concat(state?.brand_names?.[site?.domain]||[]).filter(x=>typeof x==='string')])];
 /** The search market a site's readers are in (DataForSEO location/language). Defaults to the US. */
 export const marketOf=site=>({location:Number(site?.market?.location)||2840,language:site?.market?.language||'en'});
-/** One mention search per site every 14 days. */
+/**
+ * One mention search per site every 14 days: the brand as people write it when known ('"Plantastic Haven" OR "plantastichaven.com"'),
+ * else the domain label. Keyed by the exact query, and never sooner than 14 days after the site's last mention search, so a better
+ * query replaces the old one at its next turn without an extra search.
+ */
 export function mentionJobs(sites,state,{everyDays=14}={}){
   state.mentions_at??={};state.queries??={};
-  // Keyed by the exact query, so an improved query runs right away instead of waiting out the old one.
-  return sites.filter(s=>brandOf(s).length>=5)
-    .map(s=>({site:s,query:`"${brandOf(s)}" OR "${s.domain}" -site:${s.domain}`}))
-    .filter(j=>ageDays(state.queries[`${j.site.domain}|${j.query}`])>everyDays);
+  return sites.filter(s=>brandOf(s).length>=5).map(s=>{const brand=namesFor(s,state)[0]||labelOf(s);return {site:s,brand,query:`"${brand.replace(/"/g,'')}" OR "${s.domain}" -site:${s.domain}`}})
+    .filter(j=>ageDays(state.queries[`${j.site.domain}|${j.query}`])>everyDays&&ageDays(state.mentions_at[j.site.domain])>everyDays);
 }
-export function mentionsUs(html,site){
-  const text=mainText(html).toLowerCase(),b=brandOf(site).toLowerCase();
-  return text.includes(site.domain)||text.includes(b)||text.includes(b.replace(/([a-z])(?=(up|to|for|fit|grow|gone|guide|hub|lab|app)\b)/g,'$1 '));
+const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+/**
+ * Where `text` names us, or -1: our domain, the joined label ("GearUpToFit", any case), or a brand name with flexible separators and
+ * word boundaries. A brand name is read as people write a name, in its own casing or title case ("Check The Tag", never "check the
+ * tag on your shirt"), and only on a page about our topic (`onTopic`): every brand here is built from common words.
+ */
+function brandAt(text,site,names,onTopic){
+  const t=String(text||''),low=t.toLowerCase(),d=String(site?.domain||'').toLowerCase();
+  const hits=[];if(d){const i=low.indexOf(d);if(i>=0)hits.push(i)}
+  const label=labelOf(site);if(label.length>=5){const m=low.match(new RegExp(`(?<![a-z0-9])${escRe(label)}(?![a-z0-9])`));if(m)hits.push(m.index)}
+  if(onTopic)for(const n of names){const tok=String(n).match(/[\p{L}0-9]+/gu)||[];if(tok.length<2)continue;
+    const re=new RegExp(`(?<![\\p{L}0-9])${tok.map(w=>`(${escRe(w)})`).join('[\\s\\-_.]*')}(?![\\p{L}0-9])`,'giu');
+    for(const m of t.matchAll(re)){const g=m.slice(1);if(g.every((x,i)=>x===tok[i])||g.every(x=>/^[\p{Lu}0-9]/u.test(x))){hits.push(m.index);break}}}
+  return hits.length?Math.min(...hits):-1;
+}
+/** Share of the site's topic words on the page (0-1): a brand made of common words counts only on a page about our topic. */
+const topicShare=(text,site)=>{const want=[...new Set(tokens(site?.topic||''))];if(!want.length)return 0;const have=new Set(tokens(text));return want.filter(w=>have.has(w)).length/want.length};
+/** Does the page really name us (search engines are fuzzy)? `names`: brandNames for the site (crawl cache and site.brand). */
+export function mentionsUs(html,site,{names=namesFor(site,null)}={}){
+  const text=mainText(html);
+  return brandAt(text,site,names,topicShare(text,site)>=.34)>=0;
+}
+/**
+ * The mention itself (AIP-8), for the thank-you and as verified text for the AI: the first article sentence of at most 240
+ * characters that names us (copied word for word from the Readability text) and the heading it sits under. Sealed vault only.
+ */
+export function mentionSpot(html,site,{names=[],articleText=''}={}){
+  const content=contentHtml(html),onTopic=topicShare(mainText(html),site)>=.34,art=String(articleText||'');
+  for(const b of blocks(content,{names:['p','li','blockquote','td','dd','figcaption'],ws:false})){
+    const text=stripTags(b.inner);if(brandAt(text,site,names,onTopic)<0)continue;
+    for(const sen of text.split(/(?<=[.!?])\s+/)){const x=sen.trim();
+      if(x.length>=20&&x.length<=240&&brandAt(x,site,names,onTopic)>=0&&art.includes(x))return {sentence:x,section:sectionAt(content,b.start)}}
+    return {sentence:null,section:sectionAt(content,b.start)};
+  }
+  return null;
 }
 
 /**
@@ -555,12 +611,14 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   // A competitor's subdomain (blog.rival.com) is the competitor, like every other admission rule (own site, owner skip).
   const isCompetitor=domain=>{const d=rootDomain(domain);if(competitors.has(d))return true;for(const c of competitors)if(sameSite(d,c))return true;return false};
   const bySite=new Map(sites.map(s=>[s.domain,s]));
+  // Our brand as people write it, from our own homepage's record in this cycle's crawl (no fetch): searched and matched (ACQ-UM-1).
+  if(crawl)cacheBrandNames(state,sites,crawl);
   // Brand-mention searches go first: editors who already mention us convert best. Paid lookups (mentions, link gap) skip the
   // sites the owner paused from the dashboard: a paused site sends nothing, so its prospects would only wait (HN and the
   // deep-dive skip them too).
   const live=sites.filter(s=>!Object.hasOwn(state.paused_sites||{},s.domain));
   const mentions=mentionJobs(live,state).map(m=>({query:m.query,footprint:'mention',kind:'mention',
-    asset:{site:m.site.domain,url:`https://${m.site.domain}/`,title:brandOf(m.site),type:'brand'}}));
+    asset:{site:m.site.domain,url:`https://${m.site.domain}/`,title:m.brand,type:'brand'}}));
   const jobs=[...mentions,...pickQueries(assets,sites,state,{perAsset})];
   // A query Webclaw refused twice is never sent to it again: DataForSEO or Brave run it when they can (notPrimary).
   for(const j of jobs)if((state.search_refused?.[`${j.asset.site}|${j.query}`]||0)>=2)j.notPrimary=true;
@@ -832,7 +890,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       resource_page:q.resource_page,fit_section:q.fit_section,fit_excerpt:q.fit_excerpt,...(q.list_page?{list_page:q.list_page}:{}),author:q.author,excerpt:q.excerpt,last_year_mentioned:q.last_year_mentioned};
     if(q.linksToUs)return {...rec,status:'already_linked',reason:'Already links to us',existing_link:{url:q.linksToUs.url,anchor:q.linksToUs.anchor,rel:q.linksToUs.rel}};
     // A mention is relevant by definition; it only has to really name us (search engines are fuzzy).
-    if(mention){if(!mentionsUs(res.body,site))return {...rec,status:'rejected',reason:'Brand not actually mentioned'};
+    if(mention){if(!mentionsUs(res.body,site,{names:namesFor(site,state)}))return {...rec,status:'rejected',reason:'Brand not actually mentioned'};
       if(siteInfoPage(rec.page_url,rec.title))return {...rec,status:'rejected',reason:'Automated site-info page, not an editorial mention'};
       rec.score=Math.max(rec.score,70)}
     else if(!q.qualified)return {...rec,status:'rejected',reason:q.reasons.join('; ')||'Low fit score'};
@@ -846,6 +904,8 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       if(art.text.length>=400)rec.excerpt=art.text.slice(0,1800);
       if(!rec.author&&art.byline&&!siteOwnName(art.byline,res.body)){rec.author=art.byline;stats.bylines=(stats.bylines||0)+1}
     }
+    // Where they mention us (AIP-8): the sentence, word for word from the article, and its section. Sealed vault only.
+    if(mention){const spot=mentionSpot(res.body,site,{names:namesFor(site,state),articleText:art?.text||''});if(spot?.sentence||spot?.section)rec.mention=spot}
     const contact=await findContact(rec.page_url,res.body,{fetchImpl,author:rec.author});
     // Vendors that mention us may still link; for cold pitches they're competitors.
     if(contact.site_kind==='local_business'||(contact.site_kind==='software_vendor'&&!mention))return {...rec,qv:QUALIFY_VERSION,status:'rejected',reason:contact.site_kind==='software_vendor'?'Software vendor (competing product)':'Local service business'};
