@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DataForSEO,trackExternalSpend,MIN_BALANCE} from '../../scripts/autopilot/dataforseo.mjs';
 import {unparkAfterFundsOutage} from '../../scripts/autopilot/run.mjs';
 import {diagnose} from '../../scripts/autopilot/health.mjs';
-import {mxClass,verifyPassRate,RecipientVerifier} from '../../scripts/autopilot/recipient-policy.mjs';
+import {mxClass,verifyPassRate,RecipientVerifier,recheckPassRate,verifyLedger,LEDGER_KEYS} from '../../scripts/autopilot/recipient-policy.mjs';
 import {preverify,coolingDown,creditValue,applyProof} from '../../scripts/autopilot/outreach.mjs';
 
 const json=o=>new Response(JSON.stringify(o),{headers:{'content-type':'application/json'}});
@@ -95,4 +95,34 @@ test('the queue skips inboxes with a cached inconclusive answer instead of spend
   // A hold records the retry time it was given.
   const p=mk('x');applyProof(state,p,{ok:false,reason:'no_verified_mailbox',detail:'mailbox_recently_inconclusive',retry_after:new Date(Date.now()+864e5).toISOString()});
   assert.ok(coolingDown(p));
+});
+
+// v8 CV-4: a re-check after an inconclusive answer is ranked by the measured re-check pass rate (when it is lower than its
+// mail host's), and every re-check is counted on its own: state.recheck_stats and the ledger's rechecks / recheck_valid.
+test('CV-4: a re-check ranks by min(host rate, re-check rate): a fresh google inbox beats a re-check with a higher link likelihood',()=>{
+  const state={verify_stats:{google:{n:77,valid:43}},recheck_stats:{n:10,valid:1}};
+  assert.ok(Math.abs(recheckPassRate(state)-2/13)<1e-9);assert.ok(Math.abs(recheckPassRate({})-1/3)<1e-9,'untried: the 1/3 prior');
+  const fresh={mx_class:'google'};
+  for(const detail of ['mailbox_unknown','mailbox_unknown_server','mailbox_recently_inconclusive']){
+    const re={mx_class:'google',contact_quality:{status:'held',detail}};
+    assert.ok(creditValue(state,fresh,0.5)>creditValue(state,re,0.6),detail);
+    assert.ok(Math.abs(creditValue(state,re,0.6)-0.6*2/13)<1e-9,detail);
+  }
+  // other holds keep the class rate; a re-check rate above the class rate never raises it
+  assert.equal(creditValue(state,{mx_class:'google',contact_quality:{status:'held',detail:'mx_dns_timeout'}},0.6),creditValue(state,fresh,0.6));
+  const good={verify_stats:{other:{n:45,valid:9}},recheck_stats:{n:50,valid:40}};
+  assert.equal(creditValue(good,{mx_class:'other',contact_quality:{detail:'mailbox_unknown'}},0.6),creditValue(good,{mx_class:'other'},0.6));
+});
+test('CV-4: an unknown answer re-checked later is counted as a re-check (and its pass) in recheck_stats and the ledger, counts only',async()=>{
+  let now=Date.parse('2026-11-26T00:00:00Z'),answer='unknown';const state={};
+  const v=new RecipientVerifier({state,fetchPage:async()=>({status:404}),env,now:()=>now,fetchImpl:async()=>hunter(answer)});
+  await v.mailbox('ed@pub.com',{mxClass:'google'});assert.equal(state.recheck_stats,undefined,'a first check is not a re-check');
+  now+=3*864e5+1;answer='valid';const r=await v.mailbox('ed@pub.com',{mxClass:'google'});assert.equal(r.status,'valid');
+  assert.deepEqual(state.recheck_stats,{n:1,valid:1});assert.deepEqual(state.verify_stats.google,{n:2,valid:1},'the class stats are unchanged by it');
+  const l=verifyLedger(state,{now});const days=l.ledger;
+  assert.equal(days.reduce((n,x)=>n+x.rechecks,0),1);assert.equal(days.reduce((n,x)=>n+x.recheck_valid,0),1);
+  assert.ok(LEDGER_KEYS.includes('rechecks')&&LEDGER_KEYS.includes('recheck_valid'));
+  assert.doesNotMatch(JSON.stringify(l),/@|pub\.com/);
+  // old ledger entries (no such keys) still load, as zeros
+  const old={verify_ledger:[{date:'2026-11-26',checks:2,credits:2,valid:1}]};assert.equal(verifyLedger(old,{now:Date.parse('2026-11-26T12:00:00Z')}).ledger[0].rechecks,0);
 });

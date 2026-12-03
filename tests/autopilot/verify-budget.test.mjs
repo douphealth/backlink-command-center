@@ -133,7 +133,7 @@ test('ledger: every check, credit and outcome is counted per day, with emails se
   for(const x of ['a','b','c','d','x'])await f.v.mailbox(e(x));
   await f.v.mailbox(e('a')); // cached proof: no request, not counted
   await f.v.verify(prospect({email_source:'https://pub.example/impressum'})); // held for free: not counted
-  assert.deepEqual(f.state.verify_ledger,[{date:today,checks:6,credits:5,valid:2,invalid:1,catch_all:1,unknown:1,unknown_server:0,no_answer:0,hunter_checks:1,screen_only:0,emails_sent:0}]);
+  assert.deepEqual(f.state.verify_ledger,[{date:today,checks:6,credits:5,valid:2,invalid:1,catch_all:1,unknown:1,unknown_server:0,no_answer:0,hunter_checks:1,screen_only:0,emails_sent:0,rechecks:0,recheck_valid:0}]);
   const day=n=>new Date(now-n*864e5).toISOString();
   const state={...f.state,prospects:{
     s:{history:[{type:'initial',at:day(0),mode:'send',to:'editor@pub.example'},{type:'followup',at:day(0),mode:'send'},{type:'initial',at:day(0),mode:'draft'},{type:'reply',at:day(0)}]},

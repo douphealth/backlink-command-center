@@ -204,8 +204,9 @@ const CATCH_ALL_OUT=/^(?:catch_all_domain|mailbox_accept_all)$/,FINAL_OUT=/^(?:c
  * Daily verification ledger: counts only (never addresses), so it is safe to publish. unknown_server: the "unknown" verdicts
  * the mail server caused (timeouts, unavailable, greylisting), counted within unknown. no_answer: checks that bought no
  * verdict at all (the job was still pending, or the provider failed after the submission), never counted as unknown.
+ * rechecks / recheck_valid: verdicts bought for an address whose last answer was "unknown", and how many of them passed (v8 CV-4).
  */
-export const LEDGER_KEYS=['checks','credits','valid','invalid','catch_all','unknown','unknown_server','no_answer','hunter_checks','screen_only','emails_sent'];
+export const LEDGER_KEYS=['checks','credits','valid','invalid','catch_all','unknown','unknown_server','no_answer','hunter_checks','screen_only','emails_sent','rechecks','recheck_valid'];
 const ledgerEntry=date=>({date,...Object.fromEntries(LEDGER_KEYS.map(k=>[k,0]))});
 /**
  * Refresh state.verify_ledger (30 days kept; emails_sent recomputed from send history, so it is always the truth) and return
@@ -274,6 +275,8 @@ export function verifyPassRate(state,cls){
   const all=Object.values(state?.verify_stats||{}).reduce((a,x)=>({n:a.n+x.n,valid:a.valid+x.valid}),{n:0,valid:0});
   return (all.valid+1)/(all.n+3);
 }
+/** Learned pass rate of re-checks after an "unknown" answer (state.recheck_stats, kept apart from the class stats); 1/3 untried. */
+export const recheckPassRate=state=>{const s=state?.recheck_stats;return ((Number(s?.valid)||0)+1)/((Number(s?.n)||0)+3)};
 // Resolver errors (v8 CV-5): our resolver timed out or was refused (our side, re-checked next cycle), or the domain has no MX
 // record or does not exist (the same as an empty answer). Anything else stays dns_unverified. Every failure still means no MX: no credit, no send.
 const DNS_OUR_SIDE=new Set(['ETIMEOUT','ECONNREFUSED','EREFUSED','ECANCELLED','ECONNRESET','EBADRESP']),DNS_NO_RECORD=new Set(['ENODATA','ENOTFOUND']);
@@ -363,6 +366,10 @@ export class RecipientVerifier{
       if(r.verdict){if(!v||r.verdict.status!=='unknown'||r.verdict.catch_all)v=r.verdict}else hReason=r.reason;
     }
     if(this.requests>before)this.tally({[!v?'no_answer':v.status==='valid'?'valid':v.status==='invalid'?'invalid':v.catch_all?'catch_all':'unknown']:1,...(serverUnknown(v)?{unknown_server:1}:{})});
+    // A verdict for an address whose last answer was "unknown" is a re-check: counted on its own too, so re-checks are ranked by
+    // what they actually yield (outreach.mjs creditValue). Kept out of verify_stats, which already counts it once.
+    if(v&&this.requests>before&&cached?.status==='unknown'){const r=this.state.recheck_stats??={n:0,valid:0};if(r.n>=200){r.n/=2;r.valid/=2}r.n++;if(v.status==='valid')r.valid++;
+      this.tally({rechecks:1,...(v.status==='valid'?{recheck_valid:1}:{})})}
     // Out of credits on Verifalia wins over a Hunter error, so the caller stops for the day instead of trying every inbox.
     if(!v)return {status:'unknown',reason:vReason&&(/credits_used_up|budget_exhausted/.test(vReason)||!hReason)?vReason:hReason||vReason||'verification_unavailable'};
     if(screen)v.screen_only=true;

@@ -6,7 +6,7 @@ import {followupPitch,reSubject} from './pitch.mjs';
 import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent} from './util.mjs';
 import {QUALIFY_VERSION} from './prospect.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
-import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate} from './recipient-policy.mjs';
+import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate,recheckPassRate} from './recipient-policy.mjs';
 import {checkDead,contentHtml} from './broken.mjs';
 import {deepdiveAllow} from './deepdive.mjs';
 import {wordpressSearchUrls} from './serp-unwrap.mjs';
@@ -766,7 +766,12 @@ export async function classifyQueue(state,mailer,list,{max=80}={}){
  * (the screen itself is never a send proof: a fresh check is still bought).
  */
 export const prescreened=(p,now=Date.now())=>p?.prescreen?.result==='valid'&&now-Date.parse(p.prescreen.at)<7*DAY;
-export const creditValue=(state,p,likelihood,now=Date.now())=>likelihood*(prescreened(p,now)?Math.max(0.9,verifyPassRate(state,p.mx_class)):verifyPassRate(state,p.mx_class));
+// An inbox waiting to be re-checked after an inconclusive answer: ranked by the lower of its host's rate and the measured
+// re-check pass rate (v8 CV-4), so re-checks do not take credits from fresh inboxes that verify more often.
+const RECHECK=/^mailbox_(?:unknown|unknown_server|recently_inconclusive)$/;
+export const creditValue=(state,p,likelihood,now=Date.now())=>{
+ const rate=RECHECK.test(p?.contact_quality?.detail||'')?Math.min(verifyPassRate(state,p.mx_class),recheckPassRate(state)):verifyPassRate(state,p.mx_class);
+ return likelihood*(prescreened(p,now)?Math.max(0.9,rate):rate)};
 const utcDay=ms=>new Date(ms).toISOString().slice(0,10);
 /**
  * Verify the best queued inboxes ahead of their send window (no email is sent). Runs every cycle on the day's free
