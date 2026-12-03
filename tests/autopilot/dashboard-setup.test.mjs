@@ -167,3 +167,36 @@ test('CC-7/GA-9: the Search Console help names the API to enable, Users and perm
   assert.match(bing,/Import/);assert.match(bing,/API access/);assert.match(bing,/verif/i);
   assert.match(view.settingsField(f('GSC_SERVICE_ACCOUNT_JSON'),{},h),/Search Console API/);
 });
+
+test('W2-D1 health codes: each new warn/action code has its fix (Settings field, Google or Bing page, or the Backlinks tab)',()=>{
+  const F=view.ALERT_FIX,acts=c=>F[c]({code:c},{s:{},runUrl:''});
+  assert.deepEqual(acts('gsc_rejected').map(a=>a.field),['GSC_SERVICE_ACCOUNT_JSON']);
+  assert.deepEqual(acts('gsc_api_disabled'),[{type:'link',href:'https://console.cloud.google.com/apis/library/searchconsole.googleapis.com',label:'Enable the API'}]);
+  assert.deepEqual(acts('gsc_no_access'),[{type:'link',href:'https://search.google.com/search-console/users',label:'Open Search Console users'}]);
+  const b=acts('bing_site_missing');assert.equal(b[0].href,'https://www.bing.com/webmasters');assert.equal(b[1].field,'BING_WEBMASTER_API_KEY');
+  assert.deepEqual(acts('exchange_offers_proactive').map(a=>a.field),['LINK_EXCHANGE']);
+  assert.deepEqual(acts('backlinks_lost'),[{type:'tab',tab:'prospects',label:'Open Backlinks'}]);
+});
+
+test('W2-D1: capabilities.analytics with a key Google rejected is a rejected login too; a working one is not',()=>{
+  const s=x=>({generated_at:at,setup:live.setup,capabilities:{gsc:true,connections:{},search_console:{key:true,connected:true,properties:3,sites_without_access:[],error:null},analytics:x}});
+  assert.ok(view.rejectedLogins(s({key:true,connected:false,error:'oauth_rejected'})).fields.has('GSC_SERVICE_ACCOUNT_JSON'));
+  assert.equal(view.rejectedLogins(s({key:true,connected:true,sites_tracking:2,error:null})).fields.size,0);
+  assert.equal(view.rejectedLogins(s({key:true,connected:false,error:'no_permission'})).fields.size,0,'no access is not a wrong key');
+  // Search Console denied on some calls (denied: n) while connected: the setup line says so.
+  assert.match(view.indexSetupLine({capabilities:{search_console:{key:true,connected:true,properties:3,sites_without_access:[],error:null,denied:4}}},{escapeHTML}),/4 Search Console requests were denied/);
+});
+
+test('W2-D1: sitemaps in Search Console per site (submitted, not submitted, errors), with a not-connected state; nothing for an older summary',()=>{
+  const e=escapeHTML,h={escapeHTML:e,n:x=>Number(x||0).toLocaleString('en-US'),panel:(t,sub,b)=>`<section><h2>${e(t)}</h2><p>${e(sub)}</p>${b}</section>`,
+    table:(hd,rows)=>`<table><tr>${hd.map(x=>`<th>${e(x)}</th>`).join('')}</tr>${rows.join('')}</table>`,empty:(t,d)=>`<div class="empty"><strong>${e(t)}</strong>${e(d)}</div>`};
+  assert.equal(view.sitemapsPanel({},h),'','an older summary: no panel');
+  assert.match(view.sitemapsPanel({gsc_sitemaps:null},h),/Not connected/);
+  const html=view.sitemapsPanel({gsc_sitemaps:[
+    {site:'a.com',submitted:2,checked:3,not_submitted:['https://a.com/post-sitemap.xml'],errors:1,warnings:2,pending:0,oldest_download_days:9},
+    {site:'b.com',skipped:'no_property'},{site:'c.com',error:'quota'},{site:'<img src=x>.com',submitted:1,checked:1,not_submitted:[],errors:0,warnings:0}]},h);
+  const row=d=>html.slice(html.indexOf(d),html.indexOf('</tr>',html.indexOf(d)));
+  assert.match(row('a.com'),/1 not submitted[\s\S]*post-sitemap\.xml/);assert.match(row('a.com'),/1 error/);assert.match(row('a.com'),/read 9 days ago/);
+  assert.match(row('b.com'),/no Search Console property/i);assert.match(row('c.com'),/quota/);
+  assert.doesNotMatch(html,/<img/);
+});

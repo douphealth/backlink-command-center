@@ -148,3 +148,16 @@ test('ACQ-EX-1: the 3-way exchange note says when offers are made, from the live
   for(const s of [{link_exchange:'abc',exchange_scope:'pitches'},{link_exchange:'abc_pitches'}])assert.match(note(s),/First pitches and contact-form messages offer a return link/);
   assert.match(note({link_exchange:'off'}),/New offers are off/);
 });
+
+test('W2-D1: the live LINK_EXCHANGE value comes from sender.exchange_proactive (the engine\'s published flag)',()=>{
+  const f=F.LINK_EXCHANGE,v=sender=>view.settingValue(f,{},{sender});
+  assert.equal(v({link_exchange:'abc',exchange_proactive:true}),'abc_pitches');
+  assert.equal(v({link_exchange:'abc',exchange_proactive:false}),'abc');
+  assert.equal(v({link_exchange:'off',exchange_proactive:true}),'off');
+  const n=x=>Number(x||0).toLocaleString('en-US');
+  assert.match(view.exchangeFunnel({funnel:{exchanges_offered:3},sender:{link_exchange:'abc',exchange_proactive:true}},{escapeHTML,n}),/First pitches and contact-form messages offer/);
+  // ACQ-EX-2: the history's first_pitches_with_offer, over the last 7 days.
+  const hist=[{date:'2026-11-27',first_pitches_with_offer:12},{date:'2026-12-02',first_pitches_with_offer:3},{date:'2026-12-03',first_pitches_with_offer:0}];
+  assert.match(view.exchangeFunnel({funnel:{exchanges_offered:3},history:hist,sender:{link_exchange:'abc'}},{escapeHTML,n}),/First pitches with a return-link offer, last 7 days: 15/);
+  assert.doesNotMatch(view.exchangeFunnel({funnel:{exchanges_offered:3},sender:{link_exchange:'abc'}},{escapeHTML,n}),/last 7 days/);
+});

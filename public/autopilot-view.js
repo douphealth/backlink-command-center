@@ -365,7 +365,7 @@ async function renderSummary(h,s){
     pane('prospects',`<div class="ap-gap ap-anchor" id="ap-private">${privatePanel(h,s,ny,marks,keptAt)}</div>`+(vp?`<div class="ap-gap ap-anchor" id="ap-exchanges">${headed(exchangesPanel(vp,h),'ap-exchanges-title')}</div><div class="ap-gap ap-anchor" id="ap-forms">${headed(formsPanel(vp,h,pasted,marks,{token,held,keptAt}),'ap-forms-title')}</div>`:'')+winsPanel)+
     pane('sites',sitesPanel(sites,h,{vaultOpen:!!vp,token,s,keptAt}))+
     pane('pages',bestPanel+internalPanel+revenuePanel)+
-    pane('index',indexSetupLine(s,h)+ixPanel+spPanel+`<div class="ap-gap" id="ap-analytics">${analyticsPanel(s,h,{revenue:ui.vault?.ga4||null})}</div>`+giPanel+bgLine)+
+    pane('index',indexSetupLine(s,h)+ixPanel+spPanel+`<div class="ap-gap" id="ap-analytics">${analyticsPanel(s,h,{revenue:ui.vault?.ga4||null})}</div>${(x=>x?`<div class="ap-gap" id="ap-sitemaps">${x}</div>`:'')(sitemapsPanel(s,h))}`+giPanel+bgLine)+
     pane('learning',`<div class="ap-gap">${workingPanel(s,h)}</div>`+learningPanel(h,s));
 }
 
@@ -1047,6 +1047,15 @@ function backlinkRow(w,h){
     :w.noindex===false?'<span class="tag green">Indexable</span>':'<span class="muted">not checked yet</span>';
   return `<tr class="bl-${e(w.state)}"><td>${page}</td><td>${to}</td><td>${attrs}</td><td>${d(w.first_seen)||'—'}</td><td>${d(w.last_seen)||'—'}${w.note?`<small>${e(w.note)}</small>`:''}</td><td>${status}</td><td>${index}</td></tr>`;
 }
+/** BL-7 (W2-D1 backlinkCounts): what the ledger says about the live links, counts only; '' for an older summary. */
+function ledgerLine(b,{escapeHTML:e,n}){
+  if(!b||b.live==null)return '';const k=x=>toInt(b[x]),has=x=>b[x]!=null;
+  const first=`${n(k('live'))} live${has('live_follow')?`: ${n(k('live_follow'))} followed, ${n(k('live_nofollow'))} nofollow / sponsored / ugc`:''}${has('referring_domains_live')?`, from ${n(k('referring_domains_live'))} referring domain${k('referring_domains_live')===1?'':'s'}`:''}`;
+  const rest=[k('recovered_30d')&&`${n(k('recovered_30d'))} recovered in 30 days`,k('degraded')&&`${n(k('degraded'))} changed for the worse (rel, noindex, canonical, placement or target)`,
+    k('unverifiable')&&`${n(k('unverifiable'))} unverifiable (the page did not load)`,has('verified_14d')&&`${n(k('verified_14d'))} verified in the last 14 days`,
+    k('broken_targets')&&`${n(k('broken_targets'))} point at a page of yours that is broken`].filter(Boolean);
+  return `<p class="ap-note">${e(first+(rest.length?'; '+rest.join('; '):'')+'.')}</p>`;
+}
 /** GA-4 counts (summary.link_impact, counts only): how many links were measured, and the note that this is no proof. */
 function impactCounts(c,{escapeHTML:e,n}){
   if(!c||typeof c!=='object'||!(toInt(c.links)>0))return '';
@@ -1089,7 +1098,7 @@ export function backlinksPanel(s,h,{prospects=null,ledger=null,filter='all'}={})
   const extra=[has('live')&&tile('live',live,'Live now','good'),has('missing')&&tile('missing',toInt(b.missing),'Missing (re-checking)',toInt(b.missing)?'warn':''),
     has('lost_30d')&&tile('lost30',lost30,'Lost (30 days)',lost30?'bad':''),has('lost')&&tile('lost',toInt(b.lost),'Lost',toInt(b.lost)?'bad':'')].filter(Boolean);
   const tiles=`<div class="ap-split bl-counts${extra.length?' bl-counts-wide':''}">${tile('won',won,'Won after outreach','good')}${tile('already',already,'Already linking to you')}${extra.join('')}</div>`
-    +(has('monitored')?`<p class="ap-note">${n(toInt(b.monitored))} link${toInt(b.monitored)===1?'':'s'} re-checked in the last 35 days.</p>`:'')+impactCounts(s?.link_impact,h);
+    +(has('monitored')?`<p class="ap-note">${n(toInt(b.monitored))} link${toInt(b.monitored)===1?'':'s'} re-checked in the last 35 days.</p>`:'')+ledgerLine(b,h)+impactCounts(s?.link_impact,h);
   const ext=by.some(r=>r[3]!=null||r[4]!=null);
   const sites=by.length?stacked(h,['Your site','Won','Already linking',...(ext?['Live','Lost']:[])],by.map(([d,w,a,l,o])=>`<tr><td><strong>${e(d)}</strong></td><td>${n(w)}</td><td>${n(a)}</td>${ext?`<td>${l==null?'—':n(l)}</td><td>${o==null?'—':n(o)}</td>`:''}</tr>`)):'';
   return panel('Backlinks',`${sub} The public summary carries counts only.`,`<div class="panel-pad">${tiles}<p class="ap-note">Which publisher, page and anchor is in the vault. <button type="button" class="linklike" data-ap="unlock">Unlock to see each link</button></p></div>${sites}`);
@@ -1127,6 +1136,23 @@ export function analyticsPanel(s,h,{revenue=null}={}){
   const sub=`Observed in GA4${to?`, 28 days to ${e(to)}`:''}: ${n(sum('sessions_28d'))} sessions ${trendOf(s?.history,'ga4_sessions_28d',h)}(${n(sum('organic_sessions_28d'))} organic) and ${n(sum('key_events_28d'))} key events; ${n(tracked.length)} of ${n(list.length)} sites tracked, as GA4 measured them.`;
   const note=rev?'Revenue comes from the vault, decrypted in this browser; it is never published.':tracked.length?'Revenue stays in the vault: unlock to see it.':'';
   return panel(title,'Per site of yours, from GA4 through the service account.',`<div class="panel-pad"><p class="ap-note">${sub}</p></div>`+stacked(h,heads,rows)+(note?`<p class="ap-note ap-pad">${e(note)}</p>`:''));
+}
+
+// ---- Sitemaps in Search Console (W2-D1 gsc_sitemaps, CC-9): what Google has of each site's sitemaps, counts and own URLs only ----
+const SM_WHY={no_property:'no Search Console property for this site',no_permission:'no access to the property',quota:'Google\'s quota was used up; retried next cycle',unreachable:'Google could not be reached; retried next cycle'};
+export function sitemapsPanel(s,{escapeHTML:e,n,panel,table,empty}){
+  if(!s||!('gsc_sitemaps' in s))return '';
+  const rows=(Array.isArray(s.gsc_sitemaps)?s.gsc_sitemaps:[]).filter(x=>x&&typeof x==='object'&&DOMAIN.test(String(x.site||'')));
+  const title='Sitemaps in Search Console',sub='Which of each site\'s sitemaps Google has, read from Search Console every day (observed)';
+  if(!Array.isArray(s.gsc_sitemaps))return panel(title,sub,empty('Not connected','Unlocks the daily sitemap check: save the Search Console service-account JSON in ⚙ Settings and add its client_email to each property.'));
+  if(!rows.length)return panel(title,sub,empty('No sitemap data yet','The first check runs in the next cycle.'));
+  const body=rows.map(x=>{
+    if(x.skipped||x.error)return `<tr><td><strong>${e(x.site)}</strong></td><td colspan="3"><small>${e(own(SM_WHY,x.skipped||x.error)||String(x.skipped||x.error).replaceAll('_',' '))}</small></td></tr>`;
+    const miss=(Array.isArray(x.not_submitted)?x.not_submitted:[]).map(u=>String(u)).filter(u=>httpUrl(u)).slice(0,5);
+    return `<tr><td><strong>${e(x.site)}</strong>${Number.isFinite(x.oldest_download_days)?`<small>read ${n(toInt(x.oldest_download_days))} day${toInt(x.oldest_download_days)===1?'':'s'} ago at the oldest</small>`:''}</td><td>${n(toInt(x.submitted))}</td>`
+      +`<td>${toInt(x.not_submitted?.length)?`<strong>${n(toInt(x.not_submitted.length))} not submitted</strong>${miss.map(u=>`<small>${e(u)}</small>`).join('')}`:'All submitted'}</td>`
+      +`<td>${[toInt(x.errors)&&plural(toInt(x.errors),'error'),toInt(x.warnings)&&plural(toInt(x.warnings),'warning'),toInt(x.pending)&&`${n(toInt(x.pending))} pending`].filter(Boolean).map(t=>e(String(t))).join(' · ')||'None'}</td></tr>`});
+  return panel(title,sub,`<div class="table-wrap">${table(['Site','Submitted','Found on the site','Errors and warnings'],body)}</div>`);
 }
 
 // ---- Sites: our sites, one row each, with Pause / Resume ----
@@ -1184,9 +1210,10 @@ export function rejectedLogins(s,updated={}){
     search_console:['Search Console',['GSC_SERVICE_ACCOUNT_JSON']],bing:['Bing Webmaster Tools',['BING_WEBMASTER_API_KEY']]};
   // Search Console and Bing (v8 CC-5): the engine's connection row, else its status objects. Only a key Google or Bing refused
   // counts; a disabled API, a quota or a network error is not a wrong key (indexSetupLine says what to do about those).
-  const gsc=s?.capabilities?.search_console,bing=s?.capabilities?.bing;
+  const gsc=s?.capabilities?.search_console,bing=s?.capabilities?.bing,ga=s?.capabilities?.analytics;
+  const refused=x=>x?.key===true&&!x.connected&&['oauth_rejected','invalid_key'].includes(x.error);
   const why=k=>conn[k]?.status==='rejected'?String(conn[k].error||'login rejected')
-    :k==='search_console'&&gsc?.key===true&&!gsc.connected&&['oauth_rejected','invalid_key'].includes(gsc.error)?`Google rejected the key (${gsc.error})`
+    :k==='search_console'&&(refused(gsc)||refused(ga))?`Google rejected the key (${refused(gsc)?gsc.error:ga.error})`
     :k==='bing'&&bing?.key===true&&bing.status==='rejected'?'the key was refused for every site (a wrong key, or no site verified in Bing Webmaster Tools)':'';
   for(const [k,[label,keys]] of Object.entries(SERVICES)){
     const w=why(k);if(!w||after(keys))continue;
@@ -1288,6 +1315,12 @@ export const ALERT_FIX={
   sender_identity_incomplete:(a,{s})=>[settingsAct(s?.sender?.sender_name===false?'SENDER_NAME':'SENDER_POSTAL_ADDRESS')],
   dataforseo_external:()=>[{type:'link',href:DFS_BILLING,label:'Open DataForSEO'}],
   sending_stalled:(a,{s})=>sendingActs(s),low_throughput:(a,{s})=>sendingActs(s),
+  // v8 W2-D1 codes (health.mjs): Search Console and Bing keys and access, proactive exchange offers, lost backlinks.
+  gsc_rejected:()=>[settingsAct('GSC_SERVICE_ACCOUNT_JSON')],
+  gsc_api_disabled:()=>[{type:'link',href:'https://console.cloud.google.com/apis/library/searchconsole.googleapis.com',label:'Enable the API'}],
+  gsc_no_access:()=>[{type:'link',href:'https://search.google.com/search-console/users',label:'Open Search Console users'}],
+  bing_site_missing:()=>[{type:'link',href:'https://www.bing.com/webmasters',label:'Open Bing Webmaster Tools'},settingsAct('BING_WEBMASTER_API_KEY')],
+  exchange_offers_proactive:()=>[settingsAct('LINK_EXCHANGE')],backlinks_lost:()=>[{type:'tab',tab:'prospects',label:'Open Backlinks'}],
   no_pitchable_page:()=>[{type:'tab',tab:'sites',label:'Open Sites'}],site_failing:()=>[{type:'tab',tab:'index',label:'Open Indexation'}],
   // A locked vault: this device's key is offered only once it is proven to open the published vault; else GitHub's secrets page.
   vault_locked:(a,{keyOpens})=>keyOpens?[{type:'ap',ap:'savekey',label:'Save this device\'s vault key to GitHub'}]:[{type:'link',href:`${REPO}/settings/secrets/actions`,label:'Open the Actions secrets'}],
@@ -1324,6 +1357,10 @@ export function healthPanel(s,h,tasks=ownerTasks(s),ctx={}){
   const counts=count.action||count.warn?`<p class="ap-note">${[count.action&&`<b>${n(count.action)}</b> to do`,count.warn&&`<b>${n(count.warn)}</b> to watch`,count.info&&`${n(count.info)} note${count.info===1?'':'s'}`].filter(Boolean).join(' · ')}</p>`:'';
   return panel('Engine health',sub,`<div class="panel-pad ap-health">${ok}${counts}${rows?`<ul class="ap-atts">${rows}</ul>`:''}${s.tuning?.max_queries?`<p class="ap-note">Self-tuning: up to ${n(s.tuning.max_queries)} searches next cycle.</p>`:''}${vaultLine(s.capabilities,h)}</div>`);
 }
+/** ACQ-EX-2: first pitches that carried a return-link offer over the history's last 7 days ('' before the engine counts them). */
+function offerWeek(s,n){const H=(Array.isArray(s?.history)?s.history:[]).filter(x=>Number.isFinite(x?.first_pitches_with_offer)&&ISO_DAY.test(String(x.date||'')));if(!H.length)return '';
+  const last=H.map(x=>x.date).sort().at(-1),from=new Date(Date.parse(last+'T00:00:00Z')-6*864e5).toISOString().slice(0,10);
+  return `First pitches with a return-link offer, last 7 days: ${n(H.filter(x=>x.date>=from).reduce((a,x)=>a+toInt(x.first_pitches_with_offer),0))}.`}
 /** The funnel card's 3-way exchange counts (public): offered, accepted, owed by the owner (overdue in red) and fulfilled. */
 export function exchangeFunnel(s,{escapeHTML:e,n}){
   const f=s?.funnel||{};if(f.exchanges_offered==null)return '';
@@ -1333,7 +1370,7 @@ export function exchangeFunnel(s,{escapeHTML:e,n}){
   const note=[mode==='off'?'New offers are off (setting: Offer a 3-way link exchange).':s?.exchanges?.paused?'New offers are paused until the overdue return links are added.'
     :mode==='abc_pitches'?'First pitches and contact-form messages offer a return link from a related page on another of your sites, never from the site they link to.'
     :'A return link from a related page on another of your sites, never from the site they link to, is offered only when a publisher asks for something in return, as a Gmail draft for you; first pitches lead with their value alone. Offers already made are still tracked.',
-    sites?`${n(sites)} of your sites ${sites===1?'gives or owes':'give or owe'} return links.`:''].filter(Boolean).join(' ');
+    sites?`${n(sites)} of your sites ${sites===1?'gives or owes':'give or owe'} return links.`:'',offerWeek(s,n)].filter(Boolean).join(' ');
   return `<div class="panel-pad ap-xfunnel"><h3 class="ap-sub">3-way link exchanges</h3><div class="ap-split ap-split-4">${items.map(([l,x,t])=>`<div class="ap-split-item ${t}"><strong>${n(int(x))}</strong><span>${e(l)}</span></div>`).join('')}</div><p class="ap-note">${e(note)}</p></div>`;
 }
 const SHORT_DAY=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}); // built once (DASH-P2)
@@ -1467,8 +1504,8 @@ const verifyLimit=s=>{const v=s?.capabilities?.verifier;if(!v||typeof v!=='objec
 // OUTREACH_MODE: the mode the owner configured (sender.outreach_mode), never the one OUTREACH_HOLD forces off; FORM_QUEUE_BACKLOG:
 // only a value the owner set, never the derived default (twice the daily number), so a save never pins either (R1UX-6).
 const LIVE_SETTING={OUTREACH_MODE:s=>s?.sender?.outreach_mode??(s?.sender?.hold?undefined:s?.capabilities?.outreach_mode),REPLY_MODE:s=>s?.sender?.reply_mode,OUTREACH_DACH:s=>yesNo(s?.sender?.allow_dach,'YES','NO'),
-  // v8 ACQ-EX-1: the engine publishes its mode (link_exchange 'abc'|'off') and, from wave 2, exchange_scope ('pitches' when proactive).
-  LINK_EXCHANGE:s=>{const x=s?.sender?.link_exchange;return x==='off'||x==='abc_pitches'?x:x==='abc'&&s?.sender?.exchange_scope==='pitches'?'abc_pitches':x},EXCHANGE_REPLIES:s=>s?.sender?.exchange_replies,SATURDAY_SENDS:s=>yesNo(s?.sender?.saturday,'YES','NO'),LIST_UNSUBSCRIBE_HEADER:s=>yesNo(s?.sender?.list_unsubscribe,'on','off'),
+  // v8 ACQ-EX-1: the engine publishes its mode (link_exchange 'abc'|'off') and, from wave 2, exchange_proactive (true when offers go in pitches).
+  LINK_EXCHANGE:s=>{const x=s?.sender?.link_exchange;return x==='off'||x==='abc_pitches'?x:x==='abc'&&(s?.sender?.exchange_proactive===true||s?.sender?.exchange_scope==='pitches')?'abc_pitches':x},EXCHANGE_REPLIES:s=>s?.sender?.exchange_replies,SATURDAY_SENDS:s=>yesNo(s?.sender?.saturday,'YES','NO'),LIST_UNSUBSCRIBE_HEADER:s=>yesNo(s?.sender?.list_unsubscribe,'on','off'),
   OUTREACH_DAILY_LIMIT:s=>whole(s?.sender?.outreach_daily_limit),EXCHANGE_PER_SITE_MONTH:s=>whole(s?.sender?.exchange_per_site_month),FORM_QUEUE_DAILY:s=>whole(s?.sender?.form_queue_daily),FORM_QUEUE_BACKLOG:s=>s?.sender?.form_queue_backlog_set===false?undefined:whole(s?.sender?.form_queue_backlog),
   EMAIL_VERIFY_DAILY_LIMIT:verifyLimit,HUNTER_DAILY_LIMIT:s=>whole(s?.capabilities?.verifier?.hunter_daily_limit)};
 const SENDER_SET={SENDER_NAME:x=>!!x.sender_name,SENDER_POSTAL_ADDRESS:x=>!!x.postal_address,SENDER_NAMES:x=>Number(x.per_site_names)>0};
@@ -1644,7 +1681,8 @@ export function indexSetupLine(s,{escapeHTML:e}){
   const lines=setupRows(s).filter(r=>!r.done&&r.field in keyed&&!keyed[r.field]).map(r=>`Not connected: <b>${e(r.label)}</b> (unlocks: ${e(r.unlocks.charAt(0).toLowerCase()+r.unlocks.slice(1))}). ${go(r.field)}`);
   if(gsc?.key===true){const no=ownDomains(gsc.sites_without_access);
     if(!gsc.connected)lines.push(`Search Console: ${e(own(GSC_WHY,gsc.error)||(gsc.error?`not working (${String(gsc.error).replaceAll('_',' ')}).`:'key saved; the first check runs next cycle.'))} ${go('GSC_SERVICE_ACCOUNT_JSON')}`);
-    else if(no.length)lines.push(`Search Console: connected, no access to ${plural(no.length,'site')}: ${e(no.join(', '))}. In Search Console, open each property → Settings → Users and permissions → Add user: the service account's client_email (in its JSON key).`);
+    else if(toInt(gsc.denied))lines.push(`Search Console: ${plural(toInt(gsc.denied),'Search Console request was','Search Console requests were')} denied last cycle (the service account lacks access to a property): add its client_email in Search Console → Settings → Users and permissions.`);
+    if(gsc.connected&&no.length)lines.push(`Search Console: connected, no access to ${plural(no.length,'site')}: ${e(no.join(', '))}. In Search Console, open each property → Settings → Users and permissions → Add user: the service account's client_email (in its JSON key).`);
   }
   if(bing?.key===true){const m=ownDomains(bing.missing);
     if(bing.status==='rejected')lines.push(`Bing: the key was refused for every site (a wrong key, or no site verified in Bing Webmaster Tools). ${go('BING_WEBMASTER_API_KEY')}`);

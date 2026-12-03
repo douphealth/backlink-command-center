@@ -172,3 +172,12 @@ test('GA-4 (W2-C): link impact is shown as observed around the link date, never 
   assert.doesNotMatch(row('none.example'),/Impact/);
   assert.doesNotMatch(html,/caused by|thanks to the link/i);
 });
+
+test('W2-D1: the ledger counts in the locked view (follow split, referring domains, recovered, degraded, unverifiable, verified, broken targets)',()=>{
+  const b={won:1,already_linking:6,by_site:{},live:5,live_follow:4,live_nofollow:1,referring_domains_live:4,lost:1,missing:1,monitored:6,lost_30d:1,recovered_30d:2,degraded:1,unverifiable:1,verified_14d:5,broken_targets:1};
+  const html=view.backlinksPanel({backlinks:b},h);
+  assert.match(html,/5 live: 4 followed, 1 nofollow \/ sponsored \/ ugc, from 4 referring domains/);
+  assert.match(html,/2 recovered in 30 days/);assert.match(html,/1 changed for the worse/);assert.match(html,/1 unverifiable/);assert.match(html,/5 verified in the last 14 days/);
+  assert.match(html,/1 point at a page of yours that is broken/);
+  assert.doesNotMatch(view.backlinksPanel({backlinks:{won:1,already_linking:6,by_site:{}}},h),/referring domains|verified in the last 14/);
+});
