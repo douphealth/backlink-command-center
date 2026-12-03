@@ -130,3 +130,35 @@ test('token checks never write to the workflow: the explicit re-check cancels a 
   assert.ok(gh.calls.every(c=>c.startsWith('GET ')),'routine checks only read');
   assert.equal(d.actions,true,'remembered result reused');
 });
+
+// DASH-P3: the module graph is preloaded in parallel, and TweetNaCl loads only when a secret is saved.
+test('every module app.js imports (recursively) has a modulepreload link; no blocking nacl script on the page',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const read=f=>readFileSync(new URL('../../public/'+f,import.meta.url),'utf8'),html=read('index.html');
+  const graph=new Set(),walk=f=>{if(graph.has(f))return;graph.add(f);
+    for(const m of read(f).matchAll(/^import\s[^;]*?from\s*'\.\/([\w-]+\.js)'/gm))walk(m[1])};
+  walk('app.js');
+  assert.ok(graph.size>=6,[...graph].join());
+  const head=html.slice(0,html.indexOf('</head>')),pre=new Set([...head.matchAll(/<link rel="modulepreload" href="\/([\w-]+\.js)">/g)].map(m=>m[1]));
+  assert.deepEqual([...pre].sort(),[...graph].sort(),'the preload list is exactly the static import graph');
+  assert.doesNotMatch(html,/<script[^>]*nacl-fast/,'TweetNaCl is not loaded on every page');
+  assert.match(html,/<script type="module" src="\/app\.js"><\/script>/);
+});
+
+test('setSecret loads TweetNaCl once, on first use, and still seals for GitHub',async()=>{
+  const gh=mockGitHub();control.token.set('tok');
+  const nacl=globalThis.nacl,saved=globalThis.document;delete globalThis.nacl;
+  let appended=[];
+  try{
+    // The script fails to load: the save says so (sealed-box's message), nothing is sent, and the next save tries again.
+    globalThis.document={createElement:()=>({}),head:{append(el){appended.push(el.src);setTimeout(()=>el.onerror(),1)}}};
+    await assert.rejects(control.setSecret('D_SECRET','z'),/Encryption library failed to load/);
+    assert.equal(gh.state.secrets.D_SECRET,undefined);assert.deepEqual(appended,['/vendor/nacl-fast.min.js']);
+    appended=[];
+    globalThis.document={createElement:()=>({}),head:{append(el){appended.push(el.src);setTimeout(()=>{globalThis.nacl=nacl;el.onload()},5)}}};
+    await Promise.all([control.setSecret('A_SECRET','abcdabcdabcdabcd'),control.setSecret('B_SECRET','x')]);
+    await control.setSecret('C_SECRET','y');
+    assert.deepEqual(appended,['/vendor/nacl-fast.min.js'],'one script, once');
+    assert.ok(gh.state.secrets.A_SECRET.encrypted_value&&gh.state.secrets.B_SECRET&&gh.state.secrets.C_SECRET);
+  }finally{globalThis.nacl=nacl;globalThis.document=saved;control.token.set('')}
+});

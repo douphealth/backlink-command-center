@@ -236,8 +236,13 @@ async function probeActionsWrite({now=Date.now()}={}){
 /** The token works for the dashboard: GitHub accepted it, and has not refused Secrets or Actions (unknown is not refused). */
 export const diagnosisOk=d=>!!d&&d.valid&&d.secrets!==false&&d.actions!==false;
 
+// TweetNaCl (32 KB) is needed only to save a secret, so it is loaded then, once (DASH-P3); a failed load is tried again next time.
+let naclLoading=null;
+const loadNacl=()=>globalThis.nacl?.box?Promise.resolve():naclLoading??=new Promise((res,rej)=>{
+  const s=document.createElement('script');s.src='/vendor/nacl-fast.min.js';s.onload=()=>res();s.onerror=()=>{naclLoading=null;rej(Error('Encryption library failed to load'))};document.head.append(s)});
 let publicKey=null;
 export async function setSecret(name,value){
+  await loadNacl().catch(()=>{}); // without it, sealedBox says 'Encryption library failed to load' and nothing is sent
   publicKey??=await gh(`/repos/${REPO}/actions/secrets/public-key`);
   const sealed=sealedBox(new TextEncoder().encode(value),fromB64(publicKey.key));
   await gh(`/repos/${REPO}/actions/secrets/${name}`,{method:'PUT',body:{encrypted_value:toB64(sealed),key_id:publicKey.key_id}});
