@@ -25,7 +25,7 @@
  */
 import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,classifyReply,replyCondition,decodeWords,exchangeAutoOk} from './mail.mjs';
-import {grounded} from './pitch.mjs';
+import {grounded,greetName,unsupportedClaim} from './pitch.mjs';
 import {applyProof,applyOptOut,noteCondition,sendFailure,promoteExchangeDraft,sendWindowOpen,sentSinceRecord,exchangeScope} from './outreach.mjs';
 import {isSuppressed,usableVerification,normalizeEmail} from './recipient-policy.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
@@ -64,7 +64,6 @@ export const ownerDecisionPending=(p,now=Date.now())=>!!p?.needs_owner&&!p.owner
 const NO_CREDITS=/credits_used_up|budget_exhausted/;
 const iso=ms=>new Date(ms).toISOString();
 const short=(s,n=70)=>{s=String(s||'').split(/\s[|–—-]\s/)[0].replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1).replace(/\s+\S*$/,'')+'…':s};
-const firstName=a=>{const f=String(a||'').trim().split(/\s+/)[0]||'';return /^\p{L}[\p{L}'-]{1,30}$/u.test(f)?f:''};
 export {decodeWords};
 /** "Re: <their subject>" without stacking prefixes. */
 export function answerSubject(theirs,fallback=''){
@@ -154,8 +153,17 @@ export function answerProblem(text,{url,facts}={}){
   if(PLACEHOLDER.test(t))return 'placeholder_or_markup';
   if(FLUFF.test(t))return 'filler';
   if(facts&&!grounded({subject:'',body:t},facts))return 'number_not_in_facts';
-  return null;
+  return facts?claimsOf(t,facts):null;
 }
+/**
+ * The pitch guard's unsupported-claim checks (pitch.mjs unsupportedClaim, v8 AIP-10), read against what we verified: our page's
+ * title, description and link text, and for a confirmation the offer's pages. Their reply may be quoted, but backs nothing: "Is it
+ * free?" never makes "Yes, it's free" true.
+ */
+const leaves=x=>typeof x==='string'?[x]:Array.isArray(x)?x.flatMap(leaves):x&&typeof x==='object'?Object.values(x).flatMap(leaves):[];
+const claimsOf=(t,facts,offer={})=>{const {their_reply,situation,...ours}=facts||{};
+  const backing=[...leaves(ours),...['partner_title','their_title'].map(k=>offer?.[k]).filter(x=>typeof x==='string')];
+  return unsupportedClaim(t,{quotable:[their_reply].filter(x=>typeof x==='string'),backing})};
 // A 3-way confirmation states one promise (the return link, once theirs is live) and nothing else.
 const LINK_PROMISE=/\b(?:i|we)(?:'ll|'d| will| would| can| could| am happy to| are happy to| am glad to)\s+(?:gladly\s+|also\s+|happily\s+)?(?:link|add (?:a |the )?link)/gi;
 const OTHER_PROMISE=/\b(?:i|we)(?:'ll|'d| will| would| can| could| am happy to| are happy to| am glad to)\s+(?:gladly\s+|also\s+|happily\s+)?(?:mention|feature|promote|write|contribute|share|pay|tweet|review|post about|send (?:you )?(?:a |the |an )?(?:payment|fee|article|post|guest))/i;
@@ -185,7 +193,7 @@ export function exchangeProblem(text,{url,offer={},site='',facts}={}){
   if(PLACEHOLDER.test(t))return 'placeholder_or_markup';
   if(FLUFF.test(t))return 'filler';
   if(facts&&!grounded({subject:'',body:t},facts))return 'number_not_in_facts';
-  return null;
+  return facts?claimsOf(t,facts,offer):null;
 }
 const SYSTEM_EXCHANGE=`You write the middle of a short email reply on behalf of a website owner. An editor has accepted the owner's 3-way link exchange: the editor links to the owner's page (our_page), and in return the owner adds a link to the editor's article (their_article) from a page on a separate site the owner also runs (return_link).
 Rules:
@@ -363,7 +371,7 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
       const r=await writer.complete({system:kind==='exchange'?SYSTEM_EXCHANGE:SYSTEM,user:'Write the reply from these facts (JSON):\n'+JSON.stringify(facts),maxTokens:1500,check}).catch(()=>({why:'writer_error'}));
       if(r?.text){middle=tidyAnswer(r.text,urls);wrote=r.writer||'ai'}else stats.template_reasons={...stats.template_reasons,[r?.why||'writer_off']:(stats.template_reasons?.[r?.why||'writer_off']||0)+1};
     }
-    const greet=to===normalizeEmail(String(p.email||'').toLowerCase())?firstName(p.author):'';
+    const greet=to===normalizeEmail(String(p.email||'').toLowerCase())?greetName(p.author):'';
     const text=[`Hi ${greet||'there'},`,'',middle,'',`Best,`,...(name?[name]:[]),...(p.site?[p.site]:[])].join('\n')+(config.postalAddress?`\n\n${config.postalAddress}`:'');
     const subject=answerSubject(reply.subject,p.last_subject||asset.title);
     // Their Message-ID keeps the answer in the same Gmail thread; References also names our email they answered.

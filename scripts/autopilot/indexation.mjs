@@ -5,7 +5,7 @@
  * Links built to such pages are wasted, so they are also excluded from promotion.
  *
  * Three groups, kept apart because they need different action:
- *  - blocking: 404/410, server error, noindex, canonical pointing elsewhere (the page cannot be indexed)
+ *  - blocking: 404/410, server error, noindex, canonical pointing elsewhere, robots.txt disallows Googlebot (the page cannot be indexed)
  *  - review:   redirect, no response, bot-blocked, no canonical (usually indexable, worth a look)
  *  - thin:     indexable, but under 300 words and not a tool (a quality note, not an indexing error)
  */
@@ -15,6 +15,7 @@ export const ISSUES={
   not_found:{severity:1,label:'404/410 in sitemap',fix:'Restore the page or 301-redirect it to the closest live page, then remove the old URL from the sitemap.'},
   server_error:{severity:2,label:'Server error (5xx)',fix:'Check hosting/caching/firewall logs for this URL; Google drops URLs that keep failing.'},
   noindex:{severity:3,label:'noindex but listed in sitemap',fix:'If the page should rank, remove the noindex (SEO plugin / X-Robots-Tag). If not, drop it from the sitemap.'},
+  robots_blocked:{severity:3,label:'robots.txt disallows Googlebot',fix:'Remove the robots.txt Disallow rule that matches this URL for Googlebot (or *), or drop the URL from the sitemap if it should not be indexed.'},
   canonical_mismatch:{severity:4,label:'Canonical points to another URL',fix:'Make the canonical self-referencing, or list the canonical URL in the sitemap instead of this one.'},
   redirect:{severity:5,label:'Sitemap URL redirects',fix:'Replace the sitemap entry and internal links with the final URL (sitemaps should list only 200, canonical URLs).'},
   unreachable:{severity:6,label:'Did not respond to the crawler (timeout/DNS/TLS)',fix:'Often transient. If it repeats over several cycles, check DNS, the TLS certificate and firewall rules.'},
@@ -22,7 +23,9 @@ export const ISSUES={
   missing_canonical:{severity:7,label:'No canonical tag',fix:'Add a self-referencing canonical (most SEO plugins do this when enabled).'},
   thin:{severity:8,label:'Thin page (under 300 words, no tool)',fix:'Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.'},
 };
-export const BLOCKING=['not_found','server_error','noindex','canonical_mismatch'];
+export const BLOCKING=['not_found','server_error','noindex','canonical_mismatch','robots_blocked'];
+/** robots.txt agents reported for information only (AEO-3): AI-search crawlers. They never gate ranking or pitching. */
+export const AI_SEARCH_AGENTS=['oai-searchbot','perplexitybot'];
 export const REVIEW=['redirect','unreachable','bot_blocked','missing_canonical'];
 /** Examples listed per site and problem; the per-site counts always cover everything. */
 const EXAMPLES_PER_GROUP=12;
@@ -39,6 +42,7 @@ export function pageIssue(p){
   if(!p.status)return 'unreachable';
   if(p.technical_status==='probe_access_restricted'||p.technical_status==='probe_challenged')return 'bot_blocked';
   if(p.status!==200)return null;
+  if(Array.isArray(p.robots_blocked)&&p.robots_blocked.includes('googlebot'))return 'robots_blocked';
   if(p.technical_status==='redirect_requires_review'||(p.final_url&&normUrl(p.final_url)!==normUrl(p.url)))return 'redirect';
   if(p.noindex||p.technical_status==='blocked_noindex')return 'noindex';
   if(p.technical_status==='blocked_canonical')return 'canonical_mismatch';
@@ -68,6 +72,9 @@ function siteAlert(s,counts,now){
     parts.push(`${counts.server_error} of ${recent.length} URLs answered HTTP ${status||'5xx'}${hint?` (the site says: ${hint})`:''}. The site itself is failing under light crawling, not individual pages`
       +(s.outage?.stopped?`; the crawl stopped early after ${s.outage.failed} failures to avoid adding load`:''));
   }
+  // A robots.txt that does not answer leaves crawler access unknown: nothing is excluded for it, but Google slows or stops
+  // crawling a site whose robots.txt keeps failing.
+  if(s.robots_access?.status==='unknown')parts.push(`robots.txt ${s.robots_access.http?`answered HTTP ${s.robots_access.http}`:'did not answer'}, so crawler access is unknown this cycle (no page is excluded for it; Google slows or stops crawling a site whose robots.txt keeps failing)`);
   const map=(s.sitemap_errors||[])[0];
   if(map)parts.push(`the sitemap ${sitemapProblem(map)}${s.reused_known?`, so ${s.reused_known} URLs known from earlier cycles were checked instead`:''}`);
   return parts.length?parts.join('. ')+'.':null;
@@ -81,8 +88,10 @@ function siteAlert(s,counts,now){
 export function indexationReport(crawl,{limit=150,now=Date.now()}={}){
   const sites=[],issues=[];let total=0,staleTotal=0;const sum=keys=>counts=>keys.reduce((n,k)=>n+counts[k],0);
   for(const s of crawl){
-    const counts=Object.fromEntries(Object.keys(ISSUES).map(k=>[k,0])),shown={};let healthy=0,stale=0;
+    const counts=Object.fromEntries(Object.keys(ISSUES).map(k=>[k,0])),shown={};let healthy=0,stale=0,aiBlocked=0,bingBlocked=0;
     for(const p of s.pages){
+      // Informational (AEO-3): pages robots.txt closes to AI-search crawlers or Bingbot; they stay ranked and pitchable.
+      if(Array.isArray(p.robots_blocked)){if(p.robots_blocked.some(a=>AI_SEARCH_AGENTS.includes(a)))aiBlocked++;if(p.robots_blocked.includes('bingbot'))bingBlocked++}
       const k=pageIssue(p);
       if(!k){if(p.status===200)healthy++;continue}
       const old=TRANSIENT.includes(k)&&!fresh(p,now),group=old?'stale_'+k:k;
@@ -94,11 +103,12 @@ export function indexationReport(crawl,{limit=150,now=Date.now()}={}){
         ...(detail?{detail}:{}),...(k==='redirect'?{final_url:p.final_url}:{}),...(k==='canonical_mismatch'?{canonical:p.canonical}:{}),...(k==='thin'?{words:p.words}:{})});
     }
     const problems=Object.values(counts).reduce((a,b)=>a+b,0),alert=siteAlert(s,counts,now);
-    sites.push({site:s.site,checked:s.pages.length,healthy,problems,critical:sum(BLOCKING)(counts),review:sum(REVIEW)(counts),...counts,stale,...(alert?{alert}:{})});
+    sites.push({site:s.site,checked:s.pages.length,healthy,problems,critical:sum(BLOCKING)(counts),review:sum(REVIEW)(counts),...counts,stale,ai_search_blocked:aiBlocked,bingbot_blocked:bingBlocked,
+      ...(s.robots_access?.status?{robots_txt:s.robots_access.status}:{}),...(alert?{alert}:{})});
   }
   // Most severe first; the stale rows apart.
   issues.sort((a,b)=>a.severity-b.severity||a.site.localeCompare(b.site)||a.url.localeCompare(b.url));
   const t=k=>sites.reduce((n,x)=>n+x[k],0);
-  return {sites,issues:issues.filter(x=>!x.stale).slice(0,limit),stale_issues:issues.filter(x=>x.stale).slice(0,limit),total_issues:total,blocking:t('critical'),review:t('review'),thin:t('thin'),stale:staleTotal,
+  return {sites,issues:issues.filter(x=>!x.stale).slice(0,limit),stale_issues:issues.filter(x=>x.stale).slice(0,limit),total_issues:total,blocking:t('critical'),review:t('review'),thin:t('thin'),stale:staleTotal,robots_blocked:t('robots_blocked'),ai_search_blocked:t('ai_search_blocked'),
     note:`Covers every sitemap URL with a crawl record: each cycle checks a rotating share of each sitemap, so every URL is checked about every 14 days (7 without a sitemap lastmod; a page that did not answer or answered 5xx/429/403 the next cycle, other problem pages daily). A 5xx, timeout or bot block older than 24 hours is listed as stale and not counted; up to ${EXAMPLES_PER_GROUP} examples are listed per site and problem.`};
 }

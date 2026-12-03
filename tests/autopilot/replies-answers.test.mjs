@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {answerReplies,answerProblem,tidyAnswer,answerSubject,answerKind,decodeWords,templateAnswer} from '../../scripts/autopilot/replies.mjs';
+import {answerReplies,answerProblem,exchangeProblem,tidyAnswer,answerSubject,answerKind,decodeWords,templateAnswer} from '../../scripts/autopilot/replies.mjs';
 import {PitchWriter} from '../../scripts/autopilot/pitch.mjs';
 import {hunterVerdict} from '../../scripts/autopilot/recipient-policy.mjs';
 
@@ -207,4 +207,47 @@ test('the cycle runs the reply_drafts stage with a working vault and Gmail, and 
   assert.equal(on.summary.stages.reply_drafts.ok,true);assert.deepEqual(on.summary.stages.reply_drafts.result,{drafted:0,sent:0,skipped:0,owner_needed:0});
   const off=await runAutopilot({env:{...env,REPLY_MODE:'off'},argv:[],fetchImpl:f,mailer,write:false,useCache:false});
   assert.equal(off.summary.stages.reply_drafts.ok,null);assert.match(off.summary.stages.reply_drafts.skipped,/REPLY_MODE=off/);
+});
+
+// v8 AIP-10: an AI answer gets the same unsupported-claim checks as an AI pitch (shared from pitch.mjs).
+test('an AI answer that claims what our page description does not say gets the template (unsupported_claim)',async()=>{
+  const fake=text=>({complete:async({check})=>{const why=check(text);return why?{why}:{text,writer:'groq'}}});
+  const plain={...ASSET,description:'A planner that shows which gaps to seal first, room by room, with a printable checklist.'};
+  const run=async(text,reply={})=>{const q=conv({sentiment:'neutral',question:true,excerpt:'Is it free and does it work offline?',...reply}),m=transport();
+    const r=await answerReplies({state:stateOf(q),mailer:m,writer:fake(text),assets:[plain],config:CONFIG});return {r,q,body:decode(m.drafts[0]).body}};
+  const bad=await run(`Yes, it's free and works offline: ${plain.url}`);
+  assert.equal(bad.r.ai,undefined);assert.equal(bad.r.template_reasons.unsupported_claim,1);assert.equal(bad.q.history.at(-1).writer,'template');
+  assert.match(bad.body,/I'll check your question and come back to you shortly\./);
+  // Grounded in the description: used.
+  const good=await run(`It shows which gaps to seal first, room by room, with a printable checklist: ${plain.url}`);
+  assert.equal(good.r.ai,1);assert.equal(good.q.history.at(-1).writer,'groq');
+  // Their own words may be quoted; an invented quote, credentials and number words may not.
+  assert.equal((await run(`You asked "does it work offline?": I'll check and reply soon. ${plain.url}`)).r.ai,1);
+  const facts={our_page:{title:'Mouse Proofing Planner',url:plain.url,description:plain.description},suggested_anchor:'Mouse Proofing Planner',their_reply:'Is it free?'};
+  assert.equal(answerProblem(`It was "reviewed by pest experts": ${plain.url}`,{url:plain.url,facts}),'unverified_quote');
+  assert.equal(answerProblem(`It was written by pest control experts: ${plain.url}`,{url:plain.url,facts}),'unsupported_claim');
+  assert.equal(answerProblem(`It covers seven rooms: ${plain.url}`,{url:plain.url,facts}),'number_not_in_facts');
+  assert.equal(answerProblem(`Feel free to use "Mouse Proofing Planner" as the link text: ${plain.url}`,{url:plain.url,facts}),null);
+  // The description says free: a free claim is backed.
+  assert.equal(answerProblem(`Yes, it is free: ${ASSET.url}`,{url:ASSET.url,facts:{our_page:{title:'Mouse Proofing Planner',url:ASSET.url,description:ASSET.description}}}),null);
+});
+
+// v8 AIP-5 (remainder): the answer greets the author's real first name, never an organisation's first word or an honorific.
+test('answers greet by greetName: an organisation byline gets "Hi there", "Dr. Jane Doe" gets "Hi Jane"',async()=>{
+  const greet=async author=>{const q=conv({},{author}),m=transport();await go(stateOf(q),m);return decode(m.drafts[0]).body.split('\n')[0]};
+  assert.equal(await greet('Runner Weekly'),'Hi there,');
+  assert.equal(await greet('Fit Media Group'),'Hi there,');
+  assert.equal(await greet('Dr. Jane Doe'),'Hi Jane,');
+  assert.equal(await greet('Jane Doe'),'Hi Jane,');
+});
+
+test('an AI exchange confirmation gets the same claim checks after its own',()=>{
+  const offer={partner_site:'plantastichaven.com',partner_page:'https://plantastichaven.com/tools/',partner_title:'Houseplant Tools',their_url:'https://pub.example/r/',their_title:'Pest Control Basics'};
+  const facts={our_page:{title:'Mouse Proofing Planner',url:ASSET.url,description:'A planner that shows which gaps to seal first.'},suggested_anchor:'Mouse Proofing Planner',their_reply:'Yes, deal.'};
+  const o={url:ASSET.url,offer,site:'owned.example',facts};
+  const good=`Thanks, that works. To confirm: you add a link from your article (${offer.their_url}) to ${ASSET.url} with "Mouse Proofing Planner" as the link text, and I'll add the link to your article from "${offer.partner_title}" (${offer.partner_page}) on plantastichaven.com, a separate site I run, as soon as yours is live.`;
+  assert.equal(exchangeProblem(good,o),null);
+  assert.equal(exchangeProblem(good+' The planner is free and reviewed by experts.',o),'unsupported_claim');
+  assert.equal(exchangeProblem(good.replace('"Houseplant Tools"','"Award-Winning Houseplant Tools"'),o),'unverified_quote');
+  assert.equal(exchangeProblem(good+' It covers seven rooms.',o),'number_not_in_facts');
 });

@@ -10,6 +10,8 @@ LinkForge Autopilot keeps private outreach data in a public repository and is co
 
 The owner's rule for everything public: **counts only**. No prospect email address, publisher domain, page URL or person's name appears in the summary, the logs, the workflow inputs or the issues. Our own 21 domains and pages, the providers' names, and counts may.
 
+Search Console, Bing and Google Analytics (v8): the summary says whether each works with fixed codes (`capabilities.search_console`, `capabilities.bing`, `capabilities.analytics`), how many of our properties or sites each can read, and names only our own domains. The service account's `client_email`, its key and the OAuth token are never published or logged: Google failures are kept as codes, never as Google's reply. Google Analytics revenue, landing pages, click-out domains and property ids stay in the vault; the summary gets sessions, organic sessions and key events per site. The backlink ledger (every link's page, anchor and target) stays in the vault too; the summary gets counts, never split by origin.
+
 ## The vault
 
 All private state (prospects, addresses, conversations, suppressions, exchanges, cost ledgers) is one JSON document, sealed by `scripts/autopilot/vault.mjs`:

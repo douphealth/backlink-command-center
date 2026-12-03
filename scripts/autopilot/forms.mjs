@@ -22,7 +22,7 @@ import {contactForm,QUALIFY_VERSION} from './prospect.mjs';
 import {isSuppressed,jurisdictionHold,normalizeEmail} from './recipient-policy.mjs';
 import {bestPitchAsset,pitchable} from './assets.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
-import {assetFacts,isListPage} from './pitch.mjs';
+import {assetFacts,isListPage,greetName} from './pitch.mjs';
 import * as copy from './pitch.mjs';
 import {publisherFootprint} from './exchange.mjs';
 import {ownerHold} from './owner-actions.mjs';
@@ -35,7 +35,6 @@ export const formOptOut=()=>{const s=typeof copy.OPT_OUT==='string'?copy.OPT_OUT
   return s&&s.length<=160&&!/reply\s+["“]?no\b|^p\.?\s?s\.?\b/i.test(s)?s:FORM_OPT_OUT};
 // Titles come from pages: bracketed tags ("[2026]", "{draft}", stray markup) are dropped so they never read as placeholders.
 const short=(s,n=60)=>{s=String(s||'').replace(/\[[^\]]*\]|\{[^}]*\}|<[^>]*>/g,' ').split(/\s[|–—-]\s/)[0].replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1).replace(/\s+\S*$/,'')+'…':s};
-const firstName=a=>{const f=String(a||'').trim().split(/\s+/)[0]||'';return /^\p{L}[\p{L}'-]{1,30}$/u.test(f)?f:''};
 const sentence=s=>s?s[0].toUpperCase()+s.slice(1)+(/[.!?]$/.test(s)?'':'.'):'';
 const EMAIL=/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
 export const wordCount=s=>String(s||'').split(/\s+/).filter(w=>/[\p{L}\p{N}]/u.test(w)).length;
@@ -126,7 +125,7 @@ export function formProblem(out,{asset,offer=null,from='',optOut=formOptOut()}={
  * parts so a long title still fits in 100 words.
  */
 export function formTemplate(p,asset,site,{senderName,from,offer=null,optOut=formOptOut(),desc=true,proof=true,edit=true,happy=true,titleLen=80}={}){
-  const name=firstName(p.author),mention=p.kind==='mention',list=!mention&&isListPage(p);
+  const name=greetName(p.author),mention=p.kind==='mention',list=!mention&&isListPage(p);
   const title=short(asset.title||site.domain,titleLen),theirs=short(list?p.list_page?.title||p.title:p.title,titleLen)||'your page';
   // The proposed link text is the page's whole title, never a shortened one.
   const linkText=short(asset.title||site.domain,200),editLine=edit&&!mention&&linkText.length<=80?`The edit would be one link, with "${linkText}" as the link text.`:'';

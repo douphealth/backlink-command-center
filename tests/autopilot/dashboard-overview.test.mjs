@@ -232,3 +232,167 @@ test('the whole Autopilot page: hero, to-do, progress and the engine room on Tod
   assert.match(quiet,/data-ap-tab="overview" aria-selected="true" tabindex="0">Today<\/button>/);
   assert.ok(!pane(quiet,'prospects').includes('ready.example'),'the vault closes with its key');
 });
+
+test('CV-4/CV-6: the verification ledger shows re-checks, re-check passes, unused proofs and skipped credits once the engine tallies them',()=>{
+  const L=ledger.slice(-14).map((x,i)=>i<7?x:{...x,rechecks:2,recheck_valid:1,proofs_unused:i%2,catch_all_skipped:3,server_skipped:1});
+  const html=view.sendingPanel(summary({capabilities:{...summary().capabilities,verifier:{...summary().capabilities.verifier,ledger:L,catch_all_domains_known:41}}}),h);
+  for(const head of ['Re-checks','Re-check valid','Proofs unused','Catch-all skipped','Server skipped'])assert.ok(html.includes(`<th>${head}</th>`),head);
+  const foot=html.slice(html.indexOf('<tfoot>'),html.indexOf('</tfoot>'));
+  assert.match(foot,/<td>14<\/td><td>7<\/td><td>4<\/td><td>21<\/td><td>7<\/td><\/tr>$/,'7 days carry them: 14 re-checks, 7 valid, 4 unused proofs, 21 and 7 skipped');
+  const old=html.slice(html.indexOf('<tbody>'),html.indexOf('</tbody>')).split('<tr>').at(-1);
+  assert.match(old,/<td>—<\/td><td>—<\/td><td>—<\/td><td>—<\/td><td>—<\/td><\/tr>$/,'a day from before the tally shows —, not 0');
+  assert.match(html,/Re-checks: inboxes checked again after an unknown/);assert.match(html,/41 catch-all domains known/);
+  // An older ledger: the nine columns of before, and no note about the new ones.
+  const before=view.sendingPanel(summary(),h);
+  for(const head of ['Re-checks','Proofs unused','Catch-all skipped'])assert.ok(!before.includes(`<th>${head}</th>`),head);
+  assert.doesNotMatch(before,/Re-checks:|catch-all domains known/);
+});
+
+test('AEO-7/GA-5: every demand number says whether it was observed, estimated (with its date) or assumed',()=>{
+  assert.equal(view.demandLabel({demand:54,demand_basis:'observed_gsc',demand_used:54}),'demand 54 · Search Console (observed)');
+  assert.equal(view.demandLabel({demand:69,demand_basis:'estimate_dataforseo',demand_used:69,demand_as_of:'2026-11-28'}),'demand 69 · DataForSEO estimate, as of 2026-11-28');
+  assert.equal(view.demandLabel({demand:69,demand_basis:'estimate_dataforseo',demand_used:69,demand_as_of:null}),'demand 69 · DataForSEO estimate, date unknown');
+  assert.equal(view.demandLabel({demand:null,demand_basis:'imputed_prior',demand_used:30}),'no demand data · assumed 30');
+  // The GA-5 spelling of the same fields.
+  assert.equal(view.demandLabel({demand:54,demand_source:'gsc'}),'demand 54 · Search Console (observed)');
+  assert.equal(view.demandLabel({demand:null,demand_source:'assumed',assumed_demand:30}),'no demand data · assumed 30');
+  // A summary from before the labels: the metrics source says where a number came from; no number means the assumed prior.
+  assert.equal(view.demandLabel({demand:12,metrics:{source:'dataforseo',etv:20}}),'demand 12 · DataForSEO estimate, date unknown');
+  assert.equal(view.demandLabel({demand:12,metrics:{source:'gsc'}}),'demand 12 · Search Console (observed)');
+  assert.equal(view.demandLabel({demand:null,metrics:null}),'no demand data · assumed');
+  assert.equal(view.demandLabel({demand:'<b>',demand_basis:'estimate_dataforseo',demand_as_of:'<i>2026'}),'demand 0 · DataForSEO estimate, date unknown','never echoes markup');
+});
+
+test('AEO-6: citation readiness is labelled a heuristic with its first fix; not measured yet when null; nothing for an older summary',()=>{
+  assert.equal(view.citationLabel({citation:{score:65,missing:['answer_first','author'],basis:'heuristic'}}),'Citation readiness 65/100 (heuristic) · first fix: Open with a 15-90 word direct answer before the first H2');
+  assert.equal(view.citationLabel({citation:{score:85,missing:['statistics']}}),'Citation readiness 85/100 (heuristic) · first fix: Give concrete numbers (amounts, timings, percentages) with their source','the exact W2-C fix text');
+  assert.equal(view.citationLabel({citation:{score:100,missing:[]}}),'Citation readiness 100/100 (heuristic)');
+  assert.equal(view.citationLabel({citation:null}),'Citation readiness: not measured yet (the page is measured when it is next fetched)');
+  assert.equal(view.citationLabel({}),'');
+  assert.equal(view.citationLabel({citation:{score:'<b>',missing:['<img>']}}),'Citation readiness 0/100 (heuristic)');
+  for(const x of [view.citationLabel({citation:{score:65,missing:['author']}}),view.citationLabel({citation:null})])assert.doesNotMatch(x,/cited by|AI citations? (?:found|observed)/i);
+});
+
+test('AEO-6/AEO-7: the Best URLs table labels demand and readiness; the production summary renders every row labelled',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const prod=JSON.parse(readFileSync(new URL('../../public/data/autopilot.json',import.meta.url),'utf8'));
+  const files={'/data/autopilot.json':prod};
+  globalThis.fetch=async url=>{
+    const json=(b,status=200)=>new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}});
+    if(files[url])return json(files[url]);
+    if(url==='/data/vault.json')return new Response('',{status:404});
+    if(String(url).startsWith('https://api.github.com/')){const u=new URL(url);return u.pathname.endsWith('/runs')?json({workflow_runs:[]}):u.pathname.endsWith('/autopilot.yml')?json({state:'active'}):json({message:'Not Found'},404)}
+    throw Error('unexpected fetch '+url);
+  };
+  localStorage.removeItem('linkforge-autopilot-key');
+  const rows=html=>{const p=pane(html,'pages');return p.slice(p.indexOf('Best URLs to promote')).split('</table>')[0].split('<tr>').slice(2)};
+  const base=rows(await view.renderAutopilot(h));
+  assert.equal(base.length,Math.min(40,prod.best_urls.length));
+  for(const r of base)assert.match(r,/demand \d+ · (?:Search Console \(observed\)|DataForSEO estimate, date unknown)|no demand data · assumed/,'every row says where its demand comes from');
+  files['/data/autopilot.json']={...prod,best_urls:[{...prod.best_urls[0],demand:69,demand_basis:'estimate_dataforseo',demand_used:69,demand_as_of:'2026-11-28',citation:{score:45,missing:['answer_first']}},
+    {...prod.best_urls[1],demand:null,demand_basis:'imputed_prior',demand_used:30,citation:null}]};
+  const syn=rows(await view.renderAutopilot(h));
+  assert.match(syn[0],/demand 69 · DataForSEO estimate, as of 2026-11-28/);assert.match(syn[0],/Citation readiness 45\/100 \(heuristic\)/);
+  assert.match(syn[1],/no demand data · assumed 30/);assert.match(syn[1],/not measured yet/);
+});
+
+test('DASH-M2: the hero carries the tab shown, a tab change updates it, and on a phone other tabs get a compact hero with Run and Stop',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const s=summary();
+  assert.match(view.heroPanel(s,h,{tab:'pages'}),/<section class="hero hero-\w+" data-tab="pages"/);
+  assert.match(view.heroPanel(s,h,{tab:'<x>'}),/data-tab="overview"/,'an unknown tab is Today');
+  assert.match(view.heroPanel(s,h),/data-tab="overview"/,'the remembered tab by default');
+  // showApTab moves the attribute without a re-render.
+  const hero={dataset:{tab:'overview'}},doc=globalThis.document;
+  globalThis.document={...doc,querySelectorAll:q=>q==='.hero[data-tab]'?[hero]:[],querySelector:()=>null,getElementById:()=>null};
+  try{view.showApTab('index');assert.equal(hero.dataset.tab,'index');view.showApTab('overview');assert.equal(hero.dataset.tab,'overview')}finally{globalThis.document=doc}
+  // The phone rule: only off Today, it hides the long parts and the Needs-you pointer, never the buttons.
+  const css=readFileSync(new URL('../../public/styles.css',import.meta.url),'utf8');
+  const i=css.indexOf('/* DASH-M2');assert.ok(i>0,'the DASH-M2 block');
+  const block=css.slice(i,css.indexOf('/* end DASH-M2 */',i));
+  assert.match(block,/@media\s*\(max-width:\s*760px\)/);
+  const OFF='.hero[data-tab]:not([data-tab="overview"])';
+  for(const part of ['.hero-facts','.hero-sub','.hero-gh','.hero-next','.hero-eyebrow'])assert.ok(block.includes(`${OFF} ${part}`),part);
+  assert.ok(block.includes(`${OFF}~.ap-pointer`),'the pointer is hidden off Today');
+  assert.doesNotMatch(block,/\.ap-stop[^{]*\{[^}]*display:\s*none|\.ap-run[^{]*\{[^}]*display:\s*none|\.hero-buttons[^{]*\{[^}]*display:\s*none/,'Run and Stop stay');
+});
+
+test('ACQ-EX-2 hand-off: what\'s working also compares first pitches by situation, with how many carried a return-link offer',()=>{
+  const by_situation={broken_link:{sent:12,replied:1,positive:1,reply_rate:0.083,reply_ci95:[0.015,0.354],exposure_days:6,with_offer:0},
+    link_exchange:{sent:36,replied:1,positive:0,reply_rate:0.028,reply_ci95:[0.005,0.142],exposure_days:6,with_offer:36},'<img src=x>':{sent:1,replied:0,positive:0,reply_rate:0}};
+  const html=view.workingPanel(summary({outreach:{...summary().outreach,by_situation}}),h);
+  assert.match(html,/<th>Situation \(first pitches\)<\/th>/);
+  assert.match(html,/<strong>broken link<\/strong>/);assert.match(html,/36 with a return-link offer/);assert.doesNotMatch(html,/0 with a return-link offer/);
+  assert.doesNotMatch(html,/<img src=x>/);
+  assert.doesNotMatch(view.workingPanel(summary(),h),/Situation/,'an older summary has no situation table');
+});
+
+test('wave-1 hand-off: a stage\'s HTTP counts show under it in the engine room; a stage without them is unchanged',()=>{
+  const s=summary({stages:{...summary().stages,crawl:{ok:true,result:{pages:10},http:{requests:420,ok:400,redirect:12,client_error:5,server_error:2,failed:1}}}});
+  const html=view.engineRoom(s,h,{open:true});
+  assert.match(html,/HTTP: 420 requests · 400 ok · 12 redirects · 5 client errors \(4xx\) · 2 server errors \(5xx\) · 1 failed/);
+  assert.equal((html.match(/HTTP: /g)||[]).length,1,'only the stage that carries counts');
+  assert.doesNotMatch(view.engineRoom(summary(),h,{open:true}),/HTTP: /);
+});
+
+test('review: engine codes that are Object property names (constructor, toString, __proto__) never print a function or [object Object]',()=>{
+  const bad=/function|\[object|native code/;
+  assert.equal(view.citationLabel({citation:{score:5,missing:['constructor','__proto__','toString']}}),'Citation readiness 5/100 (heuristic)');
+  for(const err of ['constructor','toString','__proto__'])
+    assert.doesNotMatch(view.indexSetupLine({capabilities:{search_console:{key:true,connected:false,error:err}}},h),bad,err);
+  const ga=view.analyticsPanel({analytics:[{site:'a.example',tracking:false,reason:'constructor'},{site:'b.example',tracking:false,error:'toString'}]},h);
+  assert.doesNotMatch(ga,bad);
+  const T='https://a.example/x',L=[{source_url:'https://p.example/1',source_domain:'p.example',target_url:T,site:'a.example',state:'lost',lost_reason:'constructor',lost_at:'2026-11-28T00:00:00Z',flags:['constructor','toString'],target_issue:'constructor'},
+    {source_url:'https://p.example/2',source_domain:'p.example',target_url:T,site:'a.example',state:'unverifiable',unverifiable_reason:'toString'},{source_url:'https://p.example/3',source_domain:'p.example',target_url:T,site:'a.example',state:'constructor'}];
+  assert.doesNotMatch(view.backlinksPanel({},h,{prospects:[],ledger:L}),bad);
+});
+
+// ---- W2-C fields (score.mjs, indexation.mjs, impact.mjs): monetization (observed), revenue notes and paths (prediction), robots ----
+test('W2-C: Best pages show observed monetization, internal links their revenue note, and revenue paths as predictions; older summaries unchanged',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const prod=JSON.parse(readFileSync(new URL('../../public/data/autopilot.json',import.meta.url),'utf8'));
+  const files={'/data/autopilot.json':prod};
+  globalThis.fetch=async url=>{const json=(b,status=200)=>new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}});
+    if(files[url])return json(files[url]);if(url==='/data/vault.json')return new Response('',{status:404});
+    if(String(url).startsWith('https://api.github.com/')){const u=new URL(url);return u.pathname.endsWith('/runs')?json({workflow_runs:[]}):u.pathname.endsWith('/autopilot.yml')?json({state:'active'}):json({message:'Not Found'},404)}
+    throw Error('unexpected fetch '+url)};
+  localStorage.removeItem('linkforge-autopilot-key');
+  const P=html=>pane(html,'pages');
+  const old=P(await view.renderAutopilot(h));
+  {const m=old.match(/.{0,80}(?:Revenue paths|observed on the page|\(prediction\)).{0,40}/);assert.equal(m,null,'nothing new for a summary without the fields: '+m?.[0])}
+  const A='gearuptofit.com';
+  files['/data/autopilot.json']={...prod,best_urls:[{...prod.best_urls[0],monetization:{affiliate_links:4,networks:['amazon','<b>x</b>'],sponsored:1,basis:'observed'}},{...prod.best_urls[1],monetization:null}],
+    internal_links:[{site:A,from:`https://${A}/a`,from_title:'A',to:`https://${A}/b`,to_title:'B',anchor:'best shoes',revenue_note:'passes readers to 2 monetized pages (prediction)'}],
+    revenue_paths:[{site:A,from:`https://${A}/guide`,from_title:'Guide <i>',to:`https://${A}/review`,to_title:'Review',anchor:'shoe review',relevance:3,affiliate_links:5,kind:'revenue_path',basis:'prediction',why:'Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)'},
+      {site:A,from:'javascript:alert(1)',to:`https://${A}/x`,anchor:'x',affiliate_links:1,kind:'revenue_path',basis:'prediction'}]};
+  const html=P(await view.renderAutopilot(h));
+  assert.match(html,/4 affiliate links · 1 sponsored · amazon, &lt;b&gt;x&lt;\/b&gt; \(observed on the page\)/);
+  assert.match(html,/passes readers to 2 monetized pages \(prediction\)/);
+  assert.match(html,/<h2>Revenue paths \(prediction\)<\/h2>/);assert.match(html,/shoe review/);assert.match(html,/5 affiliate links/);assert.match(html,/not observed revenue/);
+  assert.doesNotMatch(html,/href="javascript:|<i>/);
+  files['/data/autopilot.json']={...prod,revenue_paths:[]};
+  assert.match(P(await view.renderAutopilot(h)),/Revenue paths \(prediction\)[\s\S]*No revenue paths yet/);
+});
+
+test('W2-C: Indexation counts robots.txt blocks with the other blockers, and notes AI-search and Bing crawler blocks per site',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const prod=JSON.parse(readFileSync(new URL('../../public/data/autopilot.json',import.meta.url),'utf8'));
+  const site={site:'gearuptofit.com',checked:120,healthy:100,problems:6,critical:3,review:2,thin:1,not_found:1,robots_blocked:2,ai_search_blocked:5,bingbot_blocked:1,robots_txt:'ok'};
+  const files={'/data/autopilot.json':{...prod,indexation:{...(prod.indexation||{}),sites:[site]}}};
+  globalThis.fetch=async url=>{const json=(b,status=200)=>new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}});
+    if(files[url])return json(files[url]);if(url==='/data/vault.json')return new Response('',{status:404});
+    if(String(url).startsWith('https://api.github.com/')){const u=new URL(url);return u.pathname.endsWith('/runs')?json({workflow_runs:[]}):u.pathname.endsWith('/autopilot.yml')?json({state:'active'}):json({message:'Not Found'},404)}
+    throw Error('unexpected fetch '+url)};
+  const html=pane(await view.renderAutopilot(h),'index');
+  assert.match(html,/1 404 · 2 blocked by robots\.txt/);
+  assert.match(html,/robots\.txt blocks AI-search crawlers on 5 pages/);assert.match(html,/Bingbot on 1 page\b/);
+  files['/data/autopilot.json']={...prod,indexation:{...(prod.indexation||{}),sites:[{...site,robots_blocked:0,ai_search_blocked:0,bingbot_blocked:0}]}};
+  assert.doesNotMatch(pane(await view.renderAutopilot(h),'index'),/blocked by robots|AI-search crawlers|Bingbot/);
+});
+
+test('W2-A: what\'s working compares first pitches by the context they had (outreach.by_context), when the summary has it',()=>{
+  const by_context={broken_link:{sent:9,replied:1,positive:1,reply_rate:0.111,reply_ci95:[0.02,0.43],exposure_days:4},cited_by_us:{sent:3,replied:0,positive:0,reply_rate:0}};
+  const html=view.workingPanel(summary({outreach:{...summary().outreach,by_context}}),h);
+  assert.match(html,/<th>Context \(first pitches\)<\/th>/);assert.match(html,/<strong>cited by us<\/strong>/);
+  assert.doesNotMatch(view.workingPanel(summary(),h),/Context \(first/);
+});

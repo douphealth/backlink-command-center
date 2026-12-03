@@ -361,7 +361,11 @@ test('SEC-1: a whole cycle with a ledger in the vault keeps it there and publish
     console.log=log;
     for(const t of [JSON.stringify(summary),await readFile(paths.summary,'utf8'),printed.join('\n')])assert.doesNotMatch(t,/ledger-secret|ledger secret/i,'no ledger data in public or in the log');
     const after=await openBox(JSON.parse(await readFile(paths.vault,'utf8')),KEY);
-    assert.deepEqual(after.backlinks,L,'the vault keeps the ledger as it was (nothing writes it before wave 2)');
+    // Wave 2: the backlink_recheck stage re-reads due links, so the ledger is kept (same links, same anchors) and re-checked in the vault.
+    assert.deepEqual(Object.keys(after.backlinks).sort(),Object.keys(L).sort(),'the vault keeps the same ledger entries');
+    for(const [k,e] of Object.entries(L)){const a=after.backlinks[k];
+      assert.equal(a.anchor,e.anchor,'the anchor is kept');assert.equal(a.source_url,e.source_url);assert.equal(a.target_url,e.target_url);
+      assert.notEqual(a.last_checked,e.last_checked,'the due link was re-checked this cycle')}
   }finally{console.log=log;await rm(dir,{recursive:true,force:true})}
 });
 test('page changes between two reads are recorded; old or odd records never break a check and nothing is written to a state without a ledger',async()=>{

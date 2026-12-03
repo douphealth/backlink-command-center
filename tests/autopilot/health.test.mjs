@@ -43,3 +43,49 @@ test('a later successful Verifalia check clears the login warning even if old ho
   const d=diagnose({capabilities:{verifier:{ready:true,balance:{provider:'verifalia',free_credits:19}}},outreach:{holds:{mailbox_verifalia_login_rejected:8}},funnel:{ready:100}});
   assert.ok(!d.some(x=>x.code==='verifier_rejected'),JSON.stringify(d));
 });
+
+// ---- v8 CC-5 / GA-2: Search Console and Bing report whether they work, not whether a key is saved ----
+const sc=(search_console,more={})=>diagnose({capabilities:{verifier:{ready:true},search_console,...more},outreach:{mode:'off'},funnel:{ready:5}});
+const only=(list,prefix)=>list.filter(a=>a.code.startsWith(prefix));
+test('Search Console: a refused key, a disabled API and missing property access each get their own alert with the fix',()=>{
+  for(const error of ['oauth_rejected','invalid_key']){const a=only(sc({key:true,connected:false,error}),'gsc_');
+    assert.deepEqual(a.map(x=>[x.code,x.level]),[['gsc_rejected','action']],error);assert.match(a[0].fix,/new JSON key/);assert.match(a[0].fix,/⚙ Settings/)}
+  const off=only(sc({key:true,connected:false,error:'api_disabled'}),'gsc_');
+  assert.deepEqual(off.map(x=>[x.code,x.level]),[['gsc_api_disabled','action']]);assert.match(off[0].fix,/Google Search Console API/);
+  const some=only(sc({key:true,connected:true,properties:20,sites_without_access:['a.com'],error:null}),'gsc_');
+  assert.deepEqual(some.map(x=>[x.code,x.level]),[['gsc_no_access','warn']]);assert.match(some[0].message,/a\.com/);assert.match(some[0].fix,/Users and permissions/);
+  const many=sc({key:true,connected:true,properties:0,sites_without_access:Array.from({length:21},(_,i)=>`s${i}.com`),error:null}).find(a=>a.code==='gsc_no_access');
+  assert.match(many.message,/21 of our sites/);assert.match(many.message,/s0\.com/);assert.match(many.message,/and 16 more/);
+  const denied=sc({key:true,connected:true,properties:21,sites_without_access:[],error:null,denied:3}).find(a=>a.code==='gsc_no_access');
+  assert.equal(denied.level,'warn');assert.match(denied.message,/refused 3 requests/);assert.match(denied.fix,/Full/);
+  assert.equal(sc({key:true,connected:false,error:'no_permission'}).find(a=>a.code==='gsc_no_access')?.level,'warn');
+  // Nothing to fix: no key (optional), all properties readable, or a passing outage (quota, unreachable) that the next cycle retries.
+  for(const s of [{key:false,connected:false,error:null},{key:true,connected:true,properties:21,sites_without_access:[],error:null},{key:true,connected:false,error:'unreachable'},{key:true,connected:false,error:'quota'},undefined])
+    assert.deepEqual(only(sc(s),'gsc_'),[],JSON.stringify(s));
+  assert.doesNotMatch(JSON.stringify(sc({key:true,connected:false,error:'oauth_rejected'})),/client_email|private_key/);
+});
+test('Bing: sites Bing does not know are named (warn); a key refused for every site is an action; the rest is quiet',()=>{
+  const b=bing=>only(sc(undefined,{bing}),'bing_');
+  const part=b({key:true,status:'partial',sites_ok:19,missing:['b.com','c.com']});
+  assert.deepEqual(part.map(x=>[x.code,x.level]),[['bing_site_missing','warn']]);assert.match(part[0].message,/b\.com, c\.com/);assert.match(part[0].fix,/Import/);
+  const rej=b({key:true,status:'rejected',sites_ok:0,missing:['b.com']});assert.deepEqual(rej.map(x=>[x.code,x.level]),[['bing_site_missing','action']]);assert.match(rej[0].fix,/API key/);
+  for(const status of ['missing','unchecked','connected','unreachable'])assert.deepEqual(b({key:status!=='missing',status,sites_ok:status==='connected'?21:0,missing:[]}),[],status);
+  assert.deepEqual(b(undefined),[],'an older summary without capabilities.bing');
+});
+
+// ---- v8 BL-7: a lost backlink reaches the owner (counts only) ----
+test('backlinks_lost: links lost in the last 7 days give a counts-only warning with the reasons; none lost, none raised',()=>{
+  const d=b=>diagnose({capabilities:{verifier:{ready:true}},outreach:{mode:'off'},funnel:{ready:5},signals:{backlinks:b}}).filter(a=>a.code==='backlinks_lost');
+  const [a]=d({lost_7d:2,page_gone:1,link_removed:1,redirected:0});
+  assert.equal(a.level,'warn');assert.equal(a.message,'2 backlinks lost in the last 7 days (1 page gone, 1 link removed).');
+  assert.match(a.fix,/Backlinks/);assert.match(a.fix,/approval and suppression rules/);assert.doesNotMatch(a.message+a.fix,/https?:|@/);
+  assert.match(d({lost_7d:1,page_gone:0,link_removed:0,redirected:1})[0].message,/^1 backlink lost in the last 7 days \(1 redirected\)\.$/);
+  assert.deepEqual(d({lost_7d:0,page_gone:0,link_removed:0,redirected:0}),[]);assert.deepEqual(d(undefined),[]);
+});
+test('backlinks_lost opens a GitHub issue (a warning that needs the owner) and is not cleared by a cycle with the vault locked',async()=>{
+  const {WARN_CODES,evaluated}=await import('../../scripts/autopilot/notify.mjs');
+  assert.ok(WARN_CODES.has('backlinks_lost'));
+  assert.equal(evaluated('backlinks_lost',{vault_open:false}),false);assert.equal(evaluated('backlinks_lost',{vault_open:true}),true);
+  // Bing's status is read from the vault's quota records: a locked cycle cannot clear its issue either.
+  assert.equal(evaluated('bing_site_missing',{vault_open:false}),false);assert.equal(evaluated('gsc_no_access',{vault_open:false}),true,'Search Console is read without the vault');
+});

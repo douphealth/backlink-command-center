@@ -213,9 +213,48 @@ test('sender names per site are read from JSON or "domain = Name" lines, and rep
 test('exchange, Saturday, unsubscribe-header and form-queue settings default to the owner\'s choices and can be switched off',async()=>{
   const {loadConfig:load}=await import('../../scripts/autopilot/run.mjs');
   const d=load({},[]);
-  assert.deepEqual(d.exchange,{mode:'abc',replies:'send',perPartnerSiteMonth:6,perPartnerPage:2,fulfilDays:7});
+  assert.deepEqual(d.exchange,{mode:'abc',scope:'replies',replies:'send',perPartnerSiteMonth:6,perPartnerPage:2,fulfilDays:7});
   assert.equal(d.outreach.listUnsubscribe,false);assert.equal(d.outreach.saturday,true);assert.equal(d.forms.daily,5);
   const o=load({LINKFORGE_SETTINGS:JSON.stringify({LINK_EXCHANGE:'off',SATURDAY_SENDS:'NO',LIST_UNSUBSCRIBE_HEADER:'on',FORM_QUEUE_DAILY:'0',EXCHANGE_PER_SITE_MONTH:'99',EXCHANGE_REPLIES:'draft'})},[]);
   assert.equal(o.exchange.replies,'draft');assert.equal(load({EXCHANGE_REPLIES:'bogus'},[]).exchange.replies,'send');
   assert.equal(o.exchange.mode,'off');assert.equal(o.exchange.perPartnerSiteMonth,20);assert.equal(o.outreach.saturday,false);assert.equal(o.outreach.listUnsubscribe,true);assert.equal(o.forms.daily,0);
+});
+
+test('ACQ-EX-1: proactive exchange offers are opt-in (LINK_EXCHANGE=abc_pitches); every other value keeps the value-first default',async()=>{
+  const {loadConfig:load,senderSummary}=await import('../../scripts/autopilot/run.mjs');
+  const {exchangeScope}=await import('../../scripts/autopilot/outreach.mjs');
+  const at=v=>load({LINKFORGE_SETTINGS:JSON.stringify(v===undefined?{}:{LINK_EXCHANGE:v})},[]).exchange;
+  assert.deepEqual([undefined,'abc','pitches','ABC_PITCHES','bogus',''].map(v=>at(v).scope),Array(6).fill('replies'));
+  assert.deepEqual(at('abc_pitches'),{...at('abc'),scope:'pitches'},'abc_pitches is abc with proactive offers, nothing else changes');
+  assert.equal(exchangeScope({exchange:at('abc_pitches')}),'pitches');assert.equal(exchangeScope({exchange:at('abc')}),'replies');
+  assert.equal(at('off').mode,'off');assert.equal(at('off').scope,'replies');
+  const s=senderSummary(load({LINKFORGE_SETTINGS:JSON.stringify({LINK_EXCHANGE:'abc_pitches'})},[]));
+  assert.equal(s.link_exchange,'abc','sender.link_exchange keeps its two values for old readers');assert.equal(s.exchange_proactive,true,'a flag: the summary carries no new mode string');
+  assert.equal(senderSummary(load({},[])).exchange_proactive,false);
+});
+test('ACQ-EX-1: a warning stays up while proactive offers are on; none by default or with the exchange off',async()=>{
+  const {diagnose}=await import('../../scripts/autopilot/health.mjs');
+  const base={capabilities:{verifier:{ready:true}},outreach:{mode:'send'},funnel:{ready:5}};
+  const on=diagnose({...base,sender:{link_exchange:'abc',exchange_proactive:true}}).find(a=>a.code==='exchange_offers_proactive');
+  assert.equal(on?.level,'warn');assert.match(on.message,/link scheme/);assert.match(on.fix,/LINK_EXCHANGE/);
+  for(const sender of [null,{link_exchange:'abc',exchange_proactive:false},{link_exchange:'abc'},{link_exchange:'off',exchange_proactive:true}])
+    assert.equal(diagnose({...base,sender}).some(a=>a.code==='exchange_offers_proactive'),false,JSON.stringify(sender));
+});
+test('ACQ-EX-2: the daily history counts the first pitches that carried a 3-way offer (real sends only)',async()=>{
+  const {offersOn}=await import('../../scripts/autopilot/health.mjs');
+  const day='2026-12-01',h=(variant,extra={})=>({type:'initial',at:day+'T10:00:00Z',variant,...extra});
+  const state={prospects:{a:{history:[h('ai:broken_link_exchange',{base_variant:'ai:broken_link'})]},b:{history:[h('template:list')]},
+    c:{history:[h('template:list_link_exchange',{mode:'draft'})]},d:{history:[{...h('ai:mention_link_exchange'),at:'2026-11-30T10:00:00Z'}]}}};
+  assert.equal(offersOn(state,day),1,'one of the two first pitches sent that day carried an offer; a draft does not count');
+  assert.equal(offersOn(state,'2026-11-29'),0);assert.equal(offersOn({},day),0);
+});
+test('W2-B: competitor_cited (pages that cite a competitor) is carried per source into the day\'s history and the 7-day window',async()=>{
+  const {dailyEntry,sourcesWindow}=await import('../../scripts/autopilot/health.mjs');
+  const a=dailyEntry(null,{date:'2026-11-29'},{state:{},sources:{search:{candidates:5,qualified:2,with_email:1,competitor_cited:2}}});
+  const b=dailyEntry(a,{date:'2026-11-29'},{state:{},sources:{search:{candidates:1,qualified:1,with_email:0,competitor_cited:'1.7'},cited:{candidates:3,qualified:0,with_email:0}}});
+  assert.deepEqual(b.sources.search,{candidates:6,qualified:3,with_email:1,competitor_cited:3});
+  assert.deepEqual(b.sources.cited,{candidates:3,qualified:0,with_email:0},'no competitor_cited key where none was counted');
+  const w=sourcesWindow([b],{now:new Date('2026-11-30T12:00:00Z')});
+  assert.equal(JSON.stringify(w).includes('"competitor_cited":3'),true,JSON.stringify(w));
+  assert.equal(dailyEntry(null,{date:'2026-11-29'},{state:{},sources:{search:{candidates:1,competitor_cited:-4}}}).sources.search.competitor_cited,undefined);
 });
