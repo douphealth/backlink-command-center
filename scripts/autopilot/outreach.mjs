@@ -2,19 +2,23 @@
 import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,lfKind,smtpSend,Imap,classifyReply,replyCondition,replyText,isQuestion,optOutSubject,lfIds,baseSubject,decodeWords} from './mail.mjs';
 import {readSent,publisherDomain} from './rebuild.mjs';
-import {followupPitch,reSubject} from './pitch.mjs';
-import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent} from './util.mjs';
-import {QUALIFY_VERSION} from './prospect.mjs';
+import {followupPitch,reSubject,usableSection,isListPage} from './pitch.mjs';
+import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent,stripTags} from './util.mjs';
+import {QUALIFY_VERSION,mentionsUs} from './prospect.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
 import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate,recheckPassRate} from './recipient-policy.mjs';
 import {checkDead,contentHtml} from './broken.mjs';
+import {blocks} from './html-blocks.mjs';
 import {deepdiveAllow} from './deepdive.mjs';
+import {classifyCheck,observePage,relFlags} from './backlinks.mjs';
 import {wordpressSearchUrls} from './serp-unwrap.mjs';
 import {normUrl as normUrlKey} from './util.mjs';
 import {formQueue} from './forms.mjs';
 import {publisherFootprint} from './exchange.mjs';
 import {ownerHold,syncOwnerSkippedEmails} from './owner-actions.mjs';
 export const PER_ASSET_DAILY=2;
+/** Editor pages read again before a first pitch (v8 AIP-6), at most this many a cycle. */
+export const PAGE_READS=24;
 /** One publisher: the domain, its parent or a subdomain of it (blog.pub.com and pub.com); sibling subdomains are not (util.mjs). */
 const publisherFamily=(a,b)=>{const x=rootDomain(a),y=rootDomain(b);return !!x&&!!y&&(sameSite(x,y)||sameSite(y,x))};
 const bareSite=d=>String(d||'').trim().toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/^www\./,'').replace(/[/?#:].*$/,'');
@@ -103,6 +107,22 @@ export function isoWeek(t){
  d.setUTCHours(0,0,0,0);d.setUTCDate(d.getUTCDate()+3-(d.getUTCDay()+6)%7); // the Thursday of that week decides the year
  const y=d.getUTCFullYear();return `${y}-W${String(1+Math.floor((d-Date.UTC(y,0,1))/(7*DAY))).padStart(2,'0')}`;
 }
+/** The verified-context labels a first pitch can record (code names only: they reach the public summary as keys). */
+const CONTEXTS=new Set(['broken_link','mention','competitor_link','list_section','section','cited_by_us','title_only']);
+/**
+ * Which verified piece of the editor's page a first pitch could build on (v8 AIP-7), from the fields the writers use, in the order
+ * pitch.mjs picks its situation: an unlinked mention, a dead link (re-checked before writing), a competitor's link, a list's
+ * section, a matched content section (usableSection: never a sidebar heading), our own page citing theirs, else the title only.
+ */
+export function contextOf(p){
+ if(!p||typeof p!=='object')return 'title_only';
+ if(p.kind==='mention')return 'mention';
+ if(p.broken_link)return 'broken_link';
+ if(p.kind==='linkgap'&&p.competitor_link?.host)return 'competitor_link';
+ if(isListPage(p)){if(usableSection(p.list_page?.other_section)||usableSection(p.fit_section))return 'list_section'}
+ else if(usableSection(p.fit_section))return 'section';
+ return p.cited_by_us?.our_url?'cited_by_us':'title_only';
+}
 /**
  * Results per writer, per message variant and per send week (counts only, keys are code names or ISO weeks). Every
  * real send counts once; a publisher's first reply is credited to the message it answered (reply.in_reply_to), else to
@@ -113,26 +133,30 @@ export function isoWeek(t){
  * by_situation (v8 ACQ-EX-2): first pitches only, by the value they led with (base_variant, else variant, without the
  * ai:/template: prefix, so an exchange pitch counts under its broken-link, list or mention situation); with_offer = those
  * that also offered a 3-way exchange (variant *link_exchange); a publisher's reply is credited to the situation of its first pitch.
+ * by_context (v8 AIP-7): first pitches only, by the verified context they had (history context, see contextOf; older sends
+ * 'unrecorded'); a publisher's reply is credited to the context of its first pitch.
  */
 export function sendStats(state,now=Date.now()){
- const DIMS=['writer','variant','week'],by={writer:{},variant:{},week:{},situation:{}},key=s=>String(s).replace(/[^a-z0-9:_.-]/gi,'_').slice(0,60);
+ const DIMS=['writer','variant','week'],by={writer:{},variant:{},week:{},situation:{},context:{}},key=s=>String(s).replace(/[^a-z0-9:_.-]/gi,'_').slice(0,60);
  const keyOf=h=>({writer:key(h.variant||h.type==='initial'?h.writer||'template':'template'),variant:key(h.variant||'unrecorded'),week:isoWeek(h.at)||'unknown'});
  const sit=h=>{const v=h.base_variant||h.variant;return v?key(String(v).replace(/^(?:ai|template):/,'')):'unrecorded'};
+ const ctx=h=>CONTEXTS.has(h.context)?h.context:'unrecorded';
  const row=(dim,k)=>by[dim][k]??={sent:0,replied:0,positive:0,first_at:null,...(dim==='situation'?{with_offer:0}:{})};
  for(const p of Object.values(state.prospects||{})){
   const sends=(p.history||[]).filter(h=>(h.type==='initial'||h.type==='followup')&&h.mode!=='draft');if(!sends.length)continue;
   for(const h of sends){const k=keyOf(h);for(const dim of DIMS){const r=row(dim,k[dim]);r.sent++;if(h.at&&(!r.first_at||h.at<r.first_at))r.first_at=h.at}
-   if(h.type==='initial'){const r=row('situation',sit(h));r.sent++;if(/link_exchange/.test(String(h.variant||'')))r.with_offer++;if(h.at&&(!r.first_at||h.at<r.first_at))r.first_at=h.at}}
+   if(h.type==='initial'){const r=row('situation',sit(h));r.sent++;if(/link_exchange/.test(String(h.variant||'')))r.with_offer++;if(h.at&&(!r.first_at||h.at<r.first_at))r.first_at=h.at;
+    const c=row('context',ctx(h));c.sent++;if(h.at&&(!c.first_at||h.at<c.first_at))c.first_at=h.at}}
   const replies=(p.history||[]).filter(h=>h.type==='reply');if(!replies.length&&!p.replied_at)continue;
   const first=replies[0],initial=sends.find(h=>h.type==='initial'),answered=(first?.in_reply_to&&sends.find(h=>h.message_id===first.in_reply_to))||initial||sends[0];
   const k=keyOf(answered),positive=replies.some(h=>h.sentiment==='positive')||['positive','won'].includes(p.status);
   for(const dim of DIMS){const r=row(dim,k[dim]);r.replied++;if(positive)r.positive++}
-  if(initial){const r=row('situation',sit(initial));r.replied++;if(positive)r.positive++}
+  if(initial){const r=row('situation',sit(initial));r.replied++;if(positive)r.positive++;const c=row('context',ctx(initial));c.replied++;if(positive)c.positive++}
  }
  const fmt=([k,r])=>[k,{sent:r.sent,replied:r.replied,positive:r.positive,reply_rate:Number((r.replied/r.sent).toFixed(3)),reply_ci95:wilson(r.replied,r.sent),
   exposure_days:r.first_at?Math.max(0,Math.floor((now-Date.parse(r.first_at))/DAY)):null,...(r.with_offer!==undefined?{with_offer:r.with_offer}:{})}];
  const top=m=>Object.fromEntries(Object.entries(m).sort((a,b)=>b[1].sent-a[1].sent).slice(0,20).map(fmt));
- return {by_writer:top(by.writer),by_variant:top(by.variant),by_week:Object.fromEntries(Object.entries(by.week).sort((a,b)=>a[0].localeCompare(b[0])).slice(-12).map(fmt)),by_situation:top(by.situation)};
+ return {by_writer:top(by.writer),by_variant:top(by.variant),by_week:Object.fromEntries(Object.entries(by.week).sort((a,b)=>a[0].localeCompare(b[0])).slice(-12).map(fmt)),by_situation:top(by.situation),by_context:top(by.context)};
 }
 /**
  * Holds no wait can fix: the publisher's mail server accepts everything, the inbox is gone, answered "unknown" twice, or has
@@ -1000,7 +1024,9 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(config.mode==='send'){stats.attempted=(stats.attempted||0)+1;await mailer.send({to:p.email,raw,recipientProof:p.recipient_proof})}else await mailer.draft(raw);
   p.history??=[];p.history.push({type,at:NOW(),message_id:messageId,subject,to:p.email,mode:config.mode,writer:by,
    variant:pitch.variant||`${by==='template'?'template':'ai'}:${type==='followup'?'followup':'pitch'}`,rev,verified,
-   facts_used:Array.isArray(pitch.facts_used)?pitch.facts_used:[],sender_name:senderName||null,...(pitch.base_variant?{base_variant:pitch.base_variant}:{})});
+   facts_used:Array.isArray(pitch.facts_used)?pitch.facts_used:[],sender_name:senderName||null,...(pitch.base_variant?{base_variant:pitch.base_variant}:{}),
+   ...(type==='initial'?{context:CONTEXTS.has(pitch.context)?pitch.context:contextOf(p)}:{})});
+  if(type==='initial'){const c=p.history.at(-1).context;(stats.context??={})[c]=(stats.context[c]||0)+1} // this cycle's first pitches by context (labels only)
   p.last_subject=subject;
  };
  /** Book a failed send. Returns true when nothing more may be sent this cycle. */
@@ -1122,6 +1148,40 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  const stuckWhy=q=>{if(ownerHold(state,q))return 'owner_held';const s=siteBy.get(q.site);if(!s)return 'stale_asset';
   if(failingSites.has(bare(s.domain)))return 'asset_site_failing';if(config.blockedAssets?.has(normUrlKey(q.asset_url)))return 'asset_not_indexable';
   if(emailedWithin(emailed,q.email))return 'address_already_emailed';if(pickFor(q,s)===null)return 'no_pitchable_page';return ''};
+ // v8 AIP-6: the editor's page is read again just before a first pitch spends a verification credit and is written, when the
+ // stage is given a fetch (config.fetchImpl): at most PAGE_READS pages of 12 s each a cycle, within the deadline, and only where
+ // robots.txt allows for a deep-dive page (as at qualification). 'gone' (404/410, or a mention that no longer names us):
+ // rejected. 'linked' (it now links to one of our sites, anywhere on the page, as qualification reads it): an existing link,
+ // monitored by checkLinks and never pitched. 'later' (no answer, timeout, 5xx, 429, or this cycle's reads used up): stays ready,
+ // no credit, no email. 'ok': a matched section heading no longer among the article's own headings is dropped from the record
+ // (fit_section_dropped keeps it), so no email names it; a page we cannot read (403, a challenge, robots) changes nothing.
+ const pageFetch=typeof config.fetchImpl==='function'?config.fetchImpl:null,ourDomains=sites.map(s=>s.domain);let pageReads=0;
+ const bump=k=>{stats[k]=(stats[k]||0)+1};
+ const freshPage=async(p,site)=>{
+  if(!pageFetch)return 'ok';
+  if(pageReads>=PAGE_READS||Date.now()>deadline)return 'later';
+  pageReads++;bump('page_reads');
+  let allow=null;if(p.kind==='deepdive')allow=await deepdiveAllow(state,p.domain,{fetchImpl:pageFetch}).catch(()=>()=>false);
+  const res=await fetchPage(p.page_url,{fetchImpl:pageFetch,timeout:Math.max(1000,Math.min(12000,deadline-Date.now())),maxBytes:800000,allow}).catch(()=>({status:0,error:'network'}));
+  if(res.status===404||res.status===410){p.status='rejected';p.reason='Page gone before sending';p.rejected_at=NOW();bump('page_gone');return 'gone'}
+  if(res.status>=500||res.status===429||res.status===0&&!['robots_disallowed','unsafe_url'].includes(res.error)){cycle.stuck.add(p);bump('page_deferred');return 'later'}
+  if(res.status!==200||!res.body){bump('page_unread');return 'ok'}
+  // It now ends on another site (a sold or parked domain): the page we would name is gone.
+  if(res.url&&hostOf(p.page_url)&&![hostOf(p.page_url),p.domain].some(d=>d&&publisherFamily(hostOf(res.url),d))){p.status='rejected';p.reason='Page now redirects to another site';p.rejected_at=NOW();bump('page_gone');return 'gone'}
+  const check=classifyCheck(res,{ourDomains});
+  if(check.status==='ok'&&check.links.length){const at=NOW(),l=check.links.find(x=>sameSite(hostOf(x.url),p.site))||check.links[0];
+   p.status='already_linked';p.reason='Already links to us (seen before sending)';
+   p.existing_link={url:l.url,anchor:l.anchor,rel:l.rel,rel_flags:relFlags(l.rel),placement:l.placement,first_seen_at:at,last_seen_at:at,checked_at:at};
+   try{const had=state.backlinks,L=had&&typeof had==='object'&&!Array.isArray(had)?had:{};observePage(L,p.page_url,check,{origin:'existing',prospect_id:p.id||null});if(!had&&Object.keys(L).length)state.backlinks=L}catch{}
+   bump('now_linking');return 'linked'}
+  if(check.status!=='ok'){bump('page_unread');return 'ok'}
+  if(check.truncated)return 'ok'; // the rest of the page was not read: nothing is concluded from what is missing
+  if(p.kind==='mention'&&!mentionsUs(res.body,site)){p.status='rejected';p.reason='Brand no longer mentioned';p.rejected_at=NOW();bump('mention_gone');return 'gone'}
+  const norm=h=>String(h||'').replace(/\s+/g,' ').trim().toLowerCase();
+  if(usableSection(p.fit_section)&&!blocks(contentHtml(res.body),{names:['h2','h3'],pair:false}).some(b=>norm(stripTags(b.inner))===norm(p.fit_section))){
+   p.fit_section_dropped={section:p.fit_section,at:NOW()};delete p.fit_section;delete p.fit_excerpt;bump('section_dropped')}
+  return 'ok';
+ };
  const madeOffer=(pitch,o)=>bare(pitch.exchange?.partner_site)===bare(o.partner_site)&&String(pitch.body||'').toLowerCase().includes(bare(o.partner_site));
  for(const p of ready){
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
@@ -1148,6 +1208,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   // A dead link was matched to one of our pages: that page stays the replacement while it is still pitchable.
   const pick=pickFor(p,site);
   if(pick===null){cycle.stuck.add(p);stats.no_pitchable_page=(stats.no_pitchable_page||0)+1;continue}
+  if(await freshPage(p,site).catch(()=>{cycle.stuck.add(p);bump('page_deferred');return 'later'})!=='ok')continue; // before any verification credit
   if(!await prepare(p,false))continue;
   {const t=emailedWithin(emailed,p.email);if(t){sameAddress(p,t);delete p.recipient_proof;continue}}
   if(config.pickAsset&&p.kind!=='mention'){
@@ -1221,60 +1282,153 @@ async function lookElsewhere(p,{state,fetchImpl,since,deadline,stats}){
   for(const u of found){seen.add(key(u));const r=await look(u);if(r)return r}
   return {existing};
 }
+// ---------- link verification (v8 BL-1..4, ACQ-LL-1) ----------
+const MISSING_DAYS=3,LOST_RECHECK_DAYS=180,EXISTING_DAYS=30,EXISTING_MAX=15,BACKOFF=[4,8,16,30];
+const inDays=d=>new Date(Date.now()+d*DAY).toISOString();
+const passed=t=>!t||t<=NOW();
+/** Scheme, "www." and a trailing slash do not make a different page. */
+const pageKey=u=>normUrlKey(u||'').replace(/^https?:\/\/(?:www\.)?/i,'').toLowerCase();
+/** When a lost link was lost: p.won.lost_at, else (older records) the last 'lost' entry of the history. */
+const lostAt=p=>p?.won?.lost_at||[...(p?.history||[])].reverse().find(h=>h?.type==='lost')?.at||null;
+/** A lost link is re-read 7 days after the loss and weekly for 3 weeks, then monthly (until 180 days, the due filter). */
+const lostNext=t=>inDays(ageDays(t)<21?7:30);
+/** One verified miss on `o` (p.won or p.existing_link): the first one marks it missing; one 3+ days later makes it 'lost'. */
+function strike(p,o,reason){
+ const since=Date.parse(o.missing_since||'');
+ if(!Number.isFinite(since)){o.missing_since=NOW();o.missing_reason=reason;p.next_link_check=inDays(MISSING_DAYS);return 'missing'}
+ if(Date.now()-since>=MISSING_DAYS*DAY)return 'lost';
+ p.next_link_check=new Date(since+MISSING_DAYS*DAY).toISOString();return 'missing';
+}
+function loseLink(p,o,reason,page_url=null,existing=false){
+ const at=NOW(),last=o.last_seen_at||o.checked_at||null;delete o.missing_since;delete o.missing_reason;o.lost_at=at;o.lost_reason=reason;
+ (p.history??=[]).push({type:'lost',at,reason,...(last?{last_seen_at:last}:{}),...(page_url?{page_url}:{}),...(existing?{existing:true}:{})});
+}
 /**
- * Won and lost links from the live page (attribution hardening remains in PR 25). 3-way exchanges (exchange.mjs): a link to
- * the pitched site A on a page with an open offer starts our return-link obligation in the same cycle (owed within
- * `fulfilDays`), and its removal before our link is up cancels it. Prospects reached through a prepared contact-form message
- * (no email in the history) are checked too, from the day the message was prepared or the offer made.
- * A page that answers 404/410 is unverifiable once; answering 404/410 again at least 7 days later, it is gone, and so is the
- * link on it: a won link is lost, and a return link owed for it is no longer owed. Which links belong to an exchange is never
- * published (counts in the vault-free stats would name the partner next to the public list of won links).
+ * A prospect's backlink as the public counts read it, or null: kind 'won' (after outreach: status won or lost) or 'existing'
+ * (status already_linked), state 'live', 'missing' (one verified miss, still counted) or 'lost', and when its page was last
+ * read (checked_at, null if never). Older records read as before: won is live, already_linked is live, lost is lost.
+ */
+export function backlinkOf(p){
+ if(!p||typeof p!=='object')return null;
+ const checked_at=p.link_check?.at||null;
+ if(p.status==='won')return {kind:'won',state:p.won?.missing_since?'missing':'live',checked_at};
+ if(p.status==='lost')return {kind:'won',state:'lost',checked_at};
+ if(p.status==='already_linked'){const e=p.existing_link||{};return {kind:'existing',state:e.lost_at?'lost':e.missing_since?'missing':'live',checked_at}}
+ return null;
+}
+/**
+ * Won and lost links from the live page. 3-way exchanges (exchange.mjs): a link to the pitched site A on a page with an open
+ * offer starts our return-link obligation in the same cycle (owed within `fulfilDays`), and a verified read without it cancels
+ * it (at once, as before). Prospects reached through a prepared contact-form message (no email in the history) are checked too,
+ * from the day the message was prepared or the offer made.
+ * v8 BL-1..4, ACQ-LL-1 (the page is read by backlinks.mjs classifyCheck):
+ * - Only a link in the page's content counts (contentHtml: no nav, footer, sidebar or comments); a link to the pitched site
+ *   first, then to another of ours, a followed one preferred (rel_flags kept next to rel). A page linking to us only from its
+ *   furniture is recorded (link_check.placement 'boilerplate'), never won.
+ * - A page that cannot show whether the link is there is unverifiable, never read as won or lost: a non-200 answer, a 200
+ *   challenge interstitial, an empty body, or a miss on a body cut at the byte cap (link_check.truncated). Repeated failures
+ *   back off 4, 8, 16, 30 days (link_check.fails).
+ * - A link is lost only on a second verified miss 3+ days after the first (missing_since, missing_reason 'link_removed',
+ *   'redirected' or 'boilerplate'; lost_at, lost_reason, history {type:'lost',reason}). A hit clears the miss. A lost link found
+ *   again is 'recovered' (history, stats.recovered), never a new win; lost links are re-read for 180 days after the loss.
+ * - A page that answers 404/410 is unverifiable once; answering 404/410 again at least 7 days later, it is gone, and so is the
+ *   link on it (lost_reason 'page_gone'), and a return link owed for it is no longer owed.
+ * - Links found while prospecting (status already_linked, existing_link) are re-read every 30 days, at most `existingMax` a
+ *   cycle: first_seen_at, last_seen_at, the same two-strike loss (existing_link.lost_at; the status stays already_linked so the
+ *   publisher is still never pitched).
+ * Every page read is also observed into the backlink ledger (state.backlinks, backlinks.mjs observePage; created on the first
+ * link seen) and its URL added to `read` (for the ledger re-check to skip). Which links belong to an exchange is never published:
+ * the returned stats are counts only.
  * A publisher engaged with our outreach (see `engaged`) whose pitched page shows no link gets a site-wide look (lookElsewhere,
  * at most `siteWide` publishers a cycle): a link to A found on another of their pages, changed since our first contact, is won
  * there (p.won.kind 'won_elsewhere', p.won.page_url), and that page is the one re-checked from then on.
  */
-export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadline=Infinity,fulfilDays=7,pageCap=2,siteWide=5,log=()=>{}}){
+export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadline=Infinity,fulfilDays=7,pageCap=2,siteWide=5,existingMax=EXISTING_MAX,read=null,log=()=>{}}){
  const stats={checked:0,won:0,lost:0,unverifiable:0};let wide=0;
+ const bump=k=>{stats[k]=(stats[k]||0)+1};
  const firstAt=p=>Math.min(...(p.history||[]).filter(h=>h.type==='initial'||h.type==='form_prepared').map(h=>Date.parse(h.at)).filter(Number.isFinite),...[Date.parse(p.exchange?.offered_at||'')].filter(Number.isFinite));
  const due=Object.values(state.prospects||{}).filter(p=>{
-  if(p.status==='won')return ageDays(p.won?.checked_at)>14;
+  if(!p||typeof p!=='object')return false;
+  if(p.status==='won'){const w=p.won||{};
+   // BL-4: a page that keeps failing waits for its back-off (or 14 days after the last attempt), whatever checked_at says.
+   return (w.missing_since?passed(p.next_link_check):ageDays(w.checked_at)>14)&&(passed(p.next_link_check)||ageDays(p.link_check?.at)>=14);
+  }
+  if(p.status==='already_linked'){const e=p.existing_link;if(!e?.url||!p.page_url||!passed(p.next_link_check))return false;
+   return e.lost_at?ageDays(e.lost_at)<=LOST_RECHECK_DAYS:Boolean(e.missing_since)||ageDays(e.checked_at)>=EXISTING_DAYS}
+  // A lost link is re-read for 180 days after the loss, whenever we first wrote to them (older records without a date: as below).
+  if(p.status==='lost'){const t=lostAt(p);if(t)return ageDays(t)<=LOST_RECHECK_DAYS&&passed(p.next_link_check)}
   // A contact-form message the owner was given to paste (forms.mjs, history 'form_prepared') counts as a first contact too.
   const first=(p.history||[]).find(h=>h.type==='initial'||h.type==='form_prepared')||(p.exchange?.via==='form'&&p.exchange.offered_at?{at:p.exchange.offered_at}:null);
-  return first&&ageDays(first.at)<150&&!['declined','bounced'].includes(p.status)&&(!p.next_link_check||p.next_link_check<=NOW());
- }).slice(0,max);
- const xch=due.some(p=>p.exchange)?await import('./exchange.mjs'):null;
- for(const p of due){if(Date.now()>deadline)break;
+  return first&&ageDays(first.at)<150&&!['declined','bounced'].includes(p.status)&&passed(p.next_link_check);
+ });
+ const ex=due.filter(p=>p.status==='already_linked');
+ const exSlots=ex.slice(0,Math.max(0,Math.min(existingMax,max))); // their slots are kept within max: a long queue never starves them
+ const list=[...due.filter(p=>p.status!=='already_linked').slice(0,Math.max(0,max-exSlots.length)),...exSlots];
+ const xch=list.some(p=>p.exchange)?await import('./exchange.mjs'):null;
+ const had=state.backlinks,ledger=had&&typeof had==='object'&&!Array.isArray(had)?had:{};
+ for(const p of list){if(Date.now()>deadline)break;
+  const existing=p.status==='already_linked',mine=l=>sameSite(hostOf(l.url),p.site);
   // A link won on another of their pages is re-checked there (only a link to the pitched site counts on that page).
-  const elsewhere=p.status==='won'&&p.won?.kind==='won_elsewhere'&&p.won.page_url?p.won.page_url:null;
-  const res=await fetchPage(elsewhere||p.page_url,{fetchImpl,timeout:12000,maxBytes:800000});stats.checked++;p.next_link_check=new Date(Date.now()+4*DAY).toISOString();
-  // A page that does not answer 200 cannot show whether the link is there: recorded as unverifiable, never read as won or lost.
+  const elsewhere=(p.status==='won'||p.status==='lost')&&p.won?.kind==='won_elsewhere'&&p.won.page_url?p.won.page_url:null,url=elsewhere||p.page_url;
+  const res=await fetchPage(url,{fetchImpl,timeout:12000,maxBytes:800000});stats.checked++;if(existing)bump('existing_checked');
+  try{read?.add?.(url)}catch{}
+  const check=classifyCheck(res,{ourDomains}),prev=p.link_check||{};
+  try{observePage(ledger,url,check,{origin:existing?'existing':elsewhere?'won_elsewhere':['their_link_live','fulfilled'].includes(p.exchange?.status)?'exchange':'outreach',prospect_id:p.id||null});
+   if(!had&&Object.keys(ledger).length)state.backlinks=ledger}catch{}
   p.link_check={status:res.status||0,at:NOW(),...(res.error?{error:String(res.error).slice(0,40)}:{})};
-  if(res.status!==200){stats.unverifiable++;
+  const cands=check.status==='ok'?(elsewhere?check.links.filter(mine):check.links):[],content=cands.filter(l=>l.placement==='content');
+  const best=ls=>ls.find(l=>!l.nofollow&&!l.sponsored&&!l.ugc)||ls[0]||null;
+  // A link found while prospecting was never an editorial win: it is still there wherever on the page it sits (placement kept).
+  const hit=best(content.filter(mine))||(elsewhere?null:best(content.filter(l=>!mine(l))))||(existing?best(cands.filter(mine))||best(cands):null);
+  // Nothing the page shows can be trusted either way: recorded as unverifiable, never read as won or lost.
+  const why=check.status!=='ok'?check.reason:!hit&&check.truncated?'truncated':null;
+  if(why){stats.unverifiable++;const fails=(prev.fails||0)+1;p.link_check.fails=fails;
+   if(check.status==='ok'||why==='challenge'||why==='empty_body')p.link_check.reason=why;
+   if(why==='truncated'){p.link_check.truncated=true;bump('truncated')}else if(why==='challenge')bump('challenge');
+   p.next_link_check=inDays(BACKOFF[Math.min(fails,BACKOFF.length)-1]);
    if(res.status===404||res.status===410){p.page_gone_since??=NOW();
     if(ageDays(p.page_gone_since)>=7){
-     if(p.status==='won'){stats.lost++;p.status='lost';(p.history??=[]).push({type:'lost',at:NOW(),reason:'page_gone'})}
+     if(p.status==='won'){stats.lost++;p.status='lost';loseLink(p,p.won??={},'page_gone',elsewhere)}
+     else if(existing&&!p.existing_link.lost_at){bump('existing_lost');loseLink(p,p.existing_link,'page_gone',null,true)}
      if(xch&&p.exchange?.status==='their_link_live')xch.noteTheirLinkLost(p);
     }
    }
    continue;
   }
   delete p.page_gone_since;
-  const all=links(res.body,res.url),hit=elsewhere?all.find(l=>sameSite(hostOf(l.url),p.site)):all.find(l=>ourDomains.some(d=>sameSite(hostOf(l.url),d)));
-  if(hit){if(p.status!=='won'){stats.won++;(p.history??=[]).push({type:'won',at:NOW(),url:hit.url})}p.status='won';p.won={...(elsewhere?{page_url:p.won.page_url,kind:'won_elsewhere'}:{}),target:hit.url,anchor:hit.anchor,rel:hit.rel||'follow',found_at:p.won?.found_at||NOW(),checked_at:NOW()}}
-  else if(p.status==='won'){stats.lost++;p.status='lost';(p.history??=[]).push({type:'lost',at:NOW(),...(elsewhere?{page_url:elsewhere}:{})})}
+  const boiler=!hit&&cands.length>0;if(boiler){p.link_check.placement='boilerplate';bump('boilerplate')}
+  p.next_link_check=inDays(4);
+  if(hit){const at=NOW(),seen={anchor:hit.anchor,rel:hit.rel||'follow',rel_flags:{nofollow:hit.nofollow,sponsored:hit.sponsored,ugc:hit.ugc},placement:hit.placement};
+   if(existing){const e=p.existing_link;
+    if(e.lost_at){bump('recovered');(p.history??=[]).push({type:'recovered',at,url:hit.url,existing:true});e.recovered_at=at;delete e.lost_at;delete e.lost_reason}
+    Object.assign(e,{url:hit.url,...seen,first_seen_at:e.first_seen_at||p.found_at||at,last_seen_at:at,checked_at:at});delete e.missing_since;delete e.missing_reason;
+   }else{const was=p.status,w=p.won||{};
+    if(was==='lost'){bump('recovered');(p.history??=[]).push({type:'recovered',at,url:hit.url,...(elsewhere?{page_url:elsewhere}:{})})}
+    else if(was!=='won'){stats.won++;(p.history??=[]).push({type:'won',at,url:hit.url})}
+    p.status='won';
+    p.won={...(elsewhere?{page_url:w.page_url,kind:'won_elsewhere'}:{}),target:hit.url,...seen,found_at:w.found_at||at,checked_at:at,last_seen_at:at,
+     ...(was==='lost'?{recovered_at:at}:w.recovered_at?{recovered_at:w.recovered_at}:{})};
+   }
+  }else{
+   const reason=boiler?'boilerplate':res.redirected&&pageKey(res.url)!==pageKey(url)?'redirected':'link_removed';
+   if(p.status==='won'){if(strike(p,p.won??={},reason)==='lost'){stats.lost++;p.status='lost';loseLink(p,p.won,reason,elsewhere)}else bump('missing')}
+   else if(existing&&!p.existing_link.lost_at){if(strike(p,p.existing_link,reason)==='lost'){bump('existing_lost');loseLink(p,p.existing_link,reason,null,true)}else bump('missing')}
+   if(p.status==='lost'||existing&&p.existing_link.lost_at)p.next_link_check=lostNext(existing?p.existing_link.lost_at:lostAt(p));
+  }
   // No link on the pitched page of a publisher who engaged with us: look for it on their other pages (bounded, free).
   let away=null;
-  if(!hit&&!elsewhere&&p.site&&p.domain&&wide<siteWide&&engaged(p)&&Date.now()<deadline){wide++;
+  if(!hit&&!elsewhere&&!existing&&p.site&&p.domain&&wide<siteWide&&engaged(p)&&Date.now()<deadline){wide++;
    const since=firstAt(p);away=Number.isFinite(since)?await lookElsewhere(p,{state,fetchImpl,since,deadline,stats}).catch(()=>null):null;
-   if(away?.hit){stats.won++;stats.won_elsewhere=(stats.won_elsewhere||0)+1;const at=NOW();
+   if(away?.hit){if(p.status!=='won')stats.won++;stats.won_elsewhere=(stats.won_elsewhere||0)+1;const at=NOW();
     (p.history??=[]).push({type:'won',at,url:away.hit.url,page_url:away.page,kind:'won_elsewhere'});p.status='won';
-    p.won={page_url:away.page,kind:'won_elsewhere',target:away.hit.url,anchor:away.hit.anchor,rel:away.hit.rel||'follow',found_at:at,checked_at:at};delete p.existing_elsewhere}
+    p.won={page_url:away.page,kind:'won_elsewhere',target:away.hit.url,anchor:away.hit.anchor,rel:away.hit.rel||'follow',rel_flags:relFlags(away.hit.rel),placement:'content',found_at:at,checked_at:at,last_seen_at:at};delete p.existing_elsewhere}
    else if(away?.existing){p.existing_elsewhere=away.existing;stats.existing_elsewhere=(stats.existing_elsewhere||0)+1}
   }
-  // Only a link to A itself counts for an exchange (a link to C would make it a direct swap).
-  if(xch&&p.exchange){if(p.site&&(all.some(l=>sameSite(hostOf(l.url),p.site))||away?.hit))xch.noteTheirLink(p,{fulfilDays,state,pageCap});else xch.noteTheirLinkLost(p)}
+  // Only a link to A itself counts for an exchange (a link to C would make it a direct swap); anywhere on the page, as before.
+  if(xch&&p.exchange){if(p.site&&(check.links.some(mine)||away?.hit))xch.noteTheirLink(p,{fulfilDays,state,pageCap});else xch.noteTheirLinkLost(p)}
  }
- log(`link checks: ${stats.checked} pages, ${stats.won} new links won${stats.won_elsewhere?` (${stats.won_elsewhere} on another page of the publisher's site)`:''}, ${stats.lost} lost${stats.unverifiable?`, ${stats.unverifiable} pages did not load (unverifiable this time)`:''}`+
+ log(`link checks: ${stats.checked} pages, ${stats.won} new links won${stats.won_elsewhere?` (${stats.won_elsewhere} on another page of the publisher's site)`:''}${stats.recovered?`, ${stats.recovered} recovered`:''}, ${stats.lost} lost${stats.missing?`, ${stats.missing} missing once (re-checked in 3 days)`:''}${stats.unverifiable?`, ${stats.unverifiable} pages did not load (unverifiable this time)`:''}`+
+  `${stats.existing_checked?`; ${stats.existing_checked} existing links re-read${stats.existing_lost?` (${stats.existing_lost} lost)`:''}`:''}`+
   `${stats.site_checks?`; ${stats.site_checks} engaged publishers searched site-wide (${stats.site_requests||0} requests${stats.existing_elsewhere?`, ${stats.existing_elsewhere} older links found`:''})`:''}`);return stats;
 }
 /** A second guard at the real SMTP boundary prevents missing-proof sends. */

@@ -39,8 +39,13 @@ test('an engaged publisher\'s link on another page, changed since our first cont
   assert.match(logs[0],/1 new links won \(1 on another page of the publisher's site\)/);
   assert.doesNotMatch(JSON.stringify([stats,logs]),/pub\.example|https?:|@/,'counts only');
   // Next check (14 days later): the page it was won on is the one read, and only a link to the pitched site counts there.
-  p.won.checked_at=ago(15);f.calls.length=0;
-  await run(state,web({'https://pub.example/new-roundup':html(`New list ${toC}`,{modified:ago(1)})}));
+  p.won.checked_at=ago(15);p.next_link_check=ago(11);f.calls.length=0; // v8 BL-4: 15 real days pass the next check date too
+  const onlyC=()=>web({'https://pub.example/new-roundup':html(`New list ${toC}`,{modified:ago(1)})});
+  await run(state,onlyC());
+  // v8 BL-3: a first miss marks the link missing; a second one 3+ days later makes it lost.
+  assert.equal(p.status,'won');assert.ok(p.won.missing_since);
+  p.won.missing_since=ago(4);p.next_link_check=ago(0.01);
+  await run(state,onlyC());
   assert.equal(p.status,'lost');assert.equal(p.history.at(-1).type,'lost');assert.equal(p.history.at(-1).page_url,'https://pub.example/new-roundup');
 });
 
