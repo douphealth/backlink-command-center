@@ -193,13 +193,16 @@ function schedulePoll(){
 /**
  * Boot on the Autopilot view (DASH-P4): its summary and GitHub's workflow state are asked for at once, in parallel with the
  * app's /api/setup and legacy store, which this view does not need. The first render uses them; it is never called while a
- * module is merely imported, so a test import fetches nothing.
+ * module is merely imported, so a test import fetches nothing. Only a render within PREFETCH_MS of the boot uses it (T7-C2,
+ * long enough for /api/setup's 9 s limit): a later first render (a cloud sign-in, a user who left #autopilot meanwhile) asks
+ * again, so neither the summary nor ▶ Run / ■ Stop shows what was true at boot.
  */
+const PREFETCH_MS=15000;
 let prefetched=null;
 export function prefetchAutopilot(){
   if(prefetched)return;
   const summary=fetchJson('/data/autopilot.json');summary.catch(()=>{});
-  prefetched={summary,control:refreshControl().catch(()=>{})};
+  prefetched={at:Date.now(),summary,control:refreshControl().catch(()=>{})};
 }
 export async function renderAutopilot(h,{soft=false}={}){
   // `soft` (a search, a status filter, Lock: only what is shown changed, DASH-P8): the summary fetched less than a minute ago is
@@ -207,7 +210,7 @@ export async function renderAutopilot(h,{soft=false}={}){
   if(soft&&lastSummary&&Date.now()-summaryAt<60000)return renderSummary(h,lastSummary);
   // The summary and GitHub's workflow state in parallel (the boot's prefetch once); the page waits for both, so ▶ Run and ■ Stop
   // never show a state GitHub has not confirmed.
-  const pre=prefetched;prefetched=null;
+  const pre=prefetched&&Date.now()-prefetched.at<PREFETCH_MS?prefetched:null;prefetched=null;
   const ctlRead=pre?pre.control:refreshControl().catch(()=>{});
   // A page that waits for something (a kept action, a run) keeps looking through one failed refresh: the network down after
   // a laptop wakes, or an error page from Pages (R6C-4).
