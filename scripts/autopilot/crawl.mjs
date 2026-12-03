@@ -35,23 +35,25 @@ export function lastmodMs(s){
   if(!m||!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==m[1])return NaN; // also 2026-02-30
   return m[2]?Date.parse(m[1]+m[2]+(m[3]?m[3].replace(/^([+-]\d\d)(\d\d)$/,'$1:$2').toUpperCase():'Z')):day;
 }
-/** Read failures worth keeping a site's known URLs for (ACT-1); a 404 or 410 is an answer, not a failure. */
-const mapFailure=res=>res.status===0?(res.error==='timeout'?'timeout':'network'):res.status===401||res.status===403?'forbidden':res.status>=500||res.status===429?'server':res.status===200?'not_xml':res.status===404||res.status===410?null:'http';
+/** Why a sitemap read failed (ACT-1). A 404/410 is not_found: no failure on a guessed URL, but a listed sitemap that is gone is. */
+const mapFailure=res=>res.status===0?(res.error==='timeout'?'timeout':'network'):res.status===401||res.status===403?'forbidden':res.status>=500||res.status===429?'server':res.status===200?'not_xml':res.status===404||res.status===410?'not_found':'http';
 /**
  * Every content URL a site's sitemaps list (up to `maxUrls`), with lastmod; configured assets first, then newest lastmod, then
  * sitemap order. The guessed sitemap URLs are asked for only when robots.txt names no sitemap, or the ones it names yield no
  * URL (CC-4): on WordPress they redirect to, or duplicate, the index robots.txt already names. A sitemap whose final URL
  * (after redirects) was already read is not parsed again (ACT-5). Every failed read is in `sitemap_errors` with a reason
- * (timeout, network, forbidden, server, not_xml, http), except a guessed URL that is simply not there (ACT-1).
+ * (timeout, network, not_found, forbidden, server, not_xml, http), except on a guessed URL (ACT-1): one that is not there or
+ * answers a page says nothing, and any other guess failure counts only when no sitemap yielded a URL. `maxSitemaps` counts
+ * requests, so a sitemap that redirects uses one slot.
  */
 export async function discoverSite(site,{fetchImpl,maxSitemaps=30,maxUrls=50000,retryMs=1500}={}){
-  const domain=site.domain,queue=[],seenMaps=new Set(),urls=new Map(),sources=[],failed=[],guesses=new Set();
+  const domain=site.domain,queue=[],seenMaps=new Set(),urls=new Map(),sources=[],failed=[],guesses=new Set(),guessFailed=[];
   const robots=await fetchPage(`https://${domain}/robots.txt`,{accept:'text/plain',fetchImpl,timeout:8000});
   if(robots.status===200)for(const m of robots.body.matchAll(/^\s*sitemap:\s*(\S+)/gim))queue.push(m[1].trim());
-  let truncated=false;
+  let truncated=false,requested=0;
   for(;;){
-    while(queue.length&&seenMaps.size<maxSitemaps&&!truncated){
-      const map=queue.shift();if(seenMaps.has(map))continue;seenMaps.add(map);
+    while(queue.length&&requested<maxSitemaps&&!truncated){
+      const map=queue.shift();if(seenMaps.has(map))continue;seenMaps.add(map);requested++;
       const get=()=>fetchPage(map,{accept:'application/xml,text/xml',fetchImpl,timeout:10000,maxBytes:3_000_000});
       let res=await get();
       if(res.url&&res.url!==map&&seenMaps.has(res.url))continue; // redirects to a sitemap already read (or already failed)
@@ -61,7 +63,8 @@ export async function discoverSite(site,{fetchImpl,maxSitemaps=30,maxUrls=50000,
       if(res.status!==200||!/<(urlset|sitemapindex)\b/i.test(res.body)){
         const reason=mapFailure(res);
         // A guessed URL that is not there (or answers with a page) says nothing about the site's sitemaps.
-        if(reason&&!(guesses.has(map)&&['not_xml','http'].includes(reason)))failed.push({url:map,status:res.status,reason});
+        if(guesses.has(map)){if(!['not_found','not_xml','http'].includes(reason))guessFailed.push({url:map,status:res.status,reason})}
+        else failed.push({url:map,status:res.status,reason});
         continue;
       }
       sources.push(map);
@@ -76,10 +79,11 @@ export async function discoverSite(site,{fetchImpl,maxSitemaps=30,maxUrls=50000,
         if(urls.size>=maxUrls){truncated=true;break}
       }
     }
-    if(guesses.size||urls.size||truncated||seenMaps.size>=maxSitemaps)break;
+    if(guesses.size||urls.size||truncated||requested>=maxSitemaps)break;
     for(const g of ['sitemap_index.xml','sitemap.xml','wp-sitemap.xml'])guesses.add(`https://${domain}/${g}`);
     queue.push(...guesses);
   }
+  if(!urls.size)failed.push(...guessFailed); // a blocked guess matters only when no sitemap was read at all
   for(const a of site.assets||[]){const url=normUrl(a);if(url)urls.set(url,urls.get(url)||{lastmod:null,fetch:a})}
   const configured=new Set((site.assets||[]).map(a=>normUrl(a)));
   const lm=x=>{const t=lastmodMs(x.lastmod);return Number.isFinite(t)?t:-Infinity};

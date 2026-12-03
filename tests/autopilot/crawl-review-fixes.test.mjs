@@ -1,0 +1,74 @@
+// v8 W1-T1 review fixes: sitemap failures that must (and must not) keep a site's known URLs, a recovered site that is no
+// longer reported failing, sitemap slots spent on redirects, lastmod formats, stale indexation rows and the partner index
+// built from the cache. Mocked fetch and clock; no network.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {crawlPortfolio,discoverSite,mergeCrawlCache} from '../../scripts/autopilot/crawl.mjs';
+import {indexationReport} from '../../scripts/autopilot/indexation.mjs';
+import {failingSites,buildPartnerIndex} from '../../scripts/autopilot/exchange.mjs';
+
+const DAY=864e5,T0=Date.parse('2026-12-01T00:00:00Z');
+const resp=(body,{status=200,type='text/html; charset=utf-8',headers={}}={})=>new Response(body,{status,headers:{'content-type':type,...headers}});
+const xml=b=>resp(b,{type:'application/xml'});
+const urlset=(d,paths)=>`<urlset>${paths.map(p=>`<url><loc>https://${d}${p}</loc><lastmod>2026-11-01</lastmod></url>`).join('')}</urlset>`;
+const page=(d,p)=>`<html><head><title>Garden soil guide ${p}</title><link rel="canonical" href="https://${d}${p}"></head><body><main><h1>Garden soil compost guide</h1><h2>Compost basics</h2><p>${'compost soil garden nutrients mulch '.repeat(150)}</p></main></body></html>`;
+const posts=Array.from({length:276},(_,i)=>`/post/${i}`),pages=Array.from({length:24},(_,i)=>`/guide/${i}`);
+function yoast(d,{fail={}}={}){
+  const calls=[],hits=new Map();
+  const f=async url=>{
+    const u=new URL(url);calls.push(u.pathname);
+    if(fail[u.pathname])return fail[u.pathname]();
+    if(u.pathname==='/robots.txt')return resp(`Sitemap: https://${d}/sitemap_index.xml`,{type:'text/plain'});
+    if(u.pathname==='/sitemap_index.xml')return xml(`<sitemapindex><sitemap><loc>https://${d}/post-sitemap.xml</loc></sitemap><sitemap><loc>https://${d}/page-sitemap.xml</loc></sitemap></sitemapindex>`);
+    if(u.pathname==='/post-sitemap.xml')return xml(urlset(d,posts));
+    if(u.pathname==='/page-sitemap.xml')return xml(urlset(d,pages));
+    if(/\.xml$/.test(u.pathname))return resp('nope',{status:404});
+    hits.set(u.pathname,(hits.get(u.pathname)||0)+1);return resp(page(d,u.pathname));
+  };
+  return {f,calls,hits};
+}
+const SITE={domain:'retain.com',assets:[]};
+
+test('T1-C1: a child sitemap the index lists that answers 404 keeps the site\'s known pages',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:T0});
+  const ok=yoast('retain.com');
+  let crawl=await crawlPortfolio([SITE],{fetchImpl:ok.f,retryMs:0,perSite:300});
+  const cache=mergeCrawlCache({},crawl,{now:Date.now()});assert.equal(crawl[0].pages.length,300);
+  t.mock.timers.setTime(T0+3*36e5);
+  const bad=yoast('retain.com',{fail:{'/post-sitemap.xml':()=>resp('not found',{status:404})}});
+  crawl=await crawlPortfolio([SITE],{cache,fetchImpl:bad.f,retryMs:0,perSite:300});
+  const [s]=crawl;
+  assert.equal(s.pages.length,300,'the 276 posts are still in the cycle');
+  assert.deepEqual(s.sitemap_errors.map(e=>[e.status,e.reason]),[[404,'not_found']]);
+  assert.equal(s.reused_known,276);assert.equal(bad.hits.size,0,'no page is requested again');
+  assert.equal(indexationReport(crawl).sites[0].checked,300);
+});
+
+test('T1-C2: a guessed sitemap URL that answers 403 is no failure when another guess yields the sitemap',async()=>{
+  const d='noline.com',ps=Array.from({length:50},(_,i)=>`/guide/${i}`);
+  const site=(blockIndex=false)=>async url=>{const u=new URL(url);
+    if(u.pathname==='/robots.txt')return resp('User-agent: *\nDisallow:',{type:'text/plain'});
+    if(u.pathname==='/sitemap_index.xml')return blockIndex?resp('blocked',{status:403}):xml(urlset(d,ps));
+    if(u.pathname==='/sitemap.xml')return resp('nope',{status:404});
+    if(u.pathname==='/wp-sitemap.xml')return resp('blocked',{status:403});
+    return resp(page(d,u.pathname))};
+  const logs=[];const crawl=await crawlPortfolio([{domain:d,assets:[]}],{fetchImpl:site(),retryMs:0,log:m=>logs.push(m)});
+  assert.equal(crawl[0].discovered,50);assert.equal(crawl[0].sitemap_errors,undefined);assert.equal(crawl[0].sitemap_failed,undefined);
+  assert.ok(!logs.some(m=>/sitemap answered/.test(m)));assert.equal(indexationReport(crawl).sites[0].alert,undefined);
+  // Every guess blocked and nothing found: that is still a failure, so known URLs are kept.
+  const r=await discoverSite({domain:d,assets:[]},{fetchImpl:site(true),retryMs:0});
+  assert.deepEqual(r.sitemap_errors.map(e=>[e.url.replace(`https://${d}/`,''),e.reason]),[['sitemap_index.xml','forbidden'],['wp-sitemap.xml','forbidden']]);
+});
+
+test('T1-SAFE-2: child sitemaps that redirect use one of the maxSitemaps slots, not two',async()=>{
+  const d='retain.com',N=25,PER=10;
+  const f=async url=>{const u=new URL(url);
+    if(u.pathname==='/robots.txt')return resp(`Sitemap: https://${d}/sitemap_index.xml`,{type:'text/plain'});
+    if(u.protocol==='http:')return new Response(null,{status:301,headers:{location:'https://'+u.host+u.pathname}});
+    if(u.pathname==='/sitemap_index.xml')return xml(`<sitemapindex>${Array.from({length:N},(_,i)=>`<sitemap><loc>http://${d}/post-sitemap${i}.xml</loc></sitemap>`).join('')}</sitemapindex>`);
+    const m=u.pathname.match(/post-sitemap(\d+)\.xml/);
+    if(m)return xml(`<urlset>${Array.from({length:PER},(_,j)=>`<url><loc>https://${d}/p${m[1]}-${j}/</loc></url>`).join('')}</urlset>`);
+    return resp('no',{status:404})};
+  const r=await discoverSite({domain:d,assets:[]},{fetchImpl:f,retryMs:0});
+  assert.equal(r.discovered,250);assert.equal(r.sitemaps.length,26);
+});

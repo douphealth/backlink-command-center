@@ -112,7 +112,9 @@ test('CC-4 / ACT-5: guessed sitemap URLs are asked for only when robots.txt name
   const gone=yoast('guess.com',{robots:'Sitemap: https://guess.com/old-sitemap.xml'});
   const r3=await discoverSite({domain:'guess.com',assets:[]},{fetchImpl:gone.f,retryMs:0});
   assert.ok(gone.calls.includes('/sitemap_index.xml'),'the listed sitemap is 404: the guesses are used');
-  assert.equal(r3.discovered,300);assert.deepEqual(r3.sitemap_errors,[],'404 is an answer, not a failure');
+  assert.equal(r3.discovered,300);
+  // A sitemap robots.txt names that is gone is a failure (only a guessed URL may be missing): T1-C1.
+  assert.deepEqual(r3.sitemap_errors,[{url:'https://guess.com/old-sitemap.xml',status:404,reason:'not_found'}]);
 });
 
 test('ACT-5: a listed sitemap that redirects to one already read is not parsed twice',async()=>{
