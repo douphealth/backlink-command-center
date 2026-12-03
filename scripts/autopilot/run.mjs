@@ -16,7 +16,7 @@ import {existsSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SITES} from '../../functions/_lib/sites.js';
-import {crawlPortfolio,mergeCrawlCache,CRAWL_BUDGET} from './crawl.mjs';
+import {crawlPortfolio,mergeCrawlCache,writeCacheAtomic,CRAWL_BUDGET} from './crawl.mjs';
 import {rankPortfolio,internalLinkPlan} from './score.mjs';
 import {DataForSEO,trackExternalSpend} from './dataforseo.mjs';
 import {BraveSearch,WebclawSearch,WEBCLAW_CREDITS_PER_SEARCH,NOT_A_WEBCLAW_KEY} from './search.mjs';
@@ -441,7 +441,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const cov=k=>crawl.reduce((n,s)=>n+(s.coverage?.[k]??0),0);
   if(stages.crawl?.ok)stages.crawl.result={sites:crawl.length,pages:crawl.reduce((n,s)=>n+s.pages.length,0),fetched:cov('fetched_now')};
   // Merged, not replaced (CC-1): URLs not fetched this cycle keep their record; URLs no sitemap listed for 30 days are dropped.
-  if(write&&crawl.length){const next=mergeCrawlCache(cache,crawl);await mkdir(dirname(P.cache),{recursive:true});await writeFile(P.cache,JSON.stringify(next))}
+  if(write&&crawl.length)await writeCacheAtomic(P.cache,mergeCrawlCache(cache,crawl)); // a temp file renamed over the old one (CC-10)
   // ---- 2. Demand ----
   let demand={};
   await stage('demand',true,async()=>{
