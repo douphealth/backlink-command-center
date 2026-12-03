@@ -3,11 +3,12 @@ import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,lfKind,smtpSend,Imap,classifyReply,replyCondition,replyText,isQuestion,optOutSubject,lfIds,baseSubject,decodeWords} from './mail.mjs';
 import {readSent,publisherDomain} from './rebuild.mjs';
 import {followupPitch,reSubject,usableSection,isListPage} from './pitch.mjs';
-import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent} from './util.mjs';
-import {QUALIFY_VERSION} from './prospect.mjs';
+import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent,stripTags} from './util.mjs';
+import {QUALIFY_VERSION,mentionsUs} from './prospect.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
 import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate,recheckPassRate} from './recipient-policy.mjs';
 import {checkDead,contentHtml} from './broken.mjs';
+import {blocks} from './html-blocks.mjs';
 import {deepdiveAllow} from './deepdive.mjs';
 import {classifyCheck,observePage,relFlags} from './backlinks.mjs';
 import {wordpressSearchUrls} from './serp-unwrap.mjs';
@@ -16,6 +17,8 @@ import {formQueue} from './forms.mjs';
 import {publisherFootprint} from './exchange.mjs';
 import {ownerHold,syncOwnerSkippedEmails} from './owner-actions.mjs';
 export const PER_ASSET_DAILY=2;
+/** Editor pages read again before a first pitch (v8 AIP-6), at most this many a cycle. */
+export const PAGE_READS=24;
 /** One publisher: the domain, its parent or a subdomain of it (blog.pub.com and pub.com); sibling subdomains are not (util.mjs). */
 const publisherFamily=(a,b)=>{const x=rootDomain(a),y=rootDomain(b);return !!x&&!!y&&(sameSite(x,y)||sameSite(y,x))};
 const bareSite=d=>String(d||'').trim().toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/^www\./,'').replace(/[/?#:].*$/,'');
@@ -1144,6 +1147,38 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  const stuckWhy=q=>{if(ownerHold(state,q))return 'owner_held';const s=siteBy.get(q.site);if(!s)return 'stale_asset';
   if(failingSites.has(bare(s.domain)))return 'asset_site_failing';if(config.blockedAssets?.has(normUrlKey(q.asset_url)))return 'asset_not_indexable';
   if(emailedWithin(emailed,q.email))return 'address_already_emailed';if(pickFor(q,s)===null)return 'no_pitchable_page';return ''};
+ // v8 AIP-6: the editor's page is read again just before a first pitch spends a verification credit and is written, when the
+ // stage is given a fetch (config.fetchImpl): at most PAGE_READS pages of 12 s each a cycle, within the deadline, and only where
+ // robots.txt allows for a deep-dive page (as at qualification). 'gone' (404/410, or a mention that no longer names us):
+ // rejected. 'linked' (it now links to one of our sites, anywhere on the page, as qualification reads it): an existing link,
+ // monitored by checkLinks and never pitched. 'later' (no answer, timeout, 5xx, 429, or this cycle's reads used up): stays ready,
+ // no credit, no email. 'ok': a matched section heading no longer among the article's own headings is dropped from the record
+ // (fit_section_dropped keeps it), so no email names it; a page we cannot read (403, a challenge, robots) changes nothing.
+ const pageFetch=typeof config.fetchImpl==='function'?config.fetchImpl:null,ourDomains=sites.map(s=>s.domain);let pageReads=0;
+ const bump=k=>{stats[k]=(stats[k]||0)+1};
+ const freshPage=async(p,site)=>{
+  if(!pageFetch)return 'ok';
+  if(pageReads>=PAGE_READS||Date.now()>deadline)return 'later';
+  pageReads++;bump('page_reads');
+  let allow=null;if(p.kind==='deepdive')allow=await deepdiveAllow(state,p.domain,{fetchImpl:pageFetch}).catch(()=>()=>false);
+  const res=await fetchPage(p.page_url,{fetchImpl:pageFetch,timeout:Math.max(1000,Math.min(12000,deadline-Date.now())),maxBytes:800000,allow}).catch(()=>({status:0,error:'network'}));
+  if(res.status===404||res.status===410){p.status='rejected';p.reason='Page gone before sending';p.rejected_at=NOW();bump('page_gone');return 'gone'}
+  if(res.status>=500||res.status===429||res.status===0&&!['robots_disallowed','unsafe_url'].includes(res.error)){cycle.stuck.add(p);bump('page_deferred');return 'later'}
+  if(res.status!==200||!res.body){bump('page_unread');return 'ok'}
+  const check=classifyCheck(res,{ourDomains});
+  if(check.status==='ok'&&check.links.length){const at=NOW(),l=check.links.find(x=>sameSite(hostOf(x.url),p.site))||check.links[0];
+   p.status='already_linked';p.reason='Already links to us (seen before sending)';
+   p.existing_link={url:l.url,anchor:l.anchor,rel:l.rel,rel_flags:relFlags(l.rel),placement:l.placement,first_seen_at:at,last_seen_at:at,checked_at:at};
+   try{const had=state.backlinks,L=had&&typeof had==='object'&&!Array.isArray(had)?had:{};observePage(L,p.page_url,check,{origin:'existing',prospect_id:p.id||null});if(!had&&Object.keys(L).length)state.backlinks=L}catch{}
+   bump('now_linking');return 'linked'}
+  if(check.status!=='ok'){bump('page_unread');return 'ok'}
+  if(check.truncated)return 'ok'; // the rest of the page was not read: nothing is concluded from what is missing
+  if(p.kind==='mention'&&!mentionsUs(res.body,site)){p.status='rejected';p.reason='Brand no longer mentioned';p.rejected_at=NOW();bump('mention_gone');return 'gone'}
+  const norm=h=>String(h||'').replace(/\s+/g,' ').trim().toLowerCase();
+  if(usableSection(p.fit_section)&&!blocks(contentHtml(res.body),{names:['h2','h3'],pair:false}).some(b=>norm(stripTags(b.inner))===norm(p.fit_section))){
+   p.fit_section_dropped={section:p.fit_section,at:NOW()};delete p.fit_section;delete p.fit_excerpt;bump('section_dropped')}
+  return 'ok';
+ };
  const madeOffer=(pitch,o)=>bare(pitch.exchange?.partner_site)===bare(o.partner_site)&&String(pitch.body||'').toLowerCase().includes(bare(o.partner_site));
  for(const p of ready){
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
@@ -1170,6 +1205,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   // A dead link was matched to one of our pages: that page stays the replacement while it is still pitchable.
   const pick=pickFor(p,site);
   if(pick===null){cycle.stuck.add(p);stats.no_pitchable_page=(stats.no_pitchable_page||0)+1;continue}
+  if(await freshPage(p,site)!=='ok')continue; // before any verification credit
   if(!await prepare(p,false))continue;
   {const t=emailedWithin(emailed,p.email);if(t){sameAddress(p,t);delete p.recipient_proof;continue}}
   if(config.pickAsset&&p.kind!=='mention'){
