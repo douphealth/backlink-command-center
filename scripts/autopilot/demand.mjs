@@ -3,31 +3,36 @@
  * page-traffic estimates fill sites without GSC access. Results are cached in the
  * private state so paid lookups run at most weekly per site.
  */
-import {getToken} from '../../functions/_lib/gsc.js';
-import {normUrl,ageDays,NOW} from './util.mjs';
+import {gscClient,queryAll} from './searchconsole.mjs';
+import {normUrl,ageDays,NOW,pool} from './util.mjs';
 
-const GSC='https://searchconsole.googleapis.com/webmasters/v3';
-async function google(url,token,body){
-  const res=await fetch(url,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(30000)});
-  if(!res.ok)throw Error('GSC HTTP '+res.status);
-  return res.json();
-}
-export async function gscDemand(sites,env,log=()=>{}){
-  if(!env.GSC_SERVICE_ACCOUNT_JSON)return {};
-  const out={};
-  let token,props;
-  try{token=await getToken(env);props=(await google(GSC+'/sites',token)).siteEntry||[]}catch(e){log('gsc: '+e.message);return {}}
-  const end=new Date(Date.now()-3*864e5),start=new Date(end.getTime()-89*864e5);
-  for(const s of sites){
-    const prop=['sc-domain:'+s.domain,`https://${s.domain}/`,`https://www.${s.domain}/`].find(x=>props.some(p=>p.siteUrl===x&&p.permissionLevel!=='siteUnverifiedUser'));
-    if(!prop){log(`gsc: no access to ${s.domain}`);continue}
-    try{
-      const data=await google(`${GSC}/sites/${encodeURIComponent(prop)}/searchAnalytics/query`,token,{startDate:start.toISOString().slice(0,10),endDate:end.toISOString().slice(0,10),dimensions:['page'],rowLimit:5000,type:'web'});
-      let n=0;for(const r of data.rows||[]){const url=normUrl(r.keys?.[0]);if(!url)continue;out[url]={source:'gsc',impressions:r.impressions,clicks:r.clicks,ctr:r.ctr,position:r.position};n++}
-      log(`gsc: ${s.domain} ${n} pages`);
-    }catch(e){log(`gsc: ${s.domain} ${e.message}`)}
+/**
+ * 90 days of Search Console page rows per site (every row, up to 25,000), 4 sites at a time.
+ * gscDemand(sites,env,log,{client,fetchImpl}): pass the cycle's gscClient as `client` so demand shares its one token, its /sites
+ * listing and its daily cache (null = Search Console is not connected this cycle). Without `client` it builds its own.
+ */
+export async function gscDemand(sites,env,log=()=>{},opts={}){
+  let client=opts.client;
+  if(client===undefined){
+    if(!env?.GSC_SERVICE_ACCOUNT_JSON)return {};
+    try{client=await gscClient(env,{fetchImpl:opts.fetchImpl})}catch(e){log('gsc: '+e.message);return {}}
   }
-  return out;
+  if(!client)return {};
+  const end=new Date(Date.now()-3*864e5),start=new Date(end.getTime()-89*864e5);
+  const body={startDate:start.toISOString().slice(0,10),endDate:end.toISOString().slice(0,10),dimensions:['page'],type:'web'};
+  const per=await pool(sites,4,async s=>{
+    const prop=client.property(s.domain);
+    if(!prop){log(`gsc: no access to ${s.domain}`);return null}
+    try{
+      const rows=await queryAll(client,prop,body),out=[];
+      for(const r of rows){const url=normUrl(r.keys?.[0]);if(url)out.push([url,{source:'gsc',impressions:r.impressions,clicks:r.clicks,ctr:r.ctr,position:r.position}])}
+      log(`gsc: ${s.domain} ${out.length} pages${rows.stale?` (live query failed; data to ${rows.stale.to})`:''}`);
+      return out;
+    }catch(e){log(`gsc: ${s.domain} ${e.message}`);return null}
+  });
+  await client.flush?.();
+  // Merged in site order, so the map is the same however the parallel queries finish.
+  return Object.fromEntries(per.filter(Array.isArray).flat());
 }
 export async function dfsDemand(sites,dfs,state,{covered=new Set(),maxAgeDays=7,log=()=>{}}={}){
   state.demand_cache??={};

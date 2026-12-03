@@ -17,18 +17,25 @@ export function rankUrls(site,rows){
  }
  return candidates.sort((a,b)=>b.score-a.score).slice(0,20);
 }
-export async function getToken(env){
+const READ_ONLY=['https://www.googleapis.com/auth/webmasters.readonly'];
+/**
+ * OAuth access token for the service account. Defaults (read-only Search Console scope, the global fetch) are what the
+ * Pages function uses; the Autopilot passes its own fetch and, for Google Analytics, another scope. Errors never quote the
+ * key: `code` 'invalid_key' for an unusable key, `status` and Google's short `reason` (e.g. invalid_grant) for an OAuth refusal.
+ */
+export async function getToken(env,{scopes=READ_ONLY,fetchImpl=fetch}={}){
  if(!env.GSC_SERVICE_ACCOUNT_JSON)throw Error('GSC service account not configured');
- const account=JSON.parse(env.GSC_SERVICE_ACCOUNT_JSON);
- if(account.type!=='service_account'||!account.private_key||!account.client_email)throw Error('Invalid service account');
- const raw=account.private_key.replace(/-----[^-]+-----|\s/g,'');
- const key=await crypto.subtle.importKey('pkcs8',Uint8Array.from(atob(raw),x=>x.charCodeAt(0)),{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
+ const bad=m=>Object.assign(Error(m),{code:'invalid_key'});
+ let account;try{account=JSON.parse(env.GSC_SERVICE_ACCOUNT_JSON)}catch{throw bad('Invalid service account JSON')}
+ if(account?.type!=='service_account'||!account.private_key||!account.client_email)throw bad('Invalid service account');
+ const raw=String(account.private_key).replace(/-----[^-]+-----|\s/g,'');
+ let key;try{key=await crypto.subtle.importKey('pkcs8',Uint8Array.from(atob(raw),x=>x.charCodeAt(0)),{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign'])}catch{throw bad('Invalid service account private key')}
  const now=Math.floor(Date.now()/1000),header=b64(JSON.stringify({alg:'RS256',typ:'JWT'}));
- const claim=b64(JSON.stringify({iss:account.client_email,scope:'https://www.googleapis.com/auth/webmasters.readonly',aud:'https://oauth2.googleapis.com/token',iat:now,exp:now+3000}));
+ const claim=b64(JSON.stringify({iss:account.client_email,scope:[].concat(scopes).join(' '),aud:'https://oauth2.googleapis.com/token',iat:now,exp:now+3000}));
  const data=header+'.'+claim,signature=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,new TextEncoder().encode(data));
- const reply=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:data+'.'+b64(new Uint8Array(signature))})});
- if(!reply.ok)throw Error('GSC OAuth HTTP '+reply.status);
- const result=await reply.json();if(!result.access_token)throw Error('Missing access token');
+ const reply=await fetchImpl('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:data+'.'+b64(new Uint8Array(signature))})});
+ if(!reply.ok){const j=await reply.json().catch(()=>null),reason=typeof j?.error==='string'&&/^[a-z_]{1,40}$/.test(j.error)?j.error:undefined;throw Object.assign(Error('GSC OAuth HTTP '+reply.status),{status:reply.status,...(reason?{reason}:{})})}
+ const result=await reply.json();if(!result.access_token)throw Object.assign(Error('Missing access token'),{status:reply.status});
  return result.access_token;
 }
 async function google(url,token,body){

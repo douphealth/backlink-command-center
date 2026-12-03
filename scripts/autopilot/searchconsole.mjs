@@ -5,7 +5,9 @@
  *  - search performance: clicks / impressions / position per site, tracked over time.
  * Everything published is about the owner's own URLs; no credentials or private data.
  */
-import {getToken} from '../../functions/_lib/gsc.js';
+import {readFile,writeFile,readdir,mkdir,unlink} from 'node:fs/promises';
+import {join} from 'node:path';
+import {googleSession} from './google.mjs';
 import {pool,normUrl,ageDays,NOW,sameSite,hostOf} from './util.mjs';
 /**
  * The exact URL the site publishes (its canonical when it is on the same site). Google and Bing treat
@@ -17,21 +19,87 @@ export function publishedUrl(p,domain){
 }
 
 const API='https://searchconsole.googleapis.com';
+const DAY_MS=864e5,isoDay=ms=>new Date(ms).toISOString().slice(0,10);
+/** Search Analytics' newest final day (data lags ~3 days): one value per UTC day, so it keys the daily cache. */
+export const gscEndDate=(now=Date.now())=>isoDay(now-3*DAY_MS);
+const dayDiff=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/DAY_MS);
 
-export async function gscClient(env,{fetchImpl=fetch}={}){
-  if(!env.GSC_SERVICE_ACCOUNT_JSON)return null;
-  const token=await getToken(env);
-  const call=async(path,body)=>{
-    const r=await fetchImpl(API+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(30000)});
-    if(!r.ok)throw Object.assign(Error('GSC HTTP '+r.status),{status:r.status});
-    return r.json();
+/**
+ * Per-UTC-day cache of Search Analytics answers in `<dir>/gsc-<endDate>.json` (owner URL metrics only; it lives in the Actions
+ * cache directory, never in the vault or the published summary). A query ending on today's endDate is asked once a day; when a
+ * live query fails, the same query (same span) from the previous file is used and labelled with its own dates. A missing or
+ * corrupt file just means live queries. `write:false` (dry runs) reads but never writes.
+ */
+export function gscCache(dir,{write=true,now=Date.now()}={}){
+  const end=gscEndDate(now),file=join(dir,`gsc-${end}.json`);
+  let cur={v:1,end,entries:{}},prev=null,dirty=false;
+  const read=async f=>{try{const j=JSON.parse(await readFile(f,'utf8'));return j&&typeof j.entries==='object'&&j.entries&&!Array.isArray(j.entries)?j:null}catch{return null}};
+  const files=async()=>{try{return (await readdir(dir)).filter(f=>/^gsc-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort()}catch{return []}};
+  const ready=(async()=>{
+    cur=await read(file)||cur;if(cur.end!==end)cur={v:1,end,entries:{}};
+    const older=(await files()).filter(f=>f<`gsc-${end}.json`).pop();if(older)prev=await read(join(dir,older));
+  })();
+  return {end,file,
+    async get(key){await ready;return cur.entries[key]?.d},
+    async set(key,stale,d,range){await ready;cur.entries[key]={s:stale,...(range?{r:range}:{}),d};dirty=true},
+    /** The same query from the previous day's file: {d, from, to} or null. */
+    async stale(staleKey){await ready;const e=prev&&Object.values(prev.entries).find(x=>x?.s===staleKey);return e?{d:e.d,from:e.r?.from||null,to:e.r?.to||prev.end}:null},
+    async flush(){
+      await ready;if(!write||!dirty)return false;
+      await mkdir(dir,{recursive:true});await writeFile(file,JSON.stringify(cur));dirty=false;
+      // Keep today's file and the newest older one (the fallback); older days are never read again.
+      const keep=new Set([`gsc-${end}.json`,(await files()).filter(f=>f<`gsc-${end}.json`).pop()]);
+      for(const f of await files())if(!keep.has(f))await unlink(join(dir,f)).catch(()=>{});
+      return true;
+    },
   };
-  const entries=(await call('/webmasters/v3/sites')).siteEntry||[];
+}
+
+/**
+ * Search Console client for one cycle. One session (one OAuth token) and one /sites listing serve demand, the index monitor,
+ * search performance and the sitemap check. Throws a GoogleError {code,status} when the key is refused or /sites fails.
+ *   gscClient(env,{fetchImpl,session,cacheDir,cacheWrite,now}) -> null without a key, else
+ *   {property(domain), query(prop,body), inspect(prop,url), sitemaps(prop,{sitemapIndex}), flush(), properties, stats, session}
+ * `cacheDir` (off by default) turns on the daily Search Analytics and sitemap cache (gscCache).
+ */
+export async function gscClient(env,{fetchImpl=fetch,session,cacheDir=null,cacheWrite=true,now=Date.now()}={}){
+  session??=googleSession(env,{fetchImpl,label:'Search Console'});
+  if(!session)return null;
+  const call=(path,body)=>session.call(API+path,body);
+  const entries=((await call('/webmasters/v3/sites')).siteEntry||[]).filter(p=>p&&p.permissionLevel!=='siteUnverifiedUser');
+  const cache=cacheDir?gscCache(cacheDir,{write:cacheWrite,now}):null,stats={queries:0,cached:0,stale:0,sitemaps:0};
+  // A query is cached only when it ends on today's endDate; the stale key drops the dates but keeps the span.
+  const cached=async(kind,prop,body,live)=>{
+    const daily=cache&&(kind!=='query'||body?.endDate===cache.end);if(!daily)return live();
+    const {startDate,endDate,...rest}=body||{},key=JSON.stringify([kind,prop,body||null]);
+    const staleKey=JSON.stringify([kind,prop,rest,startDate&&endDate?dayDiff(startDate,endDate):null]);
+    const hit=await cache.get(key);if(hit!==undefined){stats.cached++;return hit}
+    try{const d=await live();await cache.set(key,staleKey,d,startDate?{from:startDate,to:endDate}:null);return d}
+    catch(e){const old=await cache.stale(staleKey);if(!old)throw e;stats.stale++;return {...old.d,stale:{from:old.from,to:old.to,error:e.code||'unreachable'}}}
+  };
   return {
-    property(domain){return ['sc-domain:'+domain,`https://${domain}/`,`https://www.${domain}/`].find(x=>entries.some(p=>p.siteUrl===x&&p.permissionLevel!=='siteUnverifiedUser'))||null},
-    query:(prop,body)=>call(`/webmasters/v3/sites/${encodeURIComponent(prop)}/searchAnalytics/query`,body),
+    property(domain){return ['sc-domain:'+domain,`https://${domain}/`,`https://www.${domain}/`].find(x=>entries.some(p=>p.siteUrl===x))||null},
+    query:(prop,body)=>cached('query',prop,body,()=>{stats.queries++;return call(`/webmasters/v3/sites/${encodeURIComponent(prop)}/searchAnalytics/query`,body)}),
     inspect:(prop,url)=>call('/v1/urlInspection/index:inspect',{inspectionUrl:url,siteUrl:prop}),
+    sitemaps:(prop,{sitemapIndex}={})=>cached('sitemaps',prop,sitemapIndex?{sitemapIndex}:null,()=>{stats.sitemaps++;return call(`/webmasters/v3/sites/${encodeURIComponent(prop)}/sitemaps`+(sitemapIndex?'?sitemapIndex='+encodeURIComponent(sitemapIndex):''))}),
+    flush:async()=>cache?cache.flush().catch(()=>false):false,
+    properties:entries.length,stats,session,cacheEnd:cache?.end||null,
   };
+}
+
+/**
+ * Every row of a Search Analytics query, paged with startRow up to `maxRows` (the API returns at most 25,000 rows a request).
+ * Works with any client that has query(prop,body). A cached-stale answer passes its {from,to} label on as rows.stale.
+ */
+export async function queryAll(client,prop,body,{maxRows=25000,pageSize=25000}={}){
+  const all=[];let stale=null;
+  for(let startRow=0;startRow<maxRows;startRow+=pageSize){
+    const limit=Math.min(pageSize,maxRows-startRow),res=await client.query(prop,{...body,rowLimit:limit,...(startRow?{startRow}:{})});
+    const rows=Array.isArray(res?.rows)?res.rows:[];all.push(...rows);stale??=res?.stale||null;
+    if(rows.length<limit)break;
+  }
+  if(stale)all.stale=stale;
+  return all;
 }
 
 /** Google's coverage text -> one of a few actionable classes. */
@@ -106,19 +174,24 @@ export function indexReport(state,sites,ranked=[],{limit=60}={}){
   return {sites:bySite,pages};
 }
 
-/** Last-7-days performance per site (data lags ~3 days), so progress is measurable over time. */
+/** Last-7-days performance per site (data lags ~3 days), so progress is measurable over time. 4 sites at a time. */
 export async function searchPerformance({client,sites,log=()=>{}}){
-  const end=new Date(Date.now()-3*864e5),start=new Date(end.getTime()-6*864e5),out=[];
+  const end=new Date(Date.now()-3*864e5),start=new Date(end.getTime()-6*864e5);
   const range={startDate:start.toISOString().slice(0,10),endDate:end.toISOString().slice(0,10),type:'web'};
-  for(const s of sites){
-    const prop=client.property(s.domain);if(!prop)continue;
+  const res=await pool(sites,4,async s=>{
+    const prop=client.property(s.domain);if(!prop)return null;
     try{
-      const tot=(await client.query(prop,range)).rows?.[0]||{};
-      const pages=(await client.query(prop,{...range,dimensions:['page'],rowLimit:5000})).rows||[];
-      out.push({site:s.domain,clicks:tot.clicks||0,impressions:tot.impressions||0,ctr:Number((tot.ctr||0).toFixed(4)),position:Number((tot.position||0).toFixed(1)),
-        pages_with_impressions:pages.length,striking_distance:pages.filter(r=>r.position>=4&&r.position<=20&&r.impressions>=10).length,from:range.startDate,to:range.endDate});
-    }catch(e){log(`gsc performance ${s.domain}: ${e.message}`)}
-  }
+      const totals=await client.query(prop,range),tot=totals?.rows?.[0]||{};
+      const pages=await queryAll(client,prop,{...range,dimensions:['page']});
+      // A failed live query falls back to the previous day's answer, labelled with that answer's own dates.
+      const lab=totals?.stale||pages.stale||null;
+      if(lab)log(`gsc performance ${s.domain}: live query failed (${lab.error}); using the answer for ${lab.from} to ${lab.to}`);
+      return {site:s.domain,clicks:tot.clicks||0,impressions:tot.impressions||0,ctr:Number((tot.ctr||0).toFixed(4)),position:Number((tot.position||0).toFixed(1)),
+        pages_with_impressions:pages.length,striking_distance:pages.filter(r=>r.position>=4&&r.position<=20&&r.impressions>=10).length,from:lab?.from||range.startDate,to:lab?.to||range.endDate};
+    }catch(e){log(`gsc performance ${s.domain}: ${e.message}`);return null}
+  });
+  const out=res.filter(x=>x&&x.site);
+  await client.flush?.();
   log(`search performance (7 days to ${range.endDate}): ${out.reduce((n,x)=>n+x.clicks,0)} clicks, ${out.reduce((n,x)=>n+x.impressions,0)} impressions across ${out.length} sites`);
   return out;
 }
