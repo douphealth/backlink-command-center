@@ -401,3 +401,26 @@ test('W1T4-C4: targetHealth checks the page a moved link now points to, not the 
   await targetHealth(M,{},{ourDomains:OURS,now:T0,fetchImpl:async u=>{calls.push(String(u));return html('',{status:404})}});
   assert.deepEqual(calls,[nu]);assert.equal(f.target_issue,'not_found');assert.equal(brokenTargets(M)[0].target_url,nu);
 });
+test('W1T4-C1: observePage across a moved target keeps one entry: no duplicate new win, no false lost later',()=>{
+  const L={},old='https://gearuptofit.com/old-guide',nu='https://gearuptofit.com/new-guide';
+  const at=href=>classifyCheck(res(page(`<a href="${href}">fit</a>`)),{ourDomains:OURS});
+  assert.deepEqual(observePage(L,SRC,at(old),{origin:'outreach',now:T0}).map(r=>r.event),['new']);
+  assert.deepEqual(observePage(L,SRC,at(nu),{now:T0+15*DAY}).map(r=>r.event),['live'],'the moved link is the old entry, not a new win');
+  assert.equal(Object.keys(L).length,1);const e=L[ledgerKey(SRC,old)];
+  assert.ok(e.flags.includes('target_changed'));assert.equal(e.current_target,nu);
+  for(const d of [20,25,40])assert.deepEqual(observePage(L,SRC,at(nu),{now:T0+d*DAY}).map(r=>r.event),['live'],`day ${d}`);
+  assert.equal(Object.keys(L).length,1);assert.equal(e.state,'live');assert.equal(ledgerCounts(L,{now:T0+40*DAY}).live,1);
+});
+test('W1T4-C2: a www or http/https variant of a known link is that link, not a new entry',()=>{
+  const S={prospects:{p1:{id:'p1',status:'already_linked',page_url:SRC,existing_link:{url:'https://www.gearuptofit.com/a',anchor:'fit',rel:''}},
+    p2:{id:'p2',status:'already_linked',page_url:SRC,existing_link:{url:'http://gearuptofit.com/a/',anchor:'fit',rel:''}}}};
+  assert.equal(seedLedger(S,{ourDomains:OURS,now:T0}).added,1,'two prospects naming one link in two spellings seed one entry');
+  const r=observePage(S.backlinks,SRC,classifyCheck(res(page(LINK_A)),{ourDomains:OURS}),{origin:'outreach',now:T0+DAY});
+  assert.deepEqual(r.map(x=>x.event),['live']);assert.equal(Object.keys(S.backlinks).length,1);
+  assert.deepEqual(ledgerCounts(S.backlinks,{now:T0+DAY}).by_site,{'gearuptofit.com':{live:1,lost:0}});
+  // A second link of ours stored in another spelling is that entry's link, not the first one moved.
+  const L={};put(L,entry(SRC,A));put(L,entry(SRC,'https://www.gearuptofit.com/b'));
+  const two=classifyCheck(res(page('<a href="https://gearuptofit.com/b">b</a>')),{ourDomains:OURS});
+  const ev=Object.fromEntries(observePage(L,SRC,two,{now:T0+DAY}).map(x=>[x.entry.target_url,x.event]));
+  assert.deepEqual(ev,{[normUrl(A)]:'missing','https://www.gearuptofit.com/b':'live'});assert.equal(Object.keys(L).length,2);
+});

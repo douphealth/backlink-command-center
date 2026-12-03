@@ -33,6 +33,11 @@ const domains=list=>(list||[]).map(d=>String(d?.domain||d||'').toLowerCase()).fi
 /** The domain of ours a URL belongs to (the longest match), or ''. */
 const ourSite=(url,ours)=>{const h=hostOf(url);return h?ours.filter(d=>sameSite(h,d)).sort((a,b)=>b.length-a.length)[0]||'':''};
 const followed=l=>!l.nofollow&&!l.sponsored&&!l.ugc;
+const sameKey=(source,target)=>same(source)+'|'+same(target);
+/** The entry from `source` that already holds `url` (as its target, or the page its link moved to), other than `except`. Spellings
+ * that same() equates (scheme, www., trailing slash) are one link, whatever the exact ledger key. */
+const holder=(ledger,source,url,except=null)=>{const s=same(source),u=same(url);
+  return Object.values(ledger||{}).find(e=>e&&e!==except&&same(e.source_url)===s&&(same(e.target_url)===u||Boolean(e.current_target)&&same(e.current_target)===u))||null};
 
 export const ledgerKey=(source,target)=>normUrl(source)+'|'+normUrl(target);
 export const relFlags=rel=>{const t=String(rel||'').toLowerCase().split(/\s+/);return {nofollow:t.includes('nofollow'),sponsored:t.includes('sponsored'),ugc:t.includes('ugc')}};
@@ -129,7 +134,7 @@ export function observe(ledger,ref,check,{now=Date.now()}={}){
   const key=ledgerKey(ref.source_url,ref.target_url),at=iso(now);let e=ledger[key];
   let m=matchLink(check,ref.target_url,{source_url:ref.source_url,loose:Boolean(e)});
   // Another link of ours on the page that has an entry of its own is that entry's link, not this one moved.
-  if(m.target_changed&&ledger[ledgerKey(ref.source_url,m.link.url)])m=matchLink({...check,links:[]},ref.target_url,{source_url:ref.source_url});
+  if(m.target_changed&&holder(ledger,ref.source_url,m.link.url,e))m=matchLink({...check,links:[]},ref.target_url,{source_url:ref.source_url});
   if(!e){if(m.outcome!=='hit')return {key,event:'none'};e=ledger[key]=newEntry(ref.source_url,m.link,ref,check,at)}
   const fresh=e.checks===0&&e.first_seen===at&&!e.seeded;
   e.checks=(e.checks||0)+1;e.last_checked=at;
@@ -164,12 +169,15 @@ export function observe(ledger,ref,check,{now=Date.now()}={}){
   }
   return {key,event,entry:e};
 }
-/** One fetched page: every known link from it is observed, and a link of ours seen there for the first time is added. */
+/**
+ * One fetched page: every known link from it is observed first, then a link of ours seen there for the first time is added. A
+ * link a known entry now holds (its target in another spelling, or the page it moved to this time) is that entry's, never new.
+ */
 export function observePage(ledger,source_url,check,{origin=null,prospect_id=null,now=Date.now()}={}){
-  const src=normUrl(source_url),refs=new Map();
-  for(const e of Object.values(ledger))if(e?.source_url===src)refs.set(ledgerKey(src,e.target_url),{source_url:src,target_url:e.target_url});
-  for(const l of check.status==='ok'?check.links:[]){const k=ledgerKey(src,l.url);if(!refs.has(k)&&!Object.values(ledger).some(e=>e?.source_url===src&&e.current_target===normUrl(l.url)))refs.set(k,{source_url:src,target_url:l.url,origin,prospect_id})}
-  return [...refs.values()].map(r=>observe(ledger,r,check,{now})).filter(r=>r.event!=='none');
+  const src=normUrl(source_url),s=same(src);
+  const out=Object.values(ledger).filter(e=>e&&typeof e==='object'&&same(e.source_url)===s).map(e=>observe(ledger,{source_url:e.source_url,target_url:e.target_url},check,{now}));
+  for(const l of check.status==='ok'?check.links:[])if(!holder(ledger,src,l.url))out.push(observe(ledger,{source_url:src,target_url:l.url,origin,prospect_id},check,{now}));
+  return out.filter(r=>r.event!=='none');
 }
 
 // ---------- seeding (one-time migration, safe to repeat) ----------
@@ -181,11 +189,12 @@ export function observePage(ledger,source_url,check,{origin=null,prospect_id=nul
 export function seedLedger(state,{ourDomains=[],now=Date.now()}={}){
   const ours=domains(ourDomains),ps=Object.entries(state?.prospects||{}),had=state?.backlinks;
   const L=had&&typeof had==='object'&&!Array.isArray(had)?had:{};let added=0;
+  const known=new Set(Object.values(L).filter(e=>e&&typeof e==='object').map(e=>sameKey(e.source_url,e.target_url)));
   for(const [id,p] of ps){if(!p||typeof p!=='object')continue;
     const won=p.status==='won'||p.status==='lost'?p.won:null,ex=p.status==='already_linked'?p.existing_link:null,link=won||ex;
     const target=normUrl(won?won.target:ex?.url||''),source=normUrl(won?.page_url||p.page_url||''),site=ourSite(target,ours);
     if(!link||!target||!source||!site)continue;
-    const key=ledgerKey(source,target);if(L[key])continue;
+    const key=ledgerKey(source,target);if(L[key]||known.has(sameKey(source,target)))continue;known.add(sameKey(source,target));
     const lost=p.status==='lost'?[...(p.history||[])].reverse().find(h=>h?.type==='lost'):null;
     const rel=String(link.rel||'').toLowerCase()||'follow';
     L[key]={source_url:source,source_domain:hostOf(source),target_url:target,site,anchor:link.anchor||'',rel,...relFlags(rel),placement:null,
