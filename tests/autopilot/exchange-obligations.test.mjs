@@ -33,7 +33,12 @@ test('B removing its link before our return link is up cancels what we owe; afte
   const live=prospect('b1',{status:'won',won:{target:'https://study.example/',checked_at:ago(20),found_at:ago(30)},exchange:{status:'their_link_live',their_link_at:ago(30),owed_by:ago(23)}});
   const done=prospect('b2',{status:'won',won:{target:'https://study.example/',checked_at:ago(20),found_at:ago(30)},exchange:{status:'fulfilled',their_link_at:ago(30),owed_by:ago(23),fulfilled_at:ago(25)}});
   const state={prospects:{b1:live,b2:done}};
-  await checkLinks({state,ourDomains:OURS,fetchImpl:async()=>resp(page('<p>No links here any more.</p>'))});
+  const none=async()=>resp(page('<p>No links here any more.</p>'));
+  await checkLinks({state,ourDomains:OURS,fetchImpl:none});
+  // v8 BL-3: one miss marks the link missing (lost needs a second miss 3+ days later); the exchange is cancelled at once, as before.
+  assert.equal(live.status,'won');assert.ok(live.won.missing_since);
+  for(const p of [live,done]){p.won.missing_since=ago(4);p.next_link_check=ago(0.01)}
+  await checkLinks({state,ourDomains:OURS,fetchImpl:none});
   assert.equal(live.status,'lost');assert.equal(live.exchange.status,'accepted');assert.equal(live.exchange.owed_by,undefined);assert.ok(live.exchange.their_link_lost_at);
   assert.equal(done.exchange.status,'fulfilled','a return link already given stays recorded');assert.ok(done.exchange.their_link_lost_at);
   // Linked again later: owed again, from the new date.
