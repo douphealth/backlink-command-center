@@ -188,3 +188,33 @@ test('W1T3-C1: what their page says never vouches for a claim about ours (attrib
   const t=writerWith(answer(draft('It is a free interactive tool, no sign-up needed.').replace(/Running Shoe Buying Guide/g,'Running Shoe Finder | GearUpToFit').replace('https://gearuptofit.com/shoe-guide/','https://gearuptofit.com/finder/').replace('How to choose running shoes by gait, terrain and fit, step by step. It was updated recently.',tool.description)));
   assert.equal((await t.write(p,tool,site,{senderName:'Alex'})).writer,'groq',JSON.stringify(t.reasons));
 });
+
+test('W1T3-C3: a section named in any usual wording must be the one we matched',async()=>{
+  const seen=[];await writerWith('',seen).write(p,guide,site,{senderName:'Alex'});const facts=seen[0].facts;
+  const body=ask=>`Hi there,\n\nI'm writing from gearuptofit.com, a site about running shoes. ${ask}\n\nhttps://gearuptofit.com/shoe-guide/\n\n${OPT_OUT}\n\nBest,\nAlex`;
+  const check=ask=>P.claimProblem({subject:SUBJECT,body:body(ask)},{p,asset:guide,facts});
+  for(const ask of ['Would you consider adding Running Shoe Buying Guide to the Further reading section of your article?',
+    'Would you consider adding Running Shoe Buying Guide to the Further reading section on your page?',
+    'Would you consider adding it under your Further reading heading?','Would you consider adding it under the Further reading heading?',
+    'Would you consider adding it to the "Further reading" section of your guide?','Would you consider adding it in the "Further reading" part of your page?',
+    'Would you consider adding it to your Further reading heading?'])
+    assert.equal(check(ask),'unverified_section',ask);
+  for(const ask of ['Would you consider adding Running Shoe Buying Guide to the Choosing shoes section of your article?',
+    'Would you consider adding it under your Choosing shoes heading?','Would you consider adding it to the "Choosing shoes" section on your page?',
+    'The best part of your article is the advice on fit. Would you consider adding it to the Choosing shoes section of your article?',
+    'The edit would be one link in that section of your page.'])
+    assert.equal(check(ask),null,ask);
+  // A stored boilerplate section is refused in these wordings too.
+  const side={...p,fit_section:'Related posts'},sf=[];await writerWith('',sf).write(side,guide,site,{senderName:'Alex'});
+  assert.equal(P.claimProblem({subject:SUBJECT,body:body('Would you consider adding it to the Related posts section of your article?')},{p:side,asset:guide,facts:sf[0].facts}),'unverified_section');
+});
+
+test('W1T3-C4: a greeting in any usual form names the page\'s author or nobody',()=>{
+  const facts={editor_page:{title:p.title,author:null},our_asset:{title:guide.title,url:guide.url,facts:[]},situation:'resource_suggestion'};
+  const body=g=>`${g}\n\nI'm writing from gearuptofit.com. Would you consider adding Running Shoe Buying Guide to "Resources for New Runners"?\n\nhttps://gearuptofit.com/shoe-guide/\n\n${OPT_OUT}\n\nBest,\nAlex`;
+  const check=(g,author=null)=>P.claimProblem({subject:'Suggestion',body:body(g)},{p:{...p,author},asset:guide,facts:{...facts,editor_page:{...facts.editor_page,author:P.greetName(author)||null}}});
+  for(const g of ['Hi Sarah,','Sarah,','Good morning Sarah,','Hi, Sarah!','Hello, Sarah,','Good afternoon, Sarah!','Sarah Jones,','\n\nSarah,'])assert.equal(check(g),'greeting_not_author',JSON.stringify(g));
+  for(const g of ['Hi there,','Hi,','Hello!','Good morning,','Good morning there,','Hi, there!','Greetings,'])assert.equal(check(g),null,JSON.stringify(g));
+  for(const g of ['Hi, Jane!','Jane,','Good morning Jane,','Jane Doe,','Hi there,'])assert.equal(check(g,'Dr. Jane Doe'),null,JSON.stringify(g));
+  assert.equal(check('Good evening Sarah,','Dr. Jane Doe'),'greeting_not_author');
+});

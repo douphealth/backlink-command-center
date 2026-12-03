@@ -491,16 +491,31 @@ const MENTION_VERB=/\b(recommend|featur|prais|review|rank|list(?=ed|ing))\w*/g;
  * is asserted about their readers, and (8) a mention is never said to recommend, feature, review or rank us unless its own
  * sentence does. A follow-up's subject is ours, so only its body is read. Templates pass by construction.
  */
+// A section of their page named by the model. An unquoted name never spans a determiner, pronoun, verb or preposition (so "the edit
+// would be one link in that section of your page" names none, and "...in the shoes section of your page" names "shoes"); a real
+// section with one in it ("Choosing the right shoe") matches by its end.
+const SECTION_NAMED=/\b(under )?(the|your) (?:(?:page|article|post|list|guide)'s )?(?:"([^"\n]{2,120})"|([a-z0-9](?:(?!\b(?:the|your|our|my|their|its?|that|this|these|those|an?|one|is|was|be|would|could|should|will|in|to|of|on|at|for|with|and|or)\b)[^"\n.,;:!?]){1,80}?)) (section|heading|part)\b( (?:of|on|in) your (?:page|article|post|list|guide)\b)?/g;
+/** The name an email greets, lower-cased, or '' (no greeting, or a bare "Hi,"): "Hi Sarah,", "Hi, Sarah!", "Good morning Sarah," or a first line that is only a name ("Sarah,"). */
+export function greetingName(body){
+  const line=String(body||'').split('\n').map(s=>s.trim()).find(Boolean)||'';
+  const g=line.match(/^(?:hi|hello|hey|dear|greetings|good (?:morning|afternoon|evening|day))\b,?[ \t]*([^,!:\n]*?)[ \t]*(?:[,!:]|$)/i);
+  if(g)return core(g[1]);
+  const b=line.match(/^(\p{Lu}[\p{L}'.-]*(?: \p{Lu}[\p{L}'.-]*){0,2})[ \t]*[,!]$/u);
+  return b&&!/^(?:thanks|thank you|cheers|apologies|congrat\w*|sorry)$/i.test(b[1])?core(b[1]):'';
+}
 export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situation}={}){
   if(!out||typeof out.body!=='string')return 'no_subject_or_body';
   const followup=situation==='followup';
-  const g=out.body.match(/^\s*(?:hi|hello|hey|dear|greetings)\b[ \t]*([^,!:\n]*?)[ \t]*(?:[,!:\n]|$)/i),first=core(greetName(p?.author));
-  if(g&&core(g[1])&&![...(first?[first,core(p.author)]:[]),'there'].includes(core(g[1])))return 'greeting_not_author';
+  const first=core(greetName(p?.author)),name=greetingName(out.body);
+  if(name&&![...(first?[first,core(p.author),core(String(p.author).split(/\s+/).filter(w=>!HONORIFIC.test(w)).join(' '))]:[]),'there'].includes(name))return 'greeting_not_author';
   const text=canonText(`${followup?'':out.subject||''}\n${out.body}`.replace(/https?:\/\/\S+/g,' ').replace(EMAIL_ADDR,' ')).split(canonText(OPT_OUT)).join(' ');
   const sections=[p?.fit_section,p?.list_page?.other_section].map(usableSection).filter(Boolean).map(core);
-  for(const m of text.matchAll(/\byour (?:(?:page|article|post|list|guide)'s )?(?:"([^"\n]{2,120})"|([a-z0-9][^"\n.,;:!?]{1,80}?)) section\b/g)){
-    const raw=m[1]??m[2],n=core(raw),cut=/(?:\u2026|\.\.\.)\s*$/.test(raw);
-    if(!sections.some(s=>s===n||s.split(/ [|-] /)[0]===n||(cut&&n.length>=3&&s.startsWith(n))))return 'unverified_section';
+  for(const m of text.matchAll(SECTION_NAMED)){
+    const [,under,det,q,bare,kind,tail]=m,raw=q??bare;
+    // "your X section/heading", "the X section of your page", "under the X heading"; "part" only around a quoted name ("the best part of your article" is praise).
+    if(!(det==='your'||tail||(under&&kind==='heading'))||(kind==='part'&&q==null))continue;
+    const n=core(raw),cut=/(?:\u2026|\.\.\.)\s*$/.test(raw);
+    if(!sections.some(s=>s===n||s.split(/ [|-] /)[0]===n||(q==null&&s.endsWith(' '+n))||(cut&&n.length>=3&&s.startsWith(n))))return 'unverified_section';
   }
   const sources=claimSources(p,asset,facts);
   for(const m of text.matchAll(/"([^"\n]{2,200})"/g)){const q=core(m[1]);if(q.length>=3&&!sources.some(s=>s.includes(q)))return 'unverified_quote'}
