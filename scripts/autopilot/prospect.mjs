@@ -7,7 +7,7 @@
  */
 import {fetchPage,pool,tokens,keyPhrase,links,tagText,jsonLd,mainText,stripTags,findEmails,rankEmail,hostOf,sameSite,rootDomain,normUrl,hashId,ageDays,metaContent,NOW,DAY,wasContacted} from './util.mjs';
 import {blocks,replaceBlocks} from './html-blocks.mjs';
-import {findBrokenLink,assetTerms,outboundCandidates,contentHtml,checkDead,sectionAt} from './broken.mjs';
+import {findBrokenLink,assetTerms,outboundCandidates,contentHtml,checkDead,sectionAt,linkSection} from './broken.mjs';
 import {extractEditorialCandidates,pageKind,isSuppressed,PARSER_VERSION,GENERIC_INBOX} from './recipient-policy.mjs';
 import {bestPitchAsset} from './assets.mjs';
 import {resolveWrapped} from './serp-unwrap.mjs';
@@ -642,7 +642,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   // Our brand as people write it, from our own homepage's record in this cycle's crawl (no fetch): searched and matched (ACQ-UM-1).
   if(crawl)cacheBrandNames(state,sites,crawl);
   // Competitors a page may already cite from its content (configured ones plus the link gap's automatic targets), per site.
-  const compBy=new Map(),compFor=site=>{if(!compBy.has(site.domain))compBy.set(site.domain,siteCompetitors(site,sites,state));return compBy.get(site.domain)};
+  let pubTest=null;const compBy=new Map(),compFor=site=>{if(!compBy.has(site.domain))compBy.set(site.domain,siteCompetitors(site,sites,state,{publisher:pubTest??=publisherTest(state)}));return compBy.get(site.domain)};
   // Brand-mention searches go first: editors who already mention us convert best. Paid lookups (mentions, link gap) skip the
   // sites the owner paused from the dashboard: a paused site sends nothing, so its prospects would only wait (HN and the
   // deep-dive skip them too).
@@ -741,7 +741,9 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       let path='';try{path=new URL(c.url).pathname}catch{continue}
       if(NOT_A_PAGE.test(path)){dropBy('not_a_page');continue}
       if(!admit(c.site,c.domain,path,dropBy))continue;
-      fresh.push({site:c.site.domain,domain:c.domain,url:normUrl(c.url),serp_title:c.anchor,query:`cited:${c.domain}`,footprint:'cited_by_us',kind:'cited',rank:null,asset:slim(c.asset),cited_by_us:{our_url:c.our_url}});
+      // A re-opened candidate (the site already sends) is qualified unsized, like a page other free sources find: the re-opened
+      // source never adds DataForSEO spend (etv null skips the traffic lookup). A first-prospects site is sized as before.
+      fresh.push({site:c.site.domain,domain:c.domain,url:normUrl(c.url),serp_title:c.anchor,query:`cited:${c.domain}`,footprint:'cited_by_us',kind:'cited',rank:null,asset:slim(c.asset),cited_by_us:{our_url:c.our_url},...(c.bootstrap?{}:{etv:null})});
       state.queries[`${c.site.domain}|cited:${c.domain}`]=NOW();taken.set(c.site.domain,n+1);stats.cited_candidates++;
     }
     if(stats.cited_candidates)log(`our own citations (free): ${stats.cited_candidates} pages our articles link to, for ${taken.size} sites`);
@@ -947,9 +949,10 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     // A dead link on their page that our asset replaces is the strongest reason for an editor to reply.
     let broken=null;
     // The link-gap data flags the competitor link as broken (ACQ-BL-1): confirmed with one plain fetch, it is the dead link to replace.
-    const cl=rec.competitor_link;
-    if((status==='ready'||status==='contact_form')&&!mention&&cl?.dead&&cl.url&&Date.now()<deadline){const r=await checkDead(cl.url,{fetchImpl,...(resolveHost?{resolveHost}:{})}).catch(()=>null);
-      if(r?.dead)broken={url:cl.url,anchor:String(cl.anchor||'').slice(0,120),host:cl.host||hostOf(cl.url),reason:r.reason,status:r.status,section:null,checked_at:NOW()}}
+    // The data can be stale: only a link still in the article's content is reported as a dead link on their page.
+    const cl=rec.competitor_link,onPage=cl?.dead&&cl.url&&!mention&&links(contentHtml(res.body),rec.page_url).some(l=>normUrl(l.url)===normUrl(cl.url));
+    if((status==='ready'||status==='contact_form')&&onPage&&Date.now()<deadline){const r=await checkDead(cl.url,{fetchImpl,...(resolveHost?{resolveHost}:{})}).catch(()=>null);
+      if(r?.dead)broken={url:cl.url,anchor:String(cl.anchor||'').slice(0,120),host:cl.host||hostOf(cl.url),reason:r.reason,status:r.status,section:linkSection(res.body,rec.page_url,normUrl(cl.url)),checked_at:NOW()}}
     if(!broken&&(status==='ready'||status==='contact_form')&&!mention&&Date.now()<deadline)broken=await findBrokenLink(res.body,rec.page_url,{terms:assetTerms(asset,site),ourDomains,fetchImpl,resolveHost,deadline}).catch(()=>null);
     return {...rec,...contactFields(contact),qv:QUALIFY_VERSION,status,broken_link:broken,broken_checked_at:NOW()};
   });

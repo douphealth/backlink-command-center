@@ -94,12 +94,12 @@ test('the competitor framing is dropped when the pitched page is not the one pai
 });
 
 // ---- ACQ-BL-1 ----
-const linkgapRun=async(deadStatus)=>{
+const linkgapRun=async(deadStatus,{linkOnPage=true}={})=>{
   const backlinks=async()=>({total:1,items:[{url_from:'https://plantmom.blog/watering-guide/',domain_from:'plantmom.blog',title:'How Often to Water Snake Plants',url_to:RIVAL,anchor:'snake plant watering schedule',
     text_pre:'For a full snake plant watering schedule see this',text_post:'.',location:'article',spam:2,external_links:12,broken_to:true}]});
   const checked=[];
   const f=async url=>{const u=new URL(url);
-    if(u.hostname==='plantmom.blog'&&u.pathname.startsWith('/watering-guide'))return resp(page('How Often to Water Snake Plants',{inBody:`<a href="${RIVAL}">snake plant watering schedule</a>`}));
+    if(u.hostname==='plantmom.blog'&&u.pathname.startsWith('/watering-guide'))return resp(page('How Often to Water Snake Plants',{inBody:linkOnPage?`<a href="${RIVAL}">snake plant watering schedule</a>`:''}));
     if(u.hostname==='plantmom.blog'&&u.pathname==='/contact')return resp('<a href="mailto:hello@plantmom.blog">mail</a>');
     if(u.hostname==='www.plantcaretoday.com'){checked.push(url);return resp('x',{status:deadStatus})}
     return resp('<p>home</p>')};
@@ -115,6 +115,10 @@ test('a link-gap page whose competitor link is confirmed dead gets a broken-link
     {url:RIVAL,anchor:'snake plant watering schedule',host:'plantcaretoday.com',reason:'not_found',status:404});
   const pitch=templatePitch(dead.p,snake,{senderName:'Alex',site});
   assert.equal(pitch.variant,'template:broken_link_replacement');assert.match(pitch.body,/returns a "page not found" error/);
+  assert.equal(dead.p.broken_link.section,'Watering schedule');
+  // The link-gap data can be stale: a link the editor already removed is never reported as a dead link on their page.
+  const gone=await linkgapRun(404,{linkOnPage:false});
+  assert.equal(gone.p.broken_link,null);assert.equal(gone.checked.length,0,'nothing to check when the page no longer has the link');
   const live=await linkgapRun(200);
   assert.equal(live.p.broken_link,null);assert.equal(templatePitch(live.p,snake,{senderName:'Alex',site}).variant,'template:alternative_to_linked_resource');
 });
@@ -155,4 +159,14 @@ test('cited candidates still pass every admission rule: suppressed, contacted an
   const stats=await discoverProspects({assets:[general],sites:[site],state,fetchImpl:f,crawl:crawlWith(CITED.slice(0,3)),neighborPages:0,...free});
   assert.equal(stats.cited_candidates,0);assert.ok(!fetched.some(h=>/^cited-/.test(h)),'nothing fetched for a publisher admission refuses');
   assert.equal(stats.filtered.contacted_or_suppressed,2);assert.equal(stats.filtered.owner_skipped,1);
+});
+
+test('re-opened cited candidates are never sized by a paid lookup (no new DataForSEO spend); a first-prospects site is sized as before',async()=>{
+  const sized=[];const dfs={enabled:true,canSpend:k=>k==='traffic',affordable:()=>0,serp:async()=>{throw Error('no search')},domainTraffic:async ds=>{sized.push(...ds);return {}}};
+  const f=async()=>nf();
+  const sent={id:'sent',site:site.domain,domain:'x.org',status:'sent',history:[{type:'initial',mode:'send',at:ago(3)}]};
+  await discoverProspects({assets:[general],sites:[site],state:quiet({prospects:{sent}}),dfs,fetchImpl:f,crawl:crawlWith(CITED),neighborPages:0,perAsset:0,linkGapCalls:0,hnQueries:0,deepdivePublishers:0});
+  assert.deepEqual(sized,[],'a site that already sends: its cited candidates are qualified unsized');
+  await discoverProspects({assets:[general],sites:[site],state:quiet({}),dfs,fetchImpl:f,crawl:crawlWith(CITED),neighborPages:0,perAsset:0,linkGapCalls:0,hnQueries:0,deepdivePublishers:0});
+  assert.equal(sized.length,5,'bootstrap candidates keep the sizing they always had');
 });
