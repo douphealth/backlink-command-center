@@ -479,7 +479,8 @@ const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const backed=(w,src)=>{const r=w.replace(/ies$/,'y').replace(/(?<=quiz)zes$/,'').replace(/(?<![su])s$/,'').replace(/(?<=\w{4})(?:ed|ing|ers?|ly)$/,'');
   const re=/y$/.test(r)?`${esc(r.slice(0,-1))}(?:y|ies)`:r.length>=5?`${esc(r)}\\w*`:`${esc(r)}(?:s|es|zes)?`;
   return new RegExp(`(?<![\\w'])${re}(?![\\w'])`).test(src)};
-const COMPARES=/\b(?:better|more (?:accurate|complete|comprehensive|up[- ]to[- ]date|detailed|reliable|current|thorough|recent)|outdated|out[- ]of[- ]date|unlike|superior)\b/;
+// "Helps runners better understand" says what ours does, not that it beats the link they chose.
+const COMPARES=/\b(?:better(?! (?:understand|grasp|choose|decide|plan|prepare|know|navigate|compare)\b)|more (?:accurate|complete|comprehensive|up[- ]to[- ]date|detailed|reliable|current|thorough|recent)|outdated|out[- ]of[- ]date|unlike|superior)\b/;
 const READERS=/\byour (?:readers|audience|visitors|subscribers|followers|community)(?:'s?)? (?:have|'ve|are|were|keep|often|always|love|loved|enjoy|enjoyed|asked|ask|asking|requested|want|wanted|need|needed|frequently|regularly|tend|struggle|told|said)\b/;
 const MENTION_VERB=/\b(recommend|featur|prais|review|rank|list(?=ed|ing))\w*/g;
 /**

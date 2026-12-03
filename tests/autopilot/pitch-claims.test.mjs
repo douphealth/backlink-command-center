@@ -36,6 +36,7 @@ test('AIP-1: unverified claims in an AI draft fall back to the template, each wi
     ['E6 their readers',draft('Your readers have been asking for exactly this kind of guide.'),p,guide,'claims_about_readers'],
     ['E7 credential',draft('It was written by a certified podiatrist and reviewed by physiotherapists.'),p,guide,'unsupported_claim'],
     ['E8 ours is better',draft('Unlike the Rival shoe guide you link to, ours is more accurate and more up to date.'),lg,guide,'compares_competitor'],
+    ['E8b a better resource',draft('It is a better resource than the one you link to.'),lg,guide,'compares_competitor'],
     ['E9 they recommended us',`Hi there,\n\nThanks for recommending gearuptofit in "Resources for New Runners" to new runners.\n\nWould you consider turning the mention into a link, so readers can find it in one click? https://gearuptofit.com/\n\n${OPT_OUT}\n\nBest,\nAlex\ngearuptofit.com`,mention,brand,'unverified_mention'],
     ['E10 quoted already-linked claim',draft('As our editor put it, "our resources page already links to your article".'),p,guide,'unverified_quote'],
   ];
@@ -48,7 +49,8 @@ test('AIP-1: unverified claims in an AI draft fall back to the template, each wi
 
 test('AIP-1: a clean AI draft, one quoting their matched section text word for word, and the author\'s own first name are still used',async()=>{
   for(const [name,body,pr] of [['clean',draft(''),p],['quotes fit_excerpt',draft('You note that "Pick shoes that fit well."'),p],
-    ['greets the author',draft('','Hi Jane'),{...p,author:'Jane Doe'}],['three tables from the facts',draft('It includes three data tables.'),p]]){
+    ['greets the author',draft('','Hi Jane'),{...p,author:'Jane Doe'}],['three tables from the facts',draft('It includes three data tables.'),p],
+    ['"better understand" is not a comparison',draft('It helps new runners better understand gait and fit.'),lg]]){
     const w=writerWith(answer(body)),out=await w.write(pr,guide,site,{senderName:'Alex'});
     assert.equal(out.writer,'groq',`${name}: ${JSON.stringify(w.reasons)}`);assert.deepEqual(w.reasons,{},name);
   }
