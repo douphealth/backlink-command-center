@@ -3,7 +3,7 @@
  * incremental fetching (skip fresh pages, conditional GET), and on-page feature
  * extraction used for linkability scoring and internal-link planning.
  */
-import {fetchPage,pool,normUrl,sameSite,rootDomain,mainText,tagText,metaContent,links,jsonLd,topTerms,ageDays,NOW,attr,sleep,sitemapEntries} from './util.mjs';
+import {fetchPage,pool,normUrl,sameSite,rootDomain,mainText,tagText,metaContent,links,jsonLd,topTerms,ageDays,NOW,attr,sleep,sitemapEntries,parseRobots,robotsAllows} from './util.mjs';
 import {evaluatePublicPage} from '../refresh-public-intelligence.mjs';
 import {outboundCandidates,contentHtml} from './broken.mjs';
 import {pageIssue,BLOCKING,TRANSIENT,sitemapProblem} from './indexation.mjs';
@@ -38,6 +38,26 @@ export function lastmodMs(s){
   if(!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==date)return NaN; // also 2026-02-30
   return m[4]?Date.parse(`${date}T${m[4]}${m[5]?m[5].toUpperCase().replace(/^([+-]\d\d)(\d\d)$/,'$1:$2'):'Z'}`):day;
 }
+/**
+ * Crawlers whose robots.txt access is checked for owned pages (AEO-3): Googlebot gates ranking and pitching (Google cannot crawl
+ * a disallowed page); Bingbot and the AI-search crawlers (OAI-SearchBot, PerplexityBot) are reported for information only.
+ */
+export const ROBOTS_AGENTS=['googlebot','bingbot','oai-searchbot','perplexitybot'];
+/**
+ * What the robots.txt answer says about access (RFC 9309 2.3.1): 200 -> 'ok' with the rules per agent; another 4xx -> 'none'
+ * (no robots.txt: everything allowed); 5xx, 429 or no answer -> 'unknown', which never gates anything.
+ */
+function robotsAccess(res){
+  if(res.status===200){const body=res.body||'';return {status:'ok',http:200,agents:Object.fromEntries(ROBOTS_AGENTS.map(a=>[a,parseRobots(body,a)]))}}
+  if(res.status>=400&&res.status<500&&res.status!==429)return {status:'none',http:res.status};
+  return {status:'unknown',http:res.status||0};
+}
+/** The agents robots.txt disallows for this page (its sitemap URL or its final URL), on the site's own host (www or not). */
+function robotsBlocked(access,p,domain){
+  if(access?.status!=='ok')return [];
+  const bare=h=>h.toLowerCase().replace(/^www\./,''),own=bare(domain),urls=[...new Set([p.url,p.final_url].filter(Boolean))].filter(u=>{try{return bare(new URL(u).hostname)===own}catch{return false}});
+  return ROBOTS_AGENTS.filter(a=>urls.some(u=>!robotsAllows(access.agents[a],u)));
+}
 /** Why a sitemap read failed (ACT-1). A 404/410 is not_found: no failure on a guessed URL, but a listed sitemap that is gone is. */
 const mapFailure=res=>res.status===0?(res.error==='timeout'?'timeout':'network'):res.status===401||res.status===403?'forbidden':res.status>=500||res.status===429?'server':res.status===200?'not_xml':res.status===404||res.status===410?'not_found':'http';
 /**
@@ -53,6 +73,7 @@ export async function discoverSite(site,{fetchImpl,maxSitemaps=30,maxUrls=50000,
   const domain=site.domain,queue=[],seenMaps=new Set(),urls=new Map(),sources=[],failed=[],guesses=new Set(),guessFailed=[];
   const robots=await fetchPage(`https://${domain}/robots.txt`,{accept:'text/plain',fetchImpl,timeout:8000});
   if(robots.status===200)for(const m of robots.body.matchAll(/^\s*sitemap:\s*(\S+)/gim))queue.push(m[1].trim());
+  const robotsSitemaps=[...new Set(queue)];
   let truncated=false,requested=0;
   for(;;){
     while(queue.length&&requested<maxSitemaps&&!truncated){
@@ -92,7 +113,8 @@ export async function discoverSite(site,{fetchImpl,maxSitemaps=30,maxUrls=50000,
   const lm=x=>{const t=lastmodMs(x.lastmod);return Number.isFinite(t)?t:-Infinity};
   const list=[...urls].map(([url,x])=>({url,fetch:x.fetch,lastmod:x.lastmod,configured:configured.has(url)}))
     .sort((a,b)=>(b.configured-a.configured)||lm(b)-lm(a)||0);
-  return {site:domain,urls:list,sitemaps:sources,discovered:urls.size,sitemap_errors:failed,...(truncated?{truncated:true}:{})};
+  // robots: the same robots.txt answer, parsed for ROBOTS_AGENTS (AEO-3; no extra request). robots_sitemaps: the sitemaps it names.
+  return {site:domain,urls:list,sitemaps:sources,robots_sitemaps:robotsSitemaps,robots:robotsAccess(robots),discovered:urls.size,sitemap_errors:failed,...(truncated?{truncated:true}:{})};
 }
 
 /**
@@ -159,10 +181,10 @@ export function planCrawl(list,cache={},{now=Date.now(),budget=Infinity,changedS
   const tiers=[[],[],[],[],[]],reuse=[];
   list.forEach((item,i)=>{
     const prev=cache[item.url],lm=lastmodMs(item.lastmod),at=Date.parse(prev?.fetched_at),age=Number.isFinite(at)?(now-at)/DAY:Infinity;
-    const recheck=prev&&prev.status!==200&&TRANSIENT.includes(pageIssue(prev))?RETRY_FAILED:1;
+    const issue=prev?pageIssue(prev):null,recheck=prev&&prev.status!==200&&TRANSIENT.includes(issue)?RETRY_FAILED:1;
     const tier=!prev?(item.configured?0:3)
       :item.configured&&age>=recheck?0
-      :(prev.status!==200||BLOCKING.includes(pageIssue(prev)))&&age>=recheck?1
+      :(prev.status!==200||BLOCKING.includes(issue)&&issue!=='robots_blocked')&&age>=recheck?1 // robots.txt, read every cycle, decides robots_blocked
       :Number.isFinite(lm)&&!(lm<=at)?2
       :age>=(Number.isFinite(lm)?RECHECK.lastmod:RECHECK.none)?4:-1;
     if(tier<0)reuse.push(item);else tiers[tier].push({item,i,lm:Number.isFinite(lm)?lm:-Infinity,age});
@@ -223,7 +245,13 @@ export async function crawlPortfolio(sites,{cache={},fetchImpl=fetch,perHost=4,d
     reused+=reuse.length;
     const byUrl=new Map();for(const item of reuse)byUrl.set(item.url,keep(cache[item.url],item));
     due.forEach((item,i)=>{if(fresh[i]&&!fresh[i].error)byUrl.set(item.url,fresh[i])});
-    const pages=found.urls.map(u=>byUrl.get(u.url)).filter(Boolean);
+    // Every record, fetched now or reused, gets this cycle's robots.txt verdict (AEO-3); an unknown robots.txt clears it.
+    const access=found.robots,blocked=Object.fromEntries(ROBOTS_AGENTS.map(a=>[a,0]));
+    const pages=found.urls.map(u=>byUrl.get(u.url)).filter(Boolean).map(p=>{
+      const b=robotsBlocked(access,p,site.domain);for(const a of b)blocked[a]++;
+      if(!b.length&&p.robots_blocked===undefined)return p;
+      const {robots_blocked:_,...rest}=p;return b.length?{...rest,robots_blocked:b}:rest;
+    });
     // A handful of failures among hundreds of good answers is not an outage.
     if(outage&&!outage.stopped&&failing<10)outage=null;
     const ages=pages.map(p=>ageDays(p.fetched_at)).filter(Number.isFinite);
@@ -231,7 +259,8 @@ export async function crawlPortfolio(sites,{cache={},fetchImpl=fetch,perHost=4,d
       fetched_now:fetched+notModified,oldest_days:ages.length?Math.round(Math.max(0,...ages)*10)/10:null};
     log(`crawl ${site.domain}: ${pages.length}/${found.urls.length} urls known, ${coverage.fresh_14d} checked within 14 days; fetched ${fetched}, 304 ${notModified}, reused ${reused}`+
       (outage?`; ${failing} answered HTTP ${outage.status}${outage.hint?` (${outage.hint})`:''}${outage.stopped?`, crawl stopped early (${skipped} not requested)`:''}`:''));
-    return {site:site.domain,sitemaps:found.sitemaps,discovered:found.discovered,pages,coverage,
+    const robotsInfo={status:access?.status||'unknown',http:access?.http??0,...(access?.status==='ok'?{blocked}:{})};
+    return {site:site.domain,sitemaps:found.sitemaps,robots_sitemaps:found.robots_sitemaps||[],robots_access:robotsInfo,discovered:found.discovered,pages,coverage,
       ...(found.sitemap_errors.length?{sitemap_errors:found.sitemap_errors,sitemap_failed:found.sitemap_errors.length}:{}),...(found.reused_known?{reused_known:found.reused_known}:{}),...(outage?{outage}:{})};
   });
   return results.filter(r=>r&&!r.error);
