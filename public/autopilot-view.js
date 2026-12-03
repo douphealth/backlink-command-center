@@ -177,8 +177,10 @@ export function prefetchAutopilot(){
   const summary=fetchJson('/data/autopilot.json');summary.catch(()=>{});
   prefetched={summary,control:refreshControl().catch(()=>{})};
 }
-export async function renderAutopilot(h){
-  const {escapeHTML:e,external,n,niceTime,panel,table,empty}=h;
+export async function renderAutopilot(h,{soft=false}={}){
+  // `soft` (a search, a status filter, Lock: only what is shown changed, DASH-P8): the summary fetched less than a minute ago is
+  // used again and GitHub is not asked. Polls, ↻ Refresh and every action render hard.
+  if(soft&&lastSummary&&Date.now()-summaryAt<60000)return renderSummary(h,lastSummary);
   // The summary and GitHub's workflow state in parallel (the boot's prefetch once); the page waits for both, so ▶ Run and ■ Stop
   // never show a state GitHub has not confirmed.
   const pre=prefetched;prefetched=null;
@@ -186,9 +188,13 @@ export async function renderAutopilot(h){
   // A page that waits for something (a kept action, a run) keeps looking through one failed refresh: the network down after
   // a laptop wakes, or an error page from Pages (R6C-4).
   let s;try{s=await (pre?pre.summary:fetchJson('/data/autopilot.json'))}catch(err){if(err.offline){schedulePoll();return offlineCard(h)}throw err}
-  lastSummary=s;
+  lastSummary=s;summaryAt=Date.now();
   if(!s){schedulePoll();return h.intro('autopilot')+`<div class="focus-bar"><div><strong>Autopilot has not published its first run yet.</strong><p>It runs in GitHub Actions several times a day and redeploys this dashboard automatically. Start it now from GitHub.</p></div><a class="primary" target="_blank" rel="noopener" href="${REPO}/actions/workflows/autopilot.yml">Run Autopilot ↗</a></div>`}
   await ctlRead;
+  return renderSummary(h,s);
+}
+async function renderSummary(h,s){
+  const {escapeHTML:e,external,n,niceTime,panel,table,empty}=h;
   const key=await vaultKey.keys();
   // The vault is read again whenever a newer cycle is published, so what the owner's actions changed shows up by itself.
   if(!key)ui.vault=null;
@@ -1315,7 +1321,7 @@ export function settingsPlan({values=[],changed=new Set(),cleared=new Set(),save
 }
 /** Whether the last cycle had a postal address (summary.sender, booleans only); undefined when unknown. */
 const savedPostal=s=>typeof s?.sender?.postal_address==='boolean'?s.sender.postal_address:undefined;
-let lastSummary=null;
+let lastSummary=null,summaryAt=0;
 /** Plain answer to "why aren't more pitches going out?" */
 function outreachLine(s,{escapeHTML:e,n,niceTime},now=Date.now()){
   const o=s.outreach,v=s.capabilities?.verifier,today=capacityToday(s,{now});
@@ -1860,8 +1866,8 @@ export function bindAutopilot(reload){
     else if(ui.vault)focusEl('ap-search');
     else focusEl(fromTodo?'td-key':'ap-key');
   });
-  document.addEventListener('change',async ev=>{if(ev.target.id==='ap-filter'){ui.filter=ev.target.value;await reload()}});
+  document.addEventListener('change',async ev=>{if(ev.target.id==='ap-filter'){ui.filter=ev.target.value;await reload({soft:true})}});
   // The Prospects search re-renders after a short pause; the in-place refresh keeps the field, its caret and the focus.
-  let searchT=null;document.addEventListener('input',ev=>{if(ev.target.id!=='ap-search')return;clearTimeout(searchT);const v=ev.target.value;searchT=setTimeout(()=>{ui.q=v;reload()},250)});
-  document.addEventListener('click',async ev=>{if(ev.target.id==='ap-lock'){await vaultKey.lock();ui.vault=null;ui.error='';await reload();focusEl('ap-key')}});
+  let searchT=null;document.addEventListener('input',ev=>{if(ev.target.id!=='ap-search')return;clearTimeout(searchT);const v=ev.target.value;searchT=setTimeout(()=>{ui.q=v;reload({soft:true})},250)});
+  document.addEventListener('click',async ev=>{if(ev.target.id==='ap-lock'){await vaultKey.lock();ui.vault=null;ui.error='';await reload({soft:true});focusEl('ap-key')}});
 }

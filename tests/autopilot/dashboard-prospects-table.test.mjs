@@ -7,7 +7,8 @@ const mem=new Map();
 globalThis.localStorage={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,String(v)),removeItem:k=>mem.delete(k)};
 globalThis.location={hash:'',pathname:'/',hostname:'backlink-command-center.pages.dev',host:'backlink-command-center.pages.dev'};
 globalThis.history={replaceState(){}};
-globalThis.document={getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
+const handlers={};
+globalThis.document={getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(t,f){(handlers[t]??=[]).push(f)}};
 const view=await import('../../public/autopilot-view.js');
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const h={escapeHTML,statusTag:s=>`<span class="tag blue">${escapeHTML(s)}</span>`};
@@ -47,4 +48,41 @@ test('search finds any publisher by domain, email or page URL, whatever the stat
 test('the 200-row cap says so',()=>{
   assert.equal(view.prospectCapNote(150,h),'');
   assert.match(view.prospectCapNote(404,h),/Showing 200 of 404: search to find one/);
+});
+
+// DASH-P8: a search, a status filter or Lock only changes what is shown: the page renders again from the summary it fetched
+// less than a minute ago, without asking GitHub again. Polls and the refresh button stay hard.
+test('search, filter and Lock render from the cached summary; a hard render fetches it once',async()=>{
+  const {sealJson}=await import('../../scripts/autopilot/vault.mjs');
+  const KEY='prospects-table-vault-key-0123456789',prospects={};
+  for(let i=0;i<30;i++)prospects['x'+i]=p('x'+i,i%2?'ready':'no_contact');
+  prospects.needle=p('needle','rejected',{domain:'needle-site.example'});
+  const files={'/data/autopilot.json':{generated_at:new Date().toISOString(),capabilities:{outreach_mode:'send'},outreach:{mode:'send'},funnel:{ready:15},sites:[]},
+    '/data/vault.json':await sealJson(JSON.stringify({prospects}),KEY)};
+  const calls=[];
+  globalThis.fetch=async url=>{calls.push(String(url));const json=b=>new Response(JSON.stringify(b),{headers:{'content-type':'application/json'}});
+    if(files[url])return json(files[url]);if(String(url).startsWith('https://api.github.com/'))return json(String(url).includes('/runs')?{workflow_runs:[]}:{state:'active'});
+    return new Response('',{status:404})};
+  const H={...h,n:x=>String(x??0),external:(u,l)=>l||u,niceTime:t=>String(t),panel:(t,s,b)=>`<h2>${t}</h2>${b}`,table:(hd,r)=>`<table>${r.join('')}</table>`,empty:t=>t,intro:()=>''};
+  let last='';view.bindAutopilot(async o=>{last=await view.renderAutopilot(H,o);return last});
+  mem.set('linkforge-autopilot-key',KEY);
+  last=await view.renderAutopilot(H);
+  const summaries=()=>calls.filter(u=>u==='/data/autopilot.json').length,github=()=>calls.filter(u=>u.startsWith('https://api.github.com/')).length;
+  assert.equal(summaries(),1,'a hard render fetches the summary');assert.equal(github(),3);
+  assert.match(last,/x1\.example/);
+  const before=calls.length;
+  // A search (after its 250 ms pause), then a status filter: no request at all.
+  for(const f of handlers.input)f({target:{id:'ap-search',value:'needle-site'}});
+  await new Promise(r=>setTimeout(r,320));
+  assert.equal(calls.length,before,'no request for a search');
+  assert.match(last,/needle-site\.example/);assert.doesNotMatch(last,/x1\.example/,'the search filters the cached vault');
+  for(const f of handlers.input)f({target:{id:'ap-search',value:''}});await new Promise(r=>setTimeout(r,320));
+  for(const f of handlers.change)await f({target:{id:'ap-filter',value:'ready'}});
+  assert.equal(calls.length,before,'no request for a filter change');assert.match(last,/x1\.example/);assert.doesNotMatch(last,/x2\.example/);
+  // A hard render (a poll, ↻ Refresh) fetches the summary again.
+  last=await view.renderAutopilot(H);assert.equal(summaries(),2);
+  // Lock: soft too.
+  const n=calls.length;mem.delete('linkforge-autopilot-key');
+  for(const f of handlers.click)await f({target:{id:'ap-lock',closest:()=>null}});
+  assert.equal(calls.length,n,'Lock asks for nothing');assert.doesNotMatch(last,/x1\.example/,'the vault closed');
 });
