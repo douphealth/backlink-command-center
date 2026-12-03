@@ -12,6 +12,7 @@ import {extractEditorialCandidates,pageKind,isSuppressed,PARSER_VERSION,GENERIC_
 import {bestPitchAsset} from './assets.mjs';
 import {resolveWrapped} from './serp-unwrap.mjs';
 import {readArticle,cleanByline} from './article.mjs';
+import {usableSection} from './pitch.mjs';
 import {deepDive,queueDeepDive,reopenable,deepdiveAllow,DEEPDIVE} from './deepdive.mjs';
 import {hnCandidates,hnSettle,HN_LIMITS} from './hn.mjs';
 import {ownerSkippedDomain} from './owner-actions.mjs';
@@ -188,9 +189,10 @@ export function listShape(html,url,title=''){
  */
 export function fitExcerpt(html,heading,want=[]){
   if(heading){
-    for(const b of blocks(html,{names:['h2']})){
+    for(const b of blocks(html,{names:['h2','h3'],pair:false})){
       if(stripTags(b.inner)!==heading)continue;
-      const rest=html.slice(b.end,b.end+20000),end=rest.search(/<h[12]\b/i);
+      // The section runs to the next heading of its level or above (an h3 subsection ends at the next h3).
+      const rest=html.slice(b.end,b.end+20000),end=rest.search(b.name==='h3'?/<h[1-3]\b/i:/<h[12]\b/i);
       const t=stripTags(replaceBlocks(end>=0?rest.slice(0,end):rest,{names:['script','style','noscript','form','aside','nav'],after:'name'}));
       if(t.length>=40)return clip(t,600);break;
     }
@@ -232,7 +234,9 @@ export function qualifyPage(url,html,{asset,site,ourDomains,provenLinker=false})
   const ld=jsonLd(html);
   const ecommerce=ld.some(x=>/^(Product|Offer|AggregateOffer)$/.test(String(x['@type'])))||/add to cart|add-to-cart|woocommerce-cart/i.test(html.slice(0,200000));
   const words=text.split(/\s+/).length;
-  const fitSection=h2.map(h=>({h,n:tokens(h).filter(w=>want.includes(w)).length})).sort((a,b)=>b.n-a.n)[0];
+  // The linking spot is one of the article's own headings (h2/h3 of its content): never a sidebar, widget, comment or newsletter heading.
+  const heads=blocks(contentHtml(html),{names:['h2','h3'],pair:false}).map(b=>stripTags(b.inner)).filter(h=>usableSection(h)).slice(0,40);
+  const fitSection=heads.map(h=>({h,n:tokens(h).filter(w=>want.includes(w)).length})).sort((a,b)=>b.n-a.n)[0];
   const year=Math.max(0,...[...text.matchAll(/\b(20[12]\d)\b/g)].map(m=>Number(m[1])).filter(y=>y<=new Date().getUTCFullYear()));
   const shape=listShape(html,url,`${title} ${h1}`),list=shape.list&&!shape.ownOnly&&shape.items>=4;
   const compromised=outs.filter(l=>SPAM_ANCHOR.test(l.anchor)).length>=2;

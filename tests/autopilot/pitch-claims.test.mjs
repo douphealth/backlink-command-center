@@ -128,3 +128,22 @@ test('AIP-5: greetName drops honorifics and returns nothing for a publication or
     assert.equal(out.writer,writer,`${author} / ${greet}: ${JSON.stringify(w.reasons)}`);if(writer==='template')assert.deepEqual(w.reasons,{greeting_not_author:1});
   }
 });
+
+test('AIP-4: a stored sidebar or boilerplate section is dropped when writing: templates name the page, the AI is not told it',async()=>{
+  assert.equal(typeof P.usableSection,'function');
+  for(const s of ['Related posts','Popular running shoe reviews','Leave a Reply','Subscribe to our newsletter','You may also like'])assert.equal(P.usableSection(s),null,s);
+  for(const s of ['Choosing shoes','Research on cushioning','Getting started'])assert.equal(P.usableSection(s),s,s);
+  const side={...p,author:'Jane Doe',fit_section:'Related posts',fit_excerpt:'Shoe review 1. Shoe review 2.'};
+  for(const id of ['a','b','c','d','e','f']){const t=P.templatePitch({...side,id},guide,{senderName:'Alex',site});
+    assert.doesNotMatch(`${t.subject}\n${t.body}`,/Related posts|in that section/,id);assert.match(t.body,/adding Running Shoe Buying Guide to "Resources for New Runners"\?/,id)}
+  const xp=P.exchangePitch(side,guide,{senderName:'Alex',site,exchange:ex});assert.doesNotMatch(`${xp.subject}\n${xp.body}`,/Related posts|in that section/);
+  const fu=P.followupPitch({...side,facts_used:[]},guide,{senderName:'Alex',site,subject:'Re: x'});assert.doesNotMatch(fu.body,/Related posts/);
+  const list=P.templatePitch({...side,title:'10 Best Running Tools',list_page:{title:'10 Best Running Tools',items:8,other_section:'Popular tools'}},guide,{senderName:'Alex',site});
+  assert.doesNotMatch(list.body,/Popular tools|Related posts/);assert.match(list.body,/your list "10 Best Running Tools"/);
+  const seen=[];await writerWith('',seen).write(side,guide,site,{senderName:'Alex'});
+  assert.equal(seen[0].facts.editor_page.relevant_section,null);assert.equal(seen[0].facts.editor_page.relevant_section_text,null,'the sidebar text is not "where the link would go"');
+  const fs=[];await writerWith('',fs).write({...side,facts_used:[]},guide,site,{senderName:'Alex',situation:'followup',subject:'Re: x'});assert.equal(fs[0].facts.editor_page.relevant_section,null);
+  // A model that names it anyway is refused.
+  const w=writerWith(answer(draft('').replace('your "Choosing shoes" section','your "Related posts" section'))),out=await w.write(side,guide,site,{senderName:'Alex'});
+  assert.equal(out.writer,'template');assert.deepEqual(w.reasons,{unverified_section:1});
+});

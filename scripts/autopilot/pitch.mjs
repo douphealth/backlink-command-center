@@ -74,12 +74,19 @@ export function isListPage(p){
   return !!p.list_page||ROUNDUP.test(String(p.title||''));
 }
 const listName=p=>p.list_page?.title||p.title||'';
+// Headings of a page's furniture (sidebars, widgets, comments, newsletter boxes), never a spot where an editor adds a link.
+export const SECTION_BOILER=/\b(?:related|popular|recent|trending|latest|you (?:may|might) also|leave a (?:reply|comment)|comments?|subscribe|newsletter|share|follow us|about the author|categories|tags|archives|search|table of contents|sponsored|advertis\w*)\b/i;
+/**
+ * A section heading an email may name as the linking spot, or null. Applied when writing, so sections stored before qualification
+ * read only the article's own headings (a sidebar "Popular running shoe reviews") are dropped without fetching the page again.
+ */
+export const usableSection=s=>typeof s==='string'&&s.trim()&&!SECTION_BOILER.test(s)?s:null;
 /** A list's own section for additions ("Other notable tools", "Honourable mentions"), read from the page; '' when none. */
 const addSection=p=>typeof p.list_page?.other_section==='string'?p.list_page.other_section:'';
 /** The section a list-inclusion ask names: the list's section for additions when it has one (skill step 2), else the matched section. */
-const listSection=p=>addSection(p)||p.fit_section||null;
+const listSection=p=>usableSection(addSection(p))||usableSection(p.fit_section);
 /** Where on their page the link would go: the matched section when one is known. */
-const placeOf=(p,list=false)=>{const sec=list?listSection(p):p.fit_section;
+const placeOf=(p,list=false)=>{const sec=list?listSection(p):usableSection(p.fit_section);
   return sec?`your "${short(sec,70)}" section in "${short(list?listName(p):p.title,70)}"`:list?`your list "${short(listName(p),90)}"`:`"${short(p.title,90)}"`};
 const intro=site=>`I'm writing from ${site.domain}, a site about ${short(site.topic,50)}.`;
 const signOff=(senderName,site)=>['Best,',senderName,site?.domain].filter(Boolean);
@@ -170,12 +177,12 @@ export function templatePitch(p,asset,{senderName,site,exchange}={}){
   if(isListPage(p))return listInclusionPitch(p,asset,o);
   if(usableOffer(exchange,site,asset,p))return exchangePitch(p,asset,o);
   const name=greetName(p.author),kind=KIND[asset.type]||'resource',pick=parseInt(hashId(p.id),36)%3,title=short(asset.title,80),v=valueOf(asset,site),cited=citedLine(p,asset);
-  const subject=[`Resource for your "${short(p.title,48)}" page`,`A ${kind} for your "${short(p.fit_section||p.title,40)}" readers`,`Suggestion for "${short(p.title,48)}"`][pick];
+  const subject=[`Resource for your "${short(p.title,48)}" page`,`A ${kind} for your "${short(usableSection(p.fit_section)||p.title,40)}" readers`,`Suggestion for "${short(p.title,48)}"`][pick];
   // Who we are, one direct ask, the page, one proof point, and the exact edit proposed. No compliments, no filler.
   const body=[`Hi ${name||'there'},`,'',
     `${intro(site)} Would you consider adding ${title} to ${placeOf(p)}?`,'',
     asset.url,'',`${v.text}${cited?' '+cited:''}`,'',
-    `If it fits, the edit would be one link${p.fit_section?' in that section':' on the page'}, with "${title}" as the link text.`,'',
+    `If it fits, the edit would be one link${usableSection(p.fit_section)?' in that section':' on the page'}, with "${title}" as the link text.`,'',
     OPT_OUT,'',...signOff(senderName,site)].join('\n');
   return {subject,body,writer:'template',variant:'template:resource_suggestion',facts_used:v.facts};
 }
@@ -187,11 +194,11 @@ export function templatePitch(p,asset,{senderName,site,exchange}={}){
 export function exchangePitch(p,asset,{senderName,site,exchange}={}){
   const ex=usableOffer(exchange,site,asset,p);if(!ex)return templatePitch(p,asset,{senderName,site});
   const name=greetName(p.author),kind=KIND[asset.type]||'resource',pick=parseInt(hashId(p.id),36)%3,title=short(asset.title,80),v=valueOf(asset,site);
-  const subject=[`Resource for your "${short(p.title,48)}" page`,`A ${kind} for your "${short(p.fit_section||p.title,40)}" readers`,`Suggestion for "${short(p.title,48)}"`][pick];
+  const subject=[`Resource for your "${short(p.title,48)}" page`,`A ${kind} for your "${short(usableSection(p.fit_section)||p.title,40)}" readers`,`Suggestion for "${short(p.title,48)}"`][pick];
   const body=[`Hi ${name||'there'},`,'',
     `${intro(site)} Would you consider adding ${title} to ${placeOf(p)}? ${exchangeLine(p,ex)}`,'',
     asset.url,'',v.text,'',
-    `The edit would be one link${p.fit_section?' in that section':''}, with "${title}" as the link text.`,'',
+    `The edit would be one link${usableSection(p.fit_section)?' in that section':''}, with "${title}" as the link text.`,'',
     OPT_OUT,'',...signOff(senderName,site)].join('\n');
   return {subject,body,writer:'template',...variantOf('template:resource_suggestion',ex),facts_used:v.facts};
 }
@@ -489,7 +496,7 @@ export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situat
   const g=out.body.match(/^\s*(?:hi|hello|hey|dear|greetings)\b[ \t]*([^,!:\n]*?)[ \t]*(?:[,!:\n]|$)/i),first=core(greetName(p?.author));
   if(g&&core(g[1])&&![...(first?[first,core(p.author)]:[]),'there'].includes(core(g[1])))return 'greeting_not_author';
   const text=canonText(`${followup?'':out.subject||''}\n${out.body}`.replace(/https?:\/\/\S+/g,' ').replace(EMAIL_ADDR,' ')).split(canonText(OPT_OUT)).join(' ');
-  const sections=[p?.fit_section,p?.list_page?.other_section].filter(s=>typeof s==='string'&&s.trim()).map(core);
+  const sections=[p?.fit_section,p?.list_page?.other_section].map(usableSection).filter(Boolean).map(core);
   for(const m of text.matchAll(/\byour (?:(?:page|article|post|list|guide)'s )?(?:"([^"\n]{2,120})"|([a-z0-9][^"\n.,;:!?]{1,80}?)) section\b/g)){
     const raw=m[1]??m[2],n=core(raw),cut=/(?:\u2026|\.\.\.)\s*$/.test(raw);
     if(!sections.some(s=>s===n||s.split(/ [|-] /)[0]===n||(cut&&n.length>=3&&s.startsWith(n))))return 'unverified_section';
@@ -561,8 +568,10 @@ const situationOf=p=>p.kind==='mention'?'unlinked_mention':p.broken_link?'broken
 function pitchFacts(p,asset,site,{senderName,exchange=null}){
   const situation=situationOf(p);
   const cited=p.cited_by_us?.our_url?String(p.cited_by_us.our_url).replace(/^https?:\/\/(?:www\.)?/,'').replace(/\/+$/,''):null;
-  return {editor_page:{title:p.title,url:p.page_url,author:greetName(p.author)||null,relevant_section:p.fit_section||null,
-      relevant_section_text:p.fit_excerpt?String(p.fit_excerpt).slice(0,600):null,excerpt:(p.excerpt||'').slice(0,1500)},
+  // A stored section that is page furniture is not named, and the text under it is not "where the link would go".
+  const section=usableSection(p.fit_section),dropped=!!p.fit_section&&!section;
+  return {editor_page:{title:p.title,url:p.page_url,author:greetName(p.author)||null,relevant_section:section,
+      relevant_section_text:p.fit_excerpt&&!dropped?String(p.fit_excerpt).slice(0,600):null,excerpt:(p.excerpt||'').slice(0,1500)},
     // Only the editor-facing facts (assetFacts), never the dashboard's ranking notes ("earns links naturally", "citation-worthy").
     // A list-inclusion ask carries at most one proof point.
     our_asset:{title:asset.title,url:asset.url,kind:KIND[asset.type]||'resource',description:asset.description||'',
@@ -578,7 +587,7 @@ function pitchFacts(p,asset,site,{senderName,exchange=null}){
 /** What the AI writer is told for the follow-up: the original subject, and at most one fact the first email did not state. */
 function followupFacts(p,asset,site,{senderName,subject,exchange=null}){
   const fact=p.broken_link?null:unusedFact(p,asset),list=isListPage(p);
-  return {editor_page:{title:p.title,url:p.page_url,author:greetName(p.author)||null,relevant_section:p.fit_section||null},
+  return {editor_page:{title:p.title,url:p.page_url,author:greetName(p.author)||null,relevant_section:usableSection(p.fit_section)},
     ...(list?{list:{name:listName(p),section:listSection(p)}}:{}),
     our_asset:{title:asset.title,url:asset.url,facts:fact?[fact]:[]},new_fact:fact,
     ...(p.broken_link?{broken_link:{anchor:p.broken_link.anchor||null,site:p.broken_link.host,problem:`still ${DEAD[p.broken_link.reason]||'does not work'}`}}:{}),

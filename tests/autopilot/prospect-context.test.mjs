@@ -30,3 +30,23 @@ test('AIP-5: only a person is the author: organisations, the site\'s own name an
     assert.equal(q.author,author,JSON.stringify(ld));assert.equal(greeting(q),hi,JSON.stringify(ld));if(greeting(q)!==hi)wrong++}
   assert.equal(wrong,0);
 });
+
+test('AIP-4: the linking spot is a heading of the article itself, never a sidebar, widget or boilerplate heading',()=>{
+  const p2='Running is a simple sport but beginners often pick the wrong gear and get injured in the first month of training. '.repeat(12);
+  const outs='<p><a href="https://a.com/x">A</a> <a href="https://b.org/y">B</a> <a href="https://c.net/z">C</a> <a href="https://d.io/w">D</a></p>';
+  const opts={asset:{title:'Running Shoe Buying Guide',h1:'Running Shoe Buying Guide'},site:{topic:'running shoes',domain:'gearuptofit.com'},ourDomains:['gearuptofit.com']};
+  // The exp3 page: the article has "Getting started" and "Training plans"; the sidebar has "Popular running shoe reviews".
+  const aside=`<html><head><title>Resources for New Runners</title></head><body><nav><a href="/">Home</a></nav>
+<article><h1>Resources for New Runners</h1><h2>Getting started</h2><p>${p2}</p>${outs}<h2>Training plans</h2><p>${p2}</p></article>
+<aside class="sidebar"><h2>Popular running shoe reviews</h2><ul><li><a href="/r1">Shoe review 1</a></li></ul></aside>
+<footer><h2>Leave a reply</h2></footer></body></html>`;
+  const q=qualifyPage('https://pub.example/new-runners/',aside,opts);
+  assert.ok(['Getting started','Training plans',null].includes(q.fit_section),String(q.fit_section));assert.equal(q.qualified,true);
+  // A boilerplate heading inside the article ("Related running shoe posts", first of the equal matches) is not a spot either; a real matching h3 is.
+  const inside=`<html><head><title>Resources for New Runners</title></head><body><article><h1>Resources for New Runners</h1><h2>Getting started</h2><p>${p2}</p>${outs}
+<h2>Related running shoe posts</h2><p>${p2}</p><h3>Choosing running shoes</h3><p>${p2}</p></article></body></html>`;
+  const r=qualifyPage('https://pub.example/new-runners/',inside,opts);
+  assert.equal(r.fit_section,'Choosing running shoes');assert.ok(r.fit_excerpt.startsWith('Running is a simple sport'),r.fit_excerpt.slice(0,60));
+  let wrong=0;for(const x of [q,r])if(/popular|related|reply/i.test(String(x.fit_section)))wrong++;
+  assert.equal(wrong,0);
+});
