@@ -265,7 +265,7 @@ python3 -m unittest discover -s tests/gsc -p 'test_*.py'   # the standalone Pyth
 The engine is `scripts/autopilot/`:
 
 - Orchestration: `run` (the cycle and the public summary), `waker` (when the next cycle starts), `setup` (terminal setup), `notify` (alert issues).
-- Pages and ranking: `crawl`, `score`, `assets`, `indexation`, `demand`, `searchconsole`, `bing`, `html-blocks`, `article`, `util`.
+- Pages and ranking: `crawl`, `score`, `assets`, `indexation`, `demand`, `searchconsole`, `bing`, `google` (one Google API session per cycle), `analytics` (Google Analytics 4, read only), `backlinks` (the persistent backlink ledger), `html-blocks`, `article`, `util`.
 - Discovery: `prospect`, `deepdive`, `hn`, `search`, `dataforseo`, `serp-unwrap`, `broken`, `learn`.
 - Recipients and mail: `recipient-policy`, `outreach`, `mail`, `pitch`, `replies`, `forms`, `exchange`, `rebuild`.
 - State and control: `vault`, `owner-actions`, `unpublished` (live cycles that never published), `health`.

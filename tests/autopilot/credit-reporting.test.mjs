@@ -43,7 +43,7 @@ test('VC-4: the ledger counts a credit that bought no answer apart from an "unkn
     'c@pub.example':{classification:'Unknown',status:'MailboxTemporarilyUnavailable'},'d@pub.example':{classification:'Deliverable',status:'Success',isDisposableEmailAddress:false}});
   assert.equal((await v.mailbox('a@pub.example')).reason,'verification_pending');
   for(const e of ['b','c','d'])await v.mailbox(e+'@pub.example');
-  assert.deepEqual(state.verify_ledger,[{date:'2026-11-25',checks:4,credits:4,valid:1,invalid:0,catch_all:0,unknown:2,unknown_server:1,no_answer:1,hunter_checks:0,screen_only:0,emails_sent:0}]);
+  assert.deepEqual(state.verify_ledger,[{date:'2026-11-25',checks:4,credits:4,valid:1,invalid:0,catch_all:0,unknown:2,unknown_server:1,no_answer:1,hunter_checks:0,screen_only:0,emails_sent:0,rechecks:0,recheck_valid:0}]);
   // Older rows (before these keys) read as 0, and the published ledger stays counts only.
   state.verify_ledger.unshift({date:'2026-11-24',checks:3,credits:3,unknown:3});
   const out=verifyLedger(state,{now:Date.parse('2026-11-25T09:00:00Z')});

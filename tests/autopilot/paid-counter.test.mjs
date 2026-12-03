@@ -28,7 +28,7 @@ function proof(q){const t=Date.now(),email=q.email;return {ok:true,email,evidenc
   verification:hunterVerdict({data:{email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},email,t)}}
 const transport=(auth=proof)=>{const m={drafts:[],sent:[],checks:0};m.draft=async r=>{m.drafts.push(r)};m.send=async x=>{m.sent.push(x)};m.authorizeRecipient=async q=>{m.checks++;return auth(q)};return m};
 // sendWindow:false: these tests are about other gates (the send window has its own tests in fix-round1-engine.test.mjs).
-const CFG={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',sendWindow:false,exchange:{mode:'abc',replies:'send',perPartnerPage:2}};
+const CFG={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',sendWindow:false,exchange:{scope:'pitches',mode:'abc',replies:'send',perPartnerPage:2}};
 const current=state=>Object.assign(state,{reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso()});
 const partner=(o=OFFER)=>{const calls=[];const f=async(p,site,opts)=>{calls.push(opts||{});return o?{...o}:null};f.calls=calls;return f};
 const answer=(state,m,{config={},exchangePartner=partner()}={})=>answerReplies({state:current(state),mailer:m,writer:null,assets:[ASSET],config:{...CFG,...config,exchange:{...CFG.exchange,...config.exchange}},exchangePartner});
@@ -132,6 +132,6 @@ test('a first pitch with no closely related page still offers the exchange from 
   const state={prospects:{z:p},contacted:{},suppression:{},reply_health:{status:'ok',checked_at:iso()},ramp_started_at:older(30)};
   const writes=[];const writer={write:async(q,a,s,o)=>{writes.push(o);return {subject:'s',body:'b',...(o.exchange?{exchange:o.exchange,body:`b ${o.exchange.partner_site}`}:{})}}};
   await runOutreach({state,assets:[ASSET],sites:[{domain:'owned.example',topic:'mice'},...SITES],writer,mailer:{send:async()=>{},draft:async()=>{}},
-    config:{mode:'send',dailyLimit:5,followupDays:6,fromAddress:'me@x.example',senderName:'A',gapMs:()=>0,sendWindow:false,exchange:{mode:'abc'},exchangePartner}});
+    config:{mode:'send',dailyLimit:5,followupDays:6,fromAddress:'me@x.example',senderName:'A',gapMs:()=>0,sendWindow:false,exchange:{scope:'pitches',mode:'abc'},exchangePartner}});
   assert.deepEqual(calls,[false,true]);assert.ok(writes[0]?.exchange,'the pitch carries the offer');
 });
