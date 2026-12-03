@@ -46,7 +46,7 @@ export function linkLikelihood(p,{assets=new Map()}={}){
   const etv=p.etv;
   let s=Math.min(100,p.score||0)*.3;                                   // topical fit and page quality
   if(p.kind==='mention')s+=25;                                         // already knows and mentions us
-  if(p.kind==='linkgap')s+=12;                                         // already links to a competing resource from its content
+  if(p.kind==='linkgap'||p.competitor_link?.host)s+=12;              // already links to a competing resource from its content (any source)
   if(p.resource_page)s+=10;                                            // a page whose job is linking out
   // A list of outside picks (the owner's skill, step 2): asking to be added is the smallest edit an editor can make,
   // and a list with its own "other notable" section is built for additions.

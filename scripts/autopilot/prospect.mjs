@@ -7,7 +7,7 @@
  */
 import {fetchPage,pool,tokens,keyPhrase,links,tagText,jsonLd,mainText,stripTags,findEmails,rankEmail,hostOf,sameSite,rootDomain,normUrl,hashId,ageDays,metaContent,NOW,DAY,wasContacted} from './util.mjs';
 import {blocks,replaceBlocks} from './html-blocks.mjs';
-import {findBrokenLink,assetTerms,outboundCandidates,contentHtml} from './broken.mjs';
+import {findBrokenLink,assetTerms,outboundCandidates,contentHtml,checkDead,sectionAt,linkSection} from './broken.mjs';
 import {extractEditorialCandidates,pageKind,isSuppressed,PARSER_VERSION,GENERIC_INBOX} from './recipient-policy.mjs';
 import {bestPitchAsset} from './assets.mjs';
 import {resolveWrapped} from './serp-unwrap.mjs';
@@ -126,19 +126,75 @@ export function pickQueries(assets,sites,state,{perAsset=2,reuseDays=45}={}){
 
 /* ---------- Unlinked brand mentions: pages that already talk about us but don't link ---------- */
 export const brandOf=site=>site.brand||site.domain.split('.')[0];
+const labelOf=site=>String(site?.domain||'').split('.')[0].toLowerCase();
+const flat=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+/**
+ * The brand as people write it ("Plantastic Haven", "Fix or Refund?"), v8 ACQ-UM-1: site.brand when set, and every segment of our own
+ * homepage's title or H1 (split on dashes, pipes and colons) whose letters equal the domain label. Read from the crawl record only.
+ */
+export function brandNames(site,home){
+  const out=[];const add=x=>{x=String(x||'').replace(/\s+/g,' ').trim();if(x&&!out.includes(x))out.push(x)};
+  if(site?.brand)add(site.brand);
+  for(const t of [home?.title,home?.h1])for(const seg of String(t||'').split(/\s+[—|–·:-]\s+|\s*\|\s*|:\s+/))if(flat(seg)&&flat(seg)===labelOf(site))add(seg);
+  return out;
+}
+const isHome=(url,domain)=>{try{const u=new URL(url);return u.pathname==='/'&&sameSite(u.hostname,domain)}catch{return false}};
+/** Brand names from this cycle's crawl (our homepage's record; no fetch), cached per site in state.brand_names (sealed vault). */
+export function cacheBrandNames(state,sites,crawl){
+  for(const s of sites){
+    const home=(crawl||[]).find(c=>c.site===s.domain)?.pages?.find(pg=>pg?.status===200&&isHome(pg.final_url||pg.url,s.domain));if(!home)continue;
+    const names=brandNames({domain:s.domain},home);state.brand_names??={};
+    if(names.length)state.brand_names[s.domain]=names.slice(0,3);else delete state.brand_names[s.domain];
+  }
+}
+const namesFor=(site,state)=>[...new Set([...(site?.brand?[site.brand]:[]),...[].concat(state?.brand_names?.[site?.domain]||[]).filter(x=>typeof x==='string')])];
 /** The search market a site's readers are in (DataForSEO location/language). Defaults to the US. */
 export const marketOf=site=>({location:Number(site?.market?.location)||2840,language:site?.market?.language||'en'});
-/** One mention search per site every 14 days. */
+/**
+ * One mention search per site every 14 days: the brand as people write it when known ('"Plantastic Haven" OR "plantastichaven.com"'),
+ * else the domain label. Keyed by the exact query, and never sooner than 14 days after the site's last mention search, so a better
+ * query replaces the old one at its next turn without an extra search.
+ */
 export function mentionJobs(sites,state,{everyDays=14}={}){
   state.mentions_at??={};state.queries??={};
-  // Keyed by the exact query, so an improved query runs right away instead of waiting out the old one.
-  return sites.filter(s=>brandOf(s).length>=5)
-    .map(s=>({site:s,query:`"${brandOf(s)}" OR "${s.domain}" -site:${s.domain}`}))
-    .filter(j=>ageDays(state.queries[`${j.site.domain}|${j.query}`])>everyDays);
+  return sites.filter(s=>brandOf(s).length>=5).map(s=>{const brand=namesFor(s,state)[0]||labelOf(s);return {site:s,brand,query:`"${brand.replace(/"/g,'')}" OR "${s.domain}" -site:${s.domain}`}})
+    .filter(j=>ageDays(state.queries[`${j.site.domain}|${j.query}`])>everyDays&&ageDays(state.mentions_at[j.site.domain])>everyDays);
 }
-export function mentionsUs(html,site){
-  const text=mainText(html).toLowerCase(),b=brandOf(site).toLowerCase();
-  return text.includes(site.domain)||text.includes(b)||text.includes(b.replace(/([a-z])(?=(up|to|for|fit|grow|gone|guide|hub|lab|app)\b)/g,'$1 '));
+const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+/**
+ * Where `text` names us, or -1: our domain, the joined label ("GearUpToFit", any case), or a brand name with flexible separators and
+ * word boundaries. A brand name is read as people write a name, in its own casing or title case ("Check The Tag", never "check the
+ * tag on your shirt"), and only on a page about our topic (`onTopic`): every brand here is built from common words.
+ */
+function brandAt(text,site,names,onTopic){
+  const t=String(text||''),low=t.toLowerCase(),d=String(site?.domain||'').toLowerCase();
+  const hits=[];if(d){const i=low.indexOf(d);if(i>=0)hits.push(i)}
+  const label=labelOf(site);if(label.length>=5){const m=low.match(new RegExp(`(?<![a-z0-9])${escRe(label)}(?![a-z0-9])`));if(m)hits.push(m.index)}
+  if(onTopic)for(const n of names){const tok=String(n).match(/[\p{L}0-9]+/gu)||[];if(tok.length<2)continue;
+    const re=new RegExp(`(?<![\\p{L}0-9])${tok.map(w=>`(${escRe(w)})`).join('[\\s\\-_.]*')}(?![\\p{L}0-9])`,'giu');
+    for(const m of t.matchAll(re)){const g=m.slice(1);if(g.every((x,i)=>x===tok[i])||g.every(x=>/^[\p{Lu}0-9]/u.test(x))){hits.push(m.index);break}}}
+  return hits.length?Math.min(...hits):-1;
+}
+/** Share of the site's topic words on the page (0-1): a brand made of common words counts only on a page about our topic. */
+const topicShare=(text,site)=>{const want=[...new Set(tokens(site?.topic||''))];if(!want.length)return 0;const have=new Set(tokens(text));return want.filter(w=>have.has(w)).length/want.length};
+/** Does the page really name us (search engines are fuzzy)? `names`: brandNames for the site (crawl cache and site.brand). */
+export function mentionsUs(html,site,{names=namesFor(site,null)}={}){
+  const text=mainText(html);
+  return brandAt(text,site,names,topicShare(text,site)>=.34)>=0;
+}
+/**
+ * The mention itself (AIP-8), for the thank-you and as verified text for the AI: the first article sentence of at most 240
+ * characters that names us (copied word for word from the Readability text) and the heading it sits under. Sealed vault only.
+ */
+export function mentionSpot(html,site,{names=[],articleText=''}={}){
+  const content=contentHtml(html),onTopic=topicShare(mainText(html),site)>=.34,art=String(articleText||'');
+  for(const b of blocks(content,{names:['p','li','blockquote','td','dd','figcaption'],ws:false})){
+    const text=stripTags(b.inner);if(brandAt(text,site,names,onTopic)<0)continue;
+    for(const sen of text.split(/(?<=[.!?])\s+/)){const x=sen.trim();
+      if(x.length>=20&&x.length<=240&&brandAt(x,site,names,onTopic)>=0&&art.includes(x))return {sentence:x,section:sectionAt(content,b.start)}}
+    return {sentence:null,section:sectionAt(content,b.start)};
+  }
+  return null;
 }
 
 /**
@@ -229,13 +285,24 @@ export function pageAuthor(html,ld=jsonLd(html)){
   }
   return null;
 }
-export function qualifyPage(url,html,{asset,site,ourDomains,provenLinker=false}){
+/** The first link from the article's own content (contentHtml: no nav, footer, sidebar or comments) to one of `competitors`, or null. */
+export function competitorCited(html,url,competitors=[]){
+  if(!competitors.length)return null;const host=hostOf(url);
+  for(const l of links(contentHtml(html),url)){const h=hostOf(l.url);if(!h||sameSite(h,host)||sameSite(host,h))continue;
+    const c=competitors.find(d=>sameSite(h,d));if(c)return {url:l.url,host:h,anchor:String(l.anchor||'').replace(/\s+/g,' ').trim().slice(0,120)}}
+  return null;
+}
+export function qualifyPage(url,html,{asset,site,ourDomains,provenLinker=false,competitors=[]}){
   const title=tagText(html,'title')[0]||'',h1=tagText(html,'h1')[0]||'',h2=tagText(html,'h2').slice(0,30);
   const text=mainText(html);
   const outs=links(html,url),host=hostOf(url);
   const ext=new Set();let linksToUs=null;
   for(const l of outs){const h=hostOf(l.url);if(!h||sameSite(h,host))continue;ext.add(rootDomain(h));
     if(!linksToUs&&ourDomains.some(d=>sameSite(h,d)))linksToUs=l}
+  // Where our link sits (W2-A BL-1): in the article content, or only in the page's furniture (nav, sidebar, footer, blogroll).
+  // The content link is the one recorded when there is one.
+  if(linksToUs){const inContent=links(contentHtml(html),url).find(l=>{const h=hostOf(l.url);return !!h&&ourDomains.some(d=>sameSite(h,d))});
+    linksToUs=inContent?{...inContent,placement:'content'}:{...linksToUs,placement:'boilerplate'}}
   const pageTerms=new Set(tokens(`${title} ${h1} ${h2.join(' ')} ${text.slice(0,20000)}`));
   const want=[...new Set(tokens(`${site.topic} ${keyPhrase(asset.h1||asset.title,4)}`))];
   const matched=want.filter(w=>pageTerms.has(w));
@@ -250,6 +317,8 @@ export function qualifyPage(url,html,{asset,site,ourDomains,provenLinker=false})
   const year=Math.max(0,...[...text.matchAll(/\b(20[12]\d)\b/g)].map(m=>Number(m[1])).filter(y=>y<=new Date().getUTCFullYear()));
   const shape=listShape(html,url,`${title} ${h1}`),list=shape.list&&!shape.ownOnly&&shape.items>=4;
   const compromised=outs.filter(l=>SPAM_ANCHOR.test(l.anchor)).length>=2;
+  // A content link to a competitor (any source, v8 ACQ-CG-1): the same proven-linker evidence the paid link gap gives, counted once.
+  const competitor=competitorCited(html,url,competitors);if(competitor)provenLinker=true;
   // A page that already links to a competing resource from its content has shown it adds links like ours;
   // a list naming several outside sites exists to name more of them.
   let score=Math.round(relevance*55+Math.min(20,ext.size*1.2)+(resource?15:0)+(provenLinker?12:0)+(fitSection?.n?5:0)+(year>=new Date().getUTCFullYear()-1?5:0)+(list?5:0));
@@ -264,7 +333,7 @@ export function qualifyPage(url,html,{asset,site,ourDomains,provenLinker=false})
     score,qualified:score>=45&&relevance>=.34&&ext.size>=3&&!ecommerce&&!compromised&&!shape.ownOnly,linksToUs,fit_section:fitSection?.n?fitSection.h:null,
     fit_excerpt:fitExcerpt(html,fitSection?.n?fitSection.h:null,want),
     list_page:list?{items:shape.items,title:(h1||title).slice(0,180),...(shape.other_section?{other_section:shape.other_section}:{})}:null,
-    author:pageAuthor(html,ld),
+    author:pageAuthor(html,ld),competitor,
     excerpt:text.slice(0,1800),reasons,last_year_mentioned:year||null};
 }
 
@@ -417,14 +486,26 @@ const CONTENT_LOCATIONS=new Set(['article','main','section','details','']);
  * An automatic target is never a publisher we know as one (R4P-1): a prospect of any status (its domain, a parent or a
  * subdomain of it), a publisher we contacted, suppressed or the owner skipped. Publishers are not competitors.
  */
+/** Domains that keep ranking for a site's own topic searches (top 6), never a platform, one of our sites or a known publisher (R4P-1). */
+function autoCompetitors(s,sites,state,{serpHostMin=2,publisher}={}){
+  return Object.entries(state.serp_hosts?.[s.domain]||{})
+    .filter(([h,n])=>n>=serpHostMin&&!BLOCKED.test(h)&&!GOVERNMENT.test(h)&&!ACADEMIC.test(h)&&!JUNK_HOST.test(h)&&!sites.some(x=>sameSite(h,x.domain))&&!publisher(h))
+    .sort((a,b)=>b[1]-a[1]).slice(0,6).map(([h])=>h);
+}
+const publisherTest=state=>{const publishers=[...new Set(Object.values(state.prospects||{}).map(p=>rootDomain(String(p?.domain||''))).filter(Boolean))];
+  return h=>publishers.some(d=>sameSite(h,d)||sameSite(d,h))||wasContacted(state,h)||isSuppressed(state,'',h)||ownerSkippedDomain(state,h)};
+/**
+ * The competitors a page may already cite (v8 ACQ-CG-1, free): the site's configured competitors, then the same automatic targets
+ * the link gap mines. Read from state only; no lookup.
+ */
+export function siteCompetitors(site,sites,state,{serpHostMin=2,publisher=publisherTest(state)}={}){
+  return [...new Set([...(site.competitors||[]).map(d=>rootDomain(String(d||'').trim())).filter(Boolean),...autoCompetitors(site,sites,state,{serpHostMin,publisher})])];
+}
 export function linkGapTargets(sites,state,{max=1,serpHostMin=2}={}){
   state.linkgap??={};
-  const out=[],publishers=[...new Set(Object.values(state.prospects||{}).map(p=>rootDomain(String(p?.domain||''))).filter(Boolean))];
-  const publisher=h=>publishers.some(d=>sameSite(h,d)||sameSite(d,h))||wasContacted(state,h)||isSuppressed(state,'',h)||ownerSkippedDomain(state,h);
+  const out=[],publisher=publisherTest(state);
   for(const s of sites){
-    const auto=Object.entries(state.serp_hosts?.[s.domain]||{})
-      .filter(([h,n])=>n>=serpHostMin&&!BLOCKED.test(h)&&!GOVERNMENT.test(h)&&!ACADEMIC.test(h)&&!JUNK_HOST.test(h)&&!sites.some(x=>sameSite(h,x.domain))&&!publisher(h))
-      .sort((a,b)=>b[1]-a[1]).slice(0,6).map(([h])=>h);
+    const auto=autoCompetitors(s,sites,state,{serpHostMin,publisher});
     for(const t of [...new Set([...(s.competitors||[]),...auto])]){
       const g=state.linkgap[`${s.domain}|${t}`];
       const more=g&&g.offset<g.total&&ageDays(g.at)<=90;
@@ -526,18 +607,25 @@ export async function probeResourcePage(url,html,{fetchImpl=fetch,domain,terms=[
     .map(u=>({u,n:tokens(path(u).replace(/[-_/.]/g,' ')).filter(w=>want.has(w)).length})).sort((a,b)=>b.n-a.n)[0];
   return best?get(best.u):null;
 }
-/** Sites with no email sent yet and nothing ready to send: our own pages' outbound editorial links are their first prospects. */
+/** Days before a domain our own pages cite is offered again as a candidate (v8 ACQ-CI-1). */
+export const CITED_EVERY_DAYS=90;
+/**
+ * Our own pages' outbound editorial links (crawl external_links: content links only, no social or shop links), for every site.
+ * Each cited domain is offered at most once per CITED_EVERY_DAYS (state.queries `${site}|cited:${domain}`, set when discovery
+ * admits it). `bootstrap`: the site has sent nothing and has nothing ready (these were its first prospects, and still are).
+ */
 export function citedCandidates(state,sites,crawl,{pitchList=()=>[]}={}){
   const out=[];
   for(const site of sites){
     const mine=Object.values(state.prospects||{}).filter(p=>p.site===site.domain);
-    if(mine.some(p=>p.status==='ready'||(p.history||[]).some(h=>h.type==='initial'&&h.mode!=='draft')))continue;
+    const bootstrap=!mine.some(p=>p.status==='ready'||(p.history||[]).some(h=>h.type==='initial'&&h.mode!=='draft'));
     const list=pitchList(site.domain);if(!list.length)continue; // nothing worth pitching for this site yet
     const seen=new Set();
     for(const pg of (crawl||[]).find(c=>c.site===site.domain)?.pages||[]){
       if(pg.status!==200)continue;const our=pg.final_url||pg.url;
       for(const l of pg.external_links||[]){const d=hostOf(l.url);if(!d||seen.has(d))continue;seen.add(d);
-        out.push({site,domain:d,url:l.url,anchor:l.anchor||'',our_url:our,asset:list.find(a=>normUrl(a.url)===normUrl(our))||list[0]})}
+        if(ageDays(state.queries?.[`${site.domain}|cited:${d}`])<=CITED_EVERY_DAYS)continue;
+        out.push({site,domain:d,url:l.url,anchor:l.anchor||'',our_url:our,asset:list.find(a=>normUrl(a.url)===normUrl(our))||list[0],bootstrap})}
     }
   }
   return out;
@@ -547,7 +635,7 @@ export function citedCandidates(state,sites,crawl,{pitchList=()=>[]}={}){
  * Run discovery for the chosen assets. Mutates `state.prospects` / `state.domains`.
  * Returns counters for the run report.
  */
-export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,pairPool=null,neighborPages=12,hnQueries=8,altSearch=null,primarySearch=null,crawl=null,citedPerSite=6,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,deadline=Infinity,log=()=>{}}){
+export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,pairPool=null,neighborPages=12,hnQueries=8,altSearch=null,primarySearch=null,crawl=null,citedPerSite=6,citedReopen=3,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,deadline=Infinity,log=()=>{}}){
   state.prospects??={};state.domains??={};state.queries??={};
   // Page-level and transient rejections expire, so a recovered server or an improved page can be evaluated again.
   const backfilled=backfillRejections(state),expired=expireRejections(state);
@@ -555,12 +643,16 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   // A competitor's subdomain (blog.rival.com) is the competitor, like every other admission rule (own site, owner skip).
   const isCompetitor=domain=>{const d=rootDomain(domain);if(competitors.has(d))return true;for(const c of competitors)if(sameSite(d,c))return true;return false};
   const bySite=new Map(sites.map(s=>[s.domain,s]));
+  // Our brand as people write it, from our own homepage's record in this cycle's crawl (no fetch): searched and matched (ACQ-UM-1).
+  if(crawl)cacheBrandNames(state,sites,crawl);
+  // Competitors a page may already cite from its content (configured ones plus the link gap's automatic targets), per site.
+  let pubTest=null;const compBy=new Map(),compFor=site=>{if(!compBy.has(site.domain))compBy.set(site.domain,siteCompetitors(site,sites,state,{publisher:pubTest??=publisherTest(state)}));return compBy.get(site.domain)};
   // Brand-mention searches go first: editors who already mention us convert best. Paid lookups (mentions, link gap) skip the
   // sites the owner paused from the dashboard: a paused site sends nothing, so its prospects would only wait (HN and the
   // deep-dive skip them too).
   const live=sites.filter(s=>!Object.hasOwn(state.paused_sites||{},s.domain));
   const mentions=mentionJobs(live,state).map(m=>({query:m.query,footprint:'mention',kind:'mention',
-    asset:{site:m.site.domain,url:`https://${m.site.domain}/`,title:brandOf(m.site),type:'brand'}}));
+    asset:{site:m.site.domain,url:`https://${m.site.domain}/`,title:m.brand,type:'brand'}}));
   const jobs=[...mentions,...pickQueries(assets,sites,state,{perAsset})];
   // A query Webclaw refused twice is never sent to it again: DataForSEO or Brave run it when they can (notPrimary).
   for(const j of jobs)if((state.search_refused?.[`${j.asset.site}|${j.query}`]||0)>=2)j.notPrimary=true;
@@ -635,28 +727,30 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
         fresh.push({site:job.site.domain,domain,url:normUrl(l.url_from),serp_title:l.title,query:`linkgap:${job.target}`,footprint:'link_gap',kind:'linkgap',rank:null,
           asset:{site:asset.site,url:asset.url,title:asset.title,h1:asset.h1,type:asset.type,terms:(asset.terms||[]).slice(0,30)},
           authority:{domain_rank:l.domain_rank??null,page_rank:l.page_rank??null},
-          competitor_link:{url:l.url_to,host:hostOf(l.url_to),anchor:String(l.anchor||'').slice(0,120),context:`${l.text_pre} … ${l.text_post}`.replace(/\s+/g,' ').trim().slice(0,300),dead:!!l.broken_to,match:pair.match}});
+          competitor_link:{url:l.url_to,host:hostOf(l.url_to),anchor:String(l.anchor||'').slice(0,120),context:`${l.text_pre} … ${l.text_post}`.replace(/\s+/g,' ').trim().slice(0,300),dead:!!l.broken_to,match:pair.match,asset_url:asset.url}});
       }
       stats.linkgap_candidates+=fresh.length-before;
       // Counts only (the log is public): never the competitor's host, which for an automatic target could be any site (R4P-1).
       log(`link gap: 1 competitor link profile mined for ${job.site.domain} (${job.configured?'a configured competitor':'an automatic target'}): ${r.items.length} referring pages from offset ${job.offset}/${r.total}, ${fresh.length-before} new candidates`);
     }
   }
-  // ---- Our own citations (free, no fetch): for sites with no email sent and nothing ready, the editorial pages our own
-  // articles link to become candidates. They pass admission, qualification and verification like any other. ----
+  // ---- Our own citations (free, no fetch): the editorial pages our own articles link to become candidates, for every site (v8
+  // ACQ-CI-1): `citedPerSite` a cycle for a site that has sent nothing yet (its first prospects), `citedReopen` for one that has.
+  // A cited domain is offered once per 90 days. They pass admission, qualification and verification like any other. ----
   stats.cited_candidates=0;
   if(crawl&&citedPerSite>0&&fresh.length<maxNewPerRun*2){
     const taken=new Map();
     for(const c of citedCandidates(state,sites,crawl,{pitchList})){
-      const n=taken.get(c.site.domain)||0;if(n>=citedPerSite||fresh.length>=maxNewPerRun*2)continue;
+      const n=taken.get(c.site.domain)||0;if(n>=(c.bootstrap?citedPerSite:Math.min(citedPerSite,citedReopen))||fresh.length>=maxNewPerRun*2)continue;
       let path='';try{path=new URL(c.url).pathname}catch{continue}
       if(NOT_A_PAGE.test(path)){dropBy('not_a_page');continue}
       if(!admit(c.site,c.domain,path,dropBy))continue;
-      fresh.push({site:c.site.domain,domain:c.domain,url:normUrl(c.url),serp_title:c.anchor,query:`cited:${c.domain}`,footprint:'cited_by_us',kind:'cited',rank:null,asset:slim(c.asset),cited_by_us:{our_url:c.our_url}});
-      taken.set(c.site.domain,n+1);stats.cited_candidates++;
+      // A re-opened candidate (the site already sends) is qualified unsized, like a page other free sources find: the re-opened
+      // source never adds DataForSEO spend (etv null skips the traffic lookup). A first-prospects site is sized as before.
+      fresh.push({site:c.site.domain,domain:c.domain,url:normUrl(c.url),serp_title:c.anchor,query:`cited:${c.domain}`,footprint:'cited_by_us',kind:'cited',rank:null,asset:slim(c.asset),cited_by_us:{our_url:c.our_url},...(c.bootstrap?{}:{etv:null})});
+      state.queries[`${c.site.domain}|cited:${c.domain}`]=NOW();taken.set(c.site.domain,n+1);stats.cited_candidates++;
     }
-    for(const d of taken.keys())state.queries[`${d}|cited:${NOW().slice(0,10)}`]=NOW();
-    if(stats.cited_candidates)log(`our own citations (free): ${stats.cited_candidates} pages our articles link to, for ${taken.size} sites with no email sent yet`);
+    if(stats.cited_candidates)log(`our own citations (free): ${stats.cited_candidates} pages our articles link to, for ${taken.size} sites`);
   }
   // ---- Link neighbourhood (free): the sites that already-qualified pages recommend. Runs after the paid
   // sources so it only fills the room they leave, and keeps prospecting alive when no search credit is left. ----
@@ -815,12 +909,12 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     if(res.status===200&&res.body){
       // Free sources carry a placeholder pairing: the page we pitch is chosen for what this page is actually about.
       if(free)asset=pickAfterFetch(c,res,site);
-      q=qualifyPage(res.url,res.body,{asset,site,ourDomains,provenLinker:c.kind==='linkgap'});
+      q=qualifyPage(res.url,res.body,{asset,site,ourDomains,provenLinker:c.kind==='linkgap',competitors:mention?[]:compFor(site)});
       // A recommended site's linked page is often its homepage: its own resource page may be the one an editor adds to.
       if(free&&!q.qualified&&!q.linksToUs&&Date.now()<deadline&&(!deep||alt)){
         const second=deep?await get(alt).then(r=>{dd.pages_checked++;return r.status===200&&r.body&&sameSite(hostOf(r.url),c.domain)?r:null})
           :await probeResourcePage(res.url,res.body,{fetchImpl,domain:c.domain,terms:siteTerms(site,asset)}).catch(()=>null);
-        if(second){const a2=pickAfterFetch(c,second,site),q2=qualifyPage(second.url,second.body,{asset:a2,site,ourDomains});
+        if(second){const a2=pickAfterFetch(c,second,site),q2=qualifyPage(second.url,second.body,{asset:a2,site,ourDomains,competitors:compFor(site)});
           if(q2.qualified||q2.linksToUs){res=second;url=normUrl(second.url)||second.url;asset=a2;q=q2;if(!deep)stats.resource_pages_found=(stats.resource_pages_found||0)+1}}
       }
     }
@@ -829,10 +923,16 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       ...(c.competitor_link?{competitor_link:c.competitor_link}:{}),...(c.authority?{authority:c.authority}:{}),...(c.cited_by_us?{cited_by_us:c.cited_by_us}:{})};
     if(res.status!==200||!res.body)return {...base,status:'rejected',reason:`HTTP ${res.status||res.error}`};
     const rec={...base,page_url:normUrl(res.url)||url,title:q.title||c.serp_title,score:q.score,relevance:q.relevance,external_domains:q.external_domains,
-      resource_page:q.resource_page,fit_section:q.fit_section,fit_excerpt:q.fit_excerpt,...(q.list_page?{list_page:q.list_page}:{}),author:q.author,excerpt:q.excerpt,last_year_mentioned:q.last_year_mentioned};
-    if(q.linksToUs)return {...rec,status:'already_linked',reason:'Already links to us',existing_link:{url:q.linksToUs.url,anchor:q.linksToUs.anchor,rel:q.linksToUs.rel}};
+      resource_page:q.resource_page,fit_section:q.fit_section,fit_excerpt:q.fit_excerpt,...(q.list_page?{list_page:q.list_page}:{}),author:q.author,excerpt:q.excerpt,last_year_mentioned:q.last_year_mentioned,
+      // The body we read was cut at the size limit (W2-A BL-2): a link further down the page was not seen.
+      ...(res.truncated?{page_truncated:true}:{})};
+    // A page any free source found that already cites a competitor from its content (ACQ-CG-1): the alternative pitch, paired with
+    // the page we pitch ('specific' or, for a hub page, 'topic'); without a pairing nothing is claimed.
+    if(!rec.competitor_link&&q.competitor&&!mention){const pair=pairAsset({title:rec.title,anchor:q.competitor.anchor,url_to:q.competitor.url},[asset],site);
+      if(pair)rec.competitor_link={...q.competitor,context:'',dead:false,match:pair.match,asset_url:asset.url}}
+    if(q.linksToUs)return {...rec,status:'already_linked',reason:'Already links to us',existing_link:{url:q.linksToUs.url,anchor:q.linksToUs.anchor,rel:q.linksToUs.rel,placement:q.linksToUs.placement}};
     // A mention is relevant by definition; it only has to really name us (search engines are fuzzy).
-    if(mention){if(!mentionsUs(res.body,site))return {...rec,status:'rejected',reason:'Brand not actually mentioned'};
+    if(mention){if(!mentionsUs(res.body,site,{names:namesFor(site,state)}))return {...rec,status:'rejected',reason:'Brand not actually mentioned'};
       if(siteInfoPage(rec.page_url,rec.title))return {...rec,status:'rejected',reason:'Automated site-info page, not an editorial mention'};
       rec.score=Math.max(rec.score,70)}
     else if(!q.qualified)return {...rec,status:'rejected',reason:q.reasons.join('; ')||'Low fit score'};
@@ -846,13 +946,20 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       if(art.text.length>=400)rec.excerpt=art.text.slice(0,1800);
       if(!rec.author&&art.byline&&!siteOwnName(art.byline,res.body)){rec.author=art.byline;stats.bylines=(stats.bylines||0)+1}
     }
+    // Where they mention us (AIP-8): the sentence, word for word from the article, and its section. Sealed vault only.
+    if(mention){const spot=mentionSpot(res.body,site,{names:namesFor(site,state),articleText:art?.text||''});if(spot?.sentence||spot?.section)rec.mention=spot}
     const contact=await findContact(rec.page_url,res.body,{fetchImpl,author:rec.author});
     // Vendors that mention us may still link; for cold pitches they're competitors.
     if(contact.site_kind==='local_business'||(contact.site_kind==='software_vendor'&&!mention))return {...rec,qv:QUALIFY_VERSION,status:'rejected',reason:contact.site_kind==='software_vendor'?'Software vendor (competing product)':'Local service business'};
     const status=contactStatus(contact);
     // A dead link on their page that our asset replaces is the strongest reason for an editor to reply.
     let broken=null;
-    if((status==='ready'||status==='contact_form')&&!mention&&Date.now()<deadline)broken=await findBrokenLink(res.body,rec.page_url,{terms:assetTerms(asset,site),ourDomains,fetchImpl,resolveHost,deadline}).catch(()=>null);
+    // The link-gap data flags the competitor link as broken (ACQ-BL-1): confirmed with one plain fetch, it is the dead link to replace.
+    // The data can be stale: only a link still in the article's content is reported as a dead link on their page.
+    const cl=rec.competitor_link,onPage=cl?.dead&&cl.url&&!mention&&links(contentHtml(res.body),rec.page_url).some(l=>normUrl(l.url)===normUrl(cl.url));
+    if((status==='ready'||status==='contact_form')&&onPage&&Date.now()<deadline){const r=await checkDead(cl.url,{fetchImpl,...(resolveHost?{resolveHost}:{})}).catch(()=>null);
+      if(r?.dead)broken={url:cl.url,anchor:String(cl.anchor||'').slice(0,120),host:cl.host||hostOf(cl.url),reason:r.reason,status:r.status,section:linkSection(res.body,rec.page_url,normUrl(cl.url)),checked_at:NOW()}}
+    if(!broken&&(status==='ready'||status==='contact_form')&&!mention&&Date.now()<deadline)broken=await findBrokenLink(res.body,rec.page_url,{terms:assetTerms(asset,site),ourDomains,fetchImpl,resolveHost,deadline}).catch(()=>null);
     return {...rec,...contactFields(contact),qv:QUALIFY_VERSION,status,broken_link:broken,broken_checked_at:NOW()};
   });
   // Anything not qualified this run (time or volume) is queued for the next one; so is a candidate whose check threw (a page
@@ -870,7 +977,8 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     if(p.status==='already_linked')stats.already_linked++;
     else if(p.status==='rejected'){stats.rejected++;noteRejection(state,p)}
     else{stats.qualified++;src(p.kind).qualified++;if(p.kind==='mention')stats.mentions++;if(p.status==='ready'){stats.with_email++;src(p.kind).with_email++}else if(p.status==='contact_unverifiable'){stats.held_address++;const k=p.contact_quality?.shape||'other';(stats.held_by_shape??={})[k]=(stats.held_by_shape[k]||0)+1}else if(p.contact_form)stats.contact_form++;
-      if(p.broken_link)stats.broken_links++;if(p.list_page)stats.list_pages=(stats.list_pages||0)+1;if(p.cited_by_us)stats.cited_qualified=(stats.cited_qualified||0)+1}
+      if(p.broken_link)stats.broken_links++;if(p.list_page)stats.list_pages=(stats.list_pages||0)+1;if(p.cited_by_us)stats.cited_qualified=(stats.cited_qualified||0)+1;
+      if(p.competitor_link?.host){const r=src(p.kind);r.competitor_cited=(r.competitor_cited||0)+1}}
   }
   if(dd.publishers||dd.candidates)log(`publisher deep-dive (free): ${dd.publishers} publishers already evaluated, ${dd.sitemaps} sitemaps read, ${dd.urls||0} URLs scored, ${dd.candidates} pages to evaluate; ${dd.pages_checked} pages checked, ${dd.qualified} qualified, ${dd.with_email} with a usable email`);
   // HN's own line (its qualified/with_email equal the shared tally above), only when it searched or had candidates.

@@ -142,6 +142,13 @@ export function linkLabel(c){
   return usable?`"${a}" (${c.host})`:c?.host||'another site';
 }
 /**
+ * The competitor link the pitch may open with: one the editor's page cites from its content (any source, v8 ACQ-CG-1), and only
+ * while the page we pitch is the one it was paired with (competitor_link.asset_url). A pitched page that changed since (outreach
+ * re-pairing) is not "a second option" for that link, so the framing is dropped, like a dead link's. Link-gap records stored
+ * before the pairing was recorded keep it.
+ */
+const altLink=(p,asset)=>{const c=p?.competitor_link;return !!c?.host&&(c.asset_url?c.asset_url===asset?.url:p.kind==='linkgap')};
+/**
  * The editor already links to a competing resource from this page: point to that exact link and offer ours
  * as a second option for the same readers. Never claims ours is better and never criticises the other site.
  */
@@ -155,7 +162,7 @@ export function alternativePitch(p,asset,{senderName,site,exchange}={}){
       c.match==='specific'?`In "${short(p.title,90)}" you link to ${linkLabel(c)}, ${opener}`:`In "${short(p.title,90)}" you link to ${linkLabel(c)}. ${opener}`,'',
       `${short(asset.title,100)}: ${asset.url}`,'',v.text,'',
       `Would you consider adding it next to the existing link, with "${title}" as the link text?${ex?' '+exchangeLine(p,ex):''}`,'',
-      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:alternative_to_linked_resource',ex),facts_used:v.facts};
+      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:alternative_to_linked_resource',ex),facts_used:v.facts,context:contextFor(p,asset)};
 }
 /**
  * The owner's list-inclusion ask: who we are, one direct ask to be added to their list (in the matched
@@ -168,12 +175,12 @@ export function listInclusionPitch(p,asset,{senderName,site,exchange}={}){
       `${intro(site)} Would you consider adding ${title} to ${placeOf(p,true)}?${ex?' '+exchangeLine(p,ex):''}${proof?' '+sentence(proof):''}${cited?' '+cited:''}`,'',
       asset.url,'',
       `If it fits, the entry could simply be "${title}" with a link to the page above.${ex?'':' Happy to send anything you need.'}`,'',
-      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:list_inclusion',ex),facts_used:proof?[proof]:[]};
+      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:list_inclusion',ex),facts_used:proof?[proof]:[],context:contextFor(p,asset)};
 }
 export function templatePitch(p,asset,{senderName,site,exchange}={}){
   const o={senderName,site,exchange};
   if(p.broken_link)return brokenLinkPitch(p,asset,o);
-  if(p.kind==='linkgap'&&p.competitor_link?.host)return alternativePitch(p,asset,o);
+  if(altLink(p,asset))return alternativePitch(p,asset,o);
   if(isListPage(p))return listInclusionPitch(p,asset,o);
   if(usableOffer(exchange,site,asset,p))return exchangePitch(p,asset,o);
   const name=greetName(p.author),kind=KIND[asset.type]||'resource',pick=parseInt(hashId(p.id),36)%3,title=short(asset.title,80),v=valueOf(asset,site),cited=citedLine(p,asset);
@@ -184,7 +191,7 @@ export function templatePitch(p,asset,{senderName,site,exchange}={}){
     asset.url,'',`${v.text}${cited?' '+cited:''}`,'',
     `If it fits, the edit would be one link${usableSection(p.fit_section)?' in that section':' on the page'}, with "${title}" as the link text.`,'',
     OPT_OUT,'',...signOff(senderName,site)].join('\n');
-  return {subject,body,writer:'template',variant:'template:resource_suggestion',facts_used:v.facts};
+  return {subject,body,writer:'template',variant:'template:resource_suggestion',facts_used:v.facts,context:contextFor(p,asset)};
 }
 /**
  * The 3-way offer (cfg.exchange.mode 'abc'): the one direct ask, then one sentence offering a link to their article
@@ -200,28 +207,30 @@ export function exchangePitch(p,asset,{senderName,site,exchange}={}){
     asset.url,'',v.text,'',
     `The edit would be one link${usableSection(p.fit_section)?' in that section':''}, with "${title}" as the link text.`,'',
     OPT_OUT,'',...signOff(senderName,site)].join('\n');
-  return {subject,body,writer:'template',...variantOf('template:resource_suggestion',ex),facts_used:v.facts};
+  return {subject,body,writer:'template',...variantOf('template:resource_suggestion',ex),facts_used:v.facts,context:contextFor(p,asset)};
 }
 const DEAD={not_found:'returns a "page not found" error',gone:'returns a "page removed" error',domain_gone:'points to a domain that no longer exists'};
 const deadLink=b=>b.anchor&&b.anchor.length>=3?`the link to "${short(b.anchor,60)}" (${b.host})`:`the link to ${b.host}`;
+/** Where on their page: 'In the "<section>" section of "<title>"' when the heading the dead link sits under is known (AIP-8). */
+const deadSpot=(p,b)=>{const sec=usableSection(b.section);return sec?`In the "${short(sec,70)}" section of "${short(p.title,90)}"`:`In "${short(p.title,90)}"`};
 /** A real dead link on their page (re-checked before sending) and our page as a replacement. */
 export function brokenLinkPitch(p,asset,{senderName,site,exchange}={}){
   const b=p.broken_link,name=greetName(p.author),title=short(asset.title,80),v=valueOf(asset,site),ex=usableOffer(exchange,site,asset,p);
   return {subject:`Broken link on "${short(p.title,48)}"`,
     body:[`Hi ${name||'there'},`,'',
-      `In "${short(p.title,90)}", ${deadLink(b)} ${DEAD[b.reason]||'no longer works'}.`,'',
+      `${deadSpot(p,b)}, ${deadLink(b)} ${DEAD[b.reason]||'no longer works'}.`,'',
       `If you'd like a replacement, our ${title} might work: ${asset.url}`,'',v.text,'',
       `Would you consider pointing ${b.anchor&&b.anchor.length>=3?`"${short(b.anchor,60)}"`:'that link'} to the page above instead?${ex?' '+exchangeLine(p,ex):''}`,'',
-      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:broken_link_replacement',ex),facts_used:v.facts};
+      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:broken_link_replacement',ex),facts_used:v.facts,context:contextFor(p,asset)};
 }
 /** The editor already mentions us without a link: thank them, ask for the link. */
 export function mentionPitch(p,asset,{senderName,site}){
-  const name=greetName(p.author),brand=short(asset.title||site.domain,60)||site.domain;
+  const name=greetName(p.author),brand=short(asset.title||site.domain,60)||site.domain,sec=usableSection(p.mention?.section);
   return {subject:`Thanks for mentioning ${short(brand,40)}`,
     body:[`Hi ${name||'there'},`,'',
-      `Thanks for mentioning ${brand} in "${short(p.title,90)}".`,'',
+      `Thanks for mentioning ${brand} in ${sec?`your "${short(sec,70)}" section of `:''}"${short(p.title,90)}".`,'',
       `Would you consider turning the mention into a link, so readers can find it in one click? Here's the address: ${asset.url}`,'',
-      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',variant:'template:unlinked_mention',facts_used:[]};
+      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',variant:'template:unlinked_mention',facts_used:[],context:'mention'};
 }
 /**
  * The one follow-up, in the same thread: the owner's honest one-line nudge. It adds a fact only when the first
@@ -464,7 +473,7 @@ const LINKISH=/^(?:[a-z]+:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/?#]\S*)?$/i;
 /** Verified text a draft may quote: their page's own words, the dead link's problem, our page's title and description, the offer's titles, the facts given. */
 export function claimSources(p,asset,facts){
   return [p?.title,p?.fit_section,p?.fit_excerpt,p?.excerpt,p?.list_page?.title,p?.list_page?.other_section,p?.competitor_link?.anchor,p?.competitor_link?.context,
-    p?.broken_link?.anchor,...Object.values(DEAD),p?.mention?.sentence,asset?.title,asset?.description,p?.exchange?.partner_title,p?.exchange?.their_title,...leaves(facts)]
+    p?.broken_link?.anchor,p?.broken_link?.section,...Object.values(DEAD),p?.mention?.sentence,p?.mention?.section,asset?.title,asset?.description,p?.exchange?.partner_title,p?.exchange?.their_title,...leaves(facts)]
     .filter(s=>typeof s==='string'&&s.trim()).map(core).filter(Boolean);
 }
 const NUM_WORDS={two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,
@@ -507,6 +516,9 @@ export function greetingName(body){
  * Whether the words at `i` describe their page: in the same clause, the last reference before them is "your" ("your list of the
  * best free apps"). After "our", "it", "this", "we" or "I", or with no reference at all, they are about ours.
  */
+/** What a set of verified strings backs: their words (attribute vocabulary) and every number in them. URLs and hosts back nothing. */
+const vocab=strs=>{const t=strs.filter(s=>typeof s==='string'&&!LINKISH.test(s.trim())).map(canonText).join('\n');
+  return {words:attrText(t),nums:new Set(t.replace(/(\d),(?=\d{3}\b)/g,'$1').match(/\d+(?:\.\d+)?/g)||[])}};
 const aboutThem=(t,i)=>{const seg=t.slice(Math.max(...[...'.?!;:\n,'].map(c=>t.lastIndexOf(c,i-1)))+1,i);
   return /^your/.test([...seg.matchAll(/\b(?:yours?|ours?|its?|we|us|this|these|my|mine|i)\b/g)].at(-1)?.[0]||'')};
 export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situation}={}){
@@ -515,7 +527,7 @@ export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situat
   const first=core(greetName(p?.author)),name=greetingName(out.body);
   if(name&&![...(first?[first,core(p.author),core(String(p.author).split(/\s+/).filter(w=>!HONORIFIC.test(w)).join(' '))]:[]),'there'].includes(name))return 'greeting_not_author';
   const text=canonText(`${followup?'':out.subject||''}\n${out.body}`.replace(/https?:\/\/\S+/g,' ').replace(EMAIL_ADDR,' ')).split(canonText(OPT_OUT)).join(' ');
-  const sections=[p?.fit_section,p?.list_page?.other_section].map(usableSection).filter(Boolean).map(core);
+  const sections=[p?.fit_section,p?.list_page?.other_section,p?.broken_link?.section,p?.mention?.section].map(usableSection).filter(Boolean).map(core);
   for(const m of text.matchAll(SECTION_NAMED)){
     const [,under,det,q,bare,kind,tail]=m,raw=q??bare;
     // "your X section/heading", "the X section of your page", "under the X heading"; "part" only around a quoted name ("the best part of your article" is praise).
@@ -533,8 +545,6 @@ export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situat
   // description, facts), our page's own title and description, the partner page of an offer. Their page, the competitor's
   // context, list names and the topic never vouch for us (copied word for word, their text is already out of `bare`).
   // A word in a phrase about their page ("your list of the best free apps") may be backed by anything we were given about it.
-  const vocab=strs=>{const t=strs.filter(s=>typeof s==='string'&&!LINKISH.test(s.trim())).map(canonText).join('\n');
-    return {words:attrText(t),nums:new Set(t.replace(/(\d),(?=\d{3}\b)/g,'$1').match(/\d+(?:\.\d+)?/g)||[])}};
   const ours=vocab([...leaves(facts?.our_asset||{}),asset?.title,asset?.description,facts?.exchange?.partner_title,facts?.new_fact]),theirs=vocab(leaves(facts));
   const by=(t,i)=>aboutThem(t,i)?theirs:ours;
   // Numbers first, all of them (grounded() reads those of 2+ digits): an invented count is reported as one, whatever else the sentence claims.
@@ -542,10 +552,31 @@ export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situat
   for(const m of bare.matchAll(NUM_WORD)){const v=by(bare,m.index);if(!new RegExp(`\\b${m[1]}s?\\b`).test(v.words)&&!v.nums.has(String(NUM_WORDS[m[1]])))return 'number_not_in_facts'}
   for(const m of bare.matchAll(/(?<![\w.,])\d(?!\w|[.,]\d)/g))if(!by(bare,m.index).nums.has(m[0]))return 'number_not_in_facts';
   const said=attrText(bare);for(const m of said.matchAll(CLAIM_ATTRIBUTE))if(!backed(m[0],by(said,m.index).words))return 'unsupported_claim';
-  const sit=followup?situationOf(p):situation;
+  const sit=followup?situationOf(p,asset):situation;
   if(sit==='alternative_to_linked_resource'&&COMPARES.test(bare))return 'compares_competitor';
   if(READERS.test(bare))return 'claims_about_readers';
   if(sit==='unlinked_mention'){const said=canonText(p?.mention?.sentence);for(const [,v] of bare.matchAll(MENTION_VERB))if(!said.includes(v))return 'unverified_mention'}
+  return null;
+}
+/**
+ * Rules 3-5 of claimProblem for any other AI text, such as an answer to a publisher's reply (v8 AIP-10): every quoted span is in
+ * `quotable` (our page's title and description, the offer's titles, their own reply), and every number word, lone digit, number
+ * of 2+ digits and attribute, credential or endorsement word (free, offline, an app, research, written by experts...) is backed
+ * by `backing` (what we verified about our page and the offer; never their reply, which may ask "is it free?"). Text copied word
+ * for word from `backing`, site names and URLs aside. Returns the reason or null.
+ */
+export function unsupportedClaim(text,{quotable=[],backing=[]}={}){
+  const t=canonText(String(text||'').replace(/https?:\/\/\S+/g,' ').replace(EMAIL_ADDR,' '));
+  const src=[...quotable,...backing].filter(s=>typeof s==='string'&&s.trim()).map(core).filter(Boolean);
+  for(const m of t.matchAll(/"([^"\n]{2,200})"/g)){const q=core(m[1]);if(q.length>=3&&!src.some(s=>s.includes(q)))return 'unverified_quote'}
+  let bare=t.replace(/"[^"\n]{0,200}"/g,' \u00a4 ');
+  for(const s of [...new Set(backing.filter(x=>typeof x==='string').map(core))].filter(s=>s.length>=8).sort((a,b)=>b.length-a.length))bare=bare.split(s).join(' \u00a4 ');
+  bare=bare.replace(SITE_NAME,' ');
+  const v=vocab(backing);
+  if(!grounded({subject:'',body:String(text||'').replace(EMAIL_ADDR,' ')},backing))return 'number_not_in_facts';
+  for(const m of bare.matchAll(NUM_WORD))if(!new RegExp(`\\b${m[1]}s?\\b`).test(v.words)&&!v.nums.has(String(NUM_WORDS[m[1]])))return 'number_not_in_facts';
+  for(const m of bare.matchAll(/(?<![\w.,])\d(?!\w|[.,]\d)/g))if(!v.nums.has(m[0]))return 'number_not_in_facts';
+  const said=attrText(bare);for(const m of said.matchAll(CLAIM_ATTRIBUTE))if(!backed(m[0],v.words))return 'unsupported_claim';
   return null;
 }
 export const validPitch=(out,asset)=>pitchProblem(out,asset)===null;
@@ -591,10 +622,18 @@ export function withAssetUrl(body,asset){
 const exchangeFacts=(p,ex)=>({exchange:{partner_site:bareHost(ex.partner_site),partner_title:String(ex.partner_title),their_title:ex.their_title||null,their_url:ex.their_url||null,
   same_page:!ex.their_url||samePage(ex.their_url,p.page_url),relationship:'a separate site I run'}});
 /** Which first pitch a prospect gets: the same order as templatePitch. */
-const situationOf=p=>p.kind==='mention'?'unlinked_mention':p.broken_link?'broken_link_replacement':p.kind==='linkgap'&&p.competitor_link?.host?'alternative_to_linked_resource':isListPage(p)?'list_inclusion':'resource_suggestion';
+const situationOf=(p,asset)=>p.kind==='mention'?'unlinked_mention':p.broken_link?'broken_link_replacement':altLink(p,asset)?'alternative_to_linked_resource':isListPage(p)?'list_inclusion':'resource_suggestion';
+/**
+ * Which verified spot on their page a first pitch names (pitch.context, read by outreach.mjs for by_context): the mention, the dead
+ * link, the competitor link paired with this asset, the list's section, a content section, our page citing theirs, else the title.
+ */
+export function contextFor(p,asset){const s=situationOf(p,asset);
+  if(s==='unlinked_mention')return 'mention';if(s==='broken_link_replacement')return 'broken_link';if(s==='alternative_to_linked_resource')return 'competitor_link';
+  if(s==='list_inclusion'?listSection(p):usableSection(p.fit_section))return s==='list_inclusion'?'list_section':'section';
+  return p.cited_by_us?.our_url?'cited_by_us':'title_only'}
 /** What the AI writer is told for a first pitch: only crawl- and page-derived facts, and the situation it is in. */
 function pitchFacts(p,asset,site,{senderName,exchange=null}){
-  const situation=situationOf(p);
+  const situation=situationOf(p,asset);
   const cited=p.cited_by_us?.our_url?String(p.cited_by_us.our_url).replace(/^https?:\/\/(?:www\.)?/,'').replace(/\/+$/,''):null;
   // A stored section that is page furniture is not named, and the text under it is not "where the link would go".
   const section=usableSection(p.fit_section),dropped=!!p.fit_section&&!section;
@@ -607,7 +646,9 @@ function pitchFacts(p,asset,site,{senderName,exchange=null}){
       ...(situation==='list_inclusion'?{}:{free_tool:isTool(asset)})},
     ...(situation==='list_inclusion'?{list:{name:listName(p),section:listSection(p)}}:{}),
     ...(situation==='alternative_to_linked_resource'?{competitor_link:{site:p.competitor_link.host,anchor:p.competitor_link.anchor||null,surrounding_text:p.competitor_link.context||null,same_subject:p.competitor_link.match==='specific'}}:{}),
-    ...(situation==='broken_link_replacement'?{broken_link:{anchor:p.broken_link.anchor||null,site:p.broken_link.host,problem:DEAD[p.broken_link.reason]||'no longer works'}}:{}),
+    ...(situation==='broken_link_replacement'?{broken_link:{anchor:p.broken_link.anchor||null,site:p.broken_link.host,problem:DEAD[p.broken_link.reason]||'no longer works',section:usableSection(p.broken_link.section)}}:{}),
+    // The mention's own sentence and section, copied from their page (AIP-8): what a thank-you may quote, never a claim of ours.
+    ...(situation==='unlinked_mention'&&p.mention?.sentence?{mention:{sentence:String(p.mention.sentence).slice(0,240),section:usableSection(p.mention.section)}}:{}),
     ...(cited&&situation!=='unlinked_mention'?{cited_by_us:{our_page:cited}}:{}),
     ...(exchange&&situation!=='unlinked_mention'?exchangeFacts(p,exchange):{}),
     sender:{name:senderName,website:site.domain},topic:site.topic,situation};
@@ -782,7 +823,7 @@ export class PitchWriter{
         // Only hosts we captured ourselves (a dead link's, a competitor link's) are named: never a domain from their page text.
         ||namedSitesProblem(o,asset,{exchange:ex,site,publisher:p.domain||p.page_url,hosts:[facts.broken_link?.site,facts.competitor_link?.site].filter(Boolean),titles})
         ||claimProblem(o,{p,asset,facts,situation:facts.situation})||(grounded(o,facts)?null:'number_not_in_facts')}};
-    const done=(o,writer)=>({subject:o.subject.trim(),body:o.body.trim(),writer,facts_used:factsIn(`${o.subject}\n${o.body}`,stated),
+    const done=(o,writer)=>({subject:o.subject.trim(),body:o.body.trim(),writer,facts_used:factsIn(`${o.subject}\n${o.body}`,stated),...(followup?{}:{context:template.context}),
       ...(ex&&!followup?{variant:'ai:link_exchange',base_variant:`ai:${facts.situation}`,exchange:ex}:{variant:`ai:${facts.situation}`,...(ex?{exchange:ex}:{})})});
     if(!this.client){
       const r=await this.chat(facts);
