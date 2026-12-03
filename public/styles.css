@@ -463,3 +463,16 @@ h2[tabindex="-1"]:focus{outline:none}h2[tabindex="-1"]:focus-visible{outline:3px
 /* DASH-M4: standalone text buttons are at least 24 px tall (WCAG 2.2 2.5.8); links inside sentences are unchanged */
 button.linklike,.hero-next{min-height:24px;padding-top:3px;padding-bottom:3px}.hero-next{display:inline-block}
 @media(pointer:coarse){.outline-btn,.primary,.secondary{min-height:44px}}
+/* DASH-M2: on a phone, tabs other than Today get a one-line hero (status title, Run, Stop, Settings) and no Needs-you pointer
+   (the Today tab badge carries the count), so the chosen tab starts on the first screen. Run and Stop are never hidden. */
+@media(max-width:760px){
+  .hero[data-tab]:not([data-tab="overview"]){padding:9px 12px;margin-bottom:10px}
+  .hero[data-tab]:not([data-tab="overview"]) .hero-top{gap:8px}
+  .hero[data-tab]:not([data-tab="overview"]) .hero-state{flex-basis:100%;align-items:center;gap:9px}.hero[data-tab]:not([data-tab="overview"]) .hero-state>div{min-width:0}
+  .hero[data-tab]:not([data-tab="overview"]) .hero-dot{margin-top:0}
+  .hero[data-tab]:not([data-tab="overview"]) h2{font-size:15.5px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hero[data-tab]:not([data-tab="overview"]) .hero-eyebrow,.hero[data-tab]:not([data-tab="overview"]) .hero-sub,.hero[data-tab]:not([data-tab="overview"]) .hero-facts,
+  .hero[data-tab]:not([data-tab="overview"]) .hero-gh,.hero[data-tab]:not([data-tab="overview"]) .hero-next{display:none}
+  .hero[data-tab]:not([data-tab="overview"])~.ap-pointer{display:none}
+}
+/* end DASH-M2 */

@@ -294,3 +294,24 @@ test('AEO-6/AEO-7: the Best URLs table labels demand and readiness; the producti
   assert.match(syn[0],/demand 69 · DataForSEO estimate, as of 2026-11-28/);assert.match(syn[0],/Citation readiness 45\/100 \(heuristic\)/);
   assert.match(syn[1],/no demand data · assumed 30/);assert.match(syn[1],/not measured yet/);
 });
+
+test('DASH-M2: the hero carries the tab shown, a tab change updates it, and on a phone other tabs get a compact hero with Run and Stop',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const s=summary();
+  assert.match(view.heroPanel(s,h,{tab:'pages'}),/<section class="hero hero-\w+" data-tab="pages"/);
+  assert.match(view.heroPanel(s,h,{tab:'<x>'}),/data-tab="overview"/,'an unknown tab is Today');
+  assert.match(view.heroPanel(s,h),/data-tab="overview"/,'the remembered tab by default');
+  // showApTab moves the attribute without a re-render.
+  const hero={dataset:{tab:'overview'}},doc=globalThis.document;
+  globalThis.document={...doc,querySelectorAll:q=>q==='.hero[data-tab]'?[hero]:[],querySelector:()=>null,getElementById:()=>null};
+  try{view.showApTab('index');assert.equal(hero.dataset.tab,'index');view.showApTab('overview');assert.equal(hero.dataset.tab,'overview')}finally{globalThis.document=doc}
+  // The phone rule: only off Today, it hides the long parts and the Needs-you pointer, never the buttons.
+  const css=readFileSync(new URL('../../public/styles.css',import.meta.url),'utf8');
+  const i=css.indexOf('/* DASH-M2');assert.ok(i>0,'the DASH-M2 block');
+  const block=css.slice(i,css.indexOf('/* end DASH-M2 */',i));
+  assert.match(block,/@media\s*\(max-width:\s*760px\)/);
+  const OFF='.hero[data-tab]:not([data-tab="overview"])';
+  for(const part of ['.hero-facts','.hero-sub','.hero-gh','.hero-next','.hero-eyebrow'])assert.ok(block.includes(`${OFF} ${part}`),part);
+  assert.ok(block.includes(`${OFF}~.ap-pointer`),'the pointer is hidden off Today');
+  assert.doesNotMatch(block,/\.ap-stop[^{]*\{[^}]*display:\s*none|\.ap-run[^{]*\{[^}]*display:\s*none|\.hero-buttons[^{]*\{[^}]*display:\s*none/,'Run and Stop stay');
+});
