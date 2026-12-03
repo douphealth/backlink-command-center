@@ -52,3 +52,48 @@ test('CV-6: catch_all_domains_known counts the catch-all domains seen in the las
   assert.equal(summary.capabilities.verifier.catch_all_domains_known,1);
   assert.deepEqual(Object.keys(vault.catch_all_domains),['recent-catchall.example']);
 });
+
+// ---- CV-3, CV-7, AEO-2: the send-path inputs reach preverify and the forms stage ----
+const VERIFIER={VERIFALIA_USERNAME:'lf-user',VERIFALIA_PASSWORD:'not-a-real-secret'};
+const verifyingMailer=(gmail='connected')=>{const calls=[];
+  return {calls,mailer:{...quietMailer(),check:async()=>gmail==='connected'?{status:'connected'}:{status:'rejected',error:'login refused'},
+    verifierCredits:async()=>25,authorizeRecipient:async p=>{calls.push(p.id);return {ok:false,reason:'no_verified_mailbox',detail:'mailbox_unknown'}}}}};
+const readyAt=(id,site,domain)=>({id,site,domain,status:'ready',email:'editor@'+domain,email_source:`https://${domain}/contact/`,page_url:`https://${domain}/guide/`,qv:99,score:80,
+  found_at:ago(3),asset_url:`https://${site}/tool/`,history:[]});
+
+test('CV-7 + CV-3: with the send stage blocked (Gmail login refused) preverify buys no proof, and a prospect the send loop could not use is left out',async()=>{
+  const {calls,mailer}=verifyingMailer('rejected');
+  const {summary,text,printed}=await cycle({env:{...VERIFIER,OUTREACH_MODE:'draft'},mailer,state0:{prospects:{x:readyAt('x','not-our-site.example','unknown-site-pub.example')}}});
+  const r=summary.stages.preverify;
+  assert.equal(r.ok,true,JSON.stringify(r));
+  assert.equal(r.result.send_blocked,true,'sendBlocked reaches preverify');
+  assert.equal(r.result.not_sendable,1,'eligible() reaches preverify: a prospect of no site of ours is not verified');
+  assert.deepEqual(calls,[],'no inbox is checked');
+  assertNoSecrets(JSON.stringify(summary),text,printed);
+});
+
+test('CV-7: with Gmail, the sender name and the Sent check in order, preverify is not told the send stage is blocked',async()=>{
+  const {mailer}=verifyingMailer('connected');
+  const {summary}=await cycle({env:{...VERIFIER,OUTREACH_MODE:'draft'},mailer});
+  assert.equal(summary.stages.preverify.ok,true);assert.equal(summary.stages.preverify.result.send_blocked,undefined);
+  const {summary:noName}=await cycle({env:{...VERIFIER,OUTREACH_MODE:'draft',SENDER_NAME:''},mailer:verifyingMailer('connected').mailer});
+  assert.equal(noName.stages.preverify.result.send_blocked,true,'without SENDER_NAME the outreach stage cannot run');
+});
+
+/** Our first site answers 503 on every page its sitemap lists (an outage); everything else is 404. */
+const outageWeb=site=>async u=>{u=String(u);const h=new URL(u).hostname.replace(/^www\./,'');
+  if(h!==site)return html('',404);
+  if(u.endsWith('/robots.txt'))return new Response(`User-agent: *\nSitemap: https://${site}/sitemap.xml\n`,{status:200,headers:{'content-type':'text/plain'}});
+  if(u.endsWith('/sitemap.xml'))return new Response(`<?xml version="1.0"?><urlset>${Array.from({length:30},(_,i)=>`<url><loc>https://${site}/page-${i}/</loc></url>`).join('')}</urlset>`,{status:200,headers:{'content-type':'application/xml'}});
+  return html('<h1>Service unavailable</h1>',503)};
+
+test('AEO-2: the forms stage gets this cycle\'s failing sites: no contact-form message links to one of our sites in an outage',async()=>{
+  const A=OWN[0];
+  const form={id:'f',site:A,domain:'form-only-pub.example',status:'contact_form',contact_form:'https://form-only-pub.example/contact/',page_url:'https://form-only-pub.example/guide/',
+    qv:99,score:80,found_at:ago(3),asset_url:`https://${A}/tool/`,history:[]};
+  const {summary}=await cycle({env:{OUTREACH_MODE:'draft'},fetchImpl:outageWeb(A),state0:{prospects:{f:form}}});
+  assert.ok(summary.indexation.sites.find(s=>s.site===A)?.alert,'the outage is detected');
+  assert.equal(summary.stages.forms.ok,true,JSON.stringify(summary.stages.forms));
+  assert.equal(summary.stages.forms.result.skipped_by?.asset_site_failing,1,JSON.stringify(summary.stages.forms.result));
+  assert.equal(summary.stages.forms.result.prepared,0);
+});
