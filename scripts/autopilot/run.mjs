@@ -13,6 +13,7 @@
  */
 import {readFile,writeFile,mkdir,stat} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SITES} from '../../functions/_lib/sites.js';
@@ -331,8 +332,23 @@ export function dryRunKeyCheck(w,vaultOk){
   if(Number.isInteger(w.balanceStatus))return `not proven, the balance read answered HTTP ${w.balanceStatus}${w.balanceStatus<300?' without a balance':''}`;
   return 'not checked';
 }
+/**
+ * Outbound HTTP requests by cycle stage (ACT-3), integers only: no host, URL or answer is kept. The stage is read from the
+ * async context when a request starts, so work a stage left running past its `until` deadline is still counted as its own;
+ * a request made outside any stage counts as 'other'. A transparent pass-through: the same answer, the same error.
+ */
+export function httpCounter(fetchImpl){
+  const als=new AsyncLocalStorage(),by={};
+  const kind=s=>s>=200&&s<300?'ok':s>=300&&s<400?'redirect':s>=400&&s<500?'client_error':s>=500&&s<600?'server_error':'failed';
+  return {by,run:(name,fn)=>als.run(name,fn),
+    fetch:async(...args)=>{
+      const c=by[als.getStore()||'other']??={requests:0,ok:0,redirect:0,client_error:0,server_error:0,failed:0};c.requests++;
+      let res;try{res=await fetchImpl(...args)}catch(e){c.failed++;throw e}
+      c[kind(Number(res?.status))]++;return res}};
+}
 export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=fetch,mailer:injectedMailer,write=true,useCache=true,paths={}}={}){
   const cfg=loadConfig(env,argv),started=Date.now(),deadline=started+cfg.minutes*60e3;
+  const http=httpCounter(fetchImpl);fetchImpl=http.fetch; // every stage below gets the counting fetch (ACT-3)
   const P={...PATHS,...paths}; // summary, vault and crawl-cache files (tests run whole cycles against a temporary folder)
   const rawEnv=env; // before the dashboard settings are merged in: the configured outreach mode under OUTREACH_HOLD (senderSummary)
   env=verifierDefaults(withDashboardSettings(env)); // the recipient verifier reads its opt-in and budget from here
@@ -349,7 +365,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const stage=async(name,enabled,fn,why='',{until}={})=>{
     if(!enabled){stages[name]={ok:null,skipped:why};log(`- ${name}: skipped (${why})`);return null}
     const t=Date.now();let timer;
-    try{const work=fn();
+    try{const work=http.run(name,fn);
       const r=until?await Promise.race([work,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(`stopped at its time budget (${Math.round((Date.now()-t)/1000)} s); continues next cycle`)),Math.max(1000,until-Date.now()));timer.unref?.()})]):await work;
       clearTimeout(timer);stages[name]={ok:true,ms:Date.now()-t,...(r&&typeof r==='object'&&!Array.isArray(r)?{result:r}:{})};return r}
     catch(e){clearTimeout(timer);stages[name]={ok:false,ms:Date.now()-t,error:String(e?.message||e).slice(0,200)};log(`! ${name} failed: ${e?.message}`);return null}
@@ -601,6 +617,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const internalByAsset=new Map();for(const s of internal)internalByAsset.set(s.to,(internalByAsset.get(s.to)||0)+1);
   // Verification ledger by day (counts only): what the credits bought and how many emails they backed.
   const vLedger=vaultOk?verifyLedger(state):{ledger:previous.capabilities?.verifier?.ledger||[],credits_per_email:previous.capabilities?.verifier?.credits_per_email??null};
+  // Requests per stage so far (counts only); http_total also counts those made outside any stage.
+  for(const [name,c] of Object.entries(http.by))if(stages[name])stages[name].http={...c};
+  const httpTotal=Object.values(http.by).reduce((t,c)=>{for(const k in c)t[k]=(t[k]||0)+c[k];return t},{requests:0,ok:0,redirect:0,client_error:0,server_error:0,failed:0});
+  httpTotal.outside_stages=http.by.other?.requests||0;
   const summary={
     schema:'linkforge-autopilot/1',generated_at:NOW(),duration_s:Math.round((Date.now()-started)/1000),dry_run:cfg.dryRun,
     schedule:scheduleText(),
@@ -614,7 +634,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
       // Pages whose search demand was recorded when their first email went out (the "before" for traffic around won links).
       asset_baselines:vaultOk?Object.keys(state.asset_baseline||{}).length:previous.capabilities?.asset_baselines??0},
     sender:senderSummary(cfg,{hold:rawEnv.OUTREACH_HOLD==='YES',configuredMode:configuredOutreachMode(rawEnv)}),
-    setup:setupChecklist(cfg),stages,
+    setup:setupChecklist(cfg),stages,http_total:httpTotal,
     // pages_crawled: sitemap URLs with a crawl record from the last 14 days; crawl_fetched: page requests this cycle (CC-1).
     totals:{sites:SITES.length,pages_crawled:cov('fresh_14d'),crawl_fetched:cov('fetched_now'),urls_discovered:crawl.reduce((n,s)=>n+(s.discovered||0),0),
       promotable:ranked.length,internal_suggestions:internal.length,promoting_now:chosen.length},
