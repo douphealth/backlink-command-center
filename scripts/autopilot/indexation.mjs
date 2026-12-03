@@ -48,6 +48,8 @@ export function pageIssue(p){
   return null;
 }
 
+/** What a failed sitemap read did, in words (ACT-1): a not_xml answer is a page served instead of the sitemap, not a success. */
+export const sitemapProblem=e=>e.reason==='not_xml'?`answered with a page instead of sitemap XML (HTTP ${e.status||200})`:e.status?`answered HTTP ${e.status}`:`read failed (${e.reason||'no answer'})`;
 const mostCommon=list=>{const c=new Map();for(const x of list)c.set(x,(c.get(x)||0)+1);return [...c].sort((a,b)=>b[1]-a[1])[0]?.[0]};
 /**
  * Problems that come and go (a 5xx, no answer, a bot block) count only from answers of the last 24 hours (CC-2): the crawl
@@ -67,13 +69,14 @@ function siteAlert(s,counts,now){
       +(s.outage?.stopped?`; the crawl stopped early after ${s.outage.failed} failures to avoid adding load`:''));
   }
   const map=(s.sitemap_errors||[])[0];
-  if(map)parts.push(`the sitemap ${map.status?`answered HTTP ${map.status}`:`read failed (${map.reason||'no answer'})`}${s.reused_known?`, so ${s.reused_known} URLs known from earlier cycles were checked instead`:''}`);
+  if(map)parts.push(`the sitemap ${sitemapProblem(map)}${s.reused_known?`, so ${s.reused_known} URLs known from earlier cycles were checked instead`:''}`);
   return parts.length?parts.join('. ')+'.':null;
 }
 
 /**
  * Per-site counts plus example issues, most severe first (public data: URLs of your own sites only). `stale`: problem records
- * of the TRANSIENT kinds older than 24 hours, listed (marked stale, with checked_at) but kept out of the counts and alerts.
+ * of the TRANSIENT kinds older than 24 hours, kept out of the counts, the alerts and `issues`, and listed apart in
+ * `stale_issues` (marked stale, with checked_at), so a view that lists `issues` never shows them as current problems.
  */
 export function indexationReport(crawl,{limit=150,now=Date.now()}={}){
   const sites=[],issues=[];let total=0,staleTotal=0;const sum=keys=>counts=>keys.reduce((n,k)=>n+counts[k],0);
@@ -93,9 +96,9 @@ export function indexationReport(crawl,{limit=150,now=Date.now()}={}){
     const problems=Object.values(counts).reduce((a,b)=>a+b,0),alert=siteAlert(s,counts,now);
     sites.push({site:s.site,checked:s.pages.length,healthy,problems,critical:sum(BLOCKING)(counts),review:sum(REVIEW)(counts),...counts,stale,...(alert?{alert}:{})});
   }
-  // Fresh problems first, then the stale ones; most severe first within each.
-  issues.sort((a,b)=>(!!a.stale-!!b.stale)||a.severity-b.severity||a.site.localeCompare(b.site)||a.url.localeCompare(b.url));
+  // Most severe first; the stale rows apart.
+  issues.sort((a,b)=>a.severity-b.severity||a.site.localeCompare(b.site)||a.url.localeCompare(b.url));
   const t=k=>sites.reduce((n,x)=>n+x[k],0);
-  return {sites,issues:issues.slice(0,limit),total_issues:total,blocking:t('critical'),review:t('review'),thin:t('thin'),stale:staleTotal,
+  return {sites,issues:issues.filter(x=>!x.stale).slice(0,limit),stale_issues:issues.filter(x=>x.stale).slice(0,limit),total_issues:total,blocking:t('critical'),review:t('review'),thin:t('thin'),stale:staleTotal,
     note:`Covers every sitemap URL with a crawl record: each cycle checks a rotating share of each sitemap, so every URL is checked about every 14 days (7 without a sitemap lastmod; failing pages daily). A 5xx, timeout or bot block older than 24 hours is listed as stale and not counted; up to ${EXAMPLES_PER_GROUP} examples are listed per site and problem.`};
 }

@@ -6,7 +6,7 @@
 import {fetchPage,pool,normUrl,sameSite,rootDomain,mainText,tagText,metaContent,links,jsonLd,topTerms,ageDays,NOW,attr,sleep,sitemapEntries} from './util.mjs';
 import {evaluatePublicPage} from '../refresh-public-intelligence.mjs';
 import {outboundCandidates,contentHtml} from './broken.mjs';
-import {pageIssue,BLOCKING} from './indexation.mjs';
+import {pageIssue,BLOCKING,sitemapProblem} from './indexation.mjs';
 import {writeFile,rename,unlink,mkdir} from 'node:fs/promises';
 import {dirname} from 'node:path';
 
@@ -176,7 +176,7 @@ export async function crawlPortfolio(sites,{cache={},fetchImpl=fetch,perHost=4,d
       const known=Object.values(cache).filter(r=>r?.site===site.domain&&r.url&&!have.has(r.url)&&!(r.last_listed&&ageDays(r.last_listed)>7)); // no last_listed: a record from the previous cycle's crawl
       if(known.length)found={...found,urls:[...found.urls,...known.map(r=>({url:r.url,fetch:r.url,lastmod:r.lastmod||null,configured:false,known:true}))],discovered:found.urls.length+known.length,reused_known:known.length};
       const e=found.sitemap_errors[0];
-      log(`crawl ${site.domain}: sitemap ${e.status?`answered HTTP ${e.status}`:`read failed (${e.reason})`}; ${known.length} URLs known from earlier cycles are checked instead`);
+      log(`crawl ${site.domain}: sitemap ${sitemapProblem(e)}; ${known.length} URLs known from earlier cycles are checked instead`);
     }
     const now=Date.now(),listedAt=new Date(now).toISOString();
     const {due,reuse}=planCrawl(found.urls,cache,{now,budget:Math.min(perSite??siteBudget(found.urls.length,budget),Math.max(0,left))});

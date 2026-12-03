@@ -60,6 +60,30 @@ test('T1-C2: a guessed sitemap URL that answers 403 is no failure when another g
   assert.deepEqual(r.sitemap_errors.map(e=>[e.url.replace(`https://${d}/`,''),e.reason]),[['sitemap_index.xml','forbidden'],['wp-sitemap.xml','forbidden']]);
 });
 
+test('T1-C3: a sitemap URL that answers a page instead of XML is reported as such, not as "HTTP 200"',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:T0});
+  const cache=mergeCrawlCache({},await crawlPortfolio([SITE],{fetchImpl:yoast('retain.com').f,retryMs:0,perSite:300}),{now:Date.now()});
+  t.mock.timers.setTime(T0+DAY);
+  const logs=[];
+  const crawl=await crawlPortfolio([SITE],{cache,fetchImpl:yoast('retain.com',{fail:{'/page-sitemap.xml':()=>resp('<html>maintenance</html>')}}).f,retryMs:0,perSite:300,log:m=>logs.push(m)});
+  const alert=indexationReport(crawl).sites[0].alert;
+  assert.match(alert,/^the sitemap answered with a page instead of sitemap XML \(HTTP 200\), so 24 URLs known/);
+  assert.match(logs[0],/sitemap answered with a page instead of sitemap XML \(HTTP 200\); 24 URLs known/);
+  // The other wordings are unchanged.
+  const one=e=>indexationReport([{site:'x.com',pages:[],sitemap_errors:[e]}]).sites[0].alert;
+  assert.equal(one({status:503,reason:'server'}),'the sitemap answered HTTP 503.');
+  assert.equal(one({status:0,reason:'timeout'}),'the sitemap read failed (timeout).');
+});
+
+test('T1-C5: stale problem rows are kept apart from the live issue list the dashboard renders',()=>{
+  const now=Date.parse('2026-12-03T12:00:00Z'),at=h=>new Date(now-h*36e5).toISOString();
+  const old=Array.from({length:12},(_,i)=>({url:`https://old.com/t/${i}`,status:503,technical_status:'origin_or_edge_error',fetched_at:at(5*24)}));
+  const r=indexationReport([{site:'old.com',pages:[...old,{url:'https://old.com/gone',status:404,fetched_at:at(1)}]}],{now});
+  assert.deepEqual(r.issues.map(x=>x.issue),['not_found'],'only live problems in issues');
+  assert.equal(r.stale_issues.length,12);assert.ok(r.stale_issues.every(x=>x.stale&&x.checked_at===at(5*24)));
+  assert.equal(r.stale,12);assert.equal(r.total_issues,1);
+});
+
 test('T1-SAFE-2: child sitemaps that redirect use one of the maxSitemaps slots, not two',async()=>{
   const d='retain.com',N=25,PER=10;
   const f=async url=>{const u=new URL(url);

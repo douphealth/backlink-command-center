@@ -107,10 +107,10 @@ test('CC-2: only answers from the last 24 hours raise a failing-site alert; olde
   assert.equal(l.server_error,12);assert.equal(l.stale,0);assert.match(l.alert,/^12 of 13 URLs answered HTTP 503/);
   const codes=diagnose({indexation:r}).filter(a=>a.code==='site_failing');
   assert.equal(codes.length,1);assert.match(codes[0].message,/^live\.com:/);
-  // Stale rows are still listed, marked, with when they were checked; every row carries checked_at.
-  const staleRow=r.issues.find(x=>x.site==='old.com'&&x.issue==='server_error');
+  // Stale rows are still listed (apart from issues: T1-C5), marked, with when they were checked; every row carries checked_at.
+  const staleRow=r.stale_issues.find(x=>x.site==='old.com'&&x.issue==='server_error');
   assert.equal(staleRow.stale,true);assert.equal(staleRow.checked_at,at(5*24));
-  assert.ok(r.issues.every(x=>x.checked_at));
+  assert.ok([...r.issues,...r.stale_issues].every(x=>x.checked_at));assert.ok(!r.issues.some(x=>x.stale));
   assert.equal(r.total_issues,12,'the counts are fresh problems only');assert.equal(r.stale,14);
   // A sitemap read that timed out says so (there is no HTTP status to quote).
   const t=indexationReport([{site:'t.com',pages:[good('t.com',1)],sitemap_errors:[{url:'https://t.com/sitemap.xml',status:0,reason:'timeout'}],reused_known:5}],{now});
