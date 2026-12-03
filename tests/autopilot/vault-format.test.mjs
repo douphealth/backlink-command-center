@@ -98,12 +98,13 @@ test('a 2 MB vault sealed by the engine opens in the dashboard reader',async()=>
 // keeps nothing, and sends back only what the page reads.
 const worker=await import('../../public/vault-worker.js');
 const boxFetch=box=>{const calls=[];const f=async(url,init)=>{calls.push([url,init?.cache]);return box?new Response(JSON.stringify(box),{headers:{'content-type':'application/json'}}):new Response('',{status:404})};f.calls=calls;return f};
-test('the vault worker opens the published vault and returns only the prospects and owner_skipped',async()=>{
+test('the vault worker opens the published vault and returns only the prospects, owner_skipped, the backlink ledger and GA4 revenue',async()=>{
   const state={...syntheticState(300),owner_skipped:{'pub.example':{at:iso(1)}},suppression:{'x@y.example':1}},box=await seal(state,KEY);
   const {base}=await import('../../public/keystore.js').then(k=>k.deriveKeys(KEY)),f=boxFetch(box);
   const r=await worker.handle({key:{base}},{fetchImpl:f});
   const full=await open(box,KEY);
-  assert.deepEqual(Object.keys(r).sort(),['box','ok','owner_skipped','prospects','sealed_at']);
+  assert.deepEqual(Object.keys(r).sort(),['backlinks','box','ga4','ok','owner_skipped','prospects','sealed_at']);
+  assert.equal(r.backlinks,null,'an older vault without a ledger: null, so the page falls back to the prospects');assert.equal(r.ga4,null);
   assert.equal(r.ok,true);assert.equal(r.sealed_at,box.sealed_at);
   assert.deepEqual(r.prospects,Object.values(full.prospects));assert.deepEqual(r.owner_skipped,full.owner_skipped);
   assert.deepEqual(f.calls.map(c=>c[0]),['/data/vault.json']);
@@ -116,12 +117,37 @@ test('the vault worker opens the published vault and returns only the prospects 
   assert.deepEqual(await worker.handle({key:null},{fetchImpl:f}),{box:true,ok:false,sealed_at:box.sealed_at});
   assert.deepEqual(await worker.handle({key:{base}},{fetchImpl:boxFetch({...box,v:3})}),{box:true,ok:false,sealed_at:box.sealed_at});
 });
-test('the vault reader and worker never write to browser storage, and the page reads only prospects and owner_skipped',()=>{
+test('the vault reader and worker never write to browser storage, and the page reads only prospects, owner_skipped, backlinks and ga4',()=>{
   const src=f=>readFileSync(new URL('../../public/'+f,import.meta.url),'utf8');
   for(const f of ['vault-open.js','vault-worker.js'])assert.doesNotMatch(src(f),/localStorage|sessionStorage|indexedDB|caches\.|document\.cookie|importScripts/,f);
   const read=new Set([...src('autopilot-view.js').matchAll(/ui\.vault\??\.(\w+)/g)].map(m=>m[1]));
-  assert.deepEqual([...read].sort(),['owner_skipped','prospects']);
+  assert.deepEqual([...read].sort(),['backlinks','ga4','owner_skipped','prospects']);
   assert.match(src('autopilot-view.js'),/new Worker\('\/vault-worker\.js',\{type:'module'\}\)/);
+});
+
+// v8 BL-8 / GA-3: the ledger and GA4 revenue reach the page only as the fields it shows: no ETag, change log, page list,
+// property id or outbound domains, and nothing that is not an object of the expected shape.
+test('the worker projects the backlink ledger and GA4 revenue to the fields the page shows, and nothing else',async()=>{
+  const e={source_url:'https://pub.example/a',source_domain:'pub.example',target_url:'https://gearuptofit.com/x',site:'gearuptofit.com',anchor:'A',rel:'follow',nofollow:false,sponsored:false,ugc:false,
+    placement:'content',origin:'outreach',prospect_id:'p1',first_seen:iso(9),last_seen:iso(1),last_checked:iso(1),checks:2,http_status:200,final_url:null,canonical:null,canonical_matches:true,noindex:false,
+    page_nofollow:false,state:'lost',missing_since:iso(4),lost_at:iso(1),lost_reason:'link_removed',recovered_at:null,etag:'"abc"',last_modified:'Tue',next_check:iso(-7),fail_streak:0,
+    changes:[{at:iso(1),field:'state',from:'missing',to:'lost'}],flags:['rel_degraded'],target_issue:'not_found',seeded:true};
+  const ga4={properties:{day:'2026-12-03',map:{'gearuptofit.com':'properties/123'}},by_site:{'gearuptofit.com':{day:'2026-12-03',property:'properties/123',tracking:true,from:'2026-11-05',to:'2026-12-02',
+    sessions_28d:900,revenue:'observed',revenue_28d:412.5,pages:[{url:'https://gearuptofit.com/x',sessions:10,revenue:3}],outbound_pages:[{url:'https://gearuptofit.com/x',clicks:2,domains:['amazon.com']}]},
+    'plantastichaven.com':{day:'2026-12-03',tracking:true,revenue:'restricted',to:'2026-12-02'},'cabinvolt.shop':{tracking:false,reason:'no_property'}}};
+  const box=await seal({prospects:{},backlinks:{k1:e,bad:'x',nul:null},ga4},KEY);
+  const {base}=await import('../../public/keystore.js').then(k=>k.deriveKeys(KEY));
+  const r=await worker.handle({key:{base}},{fetchImpl:boxFetch(box)});
+  assert.equal(r.ok,true);assert.equal(r.backlinks.length,1,'only entries that are objects');
+  const b=r.backlinks[0];
+  for(const k of ['etag','last_modified','changes','next_check','checks'])assert.ok(!(k in b),k);
+  for(const k of ['source_url','target_url','site','anchor','rel','nofollow','placement','origin','prospect_id','first_seen','last_seen','last_checked','http_status','noindex','canonical_matches','state','lost_at','lost_reason','missing_since','flags','target_issue','seeded'])assert.deepEqual(b[k],e[k],k);
+  assert.deepEqual(r.ga4,{'gearuptofit.com':{revenue:'observed',revenue_28d:412.5,to:'2026-12-02'},'plantastichaven.com':{revenue:'restricted',to:'2026-12-02'}});
+  assert.doesNotMatch(JSON.stringify(r.ga4),/properties\/|amazon|pages/);
+  // The same projection runs on the page when no module worker starts (the page imports it from the worker module).
+  assert.equal(typeof worker.openView,'function');
+  assert.deepEqual(await worker.openView(box,{base}),r,'the page\'s fallback (a file it fetched itself) projects alike');
+  assert.deepEqual(await worker.openView(null,{base}),{box:false});
 });
 
 test('prune deletes rejected records after 7 days, keeps their dedup keys and anything that ever emailed',()=>{
