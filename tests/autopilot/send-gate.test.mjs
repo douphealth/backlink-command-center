@@ -83,3 +83,22 @@ test('CV-3: no pitchable page means no verification credit (no_pitchable_page); 
   h.args.config.pickAsset=(p)=>p.asset_url===asset.url?undefined:{asset:other};h.args.config.recheckBroken=async()=>({dead:true});
   const z=await runOutreach(h.args);assert.equal(z.sent,1);assert.equal(h.pr.asset_url,asset.url);assert.ok(h.pr.broken_link);
 });
+
+// Review fix W1T2-S3: preverify runs after the send loop in the same cycle. While our site is in an outage it buys no proof for
+// a first pitch or a follow-up the send loop is holding (each would expire unused): the failing set is passed in, or else taken
+// from this cycle's send loop for the same state.
+import {preverify} from '../../scripts/autopilot/outreach.mjs';
+test('S3: during an outage preverify buys no proof for held first pitches or follow-ups (passed in, or from this cycle)',async()=>{
+  const at=Date.parse('2026-11-25T05:00:00Z'),fu={status:'sent',email:'editor@fu.example',domain:'fu.example',history:[{type:'initial',at:iso(at-7*DAY),to:'editor@fu.example',mode:'send',message_id:'<sg-2@gmail.com>'}]};
+  const mkState=()=>{const f=fixture({failing:['gearuptofit.com']});f.state.prospects.f={...f.pr,...fu,id:'f',page_url:'https://fu.example/r/'};delete f.state.prospects.a.likelihood;return f};
+  const rec=()=>{const asked=[];return {asked,mailer:{authorizeRecipient:async(q,o)=>{asked.push((o.followup?'fu:':'')+q.id);return proof(q)}}}};
+  // from this cycle's send loop (run.mjs passes nothing yet)
+  const f=mkState();const r=await runOutreach(f.args);assert.equal(r.asset_site_failing,2);
+  const a=rec(),s=await preverify({state:f.state,mailer:a.mailer,max:10,cap:5,now:()=>new Date(at)});
+  assert.deepEqual(a.asked,[]);assert.equal(s.asset_site_failing,2);assert.equal(s.verified,0);
+  // passed in explicitly, with no send loop this cycle
+  const g=mkState(),b=rec(),t=await preverify({state:g.state,mailer:b.mailer,max:10,cap:5,now:()=>new Date(at),failingSites:['www.gearuptofit.com']});
+  assert.deepEqual(b.asked,[]);assert.equal(t.asset_site_failing,2);
+  // no outage: both are checked, as before
+  const h=mkState(),c=rec();await preverify({state:h.state,mailer:c.mailer,max:10,cap:5,now:()=>new Date(at)});assert.deepEqual(c.asked,['fu:f','a']);
+});

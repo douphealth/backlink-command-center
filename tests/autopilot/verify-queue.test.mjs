@@ -4,6 +4,7 @@ import {preverify,creditValue,gmailTransport,applyProof,setSendPolicy,runOutreac
 import {PitchWriter} from '../../scripts/autopilot/pitch.mjs';
 import {QUALIFY_VERSION} from '../../scripts/autopilot/prospect.mjs';
 import {RecipientVerifier,verifaliaVerdict,usableVerification} from '../../scripts/autopilot/recipient-policy.mjs';
+import {normUrl} from '../../scripts/autopilot/util.mjs';
 
 const iso=ms=>new Date(ms).toISOString();
 const mk=(id,extra={})=>({id,status:'ready',email:`editor@${id}.com`,domain:`${id}.com`,page_url:`https://${id}.com/a`,qv:2,score:60,history:[],...extra});
@@ -221,4 +222,42 @@ test('CV-7: while sending is blocked, preverify buys no proof; in the last hours
   // not blocked: the same evening buys proofs as before
   const open=fresh(),o=recorder();await preverify({state:open,mailer:o.mailer,max:10,cap:5,now:()=>new Date('2026-11-25T20:00:00Z')});
   assert.ok(o.asked.some(x=>!x.startsWith('screen:')));
+});
+
+// Review fix W1-T2-C2 / W1T2-S2: a sibling's proof defers the others only while that sibling can still be sent. One the send
+// loop can never use (no pitchable page, blocked page, its site in an outage, a site we no longer run, an owner hold) neither
+// starves the publisher in runOutreach nor covers it in the next preverify, and it gets no new credit there.
+const SH={domain:'gearuptofit.com',topic:'running shoes'},NP={domain:'nopitch.com',topic:'running shoes'};
+const SA={url:'https://gearuptofit.com/a/',title:'Shoe Finder',type:'interactive_tool',interactive:true,words:1500,description:'Find running shoes by gait.'};
+const SN={url:'https://nopitch.com/n/',title:'Shoe Notes',type:'practical_guide',words:1500,description:'Notes on running shoes.'};
+const spr=(id,domain,site,asset,x={})=>({id,domain,site:site.domain,page_url:`https://${domain}/${id}`,title:'Running shoes',email:`editor@${domain}`,email_source:`https://${domain}/contact/`,
+  qv:QUALIFY_VERSION,status:'ready',history:[],asset_url:asset.url,...x});
+const starve=({stuck='no_pitchable_page',qProof=true}={})=>{const now=new Date().toISOString();
+  const q=spr('q','pub.com',stuck==='stale_asset'?{domain:'gone.com'}:NP,SN,{score:99}),p=spr('p','blog.pub.com',SH,SA,{score:50,email:'news@blog.pub.com',email_source:'https://blog.pub.com/contact/'});
+  if(qProof)q.recipient_proof=proofFor(q);
+  const state={prospects:{q,p},reply_health:{status:'ok',checked_at:now},suppression:{},contacted:{},...(stuck==='owner_held'?{paused_sites:{'nopitch.com':{at:now}}}:{})};
+  const asked=[],sent=[],config={mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,
+    pickAsset:(x,site)=>stuck==='no_pitchable_page'&&site.domain==='nopitch.com'?null:undefined,
+    ...(stuck==='asset_not_indexable'?{blockedAssets:new Set([normUrl(SN.url)])}:{}),...(stuck==='asset_site_failing'?{failingSites:new Set(['nopitch.com'])}:{})};
+  const mailer={authorizeRecipient:async x=>{asked.push(x.id);return x.recipient_proof&&usableVerification(x.recipient_proof.verification,x.email)?{ok:true,...x.recipient_proof}:proofFor(x)},send:async m=>sent.push(m),draft:async()=>{}};
+  return {q,p,state,asked,sent,args:{state,assets:[SA,SN],sites:[SH,NP],writer:new PitchWriter({senderName:'Alex'}),log:()=>{},mailer,config}}};
+test('C2/S2: a verified sibling the send loop can never use does not hold back the sendable one (it is verified and sent this cycle)',async()=>{
+  for(const stuck of ['no_pitchable_page','asset_not_indexable','asset_site_failing','stale_asset','owner_held']){
+    const f=starve({stuck}),r=await runOutreach(f.args);
+    assert.equal(r.same_publisher_deferred,undefined,stuck);assert.equal(r.sent,1,stuck);assert.equal(f.p.status,'sent',stuck);assert.deepEqual(f.asked,['p'],stuck);
+  }
+});
+test('C2/S2: preverify after the send loop: a stuck holder covers nothing and buys no credit; the sendable sibling is checked',async()=>{
+  const f=starve();delete f.p;delete f.state.prospects.p; // the cycle's send loop sees only the stuck one
+  await runOutreach(f.args);assert.equal(f.q.status,'ready');
+  const sib=spr('p','blog.pub.com',SH,SA,{score:50,email:'news@blog.pub.com'});f.state.prospects.p=sib;delete f.q.recipient_proof; // its proof expired
+  const {asked,mailer}=recorder(),r=await preverify({state:f.state,mailer,max:10,cap:5,now:()=>new Date(AT)});
+  assert.deepEqual(asked,['p']);assert.equal(r.same_publisher,undefined);assert.equal(r.not_sendable,1);
+  // a holder with a proof that is still usable does not cover the publisher either
+  const g=starve();delete g.state.prospects.p;await runOutreach(g.args);g.state.prospects.p=spr('p','blog.pub.com',SH,SA,{score:50,email:'news@blog.pub.com'});
+  const h=recorder(),s=await preverify({state:g.state,mailer:h.mailer,max:10,cap:5,now:()=>new Date(AT)});
+  assert.deepEqual(h.asked,['p']);assert.equal(s.same_publisher,undefined);
+  // without a send loop this cycle (another state), preverify is as before: the top sibling is checked, the other covered
+  const k=starve({qProof:false}),m=recorder(),t=await preverify({state:k.state,mailer:m.mailer,max:10,cap:5,now:()=>new Date(AT)});
+  assert.deepEqual(m.asked,['q']);assert.equal(t.same_publisher,1);
 });

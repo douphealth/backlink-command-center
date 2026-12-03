@@ -17,6 +17,10 @@ import {ownerHold,syncOwnerSkippedEmails} from './owner-actions.mjs';
 export const PER_ASSET_DAILY=2;
 /** One publisher: the domain, its parent or a subdomain of it (blog.pub.com and pub.com); sibling subdomains are not (util.mjs). */
 const publisherFamily=(a,b)=>{const x=rootDomain(a),y=rootDomain(b);return !!x&&!!y&&(sameSite(x,y)||sameSite(y,x))};
+const bareSite=d=>String(d||'').trim().toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/^www\./,'').replace(/[/?#:].*$/,'');
+/** What this cycle's send loop could not use, per state object (in memory only, never stored): preverify runs after it in the
+ * same process and buys no proof that loop would leave unused (our sites in an outage, prospects it found unsendable). */
+const CYCLE=new WeakMap();
 /**
  * Where a 3-way exchange may be offered (v8 ACQ-EX-1, Google's link-spam policy on excessive link exchanges): 'pitches' only
  * when the owner explicitly turns proactive offers on (cfg.exchange.scope, or the flat exchangeScope a stage config carries);
@@ -804,7 +808,7 @@ const utcDay=ms=>new Date(ms).toISOString().slice(0,10);
  * Follow-ups past FOLLOWUP_MAX_DAYS (`maxFollowupDays`) leave the queue without a credit, and a follow-up whose check gives
  * an answer no wait can change is retired here, by the send loop's rule (retireFollowup).
  */
-export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,maxFollowupDays,cap=Infinity,drafts=false,sentIndex=null,eligible=null,sendBlocked=false,log=()=>{}}){
+export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,maxFollowupDays,cap=Infinity,drafts=false,sentIndex=null,eligible=null,sendBlocked=false,failingSites=null,log=()=>{}}){
  const stats={checked:0,verified:0,held:0},extra={followups_checked:0,followups_verified:0,followups_retired:0,followups_expired:0,followups_sent_elsewhere:0,reserved_for_followups:0,capacity_full:0,catch_all_retired:0,screened:0,prescreen_valid:0,prescreen_retired:0,owner_held:0};
  const fuRetiredBy={},heldBy={};
  if(typeof mailer?.authorizeRecipient!=='function')return stats;
@@ -818,6 +822,9 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
   coolingDown(p,nowMs); // a cached "inconclusive" answer cannot change yet
  // An address already emailed (for another publisher, or before the vault was replaced) is never pitched again: no credit for it.
  const emailed=emailedAddresses(state,{sentIndex});
+ // Our sites in an outage (passed in, or held by this cycle's send loop for the same state) and the prospects that loop found it
+ // cannot use: none gets a proof here, as it would expire unused; a holder among them covers no publisher (CV-1, AEO-2).
+ const cyc=CYCLE.get(state),failing=new Set([...(failingSites||[]),...(cyc?.failing||[])].map(bareSite)),stuck=cyc?.stuck||new Set();
  const proofUntil=p=>usableVerification(p.recipient_proof?.verification,p.email)?Date.parse(p.recipient_proof.verification.expires_at):0; // proofs are judged on the real clock, as at send time
  // Due follow-ups: the first email went out and the follow-up is due by the time its send window opens.
  const fmax=followupMaxDays(followupDays,maxFollowupDays);
@@ -827,6 +834,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
   // Past FOLLOWUP_MAX_DAYS no follow-up goes out: it leaves the follow-up queue, with no credit and no reservation.
   if(initial&&nowMs-first>fmax*DAY){expireFollowup(p);extra.followups_expired++;continue}
   if(ownerHold(state,p)){extra.owner_held++;continue} // a paused site or a publisher the owner skipped gets no credit
+  if(failing.has(bareSite(p.site))){extra.asset_site_failing=(extra.asset_site_failing||0)+1;continue} // held by the send loop until it answers
   // A follow-up only goes in the same thread: a pitch restored from the Sent folder (no message id) is never followed up.
   if(!initial?.message_id)continue;
   // The Sent folder shows mail to them that no record holds (by hand, or an unpublished cycle's follow-up): no follow-up, no credit.
@@ -834,6 +842,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
   const w=nextSendWindow(p.domain,new Date(Math.max(nowMs,first+followupDays*DAY)));if(w&&w.getTime()-first<=fmax*DAY)fus.push({p,w:w.getTime()});
  }
  const fresh=all.filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION&&!suppressed(state,p.email,p.domain)&&!ownerHold(state,p)&&!contactedWithin(state,p.domain,90)&&!emailedWithin(emailed,p.email))
+  .filter(p=>{if(failing.has(bareSite(p.site))){extra.asset_site_failing=(extra.asset_site_failing||0)+1;return false}if(stuck.has(p)){extra.not_sendable=(extra.not_sendable||0)+1;return false}return true})
   .filter(p=>{if(typeof eligible!=='function')return true;let ok=false;try{ok=!!eligible(p)}catch{ok=false}if(!ok)extra.not_sendable=(extra.not_sendable||0)+1;return ok})
   .map(p=>({p,w:nextSendWindow(p.domain,t)?.getTime()})).filter(x=>x.w);
  const inH=x=>x.w-nowMs<=horizon; // a proof bought now must not expire before the window
@@ -923,7 +932,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  const why=Object.entries(heldBy).sort((a,b)=>b[1]-a[1]).map(([k,c])=>`${k.replaceAll('_',' ')} ${c}`).join(', ');
  log(`pre-verify (nothing sent): ${stats.checked} inboxes visited${measured?`, ${spent} credits spent`:''}${extra.followups_checked?` (${extra.followups_checked} due follow-ups first)`:''}, ${stats.verified} verified, ${stats.held} held${why?` (${why})`:''}`+
   `${extra.followups_retired?`, ${extra.followups_retired} follow-ups retired (address can no longer pass)`:''}${extra.followups_expired?`, ${extra.followups_expired} follow-ups past their window`:''}`+
-  `${reserved?`, ${reserved} credits kept for follow-ups due later today`:''}${extra.capacity_full?`, ${extra.capacity_full} skipped (the day's sends are already covered)`:''}${extra.asset_full?`, ${extra.asset_full} skipped (their page already has its first emails for that day)`:''}${extra.same_publisher?`, ${extra.same_publisher} skipped (their publisher already has a proof)`:''}${extra.not_sendable?`, ${extra.not_sendable} skipped (their page or site cannot be pitched now)`:''}${stats.send_blocked?'; sending is blocked this cycle, so no send proofs were bought':''}${extra.catch_all_retired?`, ${extra.catch_all_retired} catch-all holds retired`:''}`+
+  `${reserved?`, ${reserved} credits kept for follow-ups due later today`:''}${extra.capacity_full?`, ${extra.capacity_full} skipped (the day's sends are already covered)`:''}${extra.asset_full?`, ${extra.asset_full} skipped (their page already has its first emails for that day)`:''}${extra.same_publisher?`, ${extra.same_publisher} skipped (their publisher already has a proof)`:''}${extra.not_sendable?`, ${extra.not_sendable} skipped (their page or site cannot be pitched now)`:''}${extra.asset_site_failing?`, ${extra.asset_site_failing} skipped (our site is failing right now)`:''}${stats.send_blocked?'; sending is blocked this cycle, so no send proofs were bought':''}${extra.catch_all_retired?`, ${extra.catch_all_retired} catch-all holds retired`:''}`+
   `${extra.screened?`; ${extra.screened} inboxes screened with free credits no send could use before they reset (${extra.prescreen_valid} deliverable, ${extra.prescreen_retired} retired; a screen is never a send proof)`:''}`);
  return stats;
 }
@@ -1022,8 +1031,9 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  };
  let fuChecks=0,stop=false;
  const maxAge=followupMaxDays(config.followupDays,config.followupMaxDays);
- const bare=d=>String(d||'').trim().toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/^www\./,'').replace(/[/?#:].*$/,''),ours=new Set(sites.map(s=>bare(s.domain)));
+ const bare=bareSite,ours=new Set(sites.map(s=>bare(s.domain)));
  const failingSites=new Set([...(config.failingSites||[])].map(bare));
+ const cycle={failing:failingSites,stuck:new Set()};CYCLE.set(state,cycle);
  if(config.mode==='send')for(const p of Object.values(state.prospects||{})){
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
   if(p.status!=='sent'||p.replied_at||p.no_followup||(p.qv||1)<QUALIFY_VERSION||suppressed(state,p.email,p.domain))continue;
@@ -1101,6 +1111,17 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(!c||!ours.has(c)||c===bare(site.domain)||!String(o.partner_title||'').trim()||!sameSite(hostOf(o.partner_page),c)||!sameSite(hostOf(o.their_url),bare(p.domain))){stats.exchange_refused=(stats.exchange_refused||0)+1;return null}
   return o;
  };
+ // The send loop's own gates on a prospect that need no credit and hold for days, not hours: an owner hold, our site gone or
+ // in an outage, the page blocked from indexing, no pitchable page on its site, an address already emailed. '' = can go out.
+ const picks=new Map(),pickFor=(p,site)=>{
+  if(!config.pickAsset||p.kind==='mention')return undefined;if(picks.has(p))return picks.get(p);
+  const pinned=p.broken_link?(p.broken_link.asset_url??p.asset_url):undefined;
+  const r=pinned&&pinned!==p.asset_url&&assetByUrl.has(pinned)&&config.pickAsset({...p,asset_url:pinned},site)===undefined
+   ?{asset:assetByUrl.get(pinned)}:config.pickAsset(p,site);
+  picks.set(p,r);return r};
+ const stuckWhy=q=>{if(ownerHold(state,q))return 'owner_held';const s=siteBy.get(q.site);if(!s)return 'stale_asset';
+  if(failingSites.has(bare(s.domain)))return 'asset_site_failing';if(config.blockedAssets?.has(normUrlKey(q.asset_url)))return 'asset_not_indexable';
+  if(emailedWithin(emailed,q.email))return 'address_already_emailed';if(pickFor(q,s)===null)return 'no_pitchable_page';return ''};
  const madeOffer=(pitch,o)=>bare(pitch.exchange?.partner_site)===bare(o.partner_site)&&String(pitch.body||'').toLowerCase().includes(bare(o.partner_site));
  for(const p of ready){
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
@@ -1110,27 +1131,23 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(suppressed(state,p.email,p.domain)||contactedWithin(state,p.domain,90)){p.status='skipped_duplicate';stats.skipped++;continue}
   const site=siteBy.get(p.site);if(!site){p.status='stale_asset';stats.skipped++;continue}
   // Our site is failing right now: no pitch links an editor to it. It stays queued, before any verification credit.
-  if(failingSites.has(bare(site.domain))){stats.asset_site_failing=(stats.asset_site_failing||0)+1;continue}
-  if(config.blockedAssets?.has(normUrlKey(p.asset_url))){stats.asset_not_indexable=(stats.asset_not_indexable||0)+1;continue} // wait until the page is fixed
+  if(failingSites.has(bare(site.domain))){cycle.stuck.add(p);stats.asset_site_failing=(stats.asset_site_failing||0)+1;continue}
+  if(config.blockedAssets?.has(normUrlKey(p.asset_url))){cycle.stuck.add(p);stats.asset_not_indexable=(stats.asset_not_indexable||0)+1;continue} // wait until the page is fixed
   {const t=emailedWithin(emailed,p.email);if(t){sameAddress(p,t);continue}}
   // No slot for a cached answer, nor for a publisher-side hold under 3 days old: the same pages give the same answer, and a
   // second check minutes after the free screen would count as the second strike and retire the prospect the same cycle.
   if(requiresProof&&(coolingDown(p)||heldByPublisher(p))&&!usableVerification(p.recipient_proof?.verification,p.email)){stats.cooling=(stats.cooling||0)+1;continue}
   // Another ready prospect of this publisher holds a usable proof but waits (its page's emails for today, its window...): only one
-  // of them can be emailed, so no credit here. Not a duplicate yet: that one may still be held (v8 CV-1).
-  if(requiresProof&&!usableVerification(p.recipient_proof?.verification,p.email)&&ready.some(q=>q!==p&&q.status==='ready'&&publisherFamily(q.domain,p.domain)&&usableVerification(q.recipient_proof?.verification,q.email))){
+  // of them can be emailed, so no credit here. Not a duplicate yet: that one may still be held (v8 CV-1). A sibling the send loop
+  // can never use this cycle (stuckWhy) holds nothing back: otherwise the publisher would never be emailed.
+  if(requiresProof&&!usableVerification(p.recipient_proof?.verification,p.email)&&ready.some(q=>q!==p&&q.status==='ready'&&publisherFamily(q.domain,p.domain)&&usableVerification(q.recipient_proof?.verification,q.email)&&!stuckWhy(q))){
    stats.same_publisher_deferred=(stats.same_publisher_deferred||0)+1;continue}
   // Pitch only a page an editor would link to: a prospect paired with a thin, templated or review page is
   // re-paired with the site's best pitchable page for that editor's topic before anything is written. The page does not depend
   // on the address, so it is chosen before any verification credit (v8 CV-3): nothing worth pitching costs no credit.
   // A dead link was matched to one of our pages: that page stays the replacement while it is still pitchable.
-  let pick;
-  if(config.pickAsset&&p.kind!=='mention'){
-   const pinned=p.broken_link?(p.broken_link.asset_url??p.asset_url):undefined;
-   pick=pinned&&pinned!==p.asset_url&&assetByUrl.has(pinned)&&config.pickAsset({...p,asset_url:pinned},site)===undefined
-    ?{asset:assetByUrl.get(pinned)}:config.pickAsset(p,site);
-   if(pick===null){stats.no_pitchable_page=(stats.no_pitchable_page||0)+1;continue}
-  }
+  const pick=pickFor(p,site);
+  if(pick===null){cycle.stuck.add(p);stats.no_pitchable_page=(stats.no_pitchable_page||0)+1;continue}
   if(!await prepare(p,false))continue;
   {const t=emailedWithin(emailed,p.email);if(t){sameAddress(p,t);delete p.recipient_proof;continue}}
   if(config.pickAsset&&p.kind!=='mention'){
