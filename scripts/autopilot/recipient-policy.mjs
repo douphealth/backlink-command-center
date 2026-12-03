@@ -206,21 +206,39 @@ const CATCH_ALL_OUT=/^(?:catch_all_domain|mailbox_accept_all)$/,FINAL_OUT=/^(?:c
  * verdict at all (the job was still pending, or the provider failed after the submission), never counted as unknown.
  * rechecks / recheck_valid: verdicts bought for an address whose last answer was "unknown", and how many of them passed (v8 CV-4).
  */
-export const LEDGER_KEYS=['checks','credits','valid','invalid','catch_all','unknown','unknown_server','no_answer','hunter_checks','screen_only','emails_sent','rechecks','recheck_valid'];
-const ledgerEntry=date=>({date,...Object.fromEntries(LEDGER_KEYS.map(k=>[k,0]))});
+export const LEDGER_KEYS=['checks','credits','valid','invalid','catch_all','unknown','unknown_server','no_answer','hunter_checks','screen_only','emails_sent','rechecks','recheck_valid','proofs_unused','catch_all_skipped','server_skipped'];
+/**
+ * v8 CV-6 keys: proofs_unused (send proofs that expired without backing an email, counted on their expiry day), catch_all_skipped
+ * and server_skipped (credits not spent on a known catch-all domain, or on a mail server that did not answer this cycle). A row is
+ * started with the keys before them and gains these when one is tallied; every published row has all of them (old rows read 0).
+ */
+const V8_KEYS=new Set(['proofs_unused','catch_all_skipped','server_skipped']);
+const ledgerEntry=(date,keys=LEDGER_KEYS.filter(k=>!V8_KEYS.has(k)))=>({date,...Object.fromEntries(keys.map(k=>[k,0]))});
+const CATCH_ALL_DAYS=90;
 /**
  * Refresh state.verify_ledger (30 days kept; emails_sent recomputed from send history, so it is always the truth) and return
  * the last 14 days plus credits per email over the last 7 (Verifalia credits / emails sent; null when nothing was sent).
  */
 export function verifyLedger(state,{now=Date.now(),keep=30,publish=14}={}){
-  const day=ms=>new Date(ms).toISOString().slice(0,10),today=day(now),since=n=>day(now-(n-1)*DAY),from=since(keep),sent={};
-  for(const p of Object.values(state.prospects||{}))for(const h of p.history||[])if((h.type==='initial'||h.type==='followup')&&h.mode!=='draft'){
+  const day=ms=>new Date(ms).toISOString().slice(0,10),today=day(now),since=n=>day(now-(n-1)*DAY),from=since(keep),sent={},unused={};
+  const real=h=>(h?.type==='initial'||h?.type==='followup')&&h.mode!=='draft';
+  for(const p of Object.values(state.prospects||{}))for(const h of p?.history||[])if(real(h)){
     const d=String(h.at||'').slice(0,10);if(d>=from&&d<=today)sent[d]=(sent[d]||0)+1}
-  const by=new Map();
+  // v8 CV-6: a send proof past its expiry is never usable again (usableVerification), so it is removed; one that backed no real
+  // email to its address after it was bought is counted once, on its expiry day, as proofs_unused.
+  for(const p of Object.values(state.prospects||{})){
+    const v=p?.recipient_proof?.verification,exp=Date.parse(v?.expires_at||'');if(!p?.recipient_proof||!(exp<now))continue;
+    const to=String(v?.email||p.email||'').toLowerCase(),at=Date.parse(v?.checked_at||'')||0;
+    if(!(p.history||[]).some(h=>real(h)&&String(h.to||p.email||'').toLowerCase()===to&&Date.parse(h.at||'')>=at)){const d=day(exp);unused[d]=(unused[d]||0)+1}
+    delete p.recipient_proof;
+  }
+  // Catch-all answers are trusted for 90 days (verify() skips the domain): older ones are forgotten.
+  for(const [d,t] of Object.entries(state.catch_all_domains||{}))if(!(now-Date.parse(t)<CATCH_ALL_DAYS*DAY))delete state.catch_all_domains[d];
+  const by=new Map(),full=date=>ledgerEntry(date,LEDGER_KEYS);
   for(const x of Array.isArray(state.verify_ledger)?state.verify_ledger:[])if(/^\d{4}-\d{2}-\d{2}$/.test(x?.date||'')&&x.date>=from&&x.date<=today)
-    by.set(x.date,Object.assign(ledgerEntry(x.date),Object.fromEntries(LEDGER_KEYS.filter(k=>Number.isFinite(x[k])).map(k=>[k,x[k]]))));
-  for(const d of Object.keys(sent))if(!by.has(d))by.set(d,ledgerEntry(d));
-  for(const [d,x] of by)x.emails_sent=sent[d]||0;
+    by.set(x.date,Object.assign(full(x.date),Object.fromEntries(LEDGER_KEYS.filter(k=>Number.isFinite(x[k])).map(k=>[k,x[k]]))));
+  for(const d of [...Object.keys(sent),...Object.keys(unused)])if(d>=from&&d<=today&&!by.has(d))by.set(d,full(d));
+  for(const [d,x] of by){x.emails_sent=sent[d]||0;x.proofs_unused+=unused[d]||0}
   state.verify_ledger=[...by.values()].sort((a,b)=>a.date<b.date?-1:1);
   for(const k of ['email_verifier_usage','hunter_usage'])for(const d of Object.keys(state[k]||{}))if(d<from)delete state[k][d];
   const week=state.verify_ledger.filter(x=>x.date>=since(7)),credits=week.reduce((n,x)=>n+x.credits,0),emails=week.reduce((n,x)=>n+x.emails_sent,0);
@@ -499,10 +517,10 @@ export class RecipientVerifier{
       const d=c.email.split('@')[1];
       if(!this.allowDach&&jurisdictionHold({email:c.email,source:c.source})){out('jurisdiction_consent_required');continue} // costs no credit
       // A catch-all mail server accepts every address, so no provider can prove this inbox: don't spend a credit.
-      const seenCatchAll=this.state.catch_all_domains?.[d];if(seenCatchAll&&this.now()-Date.parse(seenCatchAll)<90*DAY){out('catch_all_domain');continue}
+      const seenCatchAll=this.state.catch_all_domains?.[d];if(seenCatchAll&&this.now()-Date.parse(seenCatchAll)<CATCH_ALL_DAYS*DAY){this.tally({catch_all_skipped:1});out('catch_all_domain');continue}
       // This cycle the server already timed out or was unavailable: another address there would get the same answer. It waits as
       // long as the inbox whose server did not answer, so the prospect cools instead of costing a credit next cycle (v8 CV-2).
-      if(this.serverDown.has(d)){out('mailbox_unknown_server',this.serverRetry.get(d)||null);continue}
+      if(this.serverDown.has(d)){this.tally({server_skipped:1});out('mailbox_unknown_server',this.serverRetry.get(d)||null);continue}
       const mx=await this.mx(d);if(!mx.ok){out('mx_'+mx.reason);continue}
       const v=await this.mailbox(c.email,{mxClass:mx.class,screen:prescreen});
       if(prescreen&&v.status==='valid'&&!v.reason)return {ok:false,reason:'screen_only',screened:'valid',email:c.email,outcomes:[...outcomes,'mailbox_valid']};

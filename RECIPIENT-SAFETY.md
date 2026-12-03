@@ -49,7 +49,7 @@ These replaced the earlier copy rules that banned any exchange offer. Nothing ab
 - The answers that offer or confirm a 3-way exchange (a fee request's no-fee answer, a link-back request's offer, the confirmation of a yes to an offer already made) are only ever Gmail drafts for the owner to review, never sent automatically: `EXCHANGE_REPLIES=send` acts as `draft` (`off` still leaves fee requests flag-only). A fee request's answer uses the close match only, never the wider one below.
 - Offers already made stay on record and are tracked, verified and honoured exactly as below: acceptance, their link, the return link owed within 7 days, lapses, the caps.
 
-The bullets below describe the 3-way exchange inside those limits. Where they say an offer is made in a pitch or form message, or an answer goes out automatically, that holds only with the scope `pitches`, which the owner must set explicitly.
+The bullets below describe the 3-way exchange inside those limits. Where they say an offer is made in a pitch or form message, or an answer goes out automatically, that holds only with the scope `pitches`, which the owner must set explicitly (`LINK_EXCHANGE=abc_pitches`; every other value, including `abc`, keeps the scope `replies`, and the `exchange_offers_proactive` warning stays up while it is on). The wider match is passed to the picker only in that scope (`run.mjs` `exchangePartner`).
 
 **3-way (ABC) link exchange** (`LINK_EXCHANGE`, default `abc`: by default only as an answer to a publisher who asks, saved as a draft; `off` asks for the link only and makes no exchange answer either):
 

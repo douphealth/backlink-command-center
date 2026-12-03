@@ -58,6 +58,11 @@ export function sendsOn(state,date){
     if(h.mode!=='draft'&&String(h.at||'').startsWith(date)){if(h.type==='initial')first++;else if(h.type==='followup')fu++}
   return {first_pitches:first,followups:fu,sent:first+fu};
 }
+/** First pitches sent that day that also offered a 3-way exchange (v8 ACQ-EX-2; variant *link_exchange). Target: 0 by default. */
+export const offersOn=(state,date)=>{let n=0;
+  for(const p of Object.values(state.prospects||{}))for(const h of p.history||[])
+    if(h.type==='initial'&&h.mode!=='draft'&&String(h.at||'').startsWith(date)&&/link_exchange/.test(String(h.variant||'')))n++;
+  return n};
 /**
  * True when at least one queued inbox is inside its recipient's business hours right now (a cycle that could have sent).
  * An inbox the owner holds (its site paused, its publisher skipped) could not have been emailed, so it never counts.
@@ -87,6 +92,8 @@ function addSources(...rows){
   for(const r of rows)for(const [k,v] of Object.entries(r&&typeof r==='object'?r:{})){
     if(!SOURCE_NAME.test(k)||!v||typeof v!=='object')continue;
     const o=out[k]??={candidates:0,qualified:0,with_email:0};for(const f of SOURCE_FIELDS)o[f]+=Math.max(0,Math.floor(Number(v[f])||0));
+    // W2-B: qualified pages that cite a competitor (a link-gap lead); the key exists only where one was counted.
+    const cc=Math.max(0,Math.floor(Number(v.competitor_cited)||0));if(cc)o.competitor_cited=(o.competitor_cited||0)+cc;
   }
   return out;
 }
@@ -223,6 +230,23 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     add('action',`${k}_rejected`,k==='dataforseo'?(wcOn?'DataForSEO rejected the saved login, so DataForSEO searches and link-gap discovery are stopped; Webclaw searches and the free sources (link neighbourhood, pages we cite, second looks) keep running.'
       :'DataForSEO rejected the saved login, so paid searches and link-gap discovery are stopped; the free sources (link neighbourhood, pages we cite, second looks) keep running.')
       :`${label} rejected the saved login, so that part of the pipeline is stopped.`,`Re-enter the ${label} credentials under ⚙ Settings.`);
+  // v8 CC-5 / GA-2: Search Console and Bing are optional, so only a saved key that does not work is raised, with the exact fix.
+  // Codes and our own domains only: never the service account's client_email or Google's answer.
+  const sc=capabilities.search_console,bi=capabilities.bing,names=(l,max=5)=>l.slice(0,max).join(', ')+(l.length>max?` and ${l.length-max} more`:'');
+  if(sc?.key&&!sc.connected&&(sc.error==='oauth_rejected'||sc.error==='invalid_key'))add('action','gsc_rejected',sc.error==='invalid_key'?'The saved Search Console key is not a usable service-account JSON key, so index status, clicks and impressions are not read.':'Google refused the saved Search Console key (the key was deleted or disabled, or its service account was removed), so index status, clicks and impressions are not read.',
+    'Create a new JSON key for the same service account (Google Cloud console → IAM & Admin → Service accounts → Keys → Add key → JSON) and paste the whole file in ⚙ Settings → Search Console. See OPERATIONS.md, Connect Search Console, Bing and Google Analytics.');
+  else if(sc?.key&&!sc.connected&&sc.error==='api_disabled')add('action','gsc_api_disabled','The Google Search Console API is not enabled in the Google Cloud project of the saved key, so index status, clicks and impressions are not read.',
+    'Google Cloud console → the key\'s project → APIs & Services → Library → enable Google Search Console API. The next cycle connects by itself.');
+  else if(sc?.key&&(sc.error==='no_permission'||sc.connected&&(sc.sites_without_access?.length||Number(sc.denied)>0))){
+    const miss=Array.isArray(sc.sites_without_access)?sc.sites_without_access:[],denied=Number(sc.denied)||0;
+    add('warn','gsc_no_access',[miss.length?`The Search Console service account cannot read ${plural(miss.length,'of our sites','of our sites')}: ${names(miss)}.`:'',
+      denied?`Google refused ${plural(denied,'request','requests')} for lack of permission this cycle.`:'',!miss.length&&!denied?'The Search Console service account may not read any property.':''].filter(Boolean).join(' ')+' Those sites have no Google index status, clicks or impressions.',
+      'Search Console → each property named (the Domain property if you have one) → Settings → Users and permissions → Add user → the service account\'s address from the key, permission Restricted. If a property still refuses requests (URL Inspection), raise it to Full.');
+  }
+  if(bi?.key&&bi.status==='rejected')add('action','bing_site_missing','Bing Webmaster Tools refused the saved API key for every site (the key is wrong, or no site of ours is verified in that account), so nothing is submitted to Bing.',
+    'Bing Webmaster Tools → Settings → API access → API key → Generate, paste it in ⚙ Settings → Bing; add the sites first (Add site → Import from Google Search Console verifies them all).');
+  else if(bi?.key&&bi.status==='partial'&&bi.missing?.length)add('warn','bing_site_missing',`Bing Webmaster Tools does not know ${plural(bi.missing.length,'of our sites','of our sites')}: ${names(bi.missing)}. Their new and changed pages are not submitted to Bing.`,
+    'Bing Webmaster Tools → Add site → Import from Google Search Console (verifies all of them at once), or add each https:// address. The next day\'s cycle submits them by itself.');
   // Webclaw is not a connection (a rejected key must not fail the connections stage): its own code, from spend.webclaw.blocked.
   const wcb=wc?.blocked;
   if(wcb==='rejected'||wcb==='not_allowed'||wcb==='not_a_key')add('action','webclaw_rejected',wcb==='rejected'?'Webclaw rejected the saved API key (HTTP 401), so Webclaw searches are stopped; DataForSEO within its caps, Brave if a key is saved, and the free sources keep running.'
@@ -351,6 +375,13 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     'Unlock the vault on the dashboard, open Prospects > Exchanges and add each link as shown there: a contextual link to their article from the page of your other site that is named. Autopilot finds it on the next crawl and closes this alert.');
   else if(xOwed>0)add('warn','exchange_owed',`${plural(xOwed,'publisher has','publishers have')} linked to you in a link exchange; the return link you promised is due within 7 days of their link (none is overdue yet).`,
     'Unlock the vault on the dashboard, open Prospects > Exchanges and add each link from the page shown there. Autopilot verifies it from the crawl by itself.');
+  // v8 BL-7: links confirmed lost in the last 7 days (two strikes, backlinks.mjs), counts and reasons only; the pages stay in the vault.
+  const bl=signals.backlinks,blN=Number(bl?.lost_7d)||0;
+  if(blN>0)add('warn','backlinks_lost',`${plural(blN,'backlink','backlinks')} lost in the last 7 days (${[['page_gone','page gone'],['link_removed','link removed'],['redirected','redirected']].filter(([k])=>Number(bl[k])>0).map(([k,l])=>`${Number(bl[k])} ${l}`).join(', ')||'reason not recorded'}).`,
+    'Unlock the dashboard and open the Backlinks list to see each page and why. Any note to an editor goes through the normal outreach approval and suppression rules.');
+  // v8 ACQ-EX-1: proactive 3-way offers (LINK_EXCHANGE=abc_pitches) are the owner's explicit choice; while on, say what it risks.
+  if(sender?.exchange_proactive===true&&sender?.link_exchange!=='off')add('warn','exchange_offers_proactive','Proactive link-exchange offers are on: first pitches, contact-form messages and follow-ups may offer a return link from another site of yours, and exchange answers may go out by themselves. Google\'s spam policies count excessive link exchanges as a link scheme.',
+    'To lead with the value of your page alone (the default), open ⚙ Settings and set LINK_EXCHANGE back to abc (exchange only when a publisher asks, as a draft for you) or off. Offers already made are still tracked and honoured.');
   if(xOverdue>=EXCHANGE_PAUSE_AT&&sender?.link_exchange!=='off')add('info','exchanges_paused',`New link-exchange offers are paused while ${plural(xOverdue,'promised return link is','promised return links are')} overdue; pitches still go out, asking for the link only.`,
     `Add the overdue return links (Prospects > Exchanges). Offers resume by themselves once fewer than ${EXCHANGE_PAUSE_AT} are overdue.`);
   // Contact-form-only publishers: messages prepared for the owner to paste (forms.mjs). Autopilot never submits a form.

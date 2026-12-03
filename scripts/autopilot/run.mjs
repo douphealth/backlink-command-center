@@ -18,7 +18,9 @@ import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SITES} from '../../functions/_lib/sites.js';
 import {crawlPortfolio,mergeCrawlCache,writeCacheAtomic,listedCache,CRAWL_BUDGET} from './crawl.mjs';
-import {rankPortfolio,internalLinkPlan} from './score.mjs';
+import {rankPortfolio,internalLinkPlan,revenuePathPlan,demandBasisCounts} from './score.mjs';
+import {pageSignals} from './citation.mjs';
+import {measureLinkImpact,linkImpactSummary} from './impact.mjs';
 import {DataForSEO,trackExternalSpend} from './dataforseo.mjs';
 import {BraveSearch,WebclawSearch,WEBCLAW_CREDITS_PER_SEARCH,NOT_A_WEBCLAW_KEY} from './search.mjs';
 import {unpublishedFlag} from './unpublished.mjs';
@@ -26,11 +28,13 @@ import {pitchable,pitchableAssets,bestPitchAsset} from './assets.mjs';
 import {gscDemand,dfsDemand} from './demand.mjs';
 import {discoverProspects,requalify,recontact,enrichBrokenLinks,freshQueryCount,noteRejection,QUALIFY_VERSION} from './prospect.mjs';
 import {indexationReport} from './indexation.mjs';
-import {autotune,diagnose,TUNING,dailyEntry,recordDiscovery,paidDiscoveryBreaker,replySignals,inSendWindow,watchdogStatus,cycleSources,sourcesWindow} from './health.mjs';
-import {gscClient,monitorIndex,indexReport,searchPerformance} from './searchconsole.mjs';
-import {submitToBing} from './bing.mjs';
+import {autotune,diagnose,TUNING,dailyEntry,offersOn,recordDiscovery,paidDiscoveryBreaker,replySignals,inSendWindow,watchdogStatus,cycleSources,sourcesWindow} from './health.mjs';
+import {gscClient,monitorIndex,indexReport,searchPerformance,sitemapReport} from './searchconsole.mjs';
+import {analyticsSession,ga4Daily,analyticsSummary,analyticsTotals} from './analytics.mjs';
+import {submitToBing,bingStatus} from './bing.mjs';
 import {PitchWriter,aiProviders} from './pitch.mjs';
-import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,gmailTransport,dailyCap,outreachStatus} from './outreach.mjs';
+import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,gmailTransport,dailyCap,outreachStatus,backlinkOf} from './outreach.mjs';
+import {seedLedger,recheckLedger,targetHealth,ledgerCounts,pruneLedger} from './backlinks.mjs';
 import {assetStats,learningSummary} from './learn.mjs';
 import {answerReplies,ownerDecisionPending,answerDue} from './replies.mjs';
 import {sealJson,open,vaultFormat} from './vault.mjs';
@@ -139,7 +143,9 @@ export function loadConfig(env=process.env,argv=process.argv){
       providers:aiProviders(env)},
     // 3-way (ABC) link exchange: publisher B links to our site A; in return one of our OTHER sites (C, never A) links to B
     // from a genuinely related page. Capped per partner site and page so no site turns into a link farm. 'off' disables it.
-    exchange:{mode:env.LINK_EXCHANGE==='off'?'off':'abc',replies:['send','draft','off'].includes(env.EXCHANGE_REPLIES)?env.EXCHANGE_REPLIES:'send',perPartnerSiteMonth:int(env.EXCHANGE_PER_SITE_MONTH,6,0,20),perPartnerPage:2,fulfilDays:7},
+    // v8 ACQ-EX-1: value first. A 3-way offer in first pitches, form messages and follow-ups (and answers that go out by themselves)
+    // needs the explicit opt-in LINK_EXCHANGE=abc_pitches; 'abc' and anything else is the default scope 'replies' (outreach.mjs exchangeScope).
+    exchange:{mode:env.LINK_EXCHANGE==='off'?'off':'abc',scope:env.LINK_EXCHANGE==='abc_pitches'?'pitches':'replies',replies:['send','draft','off'].includes(env.EXCHANGE_REPLIES)?env.EXCHANGE_REPLIES:'send',perPartnerSiteMonth:int(env.EXCHANGE_PER_SITE_MONTH,6,0,20),perPartnerPage:2,fulfilDays:7},
     // Contact-form-only publishers: messages prepared per day for the owner to paste (never submitted automatically). 0 = off.
     // `backlog`: at most this many wait unpasted at once (FORM_QUEUE_BACKLOG, default twice the daily number), since each one
     // retires its publisher for 90 days.
@@ -164,7 +170,7 @@ const verifierReady=cfg=>cfg.verifier.providers.length>0&&cfg.verifier.enabled&&
 export function senderSummary(cfg,{hold=false,configuredMode=null}={}){
   const o=cfg.outreach;
   return {sender_name:!!o.senderName,postal_address:!!o.postalAddress,per_site_names:Object.keys(o.senderNames||{}).length,reply_mode:o.replyMode,allow_dach:o.allowDach,
-    list_unsubscribe:o.listUnsubscribe,saturday:o.saturday,link_exchange:cfg.exchange.mode,exchange_replies:cfg.exchange.replies,form_queue_daily:cfg.forms.daily,form_queue_backlog:cfg.forms.backlog,
+    list_unsubscribe:o.listUnsubscribe,saturday:o.saturday,link_exchange:cfg.exchange.mode,exchange_proactive:cfg.exchange.scope==='pitches',exchange_replies:cfg.exchange.replies,form_queue_daily:cfg.forms.daily,form_queue_backlog:cfg.forms.backlog,
     // The configured values next to the effective ones (R1UX-6), so Settings never saves what the engine only derived: the outreach
     // mode the owner chose (OUTREACH_HOLD forces the effective one, capabilities.outreach_mode, to off) and whether the backlog
     // was set or is twice the daily number.
@@ -183,18 +189,53 @@ export function configuredOutreachMode(env={}){
 /**
  * Backlinks for the public summary (SEC-1, counts only): links won after outreach and pages that already linked to us, in all
  * and per site of ours. No publisher, page, title, anchor or target: those stay in the vault.
+ * Per publisher (outreach.mjs backlinkOf, v8 W2-A): won and already_linking count live and missing links, lost and missing are
+ * counted apart, monitored = re-read within 35 days. by_site credits the site of ours the link points to (else the pitched site).
+ * With the backlink ledger in the vault (v8 BL-5/7, one record per link): live links by rel, live referring domains, lost and
+ * recovered in the last 30 days, degraded (a rel, noindex, canonical, placement or target change), unverifiable, verified in
+ * 14 days and live links whose page of ours is broken; by_site adds live and lost. Never split by origin (no exchange count).
  */
 export function backlinkCounts(state,sites=SITES){
-  const ours=new Set((sites||[]).map(s=>s?.domain).filter(Boolean)),by_site={};let won=0,already=0;
-  for(const p of Object.values(state?.prospects||{})){
-    const k=p?.status==='won'?'won':p?.status==='already_linked'?'already_linking':null;if(!k)continue;
-    if(k==='won')won++;else already++;
-    if(ours.has(p.site))(by_site[p.site]??={won:0,already_linking:0})[k]++;
+  const own=(sites||[]).map(s=>s?.domain).filter(Boolean),ours=new Set(own),by_site={};let won=0,already=0,lost=0,missing=0,monitored=0;
+  const siteOf=u=>{try{const h=new URL(u).hostname.toLowerCase().replace(/^www\./,'');return own.filter(d=>h===d||h.endsWith('.'+d)).sort((a,b)=>b.length-a.length)[0]||''}catch{return ''}};
+  const row=d=>by_site[d]??={won:0,already_linking:0};
+  for(const p of Object.values(state?.prospects||{})){const b=backlinkOf(p);if(!b)continue;
+    if(b.state==='lost'){lost++;continue}
+    if(b.state==='missing')missing++;if(ageDays(b.checked_at)<=35)monitored++;
+    const k=b.kind==='won'?'won':'already_linking';if(k==='won')won++;else already++;
+    const site=siteOf(k==='won'?p.won?.target:p.existing_link?.url)||(ours.has(p.site)?p.site:'');
+    if(site)row(site)[k]++;
   }
-  return {won,already_linking:already,by_site};
+  const out={won,already_linking:already,by_site,lost,missing,monitored},L=state?.backlinks;
+  if(!L||typeof L!=='object'||Array.isArray(L))return out;
+  const c=ledgerCounts(L),now=Date.now(),recent=t=>now-Date.parse(t||'')<=30*864e5,live=Object.values(L).filter(e=>e?.state==='live');
+  for(const [d,x] of Object.entries(c.by_site))if(ours.has(d))Object.assign(row(d),{live:x.live,lost:x.lost});
+  for(const r of Object.values(by_site))if(r.live===undefined)Object.assign(r,{live:0,lost:0});
+  return {...out,live:c.live,live_follow:c.followed,live_nofollow:live.filter(e=>e.nofollow||e.sponsored||e.ugc).length,
+    referring_domains_live:new Set(live.map(e=>String(e.source_domain||'').replace(/^www\./,'')).filter(Boolean)).size,
+    lost_30d:Object.values(L).filter(e=>e?.state==='lost'&&recent(e.lost_at)).length,recovered_30d:Object.values(L).filter(e=>e?.recovered_at&&recent(e.recovered_at)).length,
+    degraded:live.filter(e=>Array.isArray(e.flags)&&e.flags.length).length,unverifiable:c.unverifiable,verified_14d:c.verified_14d,broken_targets:c.broken_targets};
 }
 
-export function setupChecklist(cfg){
+/** Links the ledger confirmed lost in the last 7 days, by reason (counts only; BL-7's backlinks_lost alert). */
+export function lostSignal(ledger,now=new Date()){
+  const out={lost_7d:0,page_gone:0,link_removed:0,redirected:0};
+  for(const e of Object.values(ledger&&typeof ledger==='object'?ledger:{}))if(e?.state==='lost'&&now-Date.parse(e.lost_at||'')<=7*864e5){out.lost_7d++;if(e.lost_reason in out)out[e.lost_reason]++}
+  return out;
+}
+// Search Console errors that are a verdict on the key or its project; any other code is an outage the next cycle retries.
+const GSC_REFUSED=new Set(['oauth_rejected','invalid_key','api_disabled','no_permission']);
+/**
+ * The setup rows. `searchConsole` and `bing` are this cycle's capabilities (CC-5 / GA-2): a row is done only when the service
+ * works, not when a key is saved, and its text says how far it reaches. Without them (old callers) a saved key counts.
+ */
+export function setupChecklist(cfg,{searchConsole=null,bing=null,analytics=null}={}){
+  const sc=searchConsole,scOf=sc?.connected?sc.properties+(sc.sites_without_access?.length||0):0;
+  const gaNote=!analytics?.key?'':analytics.connected?` · Google Analytics: ${analytics.sites_tracking} site${analytics.sites_tracking===1?'':'s'} tracked`:analytics.error?` · Google Analytics not connected (${analytics.error})`:'';
+  const scNote=(!sc||!sc.key?'':sc.connected?` · connected: ${sc.properties} of ${scOf} properties`:` · not connected (${sc.error||'unchecked'})`)+gaNote;
+  const bOf=bing?(bing.sites_ok||0)+(bing.missing?.length||0)+(bing.unreachable?.length||0):0;
+  const bNote=!bing||!bing.key?'':{connected:` · connected: ${bing.sites_ok} of ${bOf} sites`,partial:` · connected: ${bing.sites_ok} of ${bOf} sites`,
+    unchecked:' · not checked yet (the next quota read checks it)',rejected:' · refused for every site (key wrong or no site verified)',unreachable:' · Bing unreachable this cycle'}[bing.status]||'';
   const items=[
     {key:'LINKFORGE_DATA_KEY',label:'Private vault key',done:!!cfg.dataKey,unlocks:'Stores prospects, contacts and outreach history encrypted in the repo',required:true},
     {key:'DATAFORSEO_LOGIN + DATAFORSEO_PASSWORD',label:'DataForSEO API',done:!!(cfg.dfs.login&&cfg.dfs.password),unlocks:'Finds link prospects in Google and estimates page traffic',required:true},
@@ -205,11 +246,11 @@ export function setupChecklist(cfg){
     {key:'OUTREACH_MODE = send',label:'Hands-free sending',done:cfg.outreach.mode==='send',unlocks:'Sends pitches and one follow-up automatically (warm-up ramp, daily cap)',required:false},
     {key:'ANTHROPIC_API_KEY',label:'Claude pitch writer',done:!!cfg.claude.apiKey,unlocks:'Writes a unique, page-specific email for every prospect',required:false},
     {key:'Cloudflare Workers AI (built in), or GROQ_API_KEY / GEMINI_API_KEY',label:'Free AI pitch writer',done:cfg.claude.providers.length>0,unlocks:'Writes a page-specific email for every prospect at no cost when no Anthropic key is set (templates otherwise)',required:false},
-    {key:'GSC_SERVICE_ACCOUNT_JSON',label:'Search Console',done:cfg.gsc,unlocks:'Real index status of every important page, clicks/impressions tracking, striking-distance targeting',required:false},
+    {key:'GSC_SERVICE_ACCOUNT_JSON',label:'Search Console',done:sc?!!(sc.key&&sc.connected):cfg.gsc,unlocks:'Real index status of every important page, clicks/impressions tracking, striking-distance targeting'+scNote,required:false},
     {key:'WEBCLAW_API_KEY',label:'Webclaw search (preferred)',done:!!cfg.webclaw.apiKey,unlocks:'Runs prospect searches first from your Webclaw plan\'s monthly credits, with real result links (DataForSEO and Brave only when it has no credit left), within WEBCLAW_MONTHLY_CREDITS a month (default 4,000, counted at 10 a search), paced per day',required:false},
     // Brave is the last fallback: its row is hidden once a Webclaw key is saved, unless a Brave key is saved too.
     ...(!cfg.webclaw.apiKey||cfg.brave.apiKey?[{key:'BRAVE_SEARCH_API_KEY',label:'Brave Search (fallback search)',done:!!cfg.brave.apiKey,unlocks:'Last fallback search when neither Webclaw nor DataForSEO can run one (monthly request cap, default 900)',required:false}]:[]),
-    {key:'BING_WEBMASTER_API_KEY',label:'Bing Webmaster API',done:cfg.bing,unlocks:'Daily submission of new, changed and non-indexed pages to Bing (also feeds Copilot, DuckDuckGo and ChatGPT search)',required:false},
+    {key:'BING_WEBMASTER_API_KEY',label:'Bing Webmaster API',done:bing?['connected','partial'].includes(bing.status):cfg.bing,unlocks:'Daily submission of new, changed and non-indexed pages to Bing (also feeds Copilot, DuckDuckGo and ChatGPT search)'+bNote,required:false},
   ];
   return items;
 }
@@ -288,6 +329,7 @@ export function prune(state,{rejectedDays=REJECTED_KEEP_DAYS}={}){
     delete state.prospects[id];rejected++;
   }
   state.ledger=(state.ledger||[]).filter(x=>ageDays(x.at)<400);
+  if(state.backlinks&&typeof state.backlinks==='object')pruneLedger(state.backlinks); // links lost more than 400 days ago (BL-5)
   for(const [k,t] of Object.entries(state.seen_replies||{}))if(ageDays(t)>60)delete state.seen_replies[k];
   pruneRestoredSends(state);
   return {rejected};
@@ -431,6 +473,11 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const connections={
     dataforseo:cfg.dfs.login&&cfg.dfs.password?await dfs.verify():{status:'missing'},
     gmail:!mailer?{status:'missing'}:mailer.check?await mailer.check():{status:'connected'}};
+  // Search Console (optional; GA-1 / CC-6): one session and one /sites listing serve demand, the index monitor, search performance
+  // and the sitemap check, with the daily Search Analytics cache next to the crawl cache. Only a fixed code is kept on failure.
+  let gsc=null,gscError=null;
+  if(cfg.gsc){try{gsc=await gscClient(env,{fetchImpl,cacheDir:dirname(P.cache),cacheWrite:write&&!cfg.dryRun})}catch(e){gscError=/^[a-z0-9_]{1,30}$/.test(e?.code||'')?e.code:'unreachable'}}
+  connections.search_console=!cfg.gsc?{status:'missing'}:gsc?{status:'connected'}:{status:GSC_REFUSED.has(gscError)?'rejected':'unreachable',error:gscError};
   for(const [k,v] of Object.entries(connections)){
     if(v.error)v.error=String(v.error).replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi,'[email]'); // published in the public summary
     log(`connection ${k}: ${v.status}${v.error?' — '+v.error:''}`);
@@ -438,7 +485,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Spending outside Autopilot's own ledger (another tool on the same DataForSEO account) is measured, not guessed.
   const externalSpend=vaultOk&&connections.dataforseo.status==='connected'?trackExternalSpend(state,connections.dataforseo.balance_usd):null;
   if(externalSpend?.since_last_cycle_usd)log(`dataforseo: balance fell ${externalSpend.since_last_cycle_usd.toFixed(2)} USD more than Autopilot spent since the last cycle (another tool is using this account)`);
-  stages.connections={ok:!Object.values(connections).some(c=>c.status==='rejected'),result:Object.fromEntries(Object.entries(connections).map(([k,v])=>[k,v.status]))};
+  stages.connections={ok:![connections.dataforseo,connections.gmail].some(c=>c.status==='rejected'), // the optional keys never fail the stage
+    result:Object.fromEntries(Object.entries(connections).map(([k,v])=>[k,v.status]))};
   const gmailOk=!!mailer&&connections.gmail.status!=='rejected';
   // ---- 0b. Fresh vault: restore who was emailed and who opted out from Gmail before anything is sent ----
   // No `until` race: the rebuild stops between mailbox pages at its own deadline, so it never shares the connection
@@ -461,7 +509,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // ---- 2. Demand ----
   let demand={};
   await stage('demand',true,async()=>{
-    const g=await gscDemand(SITES,env,log);
+    const g=await gscDemand(SITES,env,log,{client:gsc}); // null: not connected, so no second token is asked for
     const covered=new Set(Object.keys(g).map(u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch{return ''}}));
     const d=vaultOk&&dfs.enabled?await dfsDemand(SITES,dfs,state,{covered,log}):{};
     demand={...d,...g};return {gsc_pages:Object.keys(g).length,dataforseo_pages:Object.keys(d).length};
@@ -469,13 +517,28 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // ---- 3. Rank + internal links ----
   const ranked=crawl.length?rankPortfolio(crawl,{demand}):(previous.best_urls||[]);
   // ---- 3b. Google index monitor + search performance (Search Console, read-only) ----
-  let gsc=null,search=previous.search_performance||null;
-  if(cfg.gsc){try{gsc=await gscClient(env,{fetchImpl})}catch(e){log('gsc: '+String(e.message).slice(0,120))}}
+  let search=previous.search_performance||null;
+  const gscWhy=!cfg.gsc?'Search Console key not set (GSC_SERVICE_ACCOUNT_JSON)':gscError==='api_disabled'?'Search Console API is not enabled in the key\'s Google Cloud project (api_disabled)'
+    :GSC_REFUSED.has(gscError)?`Google refused the key (${gscError})`:`Search Console not reachable this cycle (${gscError||'unreachable'})`;
   const priority=new Map(SITES.map(s=>[s.domain,[...(s.assets||[]),...ranked.filter(a=>a.site===s.domain).slice(0,25).map(a=>a.url)]]));
   await stage('index_monitor',vaultOk&&!!gsc,()=>monitorIndex({state,client:gsc,sites:SITES,priority,crawl,deadline:started+cfg.minutes*0.55*60e3,log}),
-    !vaultOk?privateWhy:'Search Console not connected (GSC_SERVICE_ACCOUNT_JSON)',{until:started+cfg.minutes*0.6*60e3});
+    !vaultOk?privateWhy:gscWhy,{until:started+cfg.minutes*0.6*60e3});
   await stage('search_performance',!!gsc,async()=>{search=await searchPerformance({client:gsc,sites:SITES,log});return {sites:search.length,clicks_7d:search.reduce((n,x)=>n+x.clicks,0),impressions_7d:search.reduce((n,x)=>n+x.impressions,0)}},
-    'Search Console not connected',{until:started+cfg.minutes*0.65*60e3});
+    gscWhy,{until:started+cfg.minutes*0.65*60e3});
+  // CC-9: are our sitemaps submitted, read and error-free? Read-only, on the same client; its daily cache makes later cycles of
+  // the day free. Published: counts and our own sitemap URLs (never the per-sitemap list).
+  let sitemaps=previous.gsc_sitemaps||null;
+  await stage('gsc_sitemaps',!!gsc,async()=>{const rows=await sitemapReport({client:gsc,sites:SITES,crawl,log});
+    sitemaps={day:NOW().slice(0,10),sites:rows.map(({sitemaps:_,not_submitted,...x})=>({...x,...(not_submitted?{not_submitted:not_submitted.slice(0,10)}:{})}))};
+    return {sites:rows.length,not_submitted:rows.reduce((n,x)=>n+(x.not_submitted?.length||0),0),errors:rows.reduce((n,x)=>n+(Number(x.errors)||0),0)}},
+    gscWhy,{until:Math.min(started+cfg.minutes*0.68*60e3,deadline)});
+  // GA-3: Google Analytics, observed, once a UTC day per site, with its own read-only token (the same service account). Revenue,
+  // pages and link domains stay in the vault; the summary gets counts per site (analyticsSummary). Skipped when Google already
+  // refused the key this cycle.
+  const gaKeyRefused=gscError==='oauth_rejected'||gscError==='invalid_key';
+  const gaUntil=Math.min(Date.now()+60e3,deadline),gaSession=vaultOk&&cfg.gsc&&!gaKeyRefused?analyticsSession(env,{fetchImpl}):null;
+  await stage('analytics',!!gaSession,()=>ga4Daily({session:gaSession,state,sites:SITES,deadline:gaUntil-5e3,log}),
+    !vaultOk?privateWhy:!cfg.gsc?'Google Analytics key not set (GSC_SERVICE_ACCOUNT_JSON, the same service account)':`Google refused the key (${gscError})`,{until:gaUntil});
   // Pages Google ignores get named in the reasons and go first in the internal link plan (the fastest free fix).
   const label={unknown:'unknown to Google',discovered_not_indexed:'discovered, not indexed',crawled_not_indexed:'crawled, not indexed'};
   for(const a of ranked){const x=state.index_status?.[normUrl(a.url)];if(!x)continue;a.google_index=x.class;
@@ -502,6 +565,11 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const crawledSites=new Set(crawl.filter(s=>s.pages.some(p=>p.status===200)).map(s=>s.site));
   noPitchSites=SITES.filter(s=>crawledSites.has(s.domain)&&!(pitchBySite.get(s.domain)||[]).length).map(s=>s.domain);
   stages.rank.result.pitchable=linkable.length;
+  // W2-C: demand provenance (observed/estimate/imputed), per-site readiness and monetization counts (AEO-6, REV-1), and revenue-path
+  // suggestions (predictions; our own pages only).
+  const revenuePaths=crawl.length?revenuePathPlan(crawl,linkable):(previous.revenue_paths||[]);
+  Object.assign(stages.rank.result,{demand_basis:demandBasisCounts(ranked),revenue_paths:revenuePaths.length,
+    page_signals:crawl.length?pageSignals(crawl):(previous.stages?.rank?.result?.page_signals||[])});
   log(`pitch policy: ${linkable.length} of ${ranked.length} ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)${noPitchSites.length?`; no such page yet on ${noPitchSites.join(', ')}`:''}`);
   const indexation=crawl.length?indexationReport(crawl):previous.indexation||null;
   if(indexation){log(`indexation: ${indexation.blocking??indexation.sites.reduce((n,x)=>n+x.critical,0)} sitemap URLs cannot be indexed, ${indexation.review??0} need a look, ${indexation.thin??0} are thin (${indexation.total_issues} in all)`);
@@ -534,7 +602,9 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // forms and outreach stages; null when exchanges are off or the vault is closed.
   const partnerIndex=buildPartnerIndex(crawl.length?crawl:listedCache(cache),SITES,{failing:failingSites(indexation)});
   // Never for a prospect the owner holds (its site paused, or its publisher skipped): no stage offers it an exchange.
-  const exchangePartner=vaultOk&&cfg.exchange.mode==='abc'?(p,site,o={})=>ownerHold(state,p)?null:pickPartner(p,site,{index:partnerIndex,state,cfg:cfg.exchange,now:new Date(),loose:!!o?.loose}):null;
+  // Our sites in an outage this cycle (exchange.mjs failingSites): no first pitch, follow-up, form message or proof links to one.
+  const failing=failingSites(indexation);
+  const exchangePartner=vaultOk&&cfg.exchange.mode==='abc'?(p,site,o={})=>ownerHold(state,p)?null:pickPartner(p,site,{index:partnerIndex,state,cfg:cfg.exchange,now:new Date(),loose:cfg.exchange.scope==='pitches'&&!!o?.loose}):null; // the wider match only with proactive offers on
   // ---- 5. Mail ----
   // The production transport demands verified-mailbox proof for every recipient: without a verifier nothing could go out.
   const noVerifier=typeof mailer?.authorizeRecipient==='function'&&!verifierReady(cfg);
@@ -563,10 +633,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // too, before any answer, form, pitch or verification this cycle (R6E-2).
     if(vaultOk)syncOwnerSkippedEmails(state);
     const writer=new PitchWriter({...cfg.claude,senderName:cfg.outreach.senderName||'The editorial team',fetchImpl,log});
-    await stage('reply_drafts',vaultOk&&gmailOk&&cfg.outreach.replyMode!=='off'&&typeof mailer?.draft==='function',()=>answerReplies({state,writer,mailer,config:{...cfg.outreach,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,failingSites:failingSites(indexation),sentIndex},exchangePartner,assets:ranked,deadline:deadline-4*60e3,log}),!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error:cfg.outreach.replyMode==='off'?'REPLY_MODE=off':'transport cannot save drafts',{until:deadline-3.5*60e3});
+    await stage('reply_drafts',vaultOk&&gmailOk&&cfg.outreach.replyMode!=='off'&&typeof mailer?.draft==='function',()=>answerReplies({state,writer,mailer,config:{...cfg.outreach,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,failingSites:failing,sentIndex},exchangePartner,assets:ranked,deadline:deadline-4*60e3,log}),!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error:cfg.outreach.replyMode==='off'?'REPLY_MODE=off':'transport cannot save drafts',{until:deadline-3.5*60e3});
     // Contact-form-only publishers: messages for the owner to paste by hand (never submitted), counted as contacted (forms.mjs).
-    await stage('forms',vaultOk,()=>import('./forms.mjs').then(m=>m.prepareForms({state,writer,exchangePartner,sites:SITES,assets:ranked,fetchImpl,log,deadline:deadline-3.5*60e3,config:{...cfg.outreach,daily:cfg.forms.daily,backlog:cfg.forms.backlog,exchangeMode:cfg.exchange.mode,pickAsset,blockedAssets,hold:!gmailOk?'gmail_not_connected':cfg.outreach.mode==='off'?'outreach_off':env.OUTREACH_HOLD==='YES'?'outreach_hold':sentUnknown?'sent_check_failed':state.rebuild_required?'mailbox_rebuild_pending':''}})),privateWhy,{until:deadline-3*60e3});
-    await stage('outreach',vaultOk&&gmailOk&&cfg.outreach.mode!=='off'&&!noVerifier&&!!cfg.outreach.senderName&&!sentUnknown&&!state.rebuild_required,()=>runOutreach({state,assets:ranked,sites:SITES,writer,mailer,config:{...cfg.outreach,blockedAssets,pickAsset,sentIndex,demand,exchange:cfg.exchange,exchangePartner,failingSites:failingSites(indexation)},deadline:deadline-2*60e3,log}),mailWhy||rebuildHold(state,stages.rebuild)||(sentUnknown?'Sent-folder check failed, so nothing is sent this cycle (prevents duplicate emails)':'SENDER_NAME not set'));
+    await stage('forms',vaultOk,()=>import('./forms.mjs').then(m=>m.prepareForms({state,writer,exchangePartner,sites:SITES,assets:ranked,fetchImpl,log,deadline:deadline-3.5*60e3,config:{...cfg.outreach,daily:cfg.forms.daily,backlog:cfg.forms.backlog,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,pickAsset,blockedAssets,failingSites:failing,hold:!gmailOk?'gmail_not_connected':cfg.outreach.mode==='off'?'outreach_off':env.OUTREACH_HOLD==='YES'?'outreach_hold':sentUnknown?'sent_check_failed':state.rebuild_required?'mailbox_rebuild_pending':''}})),privateWhy,{until:deadline-3*60e3});
+    await stage('outreach',vaultOk&&gmailOk&&cfg.outreach.mode!=='off'&&!noVerifier&&!!cfg.outreach.senderName&&!sentUnknown&&!state.rebuild_required,()=>runOutreach({state,assets:ranked,sites:SITES,writer,mailer,config:{...cfg.outreach,blockedAssets,pickAsset,sentIndex,demand,exchange:cfg.exchange,exchangePartner,failingSites:failing,fetchImpl},deadline:deadline-2*60e3,log}),mailWhy||rebuildHold(state,stages.rebuild)||(sentUnknown?'Sent-folder check failed, so nothing is sent this cycle (prevents duplicate emails)':'SENDER_NAME not set'));
     if(stages.outreach?.ok)stages.outreach.writer={claude:writer.used,free_ai:writer.usedAi,template_fallbacks:writer.fallbacks,...(writer.aiModel?{ai_provider:writer.aiProvider,ai_model:writer.aiModel}:{}),...(Object.keys(writer.reasons||{}).length?{fallback_reasons:writer.reasons}:{})};
     aiWriter=writer.ai;
     if(stages.outreach?.ok&&(writer.used+writer.usedAi+writer.fallbacks)>0){const why=Object.entries(writer.reasons||{}).map(([k,n])=>`${k} x${n}`).join(', ');
@@ -579,13 +649,31 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // With outreach off (or the OUTREACH_HOLD brake) nothing can be sent, so no inbox is checked: no credit is spent and no
     // address is sent to the verifier without the intent to email it.
     const braked=cfg.outreach.mode==='off'||env.OUTREACH_HOLD==='YES';
+    // Parity with the send loop (v8 CV-3): only prospects of a site of ours, paired with a page Google may index, on a site with a
+    // page worth pitching this cycle, get a proof. And none while the send stage cannot run this cycle (CV-7): a proof lasts 24 h.
+    const eligible=p=>siteByDomain.has(p.site)&&!blockedAssets.has(normUrl(p.asset_url))&&(!crawl.length||(pitchBySite.get(p.site)||[]).length>0);
+    const sendBlocked=!gmailOk||!cfg.outreach.senderName||sentUnknown;
     await stage('preverify',vaultOk&&!braked&&!noVerifier&&typeof mailer?.authorizeRecipient==='function'&&!state.rebuild_required,
       ()=>preverify({state,mailer,max:cfg.preverifyMax,followups:cfg.outreach.mode==='send',followupDays:cfg.outreach.followupDays,maxFollowupDays:cfg.outreach.followupMaxDays,drafts:cfg.outreach.mode==='draft',sentIndex,
+        eligible,sendBlocked,failingSites:failing,
         cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit,deadline:deadline-90e3,log}),
       !vaultOk?privateWhy:noVerifier?'mailbox verifier not configured':braked?'outreach is off, so no inbox is verified':!mailer?.authorizeRecipient?'no Gmail transport':rebuildHold(state,stages.rebuild),{until:deadline-30e3});
   }finally{await mailer?.close?.().catch(()=>{})}
   // ---- 6. Link verification ----
-  await stage('link_checks',vaultOk,()=>checkLinks({state,ourDomains:SITES.map(s=>s.domain),fetchImpl,deadline,fulfilDays:cfg.exchange.fulfilDays,pageCap:cfg.exchange.perPartnerPage,log}),privateWhy,{until:deadline+90e3});
+  const linkPages=new Set(); // pages checkLinks read this cycle (W2-A): the ledger re-check does not read them again
+  await stage('link_checks',vaultOk,()=>checkLinks({state,ourDomains:SITES.map(s=>s.domain),fetchImpl,deadline,fulfilDays:cfg.exchange.fulfilDays,pageCap:cfg.exchange.perPartnerPage,read:linkPages,log}),privateWhy,{until:deadline+90e3});
+  // v8 BL-5/6/10: the backlink ledger (vault only). Links prospects record are added (idempotent; the first run is the migration),
+  // due links are re-read (at most RECHECK_MAX pages, conditional GET) and the pages of ours they point to are checked (at most
+  // TARGET_MAX GETs, our hosts only), all before the cycle deadline. Counts only leave the stage.
+  await stage('backlink_recheck',vaultOk,async()=>{const ourDomains=SITES.map(s=>s.domain),seed=seedLedger(state,{ourDomains});
+    const r=state.backlinks?await recheckLedger({state,fetchImpl,ourDomains,deadline,skip:linkPages,log}):{fetched:0};
+    const t=state.backlinks?await targetHealth(state.backlinks,crawl,{fetchImpl,ourDomains,deadline}):null;
+    return {seeded:seed.added,fetched:r.fetched||0,...(r.pages_due!=null?{pages_due:r.pages_due,not_modified:r.not_modified,live:r.live,recovered:r.recovered,missing:r.missing,lost:r.lost,unverifiable:r.unverifiable,deferred:r.deferred}:{}),
+      ...(t?{targets_fetched:t.fetched,target_issues:t.broken}:{})}},privateWhy,{until:deadline+30e3});
+  // GA-4: observed before/after per won link (read-only Search Console on the shared client; GA4 referrals when Analytics found the
+  // site's property). At most 20 links make queries a cycle, within the cycle deadline; the summary gets counts only.
+  const ga4Props=gaSession&&state.ga4?.properties?.map&&!state.ga4.error?state.ga4.properties.map:null;
+  await stage('link_impact',vaultOk,()=>measureLinkImpact({state,gsc,ga4:ga4Props?{session:gaSession,properties:ga4Props}:null,sites:SITES,deadline,log}),privateWhy,{until:deadline+60e3});
   // Every cycle, free: opt-outs close offers, stale offers lapse, and each return link owed is looked for on its partner page.
   await stage('exchanges',vaultOk,()=>trackExchanges({state,index:partnerIndex,cfg:cfg.exchange,fetchImpl,now:new Date(),deadline:deadline+120e3,log}),privateWhy,{until:deadline+150e3});
   // ---- Outputs ----
@@ -607,6 +695,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const dayBase=f&&{date:today,...f,spend_usd:Number(dfs.spend('day').toFixed(4)),
     ...(search?.length?{search_clicks_7d:search.reduce((n,x)=>n+x.clicks,0),search_impressions_7d:search.reduce((n,x)=>n+x.impressions,0),striking_distance_pages:search.reduce((n,x)=>n+x.striking_distance,0)}:{}),
     ...(cov('discovered')?{crawl_coverage_pct:Math.round(1000*cov('fresh_14d')/cov('discovered'))/10}:{}),
+    ...(vaultOk?{first_pitches_with_offer:offersOn(state,today),...analyticsTotals(state.ga4)}:{}), // ACQ-EX-2 (target 0 by default), GA-3
     ...(state.index_status?{google_indexed:Object.values(state.index_status).filter(x=>x.class==='indexed').length,google_not_indexed:Object.values(state.index_status).filter(x=>x.class!=='indexed').length}:{})};
   // One entry per UTC day, overwritten by each cycle. A cycle that cannot open the vault keeps the day's last real entry.
   if(f&&vaultOk)history.push(dailyEntry(prevToday,dayBase,{state,newWithEmail:found?.with_email||0,readySendable:outreach?.sendable_now??null,cap:sendCap,
@@ -621,20 +710,33 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   for(const [name,c] of Object.entries(http.by))if(stages[name])stages[name].http={...c};
   const httpTotal=Object.values(http.by).reduce((t,c)=>{for(const k in c)t[k]=(t[k]||0)+c[k];return t},{requests:0,ok:0,redirect:0,client_error:0,server_error:0,failed:0});
   httpTotal.outside_stages=http.by.other?.requests||0;
+  // CC-5 / GA-2: whether Search Console and Bing work, not whether a key is saved. Codes, counts and our own domains only.
+  const gscDenied=Number(gsc?.session?.stats?.errors?.no_permission)||0;
+  const searchConsole={key:cfg.gsc,connected:!!gsc,properties:gsc?SITES.filter(s=>gsc.property(s.domain)).length:0,sites_without_access:gsc?SITES.filter(s=>!gsc.property(s.domain)).map(s=>s.domain):[],
+    error:gscError,...(gscDenied?{denied:gscDenied}:{})};
+  // Bing: from the quota reads in the vault; a locked vault shows only whether a key is saved ('unchecked'), never 'connected'.
+  const bingCap=bingStatus({state:vaultOk?state:{},env,sites:SITES});
+  connections.bing={status:bingCap.status};
+  // GA-3: connected only when this cycle's vault shows a readable property and no account-level error.
+  const ga=vaultOk?state.ga4:null,gaSites=Object.values(ga?.by_site||{});
+  const analyticsCap={key:cfg.gsc,connected:!!ga&&!ga.error&&gaSites.some(x=>x?.property||x?.tracking),sites_tracking:gaSites.filter(x=>x?.tracking).length,
+    sites_with_property:gaSites.filter(x=>x?.property||x?.tracking).length,error:cfg.gsc&&ga?.error?String(ga.error).slice(0,30):null};
   const summary={
     schema:'linkforge-autopilot/1',generated_at:NOW(),duration_s:Math.round((Date.now()-started)/1000),dry_run:cfg.dryRun,
     schedule:scheduleText(),
-    capabilities:{ai_writer:aiWriter,vault:vaultOk,dataforseo:dfs.enabled,gmail:cfg.outreach.gmail&&gmailOk,connections,outreach_mode:cfg.outreach.mode,claude:!!cfg.claude.apiKey,gsc:cfg.gsc,
+    capabilities:{ai_writer:aiWriter,vault:vaultOk,dataforseo:dfs.enabled,gmail:cfg.outreach.gmail&&gmailOk,connections,outreach_mode:cfg.outreach.mode,claude:!!cfg.claude.apiKey,gsc:cfg.gsc,search_console:searchConsole,bing:bingCap,analytics:analyticsCap,
       daily_send_cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit,
       verifier:{ready:verifierReady(cfg),providers:cfg.verifier.providers,key:cfg.verifier.providers.length>0,enabled:cfg.verifier.enabled,daily_limit:cfg.verifier.dailyLimit,
         used_today:state.email_verifier_usage?.[NOW().slice(0,10)]||0,balance:state.verifier_balance||null,catch_all_domains_skipped:Object.keys(state.catch_all_domains||{}).length,
+        // Catch-all domains verify() skips without a credit: those seen in the last 90 days (verifyLedger forgets older ones; CV-6).
+        catch_all_domains_known:vaultOk?Object.values(state.catch_all_domains||{}).filter(t=>Date.now()-Date.parse(t)<90*864e5).length:previous.capabilities?.verifier?.catch_all_domains_known??null,
         hunter_daily_limit:cfg.verifier.hunterDailyLimit,hunter_used_today:state.hunter_usage?.[NOW().slice(0,10)]||0,ledger:vLedger.ledger,credits_per_email:vLedger.credits_per_email,
         // Learned outcomes by mail-host class (counts only; the classes are fixed names such as google or microsoft).
         by_mx_class:vaultOk?mxClassStats(state):previous.capabilities?.verifier?.by_mx_class||{}},
       // Pages whose search demand was recorded when their first email went out (the "before" for traffic around won links).
       asset_baselines:vaultOk?Object.keys(state.asset_baseline||{}).length:previous.capabilities?.asset_baselines??0},
     sender:senderSummary(cfg,{hold:rawEnv.OUTREACH_HOLD==='YES',configuredMode:configuredOutreachMode(rawEnv)}),
-    setup:setupChecklist(cfg),stages,http_total:httpTotal,
+    setup:setupChecklist(cfg,{searchConsole,bing:bingCap,analytics:analyticsCap}),stages,http_total:httpTotal,
     // pages_crawled: sitemap URLs with a crawl record from the last 14 days; crawl_fetched: page requests this cycle (CC-1).
     totals:{sites:SITES.length,pages_crawled:cov('fresh_14d'),crawl_fetched:cov('fetched_now'),urls_discovered:crawl.reduce((n,s)=>n+(s.discovered||0),0),
       promotable:ranked.length,internal_suggestions:internal.length,promoting_now:chosen.length},
@@ -651,16 +753,19 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // The funnel and outreach numbers are republished from an earlier cycle when the vault cannot be opened.
     funnel:f,funnel_stale:!vaultOk,history,learning:vaultOk?learningSummary(state,SITES):previous.learning||null,
     // pitchable / pitch_url: from every page worth pitching (best_urls below is only the portfolio's top 80).
-    sites:crawl.map(s=>({domain:s.site,pages:s.pages.length,discovered:s.discovered,sitemaps:s.sitemaps.length,...(s.coverage?{coverage:s.coverage}:{}),...(s.sitemap_failed?{sitemap_failed:s.sitemap_failed}:{}),
+    sites:crawl.map(s=>({domain:s.site,pages:s.pages.length,discovered:s.discovered,sitemaps:s.sitemaps.length,...(s.coverage?{coverage:s.coverage}:{}),...(s.sitemap_failed?{sitemap_failed:s.sitemap_failed}:{}),...(s.robots_access?{robots:s.robots_access}:{}),
       eligible:ranked.filter(a=>a.site===s.site).length,top:ranked.find(a=>a.site===s.site)?.url||null,
       pitchable:(pitchBySite.get(s.site)||[]).length,pitch_url:(pitchBySite.get(s.site)||[])[0]?.url||null})),
     best_urls:ranked.slice(0,80).map(({terms,...a})=>({...a,prospects:prospectsByAsset.get(a.url)||0,internal_link_suggestions:internalByAsset.get(a.url)||0,promoting:chosen.some(c=>c.url===a.url)})),
-    internal_links:internal.slice(0,200),indexation,search_performance:search,
+    internal_links:internal.slice(0,200),revenue_paths:revenuePaths.slice(0,100),indexation,search_performance:search,gsc_sitemaps:sitemaps,
+    // GA-3: per own site, counts only (no revenue, pages, link domains or property ids); null before the first read.
+    analytics:vaultOk?analyticsSummary(state.ga4,SITES):previous.analytics??null,
     google_index:vaultOk&&state.index_status?indexReport(state,SITES,ranked):previous.google_index||null,
     bing:vaultOk&&state.bing?{submitted_total:Object.keys(state.bing.submitted||{}).length,last_run:stages.bing_submit?.result||null,errors:state.bing.errors||{}}:previous.bing||null,tuning:vaultOk?state.tuning||null:previous.tuning||null,
     // Backlinks in public are counts only (SEC-1): which publisher, page, title, anchor and target stay in the vault, where the
     // unlocked dashboard lists each link. Republished from an earlier cycle when the vault cannot be opened.
     backlinks:vaultOk?backlinkCounts(state,SITES):previous.backlinks||null,
+    link_impact:vaultOk?linkImpactSummary(state):previous.link_impact||null, // GA-4: counts only (W2-C impact.mjs)
     log:logs.slice(-80),
   };
   // Exchanges in public: how many of our sites are partners (a count) and whether new offers are paused; details stay in the vault.
@@ -695,7 +800,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Self-diagnosis: what Autopilot cannot fix by itself, with the exact fix.
   // History and signals are counts only; the outcome rules (stalls, throughput, inflow) never fire on weekends, holds or dry runs.
   const signals={now:now.toISOString(),dry_run:cfg.dryRun,hold,paused_all:paused?.length>0&&SITES.every(s=>paused.includes(s.domain)),brake:env.OUTREACH_HOLD==='YES',mode:cfg.outreach.mode,reply_mode:cfg.outreach.replyMode,saturday:cfg.outreach.saturday,vault:{key:!!cfg.dataKey,open:vaultOk},
-      ...(vaultOk?{discovery:state.discovery_log||[],paid_discovery:paidDiscovery,...replySignals(state,now),
+      ...(vaultOk?{discovery:state.discovery_log||[],paid_discovery:paidDiscovery,...replySignals(state,now),backlinks:lostSignal(state.backlinks,now),
         ...(state.rebuild_required?{rebuild_days:Math.max(0,Math.floor((now-Date.parse(state.rebuild?.requested_at||state.rebuild_required))/864e5))||0}:{})}:{})};
   summary.attention=diagnose({stages,capabilities:summary.capabilities,outreach:summary.outreach||{},funnel:summary.funnel||{},spend:summary.spend,held:cfg.outreach.mode==='off',noPitchSites,indexation,
     history,sender:summary.sender,signals});

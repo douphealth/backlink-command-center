@@ -3,15 +3,15 @@
  * incremental fetching (skip fresh pages, conditional GET), and on-page feature
  * extraction used for linkability scoring and internal-link planning.
  */
-import {fetchPage,pool,normUrl,sameSite,rootDomain,mainText,tagText,metaContent,links,jsonLd,topTerms,ageDays,NOW,attr,sleep,sitemapEntries} from './util.mjs';
+import {fetchPage,pool,normUrl,sameSite,rootDomain,mainText,tagText,metaContent,links,jsonLd,topTerms,ageDays,NOW,attr,sleep,sitemapEntries,parseRobots,robotsAllows,ROBOTS_LIMITS} from './util.mjs';
 import {evaluatePublicPage} from '../refresh-public-intelligence.mjs';
 import {outboundCandidates,contentHtml} from './broken.mjs';
 import {pageIssue,BLOCKING,TRANSIENT,sitemapProblem} from './indexation.mjs';
+import {AUTHORITY,citationFeatures,monetization} from './citation.mjs';
 import {writeFile,rename,unlink,mkdir} from 'node:fs/promises';
 import {dirname} from 'node:path';
 
 const SKIP_PATH=/(?:^|\/)(?:wp-admin|wp-json|wp-content|wp-includes|tag|tags|author|category|categories|feed|page\/\d+|privacy(?:-policy)?|terms(?:-of-(?:service|use)|-and-conditions|-conditions)?|cookie(?:-policy)?|disclaimer|disclosure|affiliate-disclosure|editorial-policy|contact(?:-us)?|about(?:-us|-me)?|cart|checkout|my-account|login|register|search|sitemap|html-sitemap|thank-you|thanks)(?:\/|$)|\.(?:xml|json|jpe?g|png|gif|webp|svg|pdf|zip|mp4|mp3|css|js)$/i;
-const AUTHORITY=/(?:\.gov|\.edu|\.ac\.[a-z]{2}|\.nhs\.uk|who\.int|nih\.gov|ncbi\.nlm|pubmed|doi\.org|sciencedirect|springer|nature\.com|wiley\.com|jamanetwork|bmj\.com|thelancet|cdc\.gov|wikipedia\.org|arxiv\.org|acm\.org|ieee\.org|extension\.)/i;
 
 /** Owned pages are read up to this size: some app pages carry 1 MB+ of inline data before their content. */
 const PAGE_BYTES=2_000_000;
@@ -38,6 +38,27 @@ export function lastmodMs(s){
   if(!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==date)return NaN; // also 2026-02-30
   return m[4]?Date.parse(`${date}T${m[4]}${m[5]?m[5].toUpperCase().replace(/^([+-]\d\d)(\d\d)$/,'$1:$2'):'Z'}`):day;
 }
+/**
+ * Crawlers whose robots.txt access is checked for owned pages (AEO-3): Googlebot gates ranking and pitching (Google cannot crawl
+ * a disallowed page); Bingbot and the AI-search crawlers (OAI-SearchBot, PerplexityBot) are reported for information only.
+ */
+export const ROBOTS_AGENTS=['googlebot','bingbot','oai-searchbot','perplexitybot'];
+/**
+ * What the robots.txt answer says about access (RFC 9309 2.3.1): 200 -> 'ok' with the rules per agent; another 4xx -> 'none'
+ * (no robots.txt: everything allowed); 5xx, 429 or no answer -> 'unknown', which never gates anything.
+ */
+function robotsAccess(res){
+  // A body cut at the read limit ends mid-line: that line is dropped, so a cut Disallow never disallows more than it says.
+  if(res.status===200){let body=res.body||'';if(res.truncated)body=body.slice(0,Math.max(0,body.lastIndexOf('\n'),body.lastIndexOf('\r')));return {status:'ok',http:200,agents:Object.fromEntries(ROBOTS_AGENTS.map(a=>[a,parseRobots(body,a)]))}}
+  if(res.status>=400&&res.status<500&&res.status!==429)return {status:'none',http:res.status};
+  return {status:'unknown',http:res.status||0};
+}
+/** The agents robots.txt disallows for this page (its sitemap URL or its final URL), on the site's own host (www or not). */
+function robotsBlocked(access,p,domain){
+  if(access?.status!=='ok')return [];
+  const bare=h=>h.toLowerCase().replace(/^www\./,''),own=bare(domain),urls=[...new Set([p.url,p.final_url].filter(Boolean))].filter(u=>{try{return bare(new URL(u).hostname)===own}catch{return false}});
+  return ROBOTS_AGENTS.filter(a=>urls.some(u=>!robotsAllows(access.agents[a],u)));
+}
 /** Why a sitemap read failed (ACT-1). A 404/410 is not_found: no failure on a guessed URL, but a listed sitemap that is gone is. */
 const mapFailure=res=>res.status===0?(res.error==='timeout'?'timeout':'network'):res.status===401||res.status===403?'forbidden':res.status>=500||res.status===429?'server':res.status===200?'not_xml':res.status===404||res.status===410?'not_found':'http';
 /**
@@ -51,8 +72,9 @@ const mapFailure=res=>res.status===0?(res.error==='timeout'?'timeout':'network')
  */
 export async function discoverSite(site,{fetchImpl,maxSitemaps=30,maxUrls=50000,retryMs=1500}={}){
   const domain=site.domain,queue=[],seenMaps=new Set(),urls=new Map(),sources=[],failed=[],guesses=new Set(),guessFailed=[];
-  const robots=await fetchPage(`https://${domain}/robots.txt`,{accept:'text/plain',fetchImpl,timeout:8000});
+  const robots=await fetchPage(`https://${domain}/robots.txt`,{accept:'text/plain',fetchImpl,timeout:8000,maxBytes:ROBOTS_LIMITS.bytes});
   if(robots.status===200)for(const m of robots.body.matchAll(/^\s*sitemap:\s*(\S+)/gim))queue.push(m[1].trim());
+  const robotsSitemaps=[...new Set(queue)];
   let truncated=false,requested=0;
   for(;;){
     while(queue.length&&requested<maxSitemaps&&!truncated){
@@ -92,9 +114,16 @@ export async function discoverSite(site,{fetchImpl,maxSitemaps=30,maxUrls=50000,
   const lm=x=>{const t=lastmodMs(x.lastmod);return Number.isFinite(t)?t:-Infinity};
   const list=[...urls].map(([url,x])=>({url,fetch:x.fetch,lastmod:x.lastmod,configured:configured.has(url)}))
     .sort((a,b)=>(b.configured-a.configured)||lm(b)-lm(a)||0);
-  return {site:domain,urls:list,sitemaps:sources,discovered:urls.size,sitemap_errors:failed,...(truncated?{truncated:true}:{})};
+  // robots: the same robots.txt answer, parsed for ROBOTS_AGENTS (AEO-3; no extra request). robots_sitemaps: the sitemaps it names.
+  return {site:domain,urls:list,sitemaps:sources,robots_sitemaps:robotsSitemaps,robots:robotsAccess(robots),discovered:urls.size,sitemap_errors:failed,...(truncated?{truncated:true}:{})};
 }
 
+/**
+ * On-page features of one fetched page. Evidence and structure (AEO-5) are read from the content area only (contentHtml: no nav,
+ * header, footer, sidebar or comments), computed once and reused: authority citations, external domains, tables, lists, the
+ * content's outbound hosts, citation-readiness features (rec.cite, AEO-6) and monetization (affiliate/sponsored link counts,
+ * REV-1/GA-7). Internal links still come from the whole page: menus are inbound links too.
+ */
 export function extractFeatures(url,html,domain){
   const text=mainText(html),words=text?text.split(/\s+/).length:0;
   const title=(tagText(html,'title')[0]||'').slice(0,180);
@@ -102,10 +131,12 @@ export function extractFeatures(url,html,domain){
   const h2=tagText(html,'h2').slice(0,40),h3=tagText(html,'h3').length;
   const ld=jsonLd(html),types=[...new Set(ld.flatMap(x=>[].concat(x['@type']||[])).map(String))].slice(0,12);
   const modified=ld.map(x=>x.dateModified||x.datePublished).find(Boolean)||metaContent(html,'article:modified_time')||metaContent(html,'article:published_time')||null;
-  const all=links(html,url),internal=new Set(),externalDomains=new Set();let authority=0;
-  for(const l of all){let h;try{h=new URL(l.url).hostname}catch{continue}
-    if(sameSite(h,domain))internal.add(l.url);
-    else{externalDomains.add(rootDomain(h));if(AUTHORITY.test(h))authority++}}
+  const internal=new Set();
+  for(const l of links(html,url)){let h;try{h=new URL(l.url).hostname}catch{continue}if(sameSite(h,domain))internal.add(l.url)}
+  const ch=contentHtml(html),content=links(ch,url),externalDomains=new Set(),hosts=new Set();let authority=0;
+  for(const l of content){let h;try{h=new URL(l.url).hostname}catch{continue}
+    const root=rootDomain(h);if(root&&!sameSite(root,domain))hosts.add(root);
+    if(!sameSite(h,domain)){externalDomains.add(root);if(AUTHORITY.test(h))authority++}}
   // Newsletter, search, comment and login forms are not tools.
   const appHtml=html.replace(/<form\b[\s\S]*?<\/form>/gi,f=>/subscribe|newsletter|mailchimp|convertkit|comment|search|login|type=["']?email/i.test(f)?'':f);
   const inputs=(appHtml.match(/<(input|select|textarea)\b[^>]*>/gi)||[]).filter(t=>!/type\s*=\s*["']?(hidden|search|email|submit|checkbox)/i.test(t)).length;
@@ -113,7 +144,7 @@ export function extractFeatures(url,html,domain){
   return {
     title,h1,description:(metaContent(html,'description')||metaContent(html,'og:description')).slice(0,300),
     words,h2_count:h2.length,h3_count:h3,h2:h2.slice(0,12),
-    tables:(html.match(/<table\b/gi)||[]).length,lists:(html.match(/<(ul|ol)\b/gi)||[]).length,
+    tables:(ch.match(/<table\b/gi)||[]).length,lists:(ch.match(/<(ul|ol)\b/gi)||[]).length,
     images:(html.match(/<img\b/gi)||[]).length,videos:(html.match(/<(video|iframe)\b[^>]*(youtube|vimeo|video)/gi)||[]).length,
     interactive,schema:types,modified,external_domains:externalDomains.size,authority_citations:authority,
     internal_links:[...internal].slice(0,400),terms:topTerms(`${title} ${h1} ${h1} ${h2.join(' ')} ${text}`,60),
@@ -121,8 +152,10 @@ export function extractFeatures(url,html,domain){
     external_links:outboundCandidates(html,url,{ourDomains:[domain],max:20}).map(l=>({url:l.url,anchor:l.anchor.slice(0,80)})),
     // Every host this page's content links to, unfiltered (wordpress.com, share- paths and all): what 3-way exchanges check for
     // a return link to a publisher, and for "this page already links to that publisher" (exchange.mjs).
-    external_hosts:[...new Set(links(contentHtml(html),url).map(l=>{try{return rootDomain(new URL(l.url).hostname)}catch{return ''}}).filter(h=>h&&!sameSite(h,domain)))].slice(0,60),
+    external_hosts:[...hosts].slice(0,60),
     og_image:attr((html.match(/<meta\b[^>]*property=["']og:image["'][^>]*>/i)||[''])[0],'content')||null,
+    // Readiness features (heuristic, display only) and monetization counts (observed in the HTML; no affiliate id is kept).
+    cite:citationFeatures(html,url,domain,{ch,contentLinks:content,ld}),monetization:monetization(content,url,domain),
   };
 }
 
@@ -149,10 +182,10 @@ export function planCrawl(list,cache={},{now=Date.now(),budget=Infinity,changedS
   const tiers=[[],[],[],[],[]],reuse=[];
   list.forEach((item,i)=>{
     const prev=cache[item.url],lm=lastmodMs(item.lastmod),at=Date.parse(prev?.fetched_at),age=Number.isFinite(at)?(now-at)/DAY:Infinity;
-    const recheck=prev&&prev.status!==200&&TRANSIENT.includes(pageIssue(prev))?RETRY_FAILED:1;
+    const issue=prev?pageIssue(prev):null,recheck=prev&&prev.status!==200&&TRANSIENT.includes(issue)?RETRY_FAILED:1;
     const tier=!prev?(item.configured?0:3)
       :item.configured&&age>=recheck?0
-      :(prev.status!==200||BLOCKING.includes(pageIssue(prev)))&&age>=recheck?1
+      :(prev.status!==200||BLOCKING.includes(issue)&&issue!=='robots_blocked')&&age>=recheck?1 // robots.txt, read every cycle, decides robots_blocked
       :Number.isFinite(lm)&&!(lm<=at)?2
       :age>=(Number.isFinite(lm)?RECHECK.lastmod:RECHECK.none)?4:-1;
     if(tier<0)reuse.push(item);else tiers[tier].push({item,i,lm:Number.isFinite(lm)?lm:-Infinity,age});
@@ -213,7 +246,13 @@ export async function crawlPortfolio(sites,{cache={},fetchImpl=fetch,perHost=4,d
     reused+=reuse.length;
     const byUrl=new Map();for(const item of reuse)byUrl.set(item.url,keep(cache[item.url],item));
     due.forEach((item,i)=>{if(fresh[i]&&!fresh[i].error)byUrl.set(item.url,fresh[i])});
-    const pages=found.urls.map(u=>byUrl.get(u.url)).filter(Boolean);
+    // Every record, fetched now or reused, gets this cycle's robots.txt verdict (AEO-3); an unknown robots.txt clears it.
+    const access=found.robots,blocked=Object.fromEntries(ROBOTS_AGENTS.map(a=>[a,0]));
+    const pages=found.urls.map(u=>byUrl.get(u.url)).filter(Boolean).map(p=>{
+      const b=robotsBlocked(access,p,site.domain);for(const a of b)blocked[a]++;
+      if(!b.length&&p.robots_blocked===undefined)return p;
+      const {robots_blocked:_,...rest}=p;return b.length?{...rest,robots_blocked:b}:rest;
+    });
     // A handful of failures among hundreds of good answers is not an outage.
     if(outage&&!outage.stopped&&failing<10)outage=null;
     const ages=pages.map(p=>ageDays(p.fetched_at)).filter(Number.isFinite);
@@ -221,7 +260,8 @@ export async function crawlPortfolio(sites,{cache={},fetchImpl=fetch,perHost=4,d
       fetched_now:fetched+notModified,oldest_days:ages.length?Math.round(Math.max(0,...ages)*10)/10:null};
     log(`crawl ${site.domain}: ${pages.length}/${found.urls.length} urls known, ${coverage.fresh_14d} checked within 14 days; fetched ${fetched}, 304 ${notModified}, reused ${reused}`+
       (outage?`; ${failing} answered HTTP ${outage.status}${outage.hint?` (${outage.hint})`:''}${outage.stopped?`, crawl stopped early (${skipped} not requested)`:''}`:''));
-    return {site:site.domain,sitemaps:found.sitemaps,discovered:found.discovered,pages,coverage,
+    const robotsInfo={status:access?.status||'unknown',http:access?.http??0,...(access?.status==='ok'?{blocked}:{})};
+    return {site:site.domain,sitemaps:found.sitemaps,...(found.robots_sitemaps?.length?{robots_sitemaps:found.robots_sitemaps}:{}),robots_access:robotsInfo,discovered:found.discovered,pages,coverage,
       ...(found.sitemap_errors.length?{sitemap_errors:found.sitemap_errors,sitemap_failed:found.sitemap_errors.length}:{}),...(found.reused_known?{reused_known:found.reused_known}:{}),...(outage?{outage}:{})};
   });
   return results.filter(r=>r&&!r.error);

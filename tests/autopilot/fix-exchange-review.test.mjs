@@ -179,7 +179,7 @@ test('XCH-6 obligations: a publisher page that answers 404/410 twice, 7+ days ap
   let r=await checkLinks({state,ourDomains:SITES.map(s=>s.domain),fetchImpl:gone});
   assert.equal(r.unverifiable,3);assert.deepEqual(Object.values(prospects).map(p=>p.exchange.status),['their_link_live','their_link_live','their_link_live'],'one answer may be a hiccup');
   // A week later the pages still answer 410: their links are certainly gone.
-  for(const p of Object.values(prospects))p.page_gone_since=iso(Date.now()-8*DAY);
+  for(const p of Object.values(prospects)){p.page_gone_since=iso(Date.now()-8*DAY);p.next_link_check=iso(Date.now()-DAY)} // v8 BL-4: a real week passes the back-off too
   r=await checkLinks({state,ourDomains:SITES.map(s=>s.domain),fetchImpl:gone});
   assert.deepEqual(Object.values(prospects).map(p=>[p.status,p.exchange.status]),[['lost','accepted'],['lost','accepted'],['lost','accepted']]);
   assert.equal(r.lost,3);assert.equal(exchangeSummary(state,{cfg:CFG}).paused,false);

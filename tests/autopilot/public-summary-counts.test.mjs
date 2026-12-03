@@ -37,8 +37,8 @@ test('the host scan finds publishers in URLs and as bare names, and lets our own
 test('backlink counts: won and already linking, in all and per site of ours, nothing else',()=>{
   const A=OWN[0],B=OWN[1];
   const c=backlinkCounts({prospects:{a:{site:A,status:'won',domain:'x.example'},b:{site:A,status:'already_linked'},c:{site:B,status:'already_linked'},d:{site:B,status:'sent'},e:{site:'elsewhere.example',status:'won'},f:null}},SITES);
-  assert.deepEqual(c,{won:2,already_linking:2,by_site:{[A]:{won:1,already_linking:1},[B]:{won:0,already_linking:1}}});
-  assert.deepEqual(backlinkCounts({},SITES),{won:0,already_linking:0,by_site:{}});
+  assert.deepEqual(c,{won:2,already_linking:2,by_site:{[A]:{won:1,already_linking:1},[B]:{won:0,already_linking:1}},lost:0,missing:0,monitored:0});
+  assert.deepEqual(backlinkCounts({},SITES),{won:0,already_linking:0,by_site:{},lost:0,missing:0,monitored:0});
 });
 
 test('a whole cycle publishes backlink counts only: no publisher, page, title, anchor or target, and no host but our own',async()=>{
@@ -62,8 +62,12 @@ test('a whole cycle publishes backlink counts only: no publisher, page, title, a
   try{
     const {summary}=await runAutopilot({env:{LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'off'},argv:[],fetchImpl:web,mailer,useCache:false,paths});
     assert.equal(summary.wins,undefined,'no list of links in public');
-    assert.deepEqual(summary.backlinks,{won:1,already_linking:2,by_site:{[A]:{won:1,already_linking:0},[B]:{won:0,already_linking:2}}});
+    // v8 BL-7: the three links are seeded into the ledger, so its counts join (our pages answer 404 here: 3 broken targets).
+    assert.deepEqual(summary.backlinks,{won:1,already_linking:2,by_site:{[A]:{won:1,already_linking:0,live:1,lost:0},[B]:{won:0,already_linking:2,live:2,lost:0}},lost:0,missing:0,monitored:0,
+      live:3,live_follow:1,live_nofollow:2,referring_domains_live:3,lost_30d:0,recovered_30d:0,degraded:0,unverifiable:0,verified_14d:0,broken_targets:3});
     assert.equal(summary.funnel.won,1);
+    // GA-4 (W2-C): link impact is counts only, with no publisher host, page or target.
+    assert.equal(summary.link_impact.links,3);assert.doesNotMatch(JSON.stringify(summary.link_impact),/https?:|secret|\.example|\.org|\.net/);
     const text=await readFile(paths.summary,'utf8');
     for(const t of [JSON.stringify(summary),text]){
       assert.doesNotMatch(t,/secret|sitelike/i,'no publisher, page, title or anchor');
@@ -105,4 +109,27 @@ test('R4P-1: a cycle that mines competitor link profiles logs counts only, and n
       assert.deepEqual(foreignHosts(t),[],'no host other than our own sites');
     }
   }finally{console.log=log;await rm(dir,{recursive:true,force:true})}
+});
+
+// ---- v8 BL-7: with the backlink ledger in the vault, the public counts grow; still counts only ----
+const ledgerEntry=(src,target,extra={})=>({source_url:src,source_domain:new URL(src).hostname,target_url:target,site:new URL(target).hostname.replace(/^www\./,''),anchor:'Secret ledger anchor',rel:'follow',
+  nofollow:false,sponsored:false,ugc:false,placement:'content',origin:'outreach',prospect_id:null,first_seen:ago(60),last_seen:ago(2),last_checked:ago(2),checks:3,state:'live',fail_streak:0,changes:[],...extra});
+test('BL-7: backlinkCounts keeps won, already_linking and by_site, credits the site a link points to, and adds the ledger counts',()=>{
+  const [A,B,C]=OWN;
+  const prospects={a:{site:A,status:'won',won:{target:`https://www.${B}/tool/`,page_url:'https://pub-secret.example/x'}},b:{site:A,status:'already_linked',existing_link:{url:`https://${A}/`}},c:{site:B,status:'won',won:{target:'https://not-ours.example/'}}};
+  const L={1:ledgerEntry('https://pub-secret.example/x',`https://${B}/tool/`),2:ledgerEntry('https://pub-secret.example/y',`https://${A}/`,{rel:'nofollow',nofollow:true,origin:'existing'}),
+    3:ledgerEntry('https://other-secret.example/z',`https://${A}/a`,{rel:'sponsored',sponsored:true,last_checked:ago(30),flags:['rel_degraded'],target_issue:'not_found'}),
+    4:ledgerEntry('https://gone-secret.example/p',`https://${C}/`,{state:'lost',lost_at:ago(3),lost_reason:'page_gone'}),5:ledgerEntry('https://old-secret.example/p',`https://${C}/`,{state:'lost',lost_at:ago(40),lost_reason:'link_removed'}),
+    6:ledgerEntry('https://back-secret.example/p',`https://${C}/`,{recovered_at:ago(5)}),7:ledgerEntry('https://miss-secret.example/p',`https://${C}/`,{state:'missing',missing_since:ago(1)}),
+    8:ledgerEntry('https://wall-secret.example/p',`https://${C}/`,{state:'unverifiable',fail_streak:3})};
+  const c=backlinkCounts({prospects,backlinks:L},SITES);
+  assert.equal(c.won,2);assert.equal(c.already_linking,1);
+  assert.deepEqual(c.by_site[B],{won:2,already_linking:0,live:1,lost:0},'the link to B is credited to B, not to A that pitched it (and one to no site of ours, to the pitched B)');
+  assert.deepEqual(c.by_site[A],{won:0,already_linking:1,live:2,lost:0});assert.deepEqual(c.by_site[C],{won:0,already_linking:0,live:1,lost:2});
+  const {won,already_linking,by_site,...rest}=c;
+  assert.deepEqual(rest,{lost:0,missing:0,monitored:0,live:4,live_follow:2,live_nofollow:2,referring_domains_live:3,lost_30d:1,recovered_30d:1,degraded:1,unverifiable:1,verified_14d:3,broken_targets:1});
+  for(const v of Object.values(rest))assert.ok(Number.isInteger(v)&&v>=0);
+  const t=JSON.stringify(c);assert.doesNotMatch(t,/secret|https?:|anchor|exchange|outreach|existing|@/);assert.deepEqual(foreignHosts(t),[]);
+  // Without a ledger (an older vault): exactly the old shape.
+  assert.deepEqual(backlinkCounts({prospects:{a:{site:A,status:'won'}}},SITES),{won:1,already_linking:0,by_site:{[A]:{won:1,already_linking:0}},lost:0,missing:0,monitored:0});
 });
