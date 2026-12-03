@@ -793,7 +793,8 @@ export function sourceRows(s){
     .map(([k,v])=>({name:k,label:SOURCE_INFO[k]?.[0]||k.replaceAll('_',' '),what:SOURCE_INFO[k]?.[1]||'',cost:SOURCE_INFO[k]?.[2]||'free',candidates:toInt(v.candidates),qualified:toInt(v.qualified),with_email:toInt(v.with_email)}))
     .sort((a,b)=>b.with_email-a.with_email||b.qualified-a.qualified||(order.indexOf(a.name)>>>0)-(order.indexOf(b.name)>>>0));
 }
-const shortDate=d=>{const t=new Date(String(d)+'T12:00:00Z');return Number.isNaN(t.getTime())?String(d||''):t.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'})};
+const SHORT_DATE=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'}); // built once (DASH-P2)
+const shortDate=d=>{const t=new Date(String(d)+'T12:00:00Z');return Number.isNaN(t.getTime())?String(d||''):SHORT_DATE.format(t)};
 /**
  * A 14-day column chart as inline SVG (no library, no inline styles: the CSP forbids them). One series, or two stacked
  * (first pitches under follow-ups) with a 2px gap; 4px rounded tops; a threshold line for the daily cap; the extreme and
@@ -1088,7 +1089,8 @@ export function exchangeFunnel(s,{escapeHTML:e,n}){
     sites?`${n(sites)} of your sites ${sites===1?'gives or owes':'give or owe'} return links.`:''].filter(Boolean).join(' ');
   return `<div class="panel-pad ap-xfunnel"><h3 class="ap-sub">3-way link exchanges</h3><div class="ap-split ap-split-4">${items.map(([l,x,t])=>`<div class="ap-split-item ${t}"><strong>${n(int(x))}</strong><span>${e(l)}</span></div>`).join('')}</div><p class="ap-note">${e(note)}</p></div>`;
 }
-const shortDay=d=>{const t=new Date(String(d)+'T12:00:00Z');return Number.isNaN(t.getTime())?String(d||''):t.toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})};
+const SHORT_DAY=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}); // built once (DASH-P2)
+const shortDay=d=>{const t=new Date(String(d)+'T12:00:00Z');return Number.isNaN(t.getTime())?String(d||''):SHORT_DAY.format(t)};
 const LEDGER_COLS=[['checks','Checks'],['valid','Valid'],['invalid','Invalid'],['catch_all','Catch-all'],['unknown','Unknown'],['unknown_server','Server unknown'],['no_answer','No answer'],['screen_only','Screen only'],['emails_sent','Sent']];
 /** Sends against the cap, verification credits, the ready queue split and the 14-day verification ledger. */
 /** When pitches can go out, in the recipient's own time: weekdays, plus Saturday mornings unless the owner turned them off. */

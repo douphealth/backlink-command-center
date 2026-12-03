@@ -5,9 +5,13 @@ const el=id=>document.getElementById(id);
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeUrl=url=>{try{const u=new URL(url);return ['https:','http:'].includes(u.protocol)?u.toString():'';}catch{return ''}};
 const external=(url,label)=>{let safe=safeUrl(url);return safe?`<a target="_blank" rel="noopener noreferrer" href="${escapeHTML(safe)}">${escapeHTML(label||url)} ↗</a>`:`${escapeHTML(label||url||'—')}`};
-const money=(n)=>'$'+Number(n??0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:4});
-const niceTime=t=>{if(!t)return 'Not recorded';let d=new Date(t);return Number.isNaN(d.getTime())?String(t):new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Athens'}).format(d)};
-const n=x=>Number(x||0).toLocaleString('en-US');
+// Built once (DASH-P2): a render calls these hundreds of times. Same output as toLocaleString with the same options.
+const MONEY=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:4});
+const NICE_TIME=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Athens'});
+const NUM=new Intl.NumberFormat('en-US');
+const money=(n)=>'$'+MONEY.format(Number(n??0));
+const niceTime=t=>{if(!t)return 'Not recorded';let d=new Date(t);return Number.isNaN(d.getTime())?String(t):NICE_TIME.format(d)};
+const n=x=>NUM.format(Number(x||0));
 const niceStatus=s=>String(s||'unknown').replaceAll('_',' ').replace(/\b\w/g,x=>x.toUpperCase());
 const statusTag=s=>{let v=String(s||'').toLowerCase();let cl=/verified|completed|live|accepted|sent/.test(v)?'green':/hold|blocked|uncertain|reserved|failed|rejected/.test(v)?'red':/research|found|draft|review/.test(v)?'amber':'blue';return `<span class="tag ${cl}">${escapeHTML(niceStatus(s))}</span>`};
 async function api(path,opts={}){
