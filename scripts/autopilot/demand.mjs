@@ -25,7 +25,7 @@ export async function gscDemand(sites,env,log=()=>{},opts={}){
     if(!prop){log(`gsc: no access to ${s.domain}`);return null}
     try{
       const rows=await queryAll(client,prop,body),out=[];
-      for(const r of rows){const url=normUrl(r.keys?.[0]);if(url)out.push([url,{source:'gsc',impressions:r.impressions,clicks:r.clicks,ctr:r.ctr,position:r.position,as_of:rows.stale?.to||body.endDate}])}
+      for(const r of rows){const url=normUrl(r.keys?.[0]);if(url)out.push([url,{source:'gsc',impressions:r.impressions,clicks:r.clicks,ctr:r.ctr,position:r.position}])}
       log(`gsc: ${s.domain} ${out.length} pages${rows.stale?` (live query failed; data to ${rows.stale.to})`:''}`);
       return out;
     }catch(e){log(`gsc: ${s.domain} ${e.message}`);return null}

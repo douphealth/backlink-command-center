@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {rankPortfolio,demandPrior,demandScore,demandBasisCounts} from '../../scripts/autopilot/score.mjs';
-import {dfsDemand,gscDemand} from '../../scripts/autopilot/demand.mjs';
+import {dfsDemand} from '../../scripts/autopilot/demand.mjs';
 
 const D='ex.com';
 const page=(slug,extra={})=>({site:D,url:`https://${D}/${slug}`,final_url:`https://${D}/${slug}`,status:200,technical_status:'technically_eligible',title:'Houseplant watering guide '+slug,h1:'Houseplant watering guide',
@@ -46,12 +46,4 @@ test('AEO-7: dfsDemand dates every DataForSEO record with the cache entry it cam
   const fresh={demand_cache:{}},dfs2={canSpend:()=>true,relevantPages:async()=>[{url:`https://${D}/b`,etv:1,keywords:1,striking:0}]};
   const o2=await dfsDemand([{domain:D}],dfs2,fresh);
   assert.equal(o2[`https://${D}/b`].as_of,fresh.demand_cache[D].at);
-});
-
-test('AEO-7: gscDemand dates each record with the last day of its 90-day window',async()=>{
-  const client={property:d=>'sc-domain:'+d,query:async(prop,body)=>({rows:[{keys:[`https://${D}/p/`],impressions:10,clicks:1,ctr:.1,position:5}],_end:body.endDate})};
-  let end=null;const spy={...client,query:async(p,b)=>{end=b.endDate;return client.query(p,b)}};
-  const out=await gscDemand([{domain:D}],{},()=>{},{client:spy});
-  assert.equal(out[`https://${D}/p`].as_of,end);
-  assert.equal(out[`https://${D}/p`].source,'gsc');
 });

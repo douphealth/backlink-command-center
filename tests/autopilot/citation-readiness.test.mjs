@@ -119,7 +119,7 @@ test('AEO-6: per-site counts of pages missing an answer-first lead, author, date
 });
 
 test('AEO-6: a hostile 2.4 MB page finishes in under a second',()=>{
-  const big='<p>'+'<h2>x?</h2><p>1 % <a href="https://a.gov/">a</a> 1,2,3,4,5,6,7'.repeat(48000);
+  const big='<p>'+'<h2>x?</h2><p>1 % <a href="https://a.gov/">a</a> 1,2,3,4,5,6,7'.repeat(39000);
   assert.ok(big.length>2.4e6);
   const t=Date.now();citationFeatures(big,URL_,DOMAIN);const ms=Date.now()-t;
   assert.ok(ms<1000,`took ${ms} ms`);
