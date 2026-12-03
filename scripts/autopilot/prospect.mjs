@@ -603,18 +603,25 @@ export async function probeResourcePage(url,html,{fetchImpl=fetch,domain,terms=[
     .map(u=>({u,n:tokens(path(u).replace(/[-_/.]/g,' ')).filter(w=>want.has(w)).length})).sort((a,b)=>b.n-a.n)[0];
   return best?get(best.u):null;
 }
-/** Sites with no email sent yet and nothing ready to send: our own pages' outbound editorial links are their first prospects. */
+/** Days before a domain our own pages cite is offered again as a candidate (v8 ACQ-CI-1). */
+export const CITED_EVERY_DAYS=90;
+/**
+ * Our own pages' outbound editorial links (crawl external_links: content links only, no social or shop links), for every site.
+ * Each cited domain is offered at most once per CITED_EVERY_DAYS (state.queries `${site}|cited:${domain}`, set when discovery
+ * admits it). `bootstrap`: the site has sent nothing and has nothing ready (these were its first prospects, and still are).
+ */
 export function citedCandidates(state,sites,crawl,{pitchList=()=>[]}={}){
   const out=[];
   for(const site of sites){
     const mine=Object.values(state.prospects||{}).filter(p=>p.site===site.domain);
-    if(mine.some(p=>p.status==='ready'||(p.history||[]).some(h=>h.type==='initial'&&h.mode!=='draft')))continue;
+    const bootstrap=!mine.some(p=>p.status==='ready'||(p.history||[]).some(h=>h.type==='initial'&&h.mode!=='draft'));
     const list=pitchList(site.domain);if(!list.length)continue; // nothing worth pitching for this site yet
     const seen=new Set();
     for(const pg of (crawl||[]).find(c=>c.site===site.domain)?.pages||[]){
       if(pg.status!==200)continue;const our=pg.final_url||pg.url;
       for(const l of pg.external_links||[]){const d=hostOf(l.url);if(!d||seen.has(d))continue;seen.add(d);
-        out.push({site,domain:d,url:l.url,anchor:l.anchor||'',our_url:our,asset:list.find(a=>normUrl(a.url)===normUrl(our))||list[0]})}
+        if(ageDays(state.queries?.[`${site.domain}|cited:${d}`])<=CITED_EVERY_DAYS)continue;
+        out.push({site,domain:d,url:l.url,anchor:l.anchor||'',our_url:our,asset:list.find(a=>normUrl(a.url)===normUrl(our))||list[0],bootstrap})}
     }
   }
   return out;
@@ -624,7 +631,7 @@ export function citedCandidates(state,sites,crawl,{pitchList=()=>[]}={}){
  * Run discovery for the chosen assets. Mutates `state.prospects` / `state.domains`.
  * Returns counters for the run report.
  */
-export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,pairPool=null,neighborPages=12,hnQueries=8,altSearch=null,primarySearch=null,crawl=null,citedPerSite=6,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,deadline=Infinity,log=()=>{}}){
+export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,pairPool=null,neighborPages=12,hnQueries=8,altSearch=null,primarySearch=null,crawl=null,citedPerSite=6,citedReopen=3,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,deadline=Infinity,log=()=>{}}){
   state.prospects??={};state.domains??={};state.queries??={};
   // Page-level and transient rejections expire, so a recovered server or an improved page can be evaluated again.
   const backfilled=backfillRejections(state),expired=expireRejections(state);
@@ -723,21 +730,21 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       log(`link gap: 1 competitor link profile mined for ${job.site.domain} (${job.configured?'a configured competitor':'an automatic target'}): ${r.items.length} referring pages from offset ${job.offset}/${r.total}, ${fresh.length-before} new candidates`);
     }
   }
-  // ---- Our own citations (free, no fetch): for sites with no email sent and nothing ready, the editorial pages our own
-  // articles link to become candidates. They pass admission, qualification and verification like any other. ----
+  // ---- Our own citations (free, no fetch): the editorial pages our own articles link to become candidates, for every site (v8
+  // ACQ-CI-1): `citedPerSite` a cycle for a site that has sent nothing yet (its first prospects), `citedReopen` for one that has.
+  // A cited domain is offered once per 90 days. They pass admission, qualification and verification like any other. ----
   stats.cited_candidates=0;
   if(crawl&&citedPerSite>0&&fresh.length<maxNewPerRun*2){
     const taken=new Map();
     for(const c of citedCandidates(state,sites,crawl,{pitchList})){
-      const n=taken.get(c.site.domain)||0;if(n>=citedPerSite||fresh.length>=maxNewPerRun*2)continue;
+      const n=taken.get(c.site.domain)||0;if(n>=(c.bootstrap?citedPerSite:Math.min(citedPerSite,citedReopen))||fresh.length>=maxNewPerRun*2)continue;
       let path='';try{path=new URL(c.url).pathname}catch{continue}
       if(NOT_A_PAGE.test(path)){dropBy('not_a_page');continue}
       if(!admit(c.site,c.domain,path,dropBy))continue;
       fresh.push({site:c.site.domain,domain:c.domain,url:normUrl(c.url),serp_title:c.anchor,query:`cited:${c.domain}`,footprint:'cited_by_us',kind:'cited',rank:null,asset:slim(c.asset),cited_by_us:{our_url:c.our_url}});
-      taken.set(c.site.domain,n+1);stats.cited_candidates++;
+      state.queries[`${c.site.domain}|cited:${c.domain}`]=NOW();taken.set(c.site.domain,n+1);stats.cited_candidates++;
     }
-    for(const d of taken.keys())state.queries[`${d}|cited:${NOW().slice(0,10)}`]=NOW();
-    if(stats.cited_candidates)log(`our own citations (free): ${stats.cited_candidates} pages our articles link to, for ${taken.size} sites with no email sent yet`);
+    if(stats.cited_candidates)log(`our own citations (free): ${stats.cited_candidates} pages our articles link to, for ${taken.size} sites`);
   }
   // ---- Link neighbourhood (free): the sites that already-qualified pages recommend. Runs after the paid
   // sources so it only fills the room they leave, and keeps prospecting alive when no search credit is left. ----

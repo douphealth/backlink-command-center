@@ -1,8 +1,8 @@
-// v8 ACQ-CG-1 (free competitor citation gap on every source) and ACQ-BL-1 (a dead competitor link from link-gap data becomes a
-// broken-link pitch). Every fetch is mocked.
+// v8 ACQ-CG-1 (free competitor citation gap on every source), ACQ-BL-1 (a dead competitor link from link-gap data becomes a
+// broken-link pitch) and ACQ-CI-1 (our own citations re-opened for every site, capped). Every fetch is mocked.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {discoverProspects,qualifyPage,siteCompetitors} from '../../scripts/autopilot/prospect.mjs';
+import {discoverProspects,qualifyPage,citedCandidates,siteCompetitors} from '../../scripts/autopilot/prospect.mjs';
 import {templatePitch,alternativePitch,namedSitesProblem,PitchWriter,aiProviders} from '../../scripts/autopilot/pitch.mjs';
 import {linkLikelihood} from '../../scripts/autopilot/learn.mjs';
 
@@ -117,4 +117,42 @@ test('a link-gap page whose competitor link is confirmed dead gets a broken-link
   assert.equal(pitch.variant,'template:broken_link_replacement');assert.match(pitch.body,/returns a "page not found" error/);
   const live=await linkgapRun(200);
   assert.equal(live.p.broken_link,null);assert.equal(templatePitch(live.p,snake,{senderName:'Alex',site}).variant,'template:alternative_to_linked_resource');
+});
+
+// ---- ACQ-CI-1 ----
+const crawlWith=links=>[{site:site.domain,pages:[{url:'https://plantastichaven.com/plant-care-plan',final_url:'https://plantastichaven.com/plant-care-plan/',status:200,external_links:links}]}];
+const CITED=['a','b','c','d','e'].map(x=>({url:`https://cited-${x}.net/houseplant-care`,anchor:'houseplant care'}));
+test('a site that already sends still gets cited candidates: 3 per cycle, a cited domain at most once per 90 days',async()=>{
+  const sent={id:'sent',site:site.domain,domain:'x.org',status:'sent',history:[{type:'initial',mode:'send',at:ago(3)}]};
+  const ready={id:'r',site:site.domain,domain:'y.org',status:'ready',email:'e@y.org',history:[]};
+  const state=quiet({prospects:{sent,r:ready},domains:{[`${site.domain}|x.org`]:'sent',[`${site.domain}|y.org`]:'r'}});
+  assert.equal(citedCandidates(state,[site],crawlWith(CITED),{pitchList:()=>[general]}).length,5,'no longer gated off by sends or ready prospects');
+  const f=async url=>{const u=new URL(url);if(/^cited-/.test(u.hostname)&&u.pathname==='/houseplant-care')return resp(page('Houseplant Care Basics'));
+    if(/^cited-/.test(u.hostname)&&u.pathname==='/contact')return resp(`<a href="mailto:editor@${u.hostname}">mail</a>`);return nf()};
+  const stats=await discoverProspects({assets:[general],sites:[site],state,fetchImpl:f,crawl:crawlWith(CITED),neighborPages:0,...free});
+  assert.equal(stats.cited_candidates,3);
+  for(const d of ['cited-a.net','cited-b.net','cited-c.net'])assert.ok(state.queries[`${site.domain}|cited:${d}`],d);
+  const p=Object.values(state.prospects).find(x=>x.domain==='cited-a.net');
+  assert.equal(p.kind,'cited');assert.deepEqual(p.cited_by_us,{our_url:'https://plantastichaven.com/plant-care-plan/'});
+  // The pitch states the citation as a fact only (never "in return"), and only when cited_by_us is set.
+  const pitch=templatePitch(p,general,{senderName:'Alex',site});
+  assert.match(pitch.body,/already links to your article\./);assert.doesNotMatch(pitch.body,/in return|return the favou?r|in exchange/i);
+  const {cited_by_us,...uncited}=p;assert.doesNotMatch(templatePitch(uncited,general,{senderName:'Alex',site}).body,/already links/);
+  // Next cycle: the two left; then nothing for 90 days.
+  const st2=await discoverProspects({assets:[general],sites:[site],state,fetchImpl:f,crawl:crawlWith(CITED),neighborPages:0,...free});
+  assert.equal(st2.cited_candidates,2);
+  const st3=await discoverProspects({assets:[general],sites:[site],state,fetchImpl:f,crawl:crawlWith(CITED),neighborPages:0,...free});
+  assert.equal(st3.cited_candidates,0);
+  // A domain mined over 90 days ago whose page-level rejection expired is a candidate again.
+  state.queries[`${site.domain}|cited:cited-a.net`]=ago(91);
+  assert.deepEqual(citedCandidates(state,[site],crawlWith(CITED),{pitchList:()=>[general]}).map(c=>c.domain),['cited-a.net']);
+});
+
+test('cited candidates still pass every admission rule: suppressed, contacted and owner-skipped publishers are never admitted',async()=>{
+  const sent={id:'sent',site:site.domain,domain:'x.org',status:'sent',history:[{type:'initial',mode:'send',at:ago(3)}]};
+  const state=quiet({prospects:{sent},suppression:{'cited-a.net':{reason:'Opt-out'}},contacted:{'cited-b.net':ago(200)},owner_skipped:{'cited-c.net':ago(1)}});
+  const fetched=[];const f=async url=>{fetched.push(new URL(url).hostname);return nf()};
+  const stats=await discoverProspects({assets:[general],sites:[site],state,fetchImpl:f,crawl:crawlWith(CITED.slice(0,3)),neighborPages:0,...free});
+  assert.equal(stats.cited_candidates,0);assert.ok(!fetched.some(h=>/^cited-/.test(h)),'nothing fetched for a publisher admission refuses');
+  assert.equal(stats.filtered.contacted_or_suppressed,2);assert.equal(stats.filtered.owner_skipped,1);
 });
