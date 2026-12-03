@@ -34,13 +34,16 @@ export function evaluatePublicPage(url,{status=0,contentType='',headers={},body=
   const canonical=links.find(x=>/\bcanonical\b/i.test(attr(x[0],'rel')));
   const canonicalUrl=canonical?attr(canonical[0],'href'):'';
   const meta=[...body.matchAll(/<meta\b[^>]*>/gi)].filter(x=>/^(?:robots|googlebot)$/i.test(attr(x[0],'name')));
-  const robots=[getHeader('x-robots-tag'),...meta.map(x=>attr(x[0],'content'))].join(' ').toLowerCase();
-  const noindex=/\bnoindex\b/i.test(robots), nofollow=/\bnofollow\b/i.test(robots);
+  const sources=[getHeader('x-robots-tag'),...meta.map(x=>attr(x[0],'content'))].map(x=>String(x||'').toLowerCase()),robots=sources.join(' ');
+  // 'none' is noindex+nofollow (Google), as a directive of its own ("none", "googlebot: none"), never as the value of
+  // another directive ("max-image-preview:none").
+  const none=sources.some(x=>x.split(',').some(d=>{const m=/^\s*(?:([a-z0-9_-]+)\s*:\s*)?none\s*$/.exec(d);return Boolean(m&&!/^max-/.test(m[1]||''))}));
+  const noindex=none||/\bnoindex\b/i.test(robots), nofollow=none||/\bnofollow\b/i.test(robots);
   const contentLength=body.length;
   const canonicalMatches=Boolean(canonicalUrl&&normalize(canonicalUrl,url)===normalize(url));
   const html=contentType.toLowerCase().includes('text/html');
-  const cloudflare=/(?:^|\\b)cloudflare(?:\\b|$)/i.test(getHeader('server'))||Boolean(getHeader('cf-ray'));
-  const challenge=getHeader('cf-mitigated')==='challenge'||/\\b(?:just a moment|checking your browser|challenge-platform|verify you are human)\\b/i.test(body.slice(0,2500));
+  const cloudflare=/\bcloudflare\b/i.test(getHeader('server'))||Boolean(getHeader('cf-ray'));
+  const challenge=getHeader('cf-mitigated')==='challenge'||/\b(?:just a moment|checking your browser|challenge-platform|verify you are human)\b/i.test(body.slice(0,2500));
   let statusLabel='unreachable_from_probe';
   if(status===401||status===403||status===429)statusLabel='probe_access_restricted';
   else if(challenge)statusLabel='probe_challenged';
