@@ -12,6 +12,8 @@ import {publishedUrl} from './searchconsole.mjs';
 
 const BASE='https://ssl.bing.com/webmaster/api.svc/json/';
 const scrub=(s,key)=>String(s||'').split(key||'\u0000').join('[key]').slice(0,160);
+/** Changed since the last submission: lastmods compared as times (UTC offsets differ); unreadable values compare as text, as before. */
+const newer=(now,before)=>{const a=Date.parse(now),b=Date.parse(before);return Number.isFinite(a)&&Number.isFinite(b)?a>b:now>before};
 
 export async function bingCall(method,{key,fetchImpl=fetch,query={},body}){
   const url=BASE+method+'?'+new URLSearchParams({...query,apikey:key});
@@ -28,7 +30,7 @@ export function bingCandidates({site,crawl,submitted={},indexStatus={},ranked=[]
   for(const p of pages){
     const url=publishedUrl(p,site),key=normUrl(url),prev=submitted[key],changed=p.lastmod||p.modified||'';
     const notIndexed=indexStatus[key]&&indexStatus[key].class!=='indexed';
-    const due=!prev||(changed&&changed>prev.lastmod)||(notIndexed&&ageDays(prev.at)>30);
+    const due=!prev||(changed&&newer(changed,prev.lastmod||''))||(notIndexed&&ageDays(prev.at)>30);
     if(!due)continue;
     out.push({url,key,lastmod:changed,score:(notIndexed?1000:0)+(prev?0:300)+(promo.get(key)||0)+(changed?Math.max(0,60-ageDays(changed)):0)});
   }

@@ -68,3 +68,24 @@ test('Google and Bing get the exact published URL (trailing slash kept); lookups
   assert.deepEqual(calls,['https://a.com/guide/']);assert.equal(state.index_status['https://a.com/guide'].url,'https://a.com/guide/');
   assert.deepEqual(bingCandidates({site:'a.com',crawl:c}).map(x=>x.url),['https://a.com/guide/']);
 });
+
+// CC-3: lastmod values are compared as times, so UTC offsets neither hide a change nor fake one.
+test('bing resubmits on a real lastmod change only: offsets compared as times, date-only and unreadable values as before',()=>{
+  const at=new Date().toISOString();
+  const cases=[ // [submitted lastmod, sitemap lastmod now, changed?]
+    ['2026-12-03T12:00:00Z','2026-12-03T10:00:00-05:00',true],   // 15:00Z: a change the string comparison missed
+    ['2026-12-03T09:00:00Z','2026-12-03T10:00:00+02:00',false],  // 08:00Z: older, the string comparison resubmitted it
+    ['2026-11-10','2026-11-10',false],['2026-11-10','2026-11-11',true],
+    ['','2026-11-10',true],['not a date','not a date',false],
+  ];
+  const wrong=cases.filter(([prev,now,changed])=>{
+    const c=[{site:'a.com',pages:[page('https://a.com/x',{lastmod:now})]}];
+    return (bingCandidates({site:'a.com',crawl:c,submitted:{'https://a.com/x':{at,lastmod:prev}}}).length===1)!==changed;
+  });
+  assert.deepEqual(wrong,[]);
+});
+test('the index monitor checks the most recently changed page first, whatever the lastmod offset',async()=>{
+  const c=[{site:'a.com',pages:[page('https://a.com/utc',{lastmod:'2026-12-03T12:00:00Z'}),page('https://a.com/est',{lastmod:'2026-12-03T10:00:00-05:00'}),page('https://a.com/none',{lastmod:'junk'}),page('https://a.com/day',{lastmod:'2026-12-02'})]}];
+  const calls=[];await monitorIndex({state:{},client:fakeGsc(calls),sites:[{domain:'a.com'}],crawl:c,perSiteDaily:4});
+  assert.deepEqual(calls,['https://a.com/est','https://a.com/utc','https://a.com/day','https://a.com/none']);
+});

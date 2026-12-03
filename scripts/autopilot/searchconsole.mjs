@@ -127,6 +127,9 @@ export const INDEX_FIX={
   not_indexed_other:'Not indexed. Check it with URL Inspection in Search Console.',
 };
 
+/** Sitemap lastmod (or page modified) as a time: offsets like +02:00 compare correctly; unknown dates sort last. */
+const lastmodMs=p=>{const t=Date.parse(p.lastmod||p.modified||'');return Number.isFinite(t)?t:-Infinity};
+
 /**
  * Rotating index monitor. Important pages first (promoted assets, then recently changed pages);
  * re-checks indexed pages every 14 days and non-indexed ones every 3 days; at most `perSiteDaily`.
@@ -140,7 +143,7 @@ export async function monitorIndex({state,client,sites,priority=new Map(),crawl=
     const prop=client.property(s.domain);if(!prop){stats.no_property.push(s.domain);continue}
     const room=perSiteDaily-(state.index_quota.used[s.domain]||0);if(room<=0)continue;
     const pages=(crawl.find(c=>c.site===s.domain)?.pages||[]).filter(p=>p.status===200&&!p.noindex)
-      .sort((a,b)=>String(b.lastmod||b.modified||'').localeCompare(String(a.lastmod||a.modified||''))).map(p=>publishedUrl(p,s.domain));
+      .sort((a,b)=>lastmodMs(b)-lastmodMs(a)||0).map(p=>publishedUrl(p,s.domain));
     // Exact published URLs, de-duplicated by their normalised key; a crawled page's own URL wins over a configured one.
     const byKey=new Map();for(const u of [...pages,...(priority.get(s.domain)||[])]){const k=normUrl(u);if(k&&!byKey.has(k))byKey.set(k,u)}
     const order=[...new Set([...(priority.get(s.domain)||[]).map(u=>normUrl(u)),...pages.map(u=>normUrl(u))])].filter(k=>byKey.has(k));
