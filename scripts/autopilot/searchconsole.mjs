@@ -43,7 +43,9 @@ export function gscCache(dir,{write=true,now=Date.now()}={}){
     async get(key){await ready;return cur.entries[key]?.d},
     async set(key,stale,d,range){await ready;cur.entries[key]={s:stale,...(range?{r:range}:{}),d};dirty=true},
     /** The same query from the previous day's file: {d, from, to} or null. */
-    async stale(staleKey){await ready;const e=prev&&Object.values(prev.entries).find(x=>x?.s===staleKey);return e?{d:e.d,from:e.r?.from||null,to:e.r?.to||prev.end}:null},
+    async stale(staleKey){await ready;const e=prev&&Object.values(prev.entries).find(x=>x?.s===staleKey);
+      // A file is named after its endDate, three days before the day it was written: `fetched` is that day.
+      return e?{d:e.d,from:e.r?.from||null,to:e.r?.to||prev.end,fetched:Number.isFinite(Date.parse(prev.end))?isoDay(Date.parse(prev.end)+3*DAY_MS):null}:null},
     async flush(){
       await ready;if(!write||!dirty)return false;
       await mkdir(dir,{recursive:true});await writeFile(file,JSON.stringify(cur));dirty=false;
@@ -76,7 +78,8 @@ export async function gscClient(env,{fetchImpl=fetch,session,cacheDir=null,cache
     if(!daily){if(staleOnly)throw new GoogleError(staleOnly,0,'Search Console');return live()}
     const {startDate,endDate,...rest}=body||{},key=JSON.stringify([kind,prop,body||null]);
     const staleKey=JSON.stringify([kind,prop,rest,startDate&&endDate?dayDiff(startDate,endDate):null]);
-    const fallback=async e=>{const old=await cache.stale(staleKey);if(!old)throw e;stats.stale++;return {...old.d,stale:{from:old.from,to:old.to,error:e.code||'unreachable'}}};
+    const fallback=async e=>{const old=await cache.stale(staleKey);if(!old)throw e;stats.stale++;const error=e.code||'unreachable';
+      return {...old.d,stale:kind==='query'?{from:old.from,to:old.to,error}:{fetched:old.fetched,error}}};
     if(staleOnly)return fallback(new GoogleError(staleOnly,0,'Search Console'));
     const hit=await cache.get(key);if(hit!==undefined){stats.cached++;return hit}
     try{const d=await live();await cache.set(key,staleKey,d,startDate?{from:startDate,to:endDate}:null);return d}
@@ -211,31 +214,49 @@ export async function searchPerformance({client,sites,log=()=>{}}){
   return out;
 }
 
+/** Sitemap identity: scheme and a leading www. do not matter (the same file served on both hosts or behind a redirect). */
+const smKey=u=>normUrl(u).replace(/^https?:\/\/(?:www\.)?/i,'');
+/** The crawl's guessed sitemap locations: often redirects to the real index, so never flagged once Google lists a sitemap. */
+const GUESSED=/^[^/]+\/(?:sitemap_index|sitemap|wp-sitemap)\.xml$/i;
 /**
  * Read-only sitemap check for one site (GET sites/{property}/sitemaps, cached once a day with the client's cache).
- * `discovered`: sitemap URLs the crawl found. A found sitemap counts as submitted when Google lists it or lists it inside a
- * submitted sitemap index. -> {site,submitted,checked,not_submitted:[own URLs],errors,warnings,pending,oldest_download_days,sitemaps}
- * | {site,skipped:'no_property'} | {site,error:code}. Counts and the owner's own sitemap URLs only.
+ * `discovered`: sitemap URLs the site declares (`declared:true`, checked as given) or the crawl found (the default: guessed
+ * locations are not flagged when Google lists any sitemap). A found sitemap counts as submitted when Google lists it (any scheme,
+ * with or without www.) or lists it inside a submitted sitemap index.
+ * -> {site,submitted,checked,not_submitted:[own URLs],errors,warnings,pending,oldest_download_days,sitemaps,stale?:{fetched,error}}
+ * | {site,skipped:'no_property'} | {site,error:code}. Counts and the owner's own sitemap URLs only. `stale`: Google did not answer,
+ * so the numbers are the answer fetched on that day.
  */
-export async function sitemapStatus(client,site,discovered=[],{now=Date.now(),maxIndexes=3}={}){
+export async function sitemapStatus(client,site,discovered=[],{now=Date.now(),maxIndexes=3,declared=false}={}){
   const prop=client.property(site);if(!prop)return {site,skipped:'no_property'};
   try{
-    const listed=(await client.sitemaps(prop))?.sitemap||[],known=new Set(listed.map(x=>normUrl(x.path)));
-    for(const ix of listed.filter(x=>x.isSitemapsIndex).slice(0,maxIndexes))
-      for(const c of (await client.sitemaps(prop,{sitemapIndex:ix.path}))?.sitemap||[])known.add(normUrl(c.path));
-    const found=[...new Set(discovered.map(u=>normUrl(u)).filter(Boolean))];
+    const answers=[await client.sitemaps(prop)],listed=answers[0]?.sitemap||[],known=new Set(listed.map(x=>smKey(x.path)));
+    for(const ix of listed.filter(x=>x.isSitemapsIndex).slice(0,maxIndexes)){
+      const a=await client.sitemaps(prop,{sitemapIndex:ix.path});answers.push(a);for(const c of a?.sitemap||[])known.add(smKey(c.path));
+    }
+    const found=new Map();for(const u of discovered){const k=smKey(u);if(k&&!found.has(k))found.set(k,normUrl(u))}
+    const flag=[...found].filter(([k])=>!known.has(k)&&(declared||!listed.length||!GUESSED.test(k))).map(([,u])=>u);
+    const stale=answers.map(a=>a?.stale).filter(Boolean).sort((a,b)=>String(a.fetched).localeCompare(String(b.fetched)))[0];
     const days=listed.map(x=>Date.parse(x.lastDownloaded)).filter(Number.isFinite).map(t=>Math.floor((now-t)/864e5));
-    return {site,submitted:listed.length,checked:found.length,not_submitted:found.filter(u=>!known.has(u)),
+    return {site,submitted:listed.length,checked:found.size,not_submitted:flag,
       errors:listed.reduce((n,x)=>n+(Number(x.errors)||0),0),warnings:listed.reduce((n,x)=>n+(Number(x.warnings)||0),0),pending:listed.filter(x=>x.isPending).length,
       oldest_download_days:days.length?Math.max(...days):null,
-      sitemaps:listed.slice(0,20).map(x=>({path:x.path,index:!!x.isSitemapsIndex,errors:Number(x.errors)||0,warnings:Number(x.warnings)||0,pending:!!x.isPending,last_downloaded:x.lastDownloaded||null}))};
+      sitemaps:listed.slice(0,20).map(x=>({path:x.path,index:!!x.isSitemapsIndex,errors:Number(x.errors)||0,warnings:Number(x.warnings)||0,pending:!!x.isPending,last_downloaded:x.lastDownloaded||null})),
+      ...(stale?{stale:{fetched:stale.fetched,error:stale.error}}:{})};
   }catch(e){return {site,error:e.code||'unreachable'}}
 }
-/** sitemapStatus for every site, 4 at a time; `discovered` defaults to each crawl result's sitemaps. */
+/**
+ * sitemapStatus for every site, 4 at a time. The sitemaps checked are, in order: `discovered` (a Map), the crawl result's
+ * robots.txt list (`robots_sitemaps`, checked as declared), else every sitemap the crawl read (guessed locations tolerated).
+ */
 export async function sitemapReport({client,sites,crawl=[],discovered=null,log=()=>{}}){
-  const out=await pool(sites,4,s=>sitemapStatus(client,s.domain,discovered?.get?.(s.domain)||crawl.find(c=>c.site===s.domain)?.sitemaps||[]));
+  const out=await pool(sites,4,s=>{
+    const c=crawl.find(x=>x.site===s.domain),given=discovered?.get?.(s.domain),robots=Array.isArray(c?.robots_sitemaps)?c.robots_sitemaps:null;
+    return sitemapStatus(client,s.domain,given||robots||c?.sitemaps||[],{declared:!given&&!!robots});
+  });
   await client.flush?.();
   const rows=out.filter(x=>x?.site),flag=rows.filter(x=>x.not_submitted?.length||x.errors);
+  for(const x of rows)if(x.stale)log(`gsc sitemaps ${x.site}: live check failed (${x.stale.error}); using the answer from ${x.stale.fetched}`);
   log(`gsc sitemaps: ${rows.filter(x=>'submitted' in x).length} sites checked${flag.length?`; attention: ${flag.map(x=>`${x.site} (${x.not_submitted.length} not submitted, ${x.errors} errors)`).join(', ')}`:''}`);
   return rows;
 }

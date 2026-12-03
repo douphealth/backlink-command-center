@@ -162,3 +162,39 @@ test('sitemap report: once a day per site (cached), from the crawl\'s sitemaps, 
   assert.equal(g.n.sitemaps,2,'the same UTC day reads the cache');assert.deepEqual(two,one);
   await rm(dir,{recursive:true});
 });
+
+// T6-C1: only sitemaps the site declares are checked when the crawl says which they are; otherwise the crawl's guessed
+// aliases (/sitemap_index.xml, /sitemap.xml, /wp-sitemap.xml) and www/scheme variants of a submitted sitemap are not flagged.
+test('sitemap status: www and guessed-alias forms of a submitted sitemap are not "not submitted"; declared sitemaps are checked when known',async()=>{
+  const list={sitemap:[{path:'https://www.a.com/sitemap_index.xml',isSitemapsIndex:true,errors:'0',warnings:'0',lastDownloaded:'2026-12-01T00:00:00Z'}]};
+  const client={property:d=>d==='a.com'?'https://www.a.com/':null,sitemaps:async(p,{sitemapIndex}={})=>sitemapIndex?{sitemap:[{path:'https://www.a.com/post-sitemap.xml'}]}:list};
+  // What discoverSite returns for a Yoast site on www whose bare-domain guesses 301 to the index.
+  const crawled=['https://www.a.com/sitemap_index.xml','https://a.com/sitemap_index.xml','https://a.com/sitemap.xml','https://a.com/wp-sitemap.xml','https://www.a.com/post-sitemap.xml'];
+  const r=await sitemapStatus(client,'a.com',crawled);
+  assert.deepEqual(r.not_submitted,[]);
+  assert.deepEqual((await sitemapStatus(client,'a.com',[...crawled,'http://a.com/news-sitemap.xml'])).not_submitted,['http://a.com/news-sitemap.xml'],'a real sitemap Google lacks is still flagged');
+  // Nothing submitted at all: everything found is flagged, aliases included.
+  const none={property:()=>'sc-domain:b.com',sitemaps:async()=>({})};
+  assert.deepEqual((await sitemapStatus(none,'b.com',['https://b.com/sitemap.xml','https://www.b.com/sitemap.xml'])).not_submitted,['https://b.com/sitemap.xml']);
+  // The robots.txt list (crawl robots_sitemaps) is checked as given: a declared /sitemap.xml Google lacks is flagged.
+  const report=await sitemapReport({client,sites:[{domain:'a.com'}],crawl:[{site:'a.com',sitemaps:crawled,robots_sitemaps:['https://www.a.com/sitemap_index.xml','https://a.com/sitemap.xml']}]});
+  assert.deepEqual([report[0].checked,report[0].not_submitted],[2,['https://a.com/sitemap.xml']]);
+});
+// T6-C5: when the live sitemaps GET fails and the previous day's answer is used, the row says so and from when.
+test('sitemap status: a previous-day fallback is labelled with the day it was fetched and the error code',async()=>{
+  const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
+  const dir=await mkdtemp(join(tmpdir(),'sm-')),real=Date.now;
+  try{
+    const mk=fail=>({call:async u=>{u=String(u);if(u.endsWith('/sites'))return {siteEntry:[{siteUrl:'sc-domain:a.com',permissionLevel:'siteOwner'}]};
+      if(fail){const {GoogleError}=await import('../../scripts/autopilot/google.mjs');throw new GoogleError('http_503',503)}
+      return {sitemap:[{path:'https://a.com/sitemap.xml',errors:'7',warnings:'0',lastDownloaded:'2026-11-30T00:00:00Z'}]}}});
+    const disc=new Map([['a.com',['https://a.com/sitemap.xml']]]),logs=[];
+    let t=Date.parse('2026-12-01T08:00:00Z');Date.now=()=>t;
+    const one=await sitemapReport({client:await gscClient({GSC_SERVICE_ACCOUNT_JSON:'x'},{session:mk(false),cacheDir:dir,now:t}),sites:[{domain:'a.com'}],discovered:disc});
+    assert.equal(one[0].stale,undefined);
+    t=Date.parse('2026-12-03T08:00:00Z');
+    const three=await sitemapReport({client:await gscClient({GSC_SERVICE_ACCOUNT_JSON:'x'},{session:mk(true),cacheDir:dir,now:t}),sites:[{domain:'a.com'}],discovered:disc,log:m=>logs.push(m)});
+    assert.equal(three[0].errors,7);assert.deepEqual(three[0].stale,{fetched:'2026-12-01',error:'http_503'});
+    assert.ok(logs.some(l=>/a\.com: live check failed \(http_503\); using the answer from 2026-12-01/.test(l)),logs.join('\n'));
+  }finally{Date.now=real;await rm(dir,{recursive:true})}
+});
