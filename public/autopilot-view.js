@@ -239,6 +239,13 @@ export function demandLabel(a){
   const d='demand '+int(a?.demand??a?.demand_used),asOf=String(a?.demand_as_of??a?.as_of??'').slice(0,10);
   return basis==='gsc'?d+' · Search Console (observed)':basis==='dfs'?`${d} · DataForSEO estimate, ${ISO_DAY.test(asOf)?'as of '+asOf:'date unknown'}`:d+' · source not recorded';
 }
+/** Affiliate and sponsored links seen on the page (W2-C monetization, basis observed); '' when not measured or none recorded. */
+export function monetizationLabel(a){
+  const m=a?.monetization;if(!m||typeof m!=='object')return '';
+  const aff=toInt(m.affiliate_links),sp=toInt(m.sponsored),net=(Array.isArray(m.networks)?m.networks:[]).map(String).filter(Boolean).slice(0,4);
+  if(!aff&&!sp)return 'no affiliate or sponsored links (observed on the page)';
+  return [aff&&`${aff} affiliate link${aff===1?'':'s'}`,sp&&`${sp} sponsored`,net.length&&net.join(', ')].filter(Boolean).join(' · ')+' (observed on the page)';
+}
 /** The readiness features' first fix (v8 AEO-6, citation.mjs RULES order); the summary carries only the feature keys. */
 const CITE_FIX={answer_first:'open with a 15-90 word direct answer before the first H2',question_headings:'phrase 2+ section headings as the questions readers ask',
   structured:'add a table, steps or a list where the content is a comparison or procedure',statistics:'give concrete numbers with their source',cites_sources:'cite primary or authoritative sources in the body',
@@ -251,6 +258,9 @@ export function citationLabel(a){
   const sc=Number(c.score),fix=(Array.isArray(c.missing)?c.missing:[]).map(k=>own(CITE_FIX,k)).find(Boolean);
   return `Citation readiness ${Number.isFinite(sc)?Math.max(0,Math.min(100,Math.round(sc))):0}/100 (heuristic)${fix?' · first fix: '+fix:''}`;
 }
+/** AEO-3 (W2-C indexation): AI-search and Bing crawlers that robots.txt keeps out, per site; for information, nothing is excluded for it. */
+const crawlerNote=x=>{const ai=toInt(x?.ai_search_blocked),bb=toInt(x?.bingbot_blocked);if(!ai&&!bb)return '';
+  return 'robots.txt blocks '+[ai&&`AI-search crawlers on ${plural(ai,'page')}`,bb&&`Bingbot on ${plural(bb,'page')}`].filter(Boolean).join(' and ')+'.'};
 async function renderSummary(h,s){
   const {escapeHTML:e,external,n,niceTime,panel,table,empty}=h;
   const key=await vaultKey.keys();
@@ -318,9 +328,9 @@ async function renderSummary(h,s){
   const ix=s.indexation;
   const ixSum=k=>(ix?.sites||[]).reduce((a,x)=>a+(x[k]||0),0);
   const ixBlocking=ix?.blocking??ixSum('critical'),ixThin=ix?.thin??ixSum('thin'),ixReview=ix?.review??Math.max(0,(ix?.total_issues||0)-ixBlocking-ixThin);
-  const best=(s.best_urls||[]).slice(0,40).map((a,i)=>`<tr><td><strong>${String(i+1).padStart(2,'0')}</strong></td><td>${external(a.url,a.title)}<small>${e(a.site)} · ${e(String(a.type||'').replaceAll('_',' '))}${a.promoting?' · promoting now':''}</small><small class="ap-why">${e((a.reasons||[]).join(' · '))}</small></td><td><strong>${n(a.promotion)}</strong><small>link ${n(a.linkability)} · ${e(demandLabel(a))}</small>${(c=>c?`<small class="ap-why">${e(c)}</small>`:'')(citationLabel(a))}</td><td>${n(a.internal_inlinks)}<small>${n(a.internal_link_suggestions)} to add</small></td><td>${n(a.prospects)}</td></tr>`);
-  const internal=(s.internal_links||[]).slice(0,60).map(x=>`<tr><td>${external(x.from,x.from_title||x.from)}<small>${e(x.site)}</small></td><td><strong>“${e(x.anchor)}”</strong></td><td>${external(x.to,x.to_title||x.to)}</td></tr>`);
-  const ixSites=(ix?.sites||[]).filter(x=>x.problems||x.alert).sort((a,b)=>b.critical-a.critical||b.problems-a.problems).map(x=>`<tr><td><strong>${e(x.site)}</strong><small>${n(x.checked)} sitemap URLs checked</small>${x.alert?`<small class="ap-why">${e(x.alert)}</small>`:''}</td><td><strong>${n(x.critical)}</strong>${x.critical?`<small>${e([[x.not_found,'404'],[x.server_error,'server error'],[x.noindex,'noindex'],[x.canonical_mismatch,'wrong canonical']].filter(y=>y[0]).map(y=>y[0]+' '+y[1]).join(' · '))}</small>`:''}</td><td>${n(x.review??(x.problems-x.critical-(x.thin||0)))}</td><td>${n(x.thin||0)}</td><td>${n(x.healthy)}</td></tr>`);
+  const best=(s.best_urls||[]).slice(0,40).map((a,i)=>`<tr><td><strong>${String(i+1).padStart(2,'0')}</strong></td><td>${external(a.url,a.title)}<small>${e(a.site)} · ${e(String(a.type||'').replaceAll('_',' '))}${a.promoting?' · promoting now':''}</small><small class="ap-why">${e((a.reasons||[]).join(' · '))}</small></td><td><strong>${n(a.promotion)}</strong><small>link ${n(a.linkability)} · ${e(demandLabel(a))}</small>${(m=>m?`<small>${e(m)}</small>`:'')(monetizationLabel(a))}${(c=>c?`<small class="ap-why">${e(c)}</small>`:'')(citationLabel(a))}</td><td>${n(a.internal_inlinks)}<small>${n(a.internal_link_suggestions)} to add</small></td><td>${n(a.prospects)}</td></tr>`);
+  const internal=(s.internal_links||[]).slice(0,60).map(x=>`<tr><td>${external(x.from,x.from_title||x.from)}<small>${e(x.site)}</small></td><td><strong>“${e(x.anchor)}”</strong></td><td>${external(x.to,x.to_title||x.to)}${typeof x.revenue_note==='string'&&x.revenue_note?`<small>${e(x.revenue_note.slice(0,160))}</small>`:''}</td></tr>`);
+  const ixSites=(ix?.sites||[]).filter(x=>x.problems||x.alert||crawlerNote(x)).sort((a,b)=>b.critical-a.critical||b.problems-a.problems).map(x=>`<tr><td><strong>${e(x.site)}</strong><small>${n(x.checked)} sitemap URLs checked</small>${x.alert?`<small class="ap-why">${e(x.alert)}</small>`:''}${crawlerNote(x)?`<small>${e(crawlerNote(x))}</small>`:''}</td><td><strong>${n(x.critical)}</strong>${x.critical?`<small>${e([[x.not_found,'404'],[x.server_error,'server error'],[x.noindex,'noindex'],[x.canonical_mismatch,'wrong canonical'],[x.robots_blocked,'blocked by robots.txt']].filter(y=>toInt(y[0])).map(y=>toInt(y[0])+' '+y[1]).join(' · '))}</small>`:''}</td><td>${n(x.review??(x.problems-x.critical-(x.thin||0)))}</td><td>${n(x.thin||0)}</td><td>${n(x.healthy)}</td></tr>`);
   const ixRows=(ix?.issues||[]).slice(0,60).map(x=>`<tr><td>${httpUrl(x.url)?external(x.url,new URL(x.url).pathname):e(x.url)}<small>${e(x.site)}</small></td><td><strong>${e(x.label)}</strong>${x.final_url?`<small>→ ${e(x.final_url)}</small>`:''}${x.canonical?`<small>canonical: ${e(x.canonical)}</small>`:''}${x.words?`<small>${n(x.words)} words</small>`:''}${x.detail?`<small>${e(x.detail)}</small>`:''}</td><td><small>${e(x.fix)}</small></td></tr>`);
   const sp=s.search_performance||[],gi=s.google_index,bg=s.bing,hs=s.history||[];
   const trend=k=>{const v=hs.filter(x=>x[k]!=null);if(v.length<2)return '';const d=v.at(-1)[k]-v[0][k];return `<small class="ap-delta ${d>0?'up':d<0?'down':''}">${d>0?'+':''}${n(d)} since ${e(v[0].date)}</small>`};
@@ -341,6 +351,11 @@ async function renderSummary(h,s){
   const pane=(k,html)=>`<section class="ap-pane${k===tab?'':' hidden'}" id="ap-pane-${k}" data-ap-pane="${k}" role="tabpanel" aria-labelledby="ap-tab-${k}" tabindex="-1">${html}</section>`;
   const attention=todo.count?`<button type="button" class="ap-pointer" data-ap="goto-overview"><span class="ap-needs-dot" aria-hidden="true"></span><span><b>Needs you:</b> ${n(todo.count)} thing${todo.count===1?'':'s'} on your to-do list</span><span>Open Today →</span></button>`:'';
   const bestPanel=`<div class="ap-gap">${panel('Best URLs to promote','Linkability × search demand (each row says whether its demand was observed, estimated or assumed); templated duplicates and thin pages are demoted',best.length?stacked(h,['#','URL & why','Score','Internal links','Prospects'],best):empty('No promotable URLs yet','The next crawl will rank your pages.'))}</div>`;
+  // REV-1 (W2-C revenuePathPlan): link-earning pages that could pass readers to a monetized page; a prediction, never revenue.
+  const rp=Array.isArray(s.revenue_paths)?s.revenue_paths.filter(x=>x&&typeof x==='object'&&httpUrl(x.from)&&httpUrl(x.to)).slice(0,40):null;
+  const revenuePanel=rp?`<div class="ap-gap">${panel('Revenue paths (prediction)','Links to add from pages that earn links to pages of the same site with affiliate links: predicted to pass readers on, not observed revenue',
+    rp.length?stacked(h,['On this page','Add anchor','Linking to'],rp.map(x=>`<tr><td>${external(x.from,x.from_title||x.from)}<small>${e(x.site)}</small></td><td><strong>“${e(x.anchor)}”</strong></td><td>${external(x.to,x.to_title||x.to)}<small>${n(toInt(x.affiliate_links))} affiliate link${toInt(x.affiliate_links)===1?'':'s'} on it (observed)</small></td></tr>`))
+      :empty('No revenue paths yet','They appear once pages with affiliate or sponsored links are found next to pages that earn links (each page is read again within a few days).'))}</div>`:'';
   const internalPanel=`<div class="ap-gap">${panel('Internal link plan','Add these links on your own pages: highest-ROI, zero-cost ranking boost',internal.length?stacked(h,['On this page','Add anchor','Linking to'],internal):empty('No internal gaps found','Your best URLs are already well linked.'))}</div>`;
   const winsPanel=`<div class="ap-gap ap-anchor" id="ap-backlinks">${headed(backlinksPanel(s,h,{prospects:vp,ledger:ui.vault?.backlinks||null,filter:ui.blFilter}),'ap-backlinks-title')}</div>`;
   const today=`<div class="today-grid"><div class="today-main">${todoPanel(todo,h,{vaultOpen:!!vp,token,lastActions:s.owner_actions,marks,now,unlockError:ui.error,stopped,keptAt})}</div>
@@ -349,7 +364,7 @@ async function renderSummary(h,s){
     pane('overview',today)+
     pane('prospects',`<div class="ap-gap ap-anchor" id="ap-private">${privatePanel(h,s,ny,marks,keptAt)}</div>`+(vp?`<div class="ap-gap ap-anchor" id="ap-exchanges">${headed(exchangesPanel(vp,h),'ap-exchanges-title')}</div><div class="ap-gap ap-anchor" id="ap-forms">${headed(formsPanel(vp,h,pasted,marks,{token,held,keptAt}),'ap-forms-title')}</div>`:'')+winsPanel)+
     pane('sites',sitesPanel(sites,h,{vaultOpen:!!vp,token,s,keptAt}))+
-    pane('pages',bestPanel+internalPanel)+
+    pane('pages',bestPanel+internalPanel+revenuePanel)+
     pane('index',indexSetupLine(s,h)+ixPanel+spPanel+`<div class="ap-gap" id="ap-analytics">${analyticsPanel(s,h,{revenue:ui.vault?.ga4||null})}</div>`+giPanel+bgLine)+
     pane('learning',`<div class="ap-gap">${workingPanel(s,h)}</div>`+learningPanel(h,s));
 }
@@ -967,12 +982,18 @@ const blPath=u=>{try{const x=new URL(u);return x.pathname==='/'?x.hostname.repla
 function prospectLinkRows(prospects){
   return (Array.isArray(prospects)?prospects:[]).filter(p=>p&&['won','lost','already_linked'].includes(p.status)).map(p=>{const kind=p.status==='already_linked'?'existing':p.status,l=(kind==='existing'?p.existing_link:p.won)||{};
     // A link won on another page of the publisher's site (outreach.mjs checkLinks, CONV-3) is listed with the page it is on.
-    const away=kind!=='existing'&&l.kind==='won_elsewhere'&&httpUrl(l.page_url),gone=kind==='lost'?[...(p.history||[])].reverse().find(x=>x?.type==='lost'):null;
-    const found=(kind==='existing'?'':l.found_at)||p.found_at||'',checked=kind==='existing'?'':l.checked_at||'';
+    const away=kind!=='existing'&&l.kind==='won_elsewhere'&&httpUrl(l.page_url),gone=kind==='lost'&&!l.lost_at?[...(p.history||[])].reverse().find(x=>x?.type==='lost'):null;
+    // v8 (W2-A): the loss is two-strike on the record itself (missing_since, then lost_at/lost_reason, on p.won or p.existing_link),
+    // and links that already existed are re-checked (first_seen_at, last_seen_at, checked_at); older records have none of these.
+    const state=kind==='lost'||l.lost_at?'lost':l.missing_since?'missing':'live',recheck=kind==='existing'&&!!(l.checked_at||l.last_seen_at);
+    const found=l.first_seen_at||(kind==='existing'?'':l.found_at)||p.found_at||'',checked=kind==='existing'&&!recheck?'':l.checked_at||'';
+    const f=l.rel_flags&&typeof l.rel_flags==='object'?l.rel_flags:null,rel=relOf(l.rel);
     return {kind,site:p.site||'',publisher:p.domain||'',source_url:away||p.page_url||'',page_url:away||p.page_url||'',title:away?'':p.title||'',target:(kind==='existing'?l.url:l.target)||'',anchor:l.anchor||'',
-      rel:l.rel||'',...relOf(l.rel),placement:null,state:kind==='lost'?'lost':'live',first_seen:found,found_at:found,last_seen:kind==='lost'?'':checked||found,lost_at:gone?.at||'',lost_reason:gone?.reason||'',
-      note:kind==='existing'?`not re-checked since ${utcDay(found)||'it was found'}`:kind==='won'?(checked?`last verified ${utcDay(checked)}`:''):checked?`last checked ${utcDay(checked)}`:'',
-      exchange:!!p.exchange?.status}}).sort((a,b)=>String(b.found_at).localeCompare(String(a.found_at)));
+      rel:l.rel||'',nofollow:f?!!f.nofollow:rel.nofollow,sponsored:f?!!f.sponsored:rel.sponsored,ugc:f?!!f.ugc:rel.ugc,placement:['content','boilerplate'].includes(l.placement)?l.placement:null,state,
+      first_seen:found,found_at:found,last_seen:l.last_seen_at||(state==='lost'?'':checked||found),lost_at:l.lost_at||gone?.at||'',lost_reason:l.lost_reason||gone?.reason||'',
+      missing_since:l.missing_since||'',missing_reason:l.missing_reason||'',recovered_at:l.recovered_at||'',recheck,
+      note:kind==='existing'&&!recheck?`not re-checked since ${utcDay(found)||'it was found'}`:checked?`${state==='live'?'last verified':'last checked'} ${utcDay(checked)}`:'',
+      exchange:!!p.exchange?.status,impact:p.link_impact||null}}).sort((a,b)=>String(b.found_at).localeCompare(String(a.found_at)));
 }
 /** The backlink ledger (state.backlinks, v8 BL-5), one row per link: problems first (missing, lost, unverifiable), newest first. */
 function ledgerRows(ledger,prospects){
@@ -981,17 +1002,31 @@ function ledgerRows(ledger,prospects){
   return ledger.filter(x=>x&&typeof x==='object').map(x=>{const p=byId.get(x.prospect_id),rel=relOf(x.rel),known=[x.nofollow,x.sponsored,x.ugc].some(v=>typeof v==='boolean');
     return {kind:x.origin==='existing'?'existing':'won',origin:String(x.origin||''),site:x.site||'',publisher:x.source_domain||hostOf(x.source_url)||'',source_url:x.source_url||'',title:p?.title||'',
       target:x.current_target||x.target_url||'',anchor:x.anchor||'',rel:x.rel||'',nofollow:known?!!x.nofollow:rel.nofollow,sponsored:known?!!x.sponsored:rel.sponsored,ugc:known?!!x.ugc:rel.ugc,
-      placement:x.placement||null,state:x.state in BL_ORDER?x.state:'live',first_seen:x.first_seen||'',last_seen:x.last_seen||'',lost_at:x.lost_at||'',lost_reason:x.lost_reason||'',
+      placement:x.placement||null,state:Object.hasOwn(BL_ORDER,x.state)?x.state:'live',first_seen:x.first_seen||'',last_seen:x.last_seen||'',lost_at:x.lost_at||'',lost_reason:x.lost_reason||'',
       missing_since:x.missing_since||'',missing_reason:x.missing_reason||'',recovered_at:x.recovered_at||'',http_status:x.http_status,unverifiable_reason:x.unverifiable_reason||'',
       noindex:x.noindex,canonical_matches:x.canonical_matches,canonical:x.canonical||'',page_nofollow:x.page_nofollow,flags:Array.isArray(x.flags)?x.flags.map(String):[],target_issue:x.target_issue||'',
       note:x.last_checked?`last checked ${utcDay(x.last_checked)}`:'not re-checked yet',
-      exchange:x.origin==='exchange'||['their_link_live','accepted','fulfilled'].includes(p?.exchange?.status)}})
+      exchange:x.origin==='exchange'||['their_link_live','accepted','fulfilled'].includes(p?.exchange?.status),impact:p?.link_impact||null}})
     .sort((a,b)=>(own(BL_ORDER,a.state)??9)-(own(BL_ORDER,b.state)??9)||at(b).localeCompare(at(a)));
 }
 /**
  * Each link from the vault. With the backlink ledger (`ledger`: the worker's list of entries, v8 BL-8) one row per link with its
  * state, attributes and the indexability of its page; an older vault without one falls back to the prospects that record a link.
  */
+/**
+ * GA-4 (W2-C impact.mjs, vault p.link_impact): what Search Console showed around the link date, labelled as observed and never as
+ * proof: observed (page vs whole-site clicks per day), pending (measurable_from), no_data or not_attributable (with the reason).
+ */
+const pctSigned=x=>Number.isFinite(x)?`${x>0?'+':''}${Math.round(x)}%`:'';
+export function impactLine(r){
+  if(!r||typeof r!=='object')return '';const why=x=>typeof x==='string'&&x?` (${x.replaceAll('_',' ').slice(0,60)})`:'';
+  if(r.kind==='observed'){const pg=pctSigned(r.change?.page_clicks),st=pctSigned(r.change?.site_clicks);
+    return `Impact: ${pg?`page clicks ${pg}${st?` vs site ${st}`:''}`:r.clicks_up?'page clicks up':'no rise in page clicks'} (observed around the link date)`}
+  if(r.kind==='pending'){const d=String(r.measurable_from||'').slice(0,10);return `Impact: measurable from ${ISO_DAY.test(d)?d:'a later cycle'}`}
+  if(r.kind==='no_data')return 'Impact: no data'+why(r.reason);
+  if(r.kind==='not_attributable')return 'Impact: not attributable'+why(r.reason);
+  return '';
+}
 export function backlinkRows(prospects,ledger=null){return Array.isArray(ledger)&&ledger.length?ledgerRows(ledger,prospects):prospectLinkRows(prospects)}
 function backlinkRow(w,h){
   const {escapeHTML:e,external}=h,d=t=>utcDay(t);
@@ -1005,12 +1040,19 @@ function backlinkRow(w,h){
     :w.state==='missing'?`<span class="tag amber">Missing since ${d(w.missing_since)||'—'}</span><small>${e(blReason(w.missing_reason)||'link not found')}; lost only if still missing 3 days later</small>`
     :w.state==='unverifiable'?`<span class="tag blue">Unverifiable: ${e(blUnverifiable(w.unverifiable_reason,w.http_status))}</span>`
     :`<span class="tag green">Live</span>${w.kind==='existing'?' <span class="tag blue">Already linking</span>':''}`;
-  const status=state+(w.exchange?' <span class="tag amber">3-way exchange</span>':'')+(w.recovered_at?`<small>recovered ${d(w.recovered_at)}</small>`:'')+flags.map(f=>`<small>${e(f)}</small>`).join('');
+  const status=state+(w.exchange?' <span class="tag amber">3-way exchange</span>':'')+(w.recovered_at?`<small>recovered ${d(w.recovered_at)}</small>`:'')+flags.map(f=>`<small>${e(f)}</small>`).join('')+(impactLine(w.impact)?`<small>${e(impactLine(w.impact))}</small>`:'');
   const canon=httpUrl(w.canonical);
   const index=w.noindex===true||w.canonical_matches===false||w.page_nofollow===true
     ?[w.noindex===true&&'<span class="tag red">noindex</span>',w.canonical_matches===false&&`<span class="tag amber">canonical elsewhere</span>${canon?`<small>${e(canon)}</small>`:''}`,w.page_nofollow===true&&'<span class="tag amber">page-level nofollow</span>'].filter(Boolean).join(' ')
     :w.noindex===false?'<span class="tag green">Indexable</span>':'<span class="muted">not checked yet</span>';
   return `<tr class="bl-${e(w.state)}"><td>${page}</td><td>${to}</td><td>${attrs}</td><td>${d(w.first_seen)||'—'}</td><td>${d(w.last_seen)||'—'}${w.note?`<small>${e(w.note)}</small>`:''}</td><td>${status}</td><td>${index}</td></tr>`;
+}
+/** GA-4 counts (summary.link_impact, counts only): how many links were measured, and the note that this is no proof. */
+function impactCounts(c,{escapeHTML:e,n}){
+  if(!c||typeof c!=='object'||!(toInt(c.links)>0))return '';
+  const parts=[`${n(toInt(c.observed))} measured${toInt(c.observed)?` (${n(toInt(c.pages_clicks_up))} with page clicks up more than the whole site)`:''}`,toInt(c.pending)&&`${n(toInt(c.pending))} pending`,
+    toInt(c.no_data)&&`${n(toInt(c.no_data))} without data`,toInt(c.not_attributable)&&`${n(toInt(c.not_attributable))} not attributable`].filter(Boolean).join(', ');
+  return `<p class="ap-note">${e(`Impact (observed): ${parts}${toInt(c.referral_sessions)?`; ${n(toInt(c.referral_sessions))} referral sessions`:''}. An observed change around the link date; not proof the link caused it.`)}</p>`;
 }
 /**
  * The Backlinks panel. Locked: how many links were won and how many pages already link to us, plus Live and Lost (30 d) once the
@@ -1022,7 +1064,7 @@ function backlinkRow(w,h){
 export function backlinksPanel(s,h,{prospects=null,ledger=null,filter='all'}={}){
   const {escapeHTML:e,n,panel,empty}=h,b=s?.backlinks&&typeof s.backlinks==='object'?s.backlinks:null,f=s?.funnel||{};
   const won=toInt(b?b.won:f.won),already=toInt(b?b.already_linking:f.existing_links),has=k=>!!b&&b[k]!=null;
-  const live=toInt(b?.live),lost30=toInt(b?.lost_30d),ledgerOn=has('live')||has('lost_30d')||has('verified_14d');
+  const live=toInt(b?.live),lost30=toInt(b?.lost_30d),ledgerOn=has('live')||has('lost_30d')||has('verified_14d')||has('monitored');
   if(Array.isArray(prospects)){
     const list=backlinkRows(prospects,ledger),fromLedger=Array.isArray(ledger)&&ledger.length>0;
     if(!list.length)return panel('Backlinks','Won after outreach, or already linking to you. Decrypted locally.',empty('No verified backlinks yet',BL_CADENCE));
@@ -1031,19 +1073,23 @@ export function backlinksPanel(s,h,{prospects=null,ledger=null,filter='all'}={})
     const chips=`<div class="bl-chips" role="group" aria-label="Show links">${[['live','Live'],['lost','Lost'],['all','All']].map(([k,l])=>`<button type="button" class="bl-chip${k===pick?' active':''}" id="bl-f-${k}" data-ap="bl-filter" data-blf="${k}" aria-pressed="${k===pick}">${l} <b>${n(c[k])}</b></button>`).join('')}</div>`;
     const w=list.filter(x=>x.kind==='won'||x.kind==='lost').length;
     const sub=fromLedger?`${n(c.live)} live, ${n(missing)} missing, ${n(c.lost)} lost${unver?`, ${n(unver)} unverifiable`:''}, from the backlink ledger: each link is read on its page. ${BL_CADENCE}`
-      :`${n(w)} won after outreach, ${n(list.length-w)} already linking to you${c.lost?` (${n(c.lost)} lost since)`:''}. Won links are re-checked every 14 days; a page that already linked is checked when found.`;
+      :`${n(w)} won after outreach, ${n(list.length-w)} already linking to you${c.lost?` (${n(c.lost)} lost since)`:''}${missing?`, ${n(missing)} missing`:''}. Won links are re-checked every 14 days; ${list.some(x=>x.recheck)?'pages that already linked are re-checked every 30 days':'a page that already linked is checked when found'}.`;
     const cap=shown.length>BL_ROWS?`<p class="ap-note ap-pad" role="status">Showing ${BL_ROWS} of ${n(shown.length)} links.</p>`:'';
     const rows=shown.slice(0,BL_ROWS).map(x=>backlinkRow(x,h));
     return panel('Backlinks',`${sub} Decrypted locally.`,`<div class="panel-pad bl-bar">${chips}</div>`+(rows.length?stacked(h,['Source page','Links to','Attributes','First seen','Last seen','Status','Source indexable'],rows)+cap
       :empty(pick==='lost'?'No lost links':'No live links',pick==='lost'?'None of the links on record is lost.':'None of the links on record is live right now.')));
   }
   const sub=ledgerOn?`Won after outreach, or already linking to you. ${BL_CADENCE}`:'Won after outreach, or already linking to you when it was found.';
-  if(!won&&!already&&!live&&!lost30)return panel('Backlinks',sub,empty('No verified backlinks yet',BL_CADENCE));
+  if(!won&&!already&&!live&&!lost30&&!toInt(b?.lost)&&!toInt(b?.missing))return panel('Backlinks',sub,empty('No verified backlinks yet',BL_CADENCE));
   const site=x=>x&&typeof x==='object';
   const by=b?.by_site&&typeof b.by_site==='object'?Object.entries(b.by_site).filter(([d,x])=>/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(d)&&site(x)).map(([d,x])=>[d,toInt(x.won),toInt(x.already_linking),x.live!=null?toInt(x.live):null,x.lost!=null?toInt(x.lost):null])
     .filter(([,w,a,l,o])=>w||a||l||o).sort((x,y)=>y[1]-x[1]||y[2]-x[2]||x[0].localeCompare(y[0])):[];
   const tile=(k,v,label,tone='')=>`<div class="ap-split-item ${tone}"><strong data-bl="${k}">${n(v)}</strong><span>${label}</span></div>`;
-  const tiles=`<div class="ap-split bl-counts${ledgerOn?' bl-counts-wide':''}">${tile('won',won,'Won after outreach','good')}${tile('already',already,'Already linking to you')}${has('live')?tile('live',live,'Live now','good'):''}${has('lost_30d')?tile('lost30',lost30,'Lost (30 days)',lost30?'bad':''):''}</div>`;
+  // BL-7 (live, lost_30d) and W2-A (lost, missing, monitored) counts, each only when the summary carries it.
+  const extra=[has('live')&&tile('live',live,'Live now','good'),has('missing')&&tile('missing',toInt(b.missing),'Missing (re-checking)',toInt(b.missing)?'warn':''),
+    has('lost_30d')&&tile('lost30',lost30,'Lost (30 days)',lost30?'bad':''),has('lost')&&tile('lost',toInt(b.lost),'Lost',toInt(b.lost)?'bad':'')].filter(Boolean);
+  const tiles=`<div class="ap-split bl-counts${extra.length?' bl-counts-wide':''}">${tile('won',won,'Won after outreach','good')}${tile('already',already,'Already linking to you')}${extra.join('')}</div>`
+    +(has('monitored')?`<p class="ap-note">${n(toInt(b.monitored))} link${toInt(b.monitored)===1?'':'s'} re-checked in the last 35 days.</p>`:'')+impactCounts(s?.link_impact,h);
   const ext=by.some(r=>r[3]!=null||r[4]!=null);
   const sites=by.length?stacked(h,['Your site','Won','Already linking',...(ext?['Live','Lost']:[])],by.map(([d,w,a,l,o])=>`<tr><td><strong>${e(d)}</strong></td><td>${n(w)}</td><td>${n(a)}</td>${ext?`<td>${l==null?'—':n(l)}</td><td>${o==null?'—':n(o)}</td>`:''}</tr>`)):'';
   return panel('Backlinks',`${sub} The public summary carries counts only.`,`<div class="panel-pad">${tiles}<p class="ap-note">Which publisher, page and anchor is in the vault. <button type="button" class="linklike" data-ap="unlock">Unlock to see each link</button></p></div>${sites}`);
@@ -1353,7 +1399,8 @@ export const pctText=x=>{const v=100*(Number(x)||0);return (v>0&&v<10?v.toFixed(
 export function workingPanel(s,h){
   const {escapeHTML:e,n,panel,empty}=h,o=s.outreach||{};
   // by_situation (ACQ-EX-2): first pitches only, keyed by the pitch situation; with_offer says how many carried a 3-way offer.
-  const groups=[['Pitch writer',o.by_writer,writerLabel],['Message',o.by_variant,variantLabel],['Situation (first pitches)',o.by_situation,k=>k==='unrecorded'?'Before tracking began':String(k).replaceAll('_',' ')]].map(([t,m,label])=>[t,Object.entries(m&&typeof m==='object'?m:{}).filter(([,r])=>r&&Number(r.sent)>0),label]);
+  const groups=[['Pitch writer',o.by_writer,writerLabel],['Message',o.by_variant,variantLabel],['Situation (first pitches)',o.by_situation,k=>k==='unrecorded'?'Before tracking began':String(k).replaceAll('_',' ')],
+    ['Context (first pitches)',o.by_context,k=>k==='unrecorded'?'Before tracking began':String(k).replaceAll('_',' ')]].map(([t,m,label])=>[t,Object.entries(m&&typeof m==='object'?m:{}).filter(([,r])=>r&&Number(r.sent)>0),label]);
   const ci=r=>Array.isArray(r.reply_ci95)&&r.reply_ci95.length===2&&r.reply_ci95.every(Number.isFinite)?r.reply_ci95:null;
   const top=Math.max(0.1,...groups.flatMap(([,rows])=>rows.map(([,r])=>ci(r)?.[1]||0)));
   const at=x=>Math.min(100,Math.round(1000*(Number(x)||0)/top)/10);

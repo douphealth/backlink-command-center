@@ -345,3 +345,53 @@ test('review: engine codes that are Object property names (constructor, toString
     {source_url:'https://p.example/2',source_domain:'p.example',target_url:T,site:'a.example',state:'unverifiable',unverifiable_reason:'toString'},{source_url:'https://p.example/3',source_domain:'p.example',target_url:T,site:'a.example',state:'constructor'}];
   assert.doesNotMatch(view.backlinksPanel({},h,{prospects:[],ledger:L}),bad);
 });
+
+// ---- W2-C fields (score.mjs, indexation.mjs, impact.mjs): monetization (observed), revenue notes and paths (prediction), robots ----
+test('W2-C: Best pages show observed monetization, internal links their revenue note, and revenue paths as predictions; older summaries unchanged',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const prod=JSON.parse(readFileSync(new URL('../../public/data/autopilot.json',import.meta.url),'utf8'));
+  const files={'/data/autopilot.json':prod};
+  globalThis.fetch=async url=>{const json=(b,status=200)=>new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}});
+    if(files[url])return json(files[url]);if(url==='/data/vault.json')return new Response('',{status:404});
+    if(String(url).startsWith('https://api.github.com/')){const u=new URL(url);return u.pathname.endsWith('/runs')?json({workflow_runs:[]}):u.pathname.endsWith('/autopilot.yml')?json({state:'active'}):json({message:'Not Found'},404)}
+    throw Error('unexpected fetch '+url)};
+  localStorage.removeItem('linkforge-autopilot-key');
+  const P=html=>pane(html,'pages');
+  const old=P(await view.renderAutopilot(h));
+  {const m=old.match(/.{0,80}(?:Revenue paths|observed on the page|\(prediction\)).{0,40}/);assert.equal(m,null,'nothing new for a summary without the fields: '+m?.[0])}
+  const A='gearuptofit.com';
+  files['/data/autopilot.json']={...prod,best_urls:[{...prod.best_urls[0],monetization:{affiliate_links:4,networks:['amazon','<b>x</b>'],sponsored:1,basis:'observed'}},{...prod.best_urls[1],monetization:null}],
+    internal_links:[{site:A,from:`https://${A}/a`,from_title:'A',to:`https://${A}/b`,to_title:'B',anchor:'best shoes',revenue_note:'passes readers to 2 monetized pages (prediction)'}],
+    revenue_paths:[{site:A,from:`https://${A}/guide`,from_title:'Guide <i>',to:`https://${A}/review`,to_title:'Review',anchor:'shoe review',relevance:3,affiliate_links:5,kind:'revenue_path',basis:'prediction',why:'Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)'},
+      {site:A,from:'javascript:alert(1)',to:`https://${A}/x`,anchor:'x',affiliate_links:1,kind:'revenue_path',basis:'prediction'}]};
+  const html=P(await view.renderAutopilot(h));
+  assert.match(html,/4 affiliate links · 1 sponsored · amazon, &lt;b&gt;x&lt;\/b&gt; \(observed on the page\)/);
+  assert.match(html,/passes readers to 2 monetized pages \(prediction\)/);
+  assert.match(html,/<h2>Revenue paths \(prediction\)<\/h2>/);assert.match(html,/shoe review/);assert.match(html,/5 affiliate links/);assert.match(html,/not observed revenue/);
+  assert.doesNotMatch(html,/href="javascript:|<i>/);
+  files['/data/autopilot.json']={...prod,revenue_paths:[]};
+  assert.match(P(await view.renderAutopilot(h)),/Revenue paths \(prediction\)[\s\S]*No revenue paths yet/);
+});
+
+test('W2-C: Indexation counts robots.txt blocks with the other blockers, and notes AI-search and Bing crawler blocks per site',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const prod=JSON.parse(readFileSync(new URL('../../public/data/autopilot.json',import.meta.url),'utf8'));
+  const site={site:'gearuptofit.com',checked:120,healthy:100,problems:6,critical:3,review:2,thin:1,not_found:1,robots_blocked:2,ai_search_blocked:5,bingbot_blocked:1,robots_txt:'ok'};
+  const files={'/data/autopilot.json':{...prod,indexation:{...(prod.indexation||{}),sites:[site]}}};
+  globalThis.fetch=async url=>{const json=(b,status=200)=>new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}});
+    if(files[url])return json(files[url]);if(url==='/data/vault.json')return new Response('',{status:404});
+    if(String(url).startsWith('https://api.github.com/')){const u=new URL(url);return u.pathname.endsWith('/runs')?json({workflow_runs:[]}):u.pathname.endsWith('/autopilot.yml')?json({state:'active'}):json({message:'Not Found'},404)}
+    throw Error('unexpected fetch '+url)};
+  const html=pane(await view.renderAutopilot(h),'index');
+  assert.match(html,/1 404 · 2 blocked by robots\.txt/);
+  assert.match(html,/robots\.txt blocks AI-search crawlers on 5 pages/);assert.match(html,/Bingbot on 1 page\b/);
+  files['/data/autopilot.json']={...prod,indexation:{...(prod.indexation||{}),sites:[{...site,robots_blocked:0,ai_search_blocked:0,bingbot_blocked:0}]}};
+  assert.doesNotMatch(pane(await view.renderAutopilot(h),'index'),/blocked by robots|AI-search crawlers|Bingbot/);
+});
+
+test('W2-A: what\'s working compares first pitches by the context they had (outreach.by_context), when the summary has it',()=>{
+  const by_context={broken_link:{sent:9,replied:1,positive:1,reply_rate:0.111,reply_ci95:[0.02,0.43],exposure_days:4},cited_by_us:{sent:3,replied:0,positive:0,reply_rate:0}};
+  const html=view.workingPanel(summary({outreach:{...summary().outreach,by_context}}),h);
+  assert.match(html,/<th>Context \(first pitches\)<\/th>/);assert.match(html,/<strong>cited by us<\/strong>/);
+  assert.doesNotMatch(view.workingPanel(summary(),h),/Context \(first/);
+});

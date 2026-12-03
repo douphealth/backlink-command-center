@@ -120,3 +120,55 @@ test('BL-8: the filter chips and the four locked tiles are styled (not bare brow
   const css=readFileSync(new URL('../../public/styles.css',import.meta.url),'utf8');
   for(const sel of ['.bl-chips{','.bl-chip{','.bl-chip.active{','.bl-chip:focus-visible{','.bl-counts.bl-counts-wide{'])assert.ok(css.includes(sel),sel);
 });
+
+// ---- W2-A shapes (outreach.mjs checkLinks/backlinkOf): two-strike loss on the prospect itself, existing links re-checked ----
+test('W2-A: a won link missing once shows "Missing since"; a lost existing link shows its reason and date; placement and the last check come from the prospect',()=>{
+  const T=`https://${A}/tool/`;
+  const prospects=[
+    {id:'m',site:A,domain:'miss.example',status:'won',page_url:'https://miss.example/a',found_at:'2026-11-01T00:00:00Z',link_check:{status:200,at:'2026-12-02T08:00:00Z'},
+      won:{target:T,anchor:'A',rel:'follow',placement:'content',found_at:'2026-11-10T00:00:00Z',checked_at:'2026-11-25T00:00:00Z',last_seen_at:'2026-11-25T00:00:00Z',missing_since:'2026-12-02T08:00:00Z',missing_reason:'link_removed'}},
+    {id:'x',site:A,domain:'gone.example',status:'already_linked',page_url:'https://gone.example/b',found_at:'2026-10-01T00:00:00Z',
+      existing_link:{url:T,anchor:'B',rel:'follow',placement:'boilerplate',first_seen_at:'2026-10-01T00:00:00Z',last_seen_at:'2026-11-01T00:00:00Z',checked_at:'2026-11-29T00:00:00Z',lost_at:'2026-11-29T00:00:00Z',lost_reason:'link_removed'}},
+    {id:'v',site:A,domain:'kept.example',status:'already_linked',page_url:'https://kept.example/c',found_at:'2026-10-01T00:00:00Z',
+      existing_link:{url:T,anchor:'C',rel:'nofollow',rel_flags:{nofollow:true,sponsored:false,ugc:false},placement:'content',first_seen_at:'2026-10-01T00:00:00Z',last_seen_at:'2026-11-30T00:00:00Z',checked_at:'2026-11-30T00:00:00Z'}},
+    {id:'l',site:A,domain:'lost.example',status:'lost',page_url:'https://lost.example/d',found_at:'2026-09-01T00:00:00Z',
+      won:{target:T,anchor:'D',rel:'follow',found_at:'2026-09-10T00:00:00Z',checked_at:'2026-11-20T00:00:00Z',lost_at:'2026-11-20T00:00:00Z',lost_reason:'page_gone'},history:[{type:'lost',at:'2026-01-01T00:00:00Z',reason:'old'}]}];
+  const rows=view.backlinkRows(prospects),by=Object.fromEntries(rows.map(r=>[r.publisher,r]));
+  assert.equal(by['miss.example'].state,'missing');assert.equal(by['gone.example'].state,'lost');assert.equal(by['kept.example'].state,'live');assert.equal(by['lost.example'].state,'lost');
+  const html=view.backlinksPanel({},h,{prospects}),row=d=>html.slice(html.indexOf(d),html.indexOf('</tr>',html.indexOf(d)));
+  assert.match(row('miss.example'),/Missing since 2026-12-02/);
+  assert.match(row('gone.example'),/Lost: link removed[^<]*2026-11-29/);assert.match(row('gone.example'),/boilerplate/);
+  assert.match(row('lost.example'),/Lost: page gone[^<]*2026-11-20/,'the prospect\'s own loss date wins over an older history entry');
+  assert.match(row('kept.example'),/last verified 2026-11-30/);assert.match(row('kept.example'),/nofollow/);assert.doesNotMatch(row('kept.example'),/not re-checked/);
+  assert.match(row('kept.example'),/2026-10-01[\s\S]*2026-11-30/,'first and last seen');
+  assert.match(html,/already linked are re-checked every 30 days/);
+  // An older record (no re-check fields) keeps the honest "not re-checked since" note.
+  assert.match(view.backlinksPanel({},h,{prospects:[{id:'o',site:A,domain:'old.example',status:'already_linked',page_url:'https://old.example/',found_at:'2026-10-01T00:00:00Z',existing_link:{url:T,anchor:'O'}}]}),/not re-checked since 2026-10-01/);
+});
+
+test('W2-A: locked counts show lost, missing and how many links were re-checked lately, when the summary has them',()=>{
+  const html=view.backlinksPanel({backlinks:{won:1,already_linking:6,by_site:{},lost:2,missing:1,monitored:5}},h);
+  assert.match(html,/data-bl="lost"[^>]*>2</);assert.match(html,/data-bl="missing"[^>]*>1</);assert.match(html,/5 links re-checked in the last 35 days/);
+  const old=view.backlinksPanel({backlinks:{won:1,already_linking:6,by_site:{}}},h);
+  assert.doesNotMatch(old,/data-bl="lost"|data-bl="missing"|re-checked in the last 35/);
+});
+
+test('GA-4 (W2-C): link impact is shown as observed around the link date, never as proof; counts locked, per link unlocked',()=>{
+  const locked=view.backlinksPanel({backlinks:{won:2,already_linking:1,by_site:{}},link_impact:{links:3,won:2,lost:0,already_linked:1,observed:1,pending:1,no_data:0,not_attributable:1,unmeasured:0,pages_clicks_up:1,pages_clicks_not_up:0,referral_sessions:7,referral_key_events:0,basis:'observed',note:'observed change around the link date; not proof the link caused it'}},h);
+  assert.match(locked,/Impact \(observed\): 1 measured \(1 with page clicks up more than the whole site\), 1 pending, 1 not attributable; 7 referral sessions/);
+  assert.match(locked,/not proof the link caused it/);
+  assert.doesNotMatch(view.backlinksPanel({backlinks:{won:2,already_linking:1,by_site:{}}},h),/Impact/);
+  const T=`https://${A}/tool/`,base={site:A,status:'won',page_url:'https://pub.example/a',found_at:'2026-11-01T00:00:00Z',won:{target:T,anchor:'A',rel:'follow',found_at:'2026-11-02T00:00:00Z'}};
+  const prospects=[{...base,id:'o',domain:'obs.example',link_impact:{kind:'observed',clicks_up:true,change:{page_clicks:42.4,site_clicks:3.1,per:'day'}}},
+    {...base,id:'p',domain:'pend.example',link_impact:{kind:'pending',measurable_from:'2026-12-20'}},
+    {...base,id:'n',domain:'nodata.example',link_impact:{kind:'no_data',reason:'search_console_not_connected'}},
+    {...base,id:'x',domain:'old.example',status:'already_linked',existing_link:{url:T,anchor:'x'},link_impact:{kind:'not_attributable',reason:'link_predates_first_observation'}},
+    {...base,id:'z',domain:'none.example'}];
+  const html=view.backlinksPanel({},h,{prospects}),row=d=>html.slice(html.indexOf(d),html.indexOf('</tr>',html.indexOf(d)));
+  assert.match(row('obs.example'),/Impact: page clicks \+42% vs site \+3% \(observed around the link date\)/);
+  assert.match(row('pend.example'),/Impact: measurable from 2026-12-20/);
+  assert.match(row('nodata.example'),/Impact: no data \(search console not connected\)/);
+  assert.match(row('old.example'),/Impact: not attributable \(link predates first observation\)/);
+  assert.doesNotMatch(row('none.example'),/Impact/);
+  assert.doesNotMatch(html,/caused by|thanks to the link/i);
+});
