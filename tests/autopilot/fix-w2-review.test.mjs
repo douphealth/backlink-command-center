@@ -154,3 +154,17 @@ test('F3: the sitemaps panel reads gsc_sitemaps as the engine publishes it ({day
   assert.match(view.sitemapsPanel({gsc_sitemaps:{day:'2026-12-01',sites:[]}},h),/No sitemap data yet/);
 });
 
+// ---- F4: a disabled API or a missing permission is not a refused key ----
+test('F4: the Search Console API switched off is an error, not a rejected login: the dashboard does not ask for the key again',async()=>{
+  const {summary,text,printed}=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:googleWeb({disabled:true}).fetchImpl});
+  assert.deepEqual(summary.capabilities.connections.search_console,{status:'error',error:'api_disabled'});
+  assert.ok(summary.attention.some(a=>a.code==='gsc_api_disabled'),'the enable-the-API alert stays');
+  const rej=view.rejectedLogins(summary,{});assert.deepEqual(rej.items,[]);assert.equal(rej.fields.size,0);
+  // An older summary that still says 'rejected' for these codes does not ask for the key either; a refused key still does.
+  for(const error of ['api_disabled','no_permission'])assert.deepEqual(view.rejectedLogins({capabilities:{connections:{search_console:{status:'rejected',error}}}},{}).items,[]);
+  assert.deepEqual(view.rejectedLogins({capabilities:{connections:{search_console:{status:'rejected',error:'oauth_rejected'}}}},{}).items,[['Search Console','oauth_rejected']]);
+  const refused=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:googleWeb({token:'refused'}).fetchImpl});
+  assert.equal(refused.summary.capabilities.connections.search_console.status,'rejected');assert.equal(view.rejectedLogins(refused.summary,{}).items.length,1);
+  assertNoSecrets(JSON.stringify(summary),text,printed);
+});
+

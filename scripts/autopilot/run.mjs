@@ -225,6 +225,9 @@ export function lostSignal(ledger,now=new Date()){
 }
 // Search Console errors that are a verdict on the key or its project; any other code is an outage the next cycle retries.
 const GSC_REFUSED=new Set(['oauth_rejected','invalid_key','api_disabled','no_permission']);
+// F4: of those, only these say the key itself is wrong (connection 'rejected': the dashboard asks for the key again). An API
+// switched off or a missing permission is fixed in Google, not in the key: connection 'error' with its code (and its own alert).
+const GSC_KEY_REFUSED=new Set(['oauth_rejected','invalid_key']);
 /**
  * The setup rows. `searchConsole` and `bing` are this cycle's capabilities (CC-5 / GA-2): a row is done only when the service
  * works, not when a key is saved, and its text says how far it reaches. Without them (old callers) a saved key counts.
@@ -477,7 +480,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // and the sitemap check, with the daily Search Analytics cache next to the crawl cache. Only a fixed code is kept on failure.
   let gsc=null,gscError=null;
   if(cfg.gsc){try{gsc=await gscClient(env,{fetchImpl,cacheDir:dirname(P.cache),cacheWrite:write&&!cfg.dryRun})}catch(e){gscError=/^[a-z0-9_]{1,30}$/.test(e?.code||'')?e.code:'unreachable'}}
-  connections.search_console=!cfg.gsc?{status:'missing'}:gsc?{status:'connected'}:{status:GSC_REFUSED.has(gscError)?'rejected':'unreachable',error:gscError};
+  connections.search_console=!cfg.gsc?{status:'missing'}:gsc?{status:'connected'}:{status:GSC_KEY_REFUSED.has(gscError)?'rejected':GSC_REFUSED.has(gscError)?'error':'unreachable',error:gscError};
   for(const [k,v] of Object.entries(connections)){
     if(v.error)v.error=String(v.error).replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi,'[email]'); // published in the public summary
     log(`connection ${k}: ${v.status}${v.error?' — '+v.error:''}`);
@@ -519,7 +522,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // ---- 3b. Google index monitor + search performance (Search Console, read-only) ----
   let search=previous.search_performance||null;
   const gscWhy=!cfg.gsc?'Search Console key not set (GSC_SERVICE_ACCOUNT_JSON)':gscError==='api_disabled'?'Search Console API is not enabled in the key\'s Google Cloud project (api_disabled)'
-    :GSC_REFUSED.has(gscError)?`Google refused the key (${gscError})`:`Search Console not reachable this cycle (${gscError||'unreachable'})`;
+    :gscError==='no_permission'?'the key\'s service account has no access to Search Console (no_permission)':GSC_REFUSED.has(gscError)?`Google refused the key (${gscError})`:`Search Console not reachable this cycle (${gscError||'unreachable'})`;
   const priority=new Map(SITES.map(s=>[s.domain,[...(s.assets||[]),...ranked.filter(a=>a.site===s.domain).slice(0,25).map(a=>a.url)]]));
   await stage('index_monitor',vaultOk&&!!gsc,()=>monitorIndex({state,client:gsc,sites:SITES,priority,crawl,deadline:started+cfg.minutes*0.55*60e3,log}),
     !vaultOk?privateWhy:gscWhy,{until:started+cfg.minutes*0.6*60e3});

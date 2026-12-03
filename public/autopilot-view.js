@@ -1216,7 +1216,8 @@ export function rejectedLogins(s,updated={}){
   // counts; a disabled API, a quota or a network error is not a wrong key (indexSetupLine says what to do about those).
   const gsc=s?.capabilities?.search_console,bing=s?.capabilities?.bing,ga=s?.capabilities?.analytics;
   const refused=x=>x?.key===true&&!x.connected&&['oauth_rejected','invalid_key'].includes(x.error);
-  const why=k=>conn[k]?.status==='rejected'?String(conn[k].error||'login rejected')
+  // F4: older summaries called a disabled API or a missing permission 'rejected' too: that is not a wrong key either.
+  const why=k=>conn[k]?.status==='rejected'&&!(k==='search_console'&&['api_disabled','no_permission'].includes(conn[k].error))?String(conn[k].error||'login rejected')
     :k==='search_console'&&(refused(gsc)||refused(ga))?`Google rejected the key (${refused(gsc)?gsc.error:ga.error})`
     :k==='bing'&&bing?.key===true&&bing.status==='rejected'?'the key was refused for every site (a wrong key, or no site verified in Bing Webmaster Tools)':'';
   for(const [k,[label,keys]] of Object.entries(SERVICES)){
