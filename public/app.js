@@ -1,17 +1,22 @@
 import {BrowserStore} from './browser-store.js';
-import {renderAutopilot,bindAutopilot,showApTab,currentApTab} from './autopilot-view.js';
+import {renderAutopilot,bindAutopilot,showApTab,currentApTab,prefetchAutopilot} from './autopilot-view.js';
 const state={csrf:'',view:'autopilot',page:1,filters:{q:'',site:'all',status:'all'},overview:null,liveTimer:null,mode:'booting',local:null};
 const el=id=>document.getElementById(id);
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeUrl=url=>{try{const u=new URL(url);return ['https:','http:'].includes(u.protocol)?u.toString():'';}catch{return ''}};
 const external=(url,label)=>{let safe=safeUrl(url);return safe?`<a target="_blank" rel="noopener noreferrer" href="${escapeHTML(safe)}">${escapeHTML(label||url)} ↗</a>`:`${escapeHTML(label||url||'—')}`};
-const money=(n)=>'$'+Number(n??0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:4});
-const niceTime=t=>{if(!t)return 'Not recorded';let d=new Date(t);return Number.isNaN(d.getTime())?String(t):new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Athens'}).format(d)};
-const n=x=>Number(x||0).toLocaleString('en-US');
+// Built once (DASH-P2): a render calls these hundreds of times. Same output as toLocaleString with the same options.
+const MONEY=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:4});
+const NICE_TIME=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Athens'});
+const NUM=new Intl.NumberFormat('en-US');
+const money=(n)=>'$'+MONEY.format(Number(n??0));
+const niceTime=t=>{if(!t)return 'Not recorded';let d=new Date(t);return Number.isNaN(d.getTime())?String(t):NICE_TIME.format(d)};
+const n=x=>NUM.format(Number(x||0));
 const niceStatus=s=>String(s||'unknown').replaceAll('_',' ').replace(/\b\w/g,x=>x.toUpperCase());
 const statusTag=s=>{let v=String(s||'').toLowerCase();let cl=/verified|completed|live|accepted|sent/.test(v)?'green':/hold|blocked|uncertain|reserved|failed|rejected/.test(v)?'red':/research|found|draft|review/.test(v)?'amber':'blue';return `<span class="tag ${cl}">${escapeHTML(niceStatus(s))}</span>`};
 async function api(path,opts={}){
-  if(state.mode==='browser')return state.local.api(path,opts);
+  // The legacy store is created at boot without waiting for it (DASH-P4); its views wait here.
+  if(state.mode==='browser'){await state.local.ready;return state.local.api(path,opts)}
   const init={credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json',...(opts.body?{'Content-Type':'application/json'}:{}),...(state.csrf?{'X-CSRF-Token':state.csrf}:{})},...opts};
   const r=await fetch('/api/'+path,init);
   const contentType=r.headers.get('content-type')||'';
@@ -93,13 +98,13 @@ async function siteCheck(domain){
   const data=await response.json();if(!response.ok)throw Error(data.detail||'Public check failed');
   await state.local.recordSiteChecks(domain,data.checks);return data;
 }
-async function load(){let main=el('main');
+async function load(opts={}){let main=el('main');
   // Refreshing the Autopilot page (polls, actions) re-renders in place: no loading flash, the scroll position and focus stay.
   const inPlace=state.view==='autopilot'&&!!main.querySelector('[data-ap-pane]'),y=window.scrollY,active=document.activeElement,fid=active?.id,fkey=active?.closest?.('[data-key]')?.dataset.key;
   // What the owner is typing (a half-typed vault key, a setting) survives the automatic refresh, caret included.
   // Dropdowns too (R1UX-1): a refresh never puts a changed Settings choice back to the saved one.
   const typed=inPlace?[...main.querySelectorAll('input[id],textarea[id],select[id]')].filter(x=>!x.readOnly&&x.type!=='hidden'&&x.value!==defaultOf(x)).map(x=>[x.id,x.value,x===active&&typeof x.selectionStart==='number'?[x.selectionStart,x.selectionEnd]:null]):[];
-  if(!inPlace)main.innerHTML=intro(state.view)+`<div class="loading-block">Loading verified database records…</div>`;try{let html;switch(state.view){case'autopilot':html=await renderAutopilot({escapeHTML,external,n,niceTime,statusTag,panel,table,empty,intro});break;case'overview':state.overview=await api('overview');html=renderOverview(state.overview);el('nav-prospects').textContent=state.overview.counts.prospects;if(el('engine-indicator'))el('engine-indicator').innerHTML=state.mode==='browser'?'<span class="green-lamp"></span> WORKSPACE READY':`<span class="${state.overview.worker_status==='Scheduled Worker recently active'?'green-lamp':'red-lamp'}"></span> ${state.overview.worker_status==='Scheduled Worker recently active'?'WORKER ONLINE':'WORKER OFFLINE'}`;break;case'operations':html=await viewOperations();break;case'learning':html=await viewLearning();break;case'prospects':html=await viewProspects();break;case'outreach':html=await viewOutreach();break;case'placements':html=await viewPlacements();break;case'submissions':html=await viewSubmissions();break;case'spend':if(!state.overview)state.overview=await api('overview');html=await viewSpend();break;case'sites':html=await viewSites();break;case'activity':html=await viewActivity();break;case'suppression':html=await viewSuppression();break;default:html=renderOverview(await api('overview'))}main.innerHTML=(state.mode==='browser'&&state.view!=='autopilot'?browserBanner():'')+html;if(inPlace){window.scrollTo(0,y);restoreInputs(typed);restoreFocus(fid,fkey)}el('footer-sync').textContent=(state.mode==='browser'?'Saved on this browser · ':'Last loaded · ')+niceTime(new Date().toISOString());}catch(e){main.innerHTML=intro(state.view)+`<div class="alert-warning">Unable to load live records: ${escapeHTML(e.message)}</div>`;toast(e.message,true)}}
+  if(!inPlace)main.innerHTML=intro(state.view)+`<div class="loading-block">Loading verified database records…</div>`;try{let html;switch(state.view){case'autopilot':html=await renderAutopilot({escapeHTML,external,n,niceTime,statusTag,panel,table,empty,intro},opts);break;case'overview':state.overview=await api('overview');html=renderOverview(state.overview);el('nav-prospects').textContent=state.overview.counts.prospects;if(el('engine-indicator'))el('engine-indicator').innerHTML=state.mode==='browser'?'<span class="green-lamp"></span> WORKSPACE READY':`<span class="${state.overview.worker_status==='Scheduled Worker recently active'?'green-lamp':'red-lamp'}"></span> ${state.overview.worker_status==='Scheduled Worker recently active'?'WORKER ONLINE':'WORKER OFFLINE'}`;break;case'operations':html=await viewOperations();break;case'learning':html=await viewLearning();break;case'prospects':html=await viewProspects();break;case'outreach':html=await viewOutreach();break;case'placements':html=await viewPlacements();break;case'submissions':html=await viewSubmissions();break;case'spend':if(!state.overview)state.overview=await api('overview');html=await viewSpend();break;case'sites':html=await viewSites();break;case'activity':html=await viewActivity();break;case'suppression':html=await viewSuppression();break;default:html=renderOverview(await api('overview'))}main.innerHTML=(state.mode==='browser'&&state.view!=='autopilot'?browserBanner():'')+html;if(inPlace){window.scrollTo(0,y);restoreInputs(typed);restoreFocus(fid,fkey)}el('footer-sync').textContent=(state.mode==='browser'?'Saved on this browser · ':'Last loaded · ')+niceTime(new Date().toISOString());}catch(e){main.innerHTML=intro(state.view)+`<div class="alert-warning">Unable to load live records: ${escapeHTML(e.message)}</div>`;toast(e.message,true)}}
 /** The value a control shows when it is rendered: an input's default value, or a dropdown's preselected option. */
 function defaultOf(x){return x.tagName==='SELECT'?([...x.options].find(o=>o.defaultSelected)?.value??x.options[0]?.value??''):x.defaultValue}
 /** What the owner typed or chose, put back into the re-rendered controls that still show their defaults (only options that exist). */
@@ -125,8 +130,13 @@ function showLogin(problem=''){
   el('setup-message').textContent='Everything runs in one Cloudflare Worker. Sign in using your securely generated deployment code.';
   el('backend-state').textContent=problem||'No extra Cloudflare Access or D1 setup required. Sign-in codes are generated locally by the deployment command.';
 }
+// The view the page opens on: the address's hash (#besturls is the old name of Autopilot), else Autopilot.
+const bootView=()=>{const r=location.hash.slice(1)==='besturls'?'autopilot':location.hash.slice(1);return titles[r]?r:state.view};
+let prefetchedOnce=false;
 async function start(){
   const retry=el('setup-retry');retry.disabled=true;
+  // Autopilot needs neither /api/setup nor the legacy store: its data is asked for now, in parallel (DASH-P4). Once, at boot.
+  if(!prefetchedOnce&&bootView()==='autopilot'){prefetchedOnce=true;prefetchAutopilot()}
   try{
     let setup=null;
     try{
@@ -136,8 +146,7 @@ async function start(){
       if((response.headers.get('content-type')||'').includes('application/json')&&response.ok)setup=await response.json();
     }catch{ /* Older/static Pages builds can still provide a functional browser workspace. */ }
     if(!setup || setup.mode==='browser_workspace' || !setup.database_bound || !setup.auth_ready){
-      if(!state.local)state.local=new BrowserStore();
-      await state.local.ready;
+      if(!state.local)state.local=new BrowserStore(); // not awaited: only the legacy views use it (api() waits for it)
       state.mode='browser';state.csrf='browser-only';
     }else{
       state.mode='cloud';
@@ -153,13 +162,12 @@ async function start(){
       el('engine-indicator').innerHTML='<span class="green-lamp"></span> WORKSPACE READY';
       const sub=document.querySelector('.workspace-pill span');if(sub)sub.textContent='Saved on this device';
     }
-    const requested=location.hash.slice(1)==='besturls'?'autopilot':location.hash.slice(1);
-    state.view=titles[requested]?requested:state.view;
+    state.view=bootView();
     markNav();
     el('current-crumb').textContent=titles[state.view][0];await load();markNav();
   }catch(err){
     // Do not trap the user in a setup screen because of a backend/network error.
-    if(!state.local)state.local=new BrowserStore();await state.local.ready;
+    if(!state.local)state.local=new BrowserStore();
     state.mode='browser';state.csrf='browser-only';el('auth-screen').classList.add('hidden');el('shell').classList.remove('hidden');await load();
     toast('Cloud API unavailable. Browser workspace opened without paid calls.',true);
   }finally{retry.disabled=false;}
@@ -221,5 +229,5 @@ window.addEventListener('hashchange',()=>{let v=location.hash.slice(1);if(titles
 // "Skip to content" moves focus without touching the hash (the Autopilot refresh runs only on its own views' hashes).
 document.querySelector('.skip-link')?.addEventListener('click',e=>{e.preventDefault();el('main')?.focus()});
 el('setup-retry').addEventListener('click',start);
-bindAutopilot(()=>load());
+bindAutopilot(opts=>load(opts)); // {soft:true}: a search, filter or Lock re-renders from the cached summary (DASH-P8)
 start();

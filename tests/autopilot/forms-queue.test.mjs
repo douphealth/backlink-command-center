@@ -113,7 +113,8 @@ test('a 3-way offer is written and recorded (via form) only when it is honest: C
   const exchangePartner=(p,site)=>{asked.push([p.id,site.domain]);
     return p.id==='a'?offer:p.id==='b'?{...offer,partner_site:'gearuptofit.com',partner_page:'https://gearuptofit.com/x/',their_url:'https://pub1.com/running-shoes/'} // C would be A
       :p.id==='c'?{...offer,partner_site:'notours.com',partner_page:'https://notours.com/p/',their_url:'https://pub2.com/running-shoes/'}:(()=>{throw Error('index not built')})()};
-  const {stats,logs}=await run(state,{fetchImpl:web(),exchangePartner});
+  // v8 ACQ-EX-1: a form message offers an exchange only with proactive offers turned on (scope 'pitches').
+  const {stats,logs}=await run(state,{fetchImpl:web(),exchangePartner,config:{exchangeScope:'pitches'}});
   assert.deepEqual(asked,[['a','gearuptofit.com'],['b','gearuptofit.com'],['c','gearuptofit.com'],['d','gearuptofit.com']]);
   const a=state.prospects.a;
   assert.deepEqual(a.exchange,{...offer,status:'offered',offered_at:iso(T0),via:'form'});
@@ -126,7 +127,7 @@ test('a 3-way offer is written and recorded (via form) only when it is honest: C
   assertCountsOnly(stats,logs);
   // LINK_EXCHANGE=off: the partner is never asked.
   const off=fresh({a:mk('a','pub0.com')});let called=0;
-  await run(off,{fetchImpl:web(),exchangePartner:()=>{called++;return offer},config:{exchangeMode:'off'}});
+  await run(off,{fetchImpl:web(),exchangePartner:()=>{called++;return offer},config:{exchangeMode:'off',exchangeScope:'pitches'}});
   assert.equal(called,0);assert.equal(off.prospects.a.exchange,undefined);
 });
 

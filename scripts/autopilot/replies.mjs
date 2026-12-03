@@ -12,9 +12,11 @@
  *    link is live). C is checked again here: one of the owner's own sites, never the site they were pitched (A).
  *  - A fee request (they want money for the link) gets the owner's standing answer once (EXCHANGE_REPLIES, default
  *    'send'): no payment, a 3-way exchange instead (a link to their article from a related page on another of our sites, C).
- *    It goes out by itself under every recipient gate (the verified first-party address it was pitched at, a fresh mailbox
- *    proof, the same thread); otherwise it is a draft. A second fee request, a reply that rules out exchanges, or no related
- *    page on our other sites leaves it with the owner (flag only). Nothing ever agrees to, prices or pays a fee.
+ *    By default (v8: exchange scope 'replies') it is a Gmail draft for the owner to review, as is every answer that offers or
+ *    confirms an exchange; only with proactive offers turned on (scope 'pitches') does it go out by itself, under every
+ *    recipient gate (the verified first-party address it was pitched at, a fresh mailbox proof, the same thread). A second
+ *    fee request, a reply that rules out exchanges, or no related page on our other sites leaves it with the owner (flag
+ *    only). Nothing ever agrees to, prices or pays a fee.
  *  - A guest-post offer, a link-exchange request on a
  *    pitch that offered none, or a request for the link back from A itself or another site gets a draft that only asks
  *    questions (a request on an old pitch is answered with the 3-way offer instead when a partner page is available).
@@ -24,7 +26,7 @@
 import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,classifyReply,replyCondition,decodeWords,exchangeAutoOk} from './mail.mjs';
 import {grounded} from './pitch.mjs';
-import {applyProof,applyOptOut,noteCondition,sendFailure,promoteExchangeDraft,sendWindowOpen,sentSinceRecord} from './outreach.mjs';
+import {applyProof,applyOptOut,noteCondition,sendFailure,promoteExchangeDraft,sendWindowOpen,sentSinceRecord,exchangeScope} from './outreach.mjs';
 import {isSuppressed,usableVerification,normalizeEmail} from './recipient-policy.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
 import {STALE_DAYS,draftOfferOpen} from './exchange.mjs';
@@ -260,7 +262,11 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
   // The owner's standing exchange answers (config.exchange.replies, EXCHANGE_REPLIES): 'send' lets a fee request's no-fee 3-way
   // offer, a link-back request's 3-way offer and the confirmation of a plain yes to our offer go out by themselves even with
   // REPLY_MODE=draft, under the same gates; 'draft' saves them for the owner; 'off' leaves fee requests flag-only.
-  const exOn=config.exchangeMode!=='off'&&config.exchange?.mode!=='off',xr=exOn&&['send','draft','off'].includes(config.exchange?.replies)?config.exchange.replies:'off'; // run.mjs defaults it to 'send'
+  // v8 (ACQ-EX-1): unless the owner turned proactive offers on (exchangeScope 'pitches'), every answer that offers or confirms a
+  // 3-way exchange is an owner-reviewed draft ('send' is capped at 'draft'), and a fee request's offer uses the strict match only.
+  const proactive=exchangeScope(config)==='pitches';
+  const exOn=config.exchangeMode!=='off'&&config.exchange?.mode!=='off',xr0=exOn&&['send','draft','off'].includes(config.exchange?.replies)?config.exchange.replies:'off'; // run.mjs defaults it to 'send'
+  const xr=xr0==='send'&&!proactive?'draft':xr0;
   const sendWhy=mode!=='send'&&xr!=='send'?null:config.mode!=='send'?'outreach_not_sending':state.rebuild_required?'mailbox_rebuild_required'
     :!(state.reply_health?.status==='ok'&&fresh(state.reply_health.checked_at,t()))?'reply_scan_not_current':!fresh(state.sent_reconciled_at,t())?'sent_check_not_current'
     :typeof mailer.send!=='function'||typeof mailer.authorizeRecipient!=='function'?'transport_cannot_verify':null;
@@ -318,7 +324,7 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
     if(kind==='paid'&&xr!=='off'&&!p.paid_counter_at&&!p.owner_decided_at&&!earlierFee&&!ownerHandled&&!ownerHold(state,p)&&!replies.some(h=>rulesOutSwaps(h.excerpt))){
       const st=p.exchange?.status;
       if(['offered','accepted'].includes(st)){if(!offerProblem(p.exchange,p,sites)){offer=offerFields(p.exchange);kind='paid_counter'}}
-      else if(!p.exchange&&typeof exchangePartner==='function'){const o=await freshOffer(p,{loose:true});if(o){offer=o;kind='paid_counter'}}
+      else if(!p.exchange&&typeof exchangePartner==='function'){const o=await freshOffer(p,proactive?{loose:true}:undefined);if(o){offer=o;kind='paid_counter'}}
       if(kind==='paid')stats.paid_no_partner=(stats.paid_no_partner||0)+1;
     }
     if(kind==='paid'||kind==='owner'){p.needs_owner=true;done('none',kind==='paid'?'paid_placement':'owner_decision');if(kind==='paid')p.reply_draft.fee_rule=1;stats.owner_needed++;continue}
@@ -380,7 +386,10 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
         :ownerHandled?'owner_handles'
         // A standing offer answers a fee or link-back request, questions and prices included ("what's your budget?"): those gates
         // are for answers about our page; every recipient gate still applies.
-        :conditional&&!(standing&&offerKind)?'needs_owner':!offerKind&&(kind==='question'||kind==='exchange_question'||reply.question)?'question':!theirId?'no_thread_id'
+        :conditional&&!(standing&&offerKind)?'needs_owner'
+        // The confirmation of a yes to our offer is the owner's to send unless proactive offers are on (v8 ACQ-EX-1).
+        :kind==='exchange'&&!proactive?'exchange_owner_review'
+        :!offerKind&&(kind==='question'||kind==='exchange_question'||reply.question)?'question':!theirId?'no_thread_id'
         :to!==normalizeEmail(String(p.email||'').toLowerCase())?'different_address':p.duplicate_sent?'duplicate_guard':!name?'no_sender_name'
         // One automatic answer per conversation; a second only to confirm a plain yes to the offer the first one made.
         :autoSent>=maxAutoSends?'cycle_limit':autoAnswers.length>=(kind==='exchange'&&autoAnswers.every(h=>OFFER_KINDS.includes(h.kind))?2:1)?'one_automatic_answer'

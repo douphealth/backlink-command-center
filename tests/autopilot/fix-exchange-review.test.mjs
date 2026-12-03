@@ -85,7 +85,7 @@ test('XCH-2 one exchange per publisher domain: while one runs, pickPartner and t
   const s={prospects:{...state.prospects,p2},reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}},sent=[];
   const r=await runOutreach({state:s,assets:[asset],sites:SITES,writer:new PitchWriter({senderName:'Alex'}),log:()=>{},
     mailer:{authorizeRecipient:async q=>proof(q),send:async m=>sent.push(m),draft:async()=>{}},
-    config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,exchange:{mode:'abc'},
+    config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,exchange:{scope:'pitches',mode:'abc'},
       exchangePartner:()=>({partner_site:'micegoneguide.com',partner_page:'https://micegoneguide.com/x/',partner_title:'Some page',their_url:p2.page_url,their_title:'t',score:9})}});
   assert.equal(r.sent,1);assert.equal(r.exchange_publisher_busy,1);assert.equal(p2.exchange,undefined);assert.notEqual(p2.history[0].variant,'template:link_exchange');
 });

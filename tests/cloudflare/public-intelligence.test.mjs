@@ -25,3 +25,9 @@ test('Public snapshot has no invented GSC metrics or email actions',async()=>{
   assert.equal(result.gsc_metrics_included,false);
   assert.equal(result.urls[0].clicks,undefined);
 });
+test('BL-9: a 200 "Just a moment" page is reported as a challenge, and the snapshot files it as probe_challenged',async()=>{
+  const portfolio={sites:[{domain:'gearuptofit.com',topic:'running',assets:['https://gearuptofit.com/shoe-finder/']}]};
+  const fakeFetch=async()=>new Response('<html><head><title>Just a moment...</title></head><body>Checking your browser</body></html>',{status:200,headers:{'content-type':'text/html',server:'cloudflare'}});
+  const result=await collectPublicEvidence(portfolio,{fetchImpl:fakeFetch,now:new Date('2026-10-21T01:00:00Z')});
+  assert.equal(result.urls[0].technical_status,'probe_challenged');assert.equal(result.urls[0].probe_access,'challenge');
+});

@@ -204,8 +204,9 @@ const CATCH_ALL_OUT=/^(?:catch_all_domain|mailbox_accept_all)$/,FINAL_OUT=/^(?:c
  * Daily verification ledger: counts only (never addresses), so it is safe to publish. unknown_server: the "unknown" verdicts
  * the mail server caused (timeouts, unavailable, greylisting), counted within unknown. no_answer: checks that bought no
  * verdict at all (the job was still pending, or the provider failed after the submission), never counted as unknown.
+ * rechecks / recheck_valid: verdicts bought for an address whose last answer was "unknown", and how many of them passed (v8 CV-4).
  */
-export const LEDGER_KEYS=['checks','credits','valid','invalid','catch_all','unknown','unknown_server','no_answer','hunter_checks','screen_only','emails_sent'];
+export const LEDGER_KEYS=['checks','credits','valid','invalid','catch_all','unknown','unknown_server','no_answer','hunter_checks','screen_only','emails_sent','rechecks','recheck_valid'];
 const ledgerEntry=date=>({date,...Object.fromEntries(LEDGER_KEYS.map(k=>[k,0]))});
 /**
  * Refresh state.verify_ledger (30 days kept; emails_sent recomputed from send history, so it is always the truth) and return
@@ -274,20 +275,25 @@ export function verifyPassRate(state,cls){
   const all=Object.values(state?.verify_stats||{}).reduce((a,x)=>({n:a.n+x.n,valid:a.valid+x.valid}),{n:0,valid:0});
   return (all.valid+1)/(all.n+3);
 }
+/** Learned pass rate of re-checks after an "unknown" answer (state.recheck_stats, kept apart from the class stats); 1/3 untried. */
+export const recheckPassRate=state=>{const s=state?.recheck_stats;return ((Number(s?.valid)||0)+1)/((Number(s?.n)||0)+3)};
+// Resolver errors (v8 CV-5): our resolver timed out or was refused (our side, re-checked next cycle), or the domain has no MX
+// record or does not exist (the same as an empty answer). Anything else stays dns_unverified. Every failure still means no MX: no credit, no send.
+const DNS_OUR_SIDE=new Set(['ETIMEOUT','ECONNREFUSED','EREFUSED','ECANCELLED','ECONNRESET','EBADRESP']),DNS_NO_RECORD=new Set(['ENODATA','ENOTFOUND']);
 export async function checkMx(domain,resolveMx){
   try{const records=await resolveMx(domain);
     if(!Array.isArray(records)||!records.length)return {ok:false,reason:'no_explicit_mx'};
     if(records.some(r=>r.exchange==='.'||r.exchange===''))return {ok:false,reason:'null_mx'};
     if(!records.some(r=>typeof r.exchange==='string'&&r.exchange.includes('.')))return {ok:false,reason:'unusable_mx'};
     return {ok:true,reason:'mx_present_not_mailbox_proof',class:mxClass(records)};
-  }catch{return {ok:false,reason:'dns_unverified'}}
+  }catch(e){return {ok:false,reason:DNS_OUR_SIDE.has(e?.code)?'dns_timeout':DNS_NO_RECORD.has(e?.code)?'no_explicit_mx':'dns_unverified'}}
 }
 export class RecipientVerifier{
   constructor({state,fetchPage,fetchImpl=fetch,env=process.env,resolveMx,now=()=>Date.now()}={}){
     if(!state||typeof fetchPage!=='function')throw Error('Recipient verifier requires state and bounded page fetch');
-    Object.assign(this,{state,fetchPage,fetch:fetchImpl,env,now});this.resolveMx=resolveMx||((d)=>new Resolver({timeout:4000,tries:1}).resolveMx(d));
+    Object.assign(this,{state,fetchPage,fetch:fetchImpl,env,now});this.resolveMx=resolveMx||((d)=>new Resolver({timeout:4000,tries:2}).resolveMx(d));
     state.email_verifications??={};state.email_verifier_usage??={};this.pages=new Map();
-    this.requests=0;this.serverDown=new Set(); // per cycle: mail domains whose server gave a server-level "unknown"
+    this.requests=0;this.serverDown=new Set();this.serverRetry=new Map(); // per cycle: mail domains whose server gave a server-level "unknown", and when it may answer
   }
   /** Configured providers, cheapest first: Verifalia's free daily credits, then Hunter (only with its own daily budget above 0). */
   get providers(){
@@ -330,12 +336,12 @@ export class RecipientVerifier{
     if(!screen&&this.providers.includes('hunter'))n+=Math.max(0,this.hunterLimit-(this.state.hunter_usage?.[day]||0));
     return n;
   }
-  /** Free DNS lookup: the mail-host class of an address's domain (cached for the run). */
+  /** The MX check of a mail domain, looked up once a run (the queue ranking and the gate of every inbox there share it). */
+  mx(d){this.mxResult??=new Map();if(!this.mxResult.has(d))this.mxResult.set(d,checkMx(d,this.resolveMx));return this.mxResult.get(d)}
+  /** Free DNS lookup: the mail-host class of an address's domain (cached for the run); null when the lookup itself failed. */
   async mxClassOf(email){
     const d=String(email||'').split('@')[1];if(!d)return null;
-    this.mxCache??=new Map();
-    if(!this.mxCache.has(d)){const r=await checkMx(d,this.resolveMx);this.mxCache.set(d,r.ok?r.class:r.reason==='dns_unverified'?null:'none')}
-    return this.mxCache.get(d);
+    const r=await this.mx(d);return r.ok?r.class:['dns_unverified','dns_timeout'].includes(r.reason)?null:'none';
   }
   /**
    * screen: a weekend screen with Verifalia credits that would otherwise expire. Its answer is stored as screen_only,
@@ -360,6 +366,10 @@ export class RecipientVerifier{
       if(r.verdict){if(!v||r.verdict.status!=='unknown'||r.verdict.catch_all)v=r.verdict}else hReason=r.reason;
     }
     if(this.requests>before)this.tally({[!v?'no_answer':v.status==='valid'?'valid':v.status==='invalid'?'invalid':v.catch_all?'catch_all':'unknown']:1,...(serverUnknown(v)?{unknown_server:1}:{})});
+    // A verdict for an address whose last answer was "unknown" is a re-check: counted on its own too, so re-checks are ranked by
+    // what they actually yield (outreach.mjs creditValue). Kept out of verify_stats, which already counts it once.
+    if(v&&this.requests>before&&cached?.status==='unknown'){const r=this.state.recheck_stats??={n:0,valid:0};if(r.n>=200){r.n/=2;r.valid/=2}r.n++;if(v.status==='valid')r.valid++;
+      this.tally({rechecks:1,...(v.status==='valid'?{recheck_valid:1}:{})})}
     // Out of credits on Verifalia wins over a Hunter error, so the caller stops for the day instead of trying every inbox.
     if(!v)return {status:'unknown',reason:vReason&&(/credits_used_up|budget_exhausted/.test(vReason)||!hReason)?vReason:hReason||vReason||'verification_unavailable'};
     if(screen)v.screen_only=true;
@@ -490,9 +500,10 @@ export class RecipientVerifier{
       if(!this.allowDach&&jurisdictionHold({email:c.email,source:c.source})){out('jurisdiction_consent_required');continue} // costs no credit
       // A catch-all mail server accepts every address, so no provider can prove this inbox: don't spend a credit.
       const seenCatchAll=this.state.catch_all_domains?.[d];if(seenCatchAll&&this.now()-Date.parse(seenCatchAll)<90*DAY){out('catch_all_domain');continue}
-      // This cycle the server already timed out or was unavailable: another address there would get the same answer.
-      if(this.serverDown.has(d)){out('mailbox_unknown_server');continue}
-      const mx=await checkMx(d,this.resolveMx);if(!mx.ok){out('mx_'+mx.reason);continue}
+      // This cycle the server already timed out or was unavailable: another address there would get the same answer. It waits as
+      // long as the inbox whose server did not answer, so the prospect cools instead of costing a credit next cycle (v8 CV-2).
+      if(this.serverDown.has(d)){out('mailbox_unknown_server',this.serverRetry.get(d)||null);continue}
+      const mx=await this.mx(d);if(!mx.ok){out('mx_'+mx.reason);continue}
       const v=await this.mailbox(c.email,{mxClass:mx.class,screen:prescreen});
       if(prescreen&&v.status==='valid'&&!v.reason)return {ok:false,reason:'screen_only',screened:'valid',email:c.email,outcomes:[...outcomes,'mailbox_valid']};
       if(!prescreen&&usableVerification(v,c.email,this.now()))return {ok:true,email:c.email,evidence:c,verification:v};
@@ -500,7 +511,7 @@ export class RecipientVerifier{
       // A fresh "unknown" from this inbox itself. The second one (the stored answer keeps them at least 3 days apart), server-level
       // or mailbox-level, means this inbox will not be verified: it retires the prospect instead of costing a credit every 3-24 days.
       const fresh=v.status==='unknown'&&!v.reason&&!v.catch_all,server=serverUnknown(v);
-      if(server)this.serverDown.add(d);
+      if(server){this.serverDown.add(d);const at=Date.parse(v.checked_at)+unknownWait(v);if(Number.isFinite(at))this.serverRetry.set(d,new Date(at).toISOString())}
       if(fresh&&(v.unknown_count||1)>=2){out('mailbox_unknown_repeated');continue}
       // A first one waits like the stored answer does, so the prospect is not visited again for a cached answer (no credit, no use).
       if(fresh){const at=Date.parse(v.checked_at)+unknownWait(v);out(server?'mailbox_unknown_server':'mailbox_unknown',Number.isFinite(at)?new Date(at).toISOString():null);continue}

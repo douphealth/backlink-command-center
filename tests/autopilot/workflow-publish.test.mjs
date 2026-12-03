@@ -219,3 +219,22 @@ test('the send-window waker still sees the results: its freshness wait outlasts 
   // The file the waker reads is the one the publish job commits.
   assert.match(step(PUB,'Commit results (redeploys Cloudflare Pages)').run,/cp "\$R\/autopilot\.json" public\/data\/autopilot\.json/);
 });
+
+test('CC-10 / ACT-2: the crawl cache is restored from main\'s entries and saved by main only, even when the cycle fails or is cancelled',()=>{
+  const restores=uses(AP,'actions/cache/restore@'),saves=uses(AP,'actions/cache/save@');
+  assert.equal(uses(AP,'actions/cache@').length,0,'no combined restore-and-save step (its post-step saves only on success, on every branch)');
+  assert.equal(restores.length,1);assert.equal(saves.length,1,'exactly one save step');
+  const [r]=restores,[s]=saves;
+  assert.equal(r.with.path,'.autopilot-cache');assert.equal(s.with.path,'.autopilot-cache');
+  assert.match(r.with.key,/^autopilot-crawl-main-\$\{\{ github\.run_id \}\}/);assert.equal(s.with.key,r.with.key,'saved under the key it was restored for');
+  const keys=String(r.with['restore-keys']).trim().split('\n').map(x=>x.trim());
+  assert.equal(keys[0],'autopilot-crawl-main-','main\'s own entries first');
+  // On main only, the entries from before the split (autopilot-crawl-<run id>) are the fallback; a branch never falls back to its own old cache.
+  assert.equal(keys[1],"${{ github.ref == 'refs/heads/main' && 'autopilot-crawl-' || 'autopilot-crawl-main-' }}");
+  assert.match(String(r.if),/steps\.due\.outputs\.due == 'true'/);
+  const cond=String(s.if);
+  for(const part of ['always()',"steps.due.outputs.due == 'true'","github.ref == 'refs/heads/main'","hashFiles('.autopilot-cache/crawl.json') != ''"])assert.ok(cond.includes(part),`save condition needs ${part}`);
+  assert.equal(s['continue-on-error'],true,'a failed save never fails the cycle job (that would block publishing)');
+  const at=step=>AP.steps.indexOf(step);
+  assert.ok(at(r)<idx(AP,'Run Autopilot cycle')&&at(s)===idx(AP,'Run Autopilot cycle')+1,'restored before the cycle, saved right after it');
+});

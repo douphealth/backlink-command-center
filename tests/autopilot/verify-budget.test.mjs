@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RecipientVerifier,usableVerification,verifyLedger,jurisdictionHold,serverUnknown,verifaliaVerdict} from '../../scripts/autopilot/recipient-policy.mjs';
-import {applyProof,publisherHold,preverify,coolingDown,setSendPolicy} from '../../scripts/autopilot/outreach.mjs';
+import {RecipientVerifier,usableVerification,verifyLedger,jurisdictionHold,serverUnknown,verifaliaVerdict,checkMx} from '../../scripts/autopilot/recipient-policy.mjs';
+import {applyProof,publisherHold,preverify,coolingDown,setSendPolicy,retireFollowup} from '../../scripts/autopilot/outreach.mjs';
 
 const now=Date.parse('2026-11-25T09:00:00Z'),today='2026-11-25'; // a Wednesday
 const env={EMAIL_VERIFICATION_ENABLED:'YES',EMAIL_VERIFY_DAILY_LIMIT:'25',VERIFALIA_USERNAME:'lf-user',VERIFALIA_PASSWORD:'not-a-real-secret'};
@@ -133,7 +133,7 @@ test('ledger: every check, credit and outcome is counted per day, with emails se
   for(const x of ['a','b','c','d','x'])await f.v.mailbox(e(x));
   await f.v.mailbox(e('a')); // cached proof: no request, not counted
   await f.v.verify(prospect({email_source:'https://pub.example/impressum'})); // held for free: not counted
-  assert.deepEqual(f.state.verify_ledger,[{date:today,checks:6,credits:5,valid:2,invalid:1,catch_all:1,unknown:1,unknown_server:0,no_answer:0,hunter_checks:1,screen_only:0,emails_sent:0}]);
+  assert.deepEqual(f.state.verify_ledger,[{date:today,checks:6,credits:5,valid:2,invalid:1,catch_all:1,unknown:1,unknown_server:0,no_answer:0,hunter_checks:1,screen_only:0,emails_sent:0,rechecks:0,recheck_valid:0}]);
   const day=n=>new Date(now-n*864e5).toISOString();
   const state={...f.state,prospects:{
     s:{history:[{type:'initial',at:day(0),mode:'send',to:'editor@pub.example'},{type:'followup',at:day(0),mode:'send'},{type:'initial',at:day(0),mode:'draft'},{type:'reply',at:day(0)}]},
@@ -281,4 +281,52 @@ test('VC-1: with paid credits allowed, a check still lowers the free balance scr
   assert.equal(await f.v.creditsLeft({screen:true}),0,'no screen left: the next one would be paid');
   assert.equal((await f.v.mailbox('b@pub.example',{screen:true})).reason,'verifalia_free_credits_used_up');
   assert.deepEqual(f.posts(),['a@pub.example']);
+});
+
+// v8 CV-2: the other inboxes on a mail server that just gave a server-level unknown wait as long as the one checked, so a
+// publisher with two published inboxes cools at once too instead of costing a credit on the next cycle.
+test('CV-2: with two inboxes on the server, the skipped one inherits the retry time and the prospect cools for 3 days',async()=>{
+  const t0=Date.now(),state={prospects:{p:prospect({qv:2,score:80})}};
+  const f=rig({state,clock:()=>t0,html:editorial('editor@pub.example','submissions@pub.example'),results:{'editor@pub.example':SERVER}}),asked=[];
+  const direct=await f.v.verify(prospect());
+  const first=Object.values(state.email_verifications)[0]; // the one inbox checked (stored under a hash)
+  assert.equal(direct.detail,'mailbox_unknown_server');assert.deepEqual(f.posts(),['editor@pub.example']);
+  assert.equal(direct.retry_after,new Date(Date.parse(first.checked_at)+3*864e5).toISOString(),'the first inbox\'s checked_at + 3 days');
+  const g=rig({state:{prospects:{p:prospect({qv:2,score:80})}},clock:()=>t0,html:editorial('editor@pub.example','submissions@pub.example'),results:{'editor@pub.example':SERVER}});
+  const mailer={authorizeRecipient:async(q,o)=>{asked.push(q.id);return g.v.verify(q,o)},verifierCredits:async o=>g.v.creditsLeft(o)};
+  const wed=Date.parse('2026-11-25T12:00:00Z'),p=g.state.prospects.p;
+  await preverify({state:g.state,mailer,max:5,now:()=>new Date(wed)});
+  assert.deepEqual(asked,['p']);assert.equal(g.posts().length,1);assert.ok(Date.parse(p.contact_quality.retry_after)>Date.now()+2.9*864e5);
+  assert.equal(coolingDown(p,wed+5*3600e3),true);
+  await preverify({state:g.state,mailer,max:5,now:()=>new Date(wed+5*3600e3)});
+  assert.deepEqual(asked,['p'],'no visit, no credit on the second inbox');assert.equal(g.posts().length,1);assert.equal(p.status,'ready');
+});
+
+// v8 CV-5: the MX gate tells our own resolver's failures from a publisher with no mail host, and looks a domain up once a run.
+const dnsErr=code=>Object.assign(Error(`query ${code}`),{code});
+test('CV-5: checkMx: resolver timeouts and refusals are dns_timeout (our side), NXDOMAIN/no records are no_explicit_mx, the rest dns_unverified',async()=>{
+  for(const code of ['ETIMEOUT','ECONNREFUSED','EREFUSED','ECANCELLED','ECONNRESET','EBADRESP'])
+    assert.deepEqual(await checkMx('pub.example',async()=>{throw dnsErr(code)}),{ok:false,reason:'dns_timeout'},code);
+  for(const code of ['ENODATA','ENOTFOUND'])assert.deepEqual(await checkMx('pub.example',async()=>{throw dnsErr(code)}),{ok:false,reason:'no_explicit_mx'},code);
+  for(const code of ['ESERVFAIL','EFORMERR',undefined])assert.deepEqual(await checkMx('pub.example',async()=>{throw dnsErr(code)}),{ok:false,reason:'dns_unverified'},String(code));
+  assert.equal((await checkMx('pub.example',async()=>[{priority:10,exchange:'mx.pub.example'}])).ok,true);
+  // our-side: a timeout neither holds the publisher for 3 days nor retires it; no MX still means no credit and no send
+  assert.equal(publisherHold('mx_dns_timeout'),false);assert.equal(publisherHold('mx_dns_unverified'),true);
+  const p=prospect({qv:2}),r={ok:false,reason:'no_verified_mailbox',detail:'mx_dns_timeout'};
+  applyProof({},p,r);applyProof({},p,r);assert.equal(p.status,'ready');
+  const f=rig();f.v.resolveMx=async()=>{throw dnsErr('ETIMEOUT')};
+  const out=await f.v.verify(prospect());assert.equal(out.ok,false);assert.equal(out.detail,'mx_dns_timeout');assert.deepEqual(f.posts(),[],'no credit without a usable MX');
+  assert.equal(await f.v.mxClassOf('editor@pub.example'),null,'a timeout says nothing about the mail host');
+  // a follow-up with no MX at all is retired (PERMANENT_HOLD); a timeout only waits
+  const fu=()=>prospect({status:'sent',history:[{type:'initial',at:new Date(now).toISOString(),mode:'send',message_id:'<x@y>'}]});
+  const a=fu();assert.equal(retireFollowup(a,'mx_no_explicit_mx'),true);const b=fu();assert.equal(retireFollowup(b,'mx_dns_timeout'),false);
+});
+test('CV-5: one MX lookup per mail domain per run, shared by the queue ranking and the gate of every inbox',async()=>{
+  const f=rig({html:editorial('editor@pub.example','submissions@pub.example','tips@pub.example'),results:Object.fromEntries(['editor','submissions','tips'].map(x=>[x+'@pub.example',{classification:'Undeliverable',status:'MailboxDoesNotExist'}]))});
+  let n=0;f.v.resolveMx=async()=>{n++;return [{priority:10,exchange:'aspmx.l.google.com'}]};
+  assert.equal(await f.v.mxClassOf('editor@pub.example'),'google');
+  const r=await f.v.verify(prospect());assert.equal(r.ok,false);assert.equal(f.posts().length,3);
+  assert.equal(n,1,'1 lookup instead of 1 + 3');
+  const g=rig();let m=0;g.v.resolveMx=async()=>{m++;throw dnsErr('ETIMEOUT')};
+  await g.v.mxClassOf('editor@pub.example');await g.v.verify(prospect());assert.equal(m,1,'a failed lookup is not repeated within the run either');
 });

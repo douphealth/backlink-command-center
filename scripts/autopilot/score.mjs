@@ -5,6 +5,7 @@
  */
 import {classifyAsset} from '../editorial-opportunity-engine.mjs';
 import {clamp,ageDays,tokens,keyPhrase,normUrl} from './util.mjs';
+import {SITES} from '../../functions/_lib/sites.js';
 
 const RICH_SCHEMA=/HowTo|FAQPage|Dataset|WebApplication|SoftwareApplication|Recipe|Quiz|ItemList/;
 
@@ -13,8 +14,9 @@ export function eligiblePage(p){
   if(p.technical_status==='technically_eligible')return true;
   return p.technical_status==='needs_editorial_review'&&(p.words>=300||p.interactive);
 }
-export function linkability(p){
-  const kind=classifyAsset(p.final_url||p.url,p.title);
+/** ctx {topic, domain}: the site's own topic words and brand are not read as sales intent (see classifyAsset). */
+export function linkability(p,{topic='',domain=''}={}){
+  const kind=classifyAsset(p.final_url||p.url,p.title,{topic,domain});
   const reasons=[];
   const depth=clamp(Math.log2((p.words||0)/200+1)*8,0,22);
   const structure=clamp((p.h2_count||0)*.8+(p.tables||0)*3+(p.lists||0)*.4,0,10);
@@ -56,8 +58,9 @@ export function demandPrior(values){
   const v=values.filter(Number.isFinite).sort((a,b)=>a-b);
   return v.length>=5?clamp(Math.round(v[Math.floor((v.length-1)/4)]),15,45):30;
 }
-/** Rank every page in the portfolio. Returns sorted assets with reasons and internal-link stats. */
-export function rankPortfolio(crawl,{demand={},maxPerSite=25}={}){
+const SITE_TOPICS=new Map(SITES.map(s=>[s.domain,s.topic||'']));
+/** Rank every page in the portfolio. Returns sorted assets with reasons and internal-link stats. topics: Map(domain -> topic). */
+export function rankPortfolio(crawl,{demand={},maxPerSite=25,topics=SITE_TOPICS}={}){
   const out=[];
   const prior=demandPrior(Object.values(demand||{}).map(demandScore));
   for(const site of crawl){
@@ -66,7 +69,7 @@ export function rankPortfolio(crawl,{demand={},maxPerSite=25}={}){
     for(const p of pages)for(const l of p.internal_links||[])inlinks.set(l,(inlinks.get(l)||0)+1);
     for(const p of pages){
       if(!eligiblePage(p))continue;
-      const link=linkability(p);
+      const link=linkability(p,{topic:topics.get(site.site)||'',domain:site.site});
       if(link.type==='invalid')continue;
       // Homepages are normally navigation, but on a tool site the homepage IS the tool: keep it when it is a configured flagship.
       if(link.type==='navigation'){
@@ -88,9 +91,18 @@ export function rankPortfolio(crawl,{demand={},maxPerSite=25}={}){
         words:p.words,interactive:!!p.interactive,modified:p.modified||p.lastmod||null,reasons:reasons.slice(0,5),terms:p.terms||[],...(p.configured?{flagship:true}:{})});
     }
   }
-  // Programmatic siblings (e.g. /compare/x-vs-y) compete with each other: keep the best two per template.
+  // A non-root route family (e.g. /compare/x-vs-y) can indicate programmatic siblings.
+  // A flat WordPress permalink structure does not: /plant-light-requirements/ and
+  // /split-leaf-philodendron-care/ share only the site root, not an editorial template.
+  // Never infer a template family from that root; otherwise the 40+ sibling pitch
+  // gate also rejects legitimate, unrelated articles.
   const clusters=new Map();
-  for(const a of out){const key=a.site+new URL(a.url).pathname.replace(/\/[^/]+\/?$/,'');(clusters.get(key)||clusters.set(key,[]).get(key)).push(a)}
+  for(const a of out){
+    const parent=new URL(a.url).pathname.replace(/\/[^/]+\/?$/,'');
+    if(!parent||parent==='/')continue;
+    const key=a.site+parent;
+    (clusters.get(key)||clusters.set(key,[]).get(key)).push(a);
+  }
   for(const list of clusters.values()){if(list.length<6)continue;
     list.sort((a,b)=>b.promotion-a.promotion).slice(2).forEach(a=>{a.promotion=Math.max(0,a.promotion-12);a.reasons.push(`One of ${list.length} templated sibling pages — promote the hub first`)})}
   out.sort((a,b)=>b.promotion-a.promotion||b.linkability-a.linkability);

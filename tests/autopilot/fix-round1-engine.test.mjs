@@ -49,7 +49,7 @@ function proof(q){const t=Date.now(),email=q.email;return {ok:true,email,evidenc
   verification:hunterVerdict({data:{email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},email,t)}}
 const transport=(auth=proof)=>{const m={drafts:[],sent:[],checks:0};m.draft=async r=>{m.drafts.push(r)};m.send=async x=>{m.sent.push(x)};m.authorizeRecipient=async q=>{m.checks++;return auth(q)};return m};
 // sendWindow:false: these tests are about other gates (the send-window gate has its own tests below).
-const CFG={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',sendWindow:false,exchange:{mode:'abc',replies:'send',perPartnerPage:2}};
+const CFG={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',sendWindow:false,exchange:{scope:'pitches',mode:'abc',replies:'send',perPartnerPage:2}};
 const current=(state,t=Date.now())=>Object.assign(state,{reply_health:{status:'ok',checked_at:iso(t)},sent_reconciled_at:iso(t)});
 const partner=(o=OFFER)=>async()=>o?{...o}:null;
 const theirs=async p=>({...OFFER,their_url:p.page_url}); // the offer for whichever publisher is answered

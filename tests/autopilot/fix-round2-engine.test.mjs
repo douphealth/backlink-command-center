@@ -28,7 +28,7 @@ const idOf=raw=>raw.match(/^Message-ID:\s*(<[^>]+>)/mi)?.[1];
 function proof(q){const t=Date.now(),email=q.email;return {ok:true,email,evidence:{source:`https://${q.domain}/contact/`,email,rank:95,observed_at:iso(t)},
   verification:hunterVerdict({data:{email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},email,t)}}
 const transport=(auth=proof)=>{const m={drafts:[],sent:[],checks:0};m.draft=async r=>{m.drafts.push(r)};m.send=async x=>{m.sent.push({...x,at:iso()})};m.authorizeRecipient=async q=>{m.checks++;return auth(q)};return m};
-const CFG={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',sendWindow:false,exchange:{mode:'abc',replies:'send',perPartnerPage:2}};
+const CFG={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',sendWindow:false,exchange:{scope:'pitches',mode:'abc',replies:'send',perPartnerPage:2}};
 const current=(state,t=Date.now())=>Object.assign(state,{reply_health:{status:'ok',checked_at:iso(t)},sent_reconciled_at:iso(t)});
 const partner=(o=OFFER)=>async()=>o?{...o}:null;
 const answer=(state,m,{config={},exchangePartner=partner()}={})=>answerReplies({state:current(state),mailer:m,writer:null,assets:[ASSET],

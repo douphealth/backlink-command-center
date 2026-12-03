@@ -143,7 +143,8 @@ function fixture({cfg={},partner=()=>offer,send,writer,prospect={}}={}){
   return {sent,drafts,calls,logs,state,pr,args:{state,assets:[asset],sites:[site,partnerSite],writer:writer||new PitchWriter({senderName:'Alex'}),log:m=>logs.push(m),
     mailer:{authorizeRecipient:async q=>proof(q),send:send||(async m=>sent.push(m)),draft:async raw=>drafts.push(raw)},
     config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,
-      exchange:{mode:'abc',perPartnerSiteMonth:6,perPartnerPage:2,fulfilDays:7},exchangePartner:(q,s)=>{calls.push([q.id,s.domain]);return partner(q,s)},...cfg}}};
+      // v8 ACQ-EX-1: proactive offers are off unless the owner turns them on (scope 'pitches'); these tests are about that mode.
+      exchange:{mode:'abc',scope:'pitches',perPartnerSiteMonth:6,perPartnerPage:2,fulfilDays:7},exchangePartner:(q,s)=>{calls.push([q.id,s.domain]);return partner(q,s)},...cfg}}};
 }
 
 test('runOutreach offers a partner only on first pitches in abc mode and records the promise only after a delivered email that makes it',async()=>{

@@ -113,9 +113,13 @@ export function ownerActionList(list){
   return out;
 }
 const hex=buf=>[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
-/** The keyed token for a prospect id: HMAC-SHA256(vault key, 'linkforge-owner-action|'+id), first 16 hex (owner-actions.mjs). */
+/**
+ * The keyed token for a prospect id: HMAC-SHA256(vault key, 'linkforge-owner-action|'+id), first 16 hex (owner-actions.mjs).
+ * `key`: the vault key's text, or the HMAC CryptoKey made from it (keystore.js; the same token, the text never needed).
+ */
+const isCryptoKey=k=>typeof k==='object'&&!!k&&k.type==='secret'&&k.algorithm?.name==='HMAC';
 export async function ownerToken(key,id){
-  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(String(key)),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const k=isCryptoKey(key)?key:await crypto.subtle.importKey('raw',new TextEncoder().encode(String(key)),{name:'HMAC',hash:'SHA-256'},false,['sign']);
   return hex(await crypto.subtle.sign('HMAC',k,new TextEncoder().encode('linkforge-owner-action|'+String(id)))).slice(0,16);
 }
 /** The digest a run publishes for the input it applied (owner-actions.mjs ownerInputDigest). */
@@ -232,8 +236,13 @@ async function probeActionsWrite({now=Date.now()}={}){
 /** The token works for the dashboard: GitHub accepted it, and has not refused Secrets or Actions (unknown is not refused). */
 export const diagnosisOk=d=>!!d&&d.valid&&d.secrets!==false&&d.actions!==false;
 
+// TweetNaCl (32 KB) is needed only to save a secret, so it is loaded then, once (DASH-P3); a failed load is tried again next time.
+let naclLoading=null;
+const loadNacl=()=>globalThis.nacl?.box?Promise.resolve():naclLoading??=new Promise((res,rej)=>{
+  const s=document.createElement('script');s.src='/vendor/nacl-fast.min.js';s.onload=()=>res();s.onerror=()=>{naclLoading=null;rej(Error('Encryption library failed to load'))};document.head.append(s)});
 let publicKey=null;
 export async function setSecret(name,value){
+  await loadNacl().catch(()=>{}); // without it, sealedBox says 'Encryption library failed to load' and nothing is sent
   publicKey??=await gh(`/repos/${REPO}/actions/secrets/public-key`);
   const sealed=sealedBox(new TextEncoder().encode(value),fromB64(publicKey.key));
   await gh(`/repos/${REPO}/actions/secrets/${name}`,{method:'PUT',body:{encrypted_value:toB64(sealed),key_id:publicKey.key_id}});

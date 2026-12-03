@@ -77,7 +77,7 @@ test('F1 end to end: an AI pitch with an unsafe extra sentence is replaced by th
     const sent=[],state={prospects:{a:pr},reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}};
     const r=await runOutreach({state,assets:[asset],sites:[site,{domain:'plantastichaven.com'}],writer:writerWith(`Subject: A shoe finder for your page\n\n${body}`),
       mailer:{authorizeRecipient:async q=>proof(q),send:async m=>sent.push(m),draft:async()=>{}},
-      config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,exchange:{mode:'abc'},exchangePartner:()=>ex}});
+      config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,exchange:{scope:'pitches',mode:'abc'},exchangePartner:()=>ex}});
     assert.equal(r.sent,1);const text=decode(sent[0].raw);
     assert.equal(pr.history[0].writer,'template',extra);assert.equal(pr.history[0].variant,'template:link_exchange');
     assert.ok(!text.includes(extra),extra);assert.match(text,/a separate site I run/);assert.equal(pr.exchange.status,'offered');
@@ -124,6 +124,6 @@ test('F1 end to end: an AI pitch naming a site nobody checked is replaced by the
   const writer=writerWith(`Subject: A shoe finder for your page\n\n${body}`);
   const r=await runOutreach({state,assets:[asset],sites:[site,{domain:'plantastichaven.com'}],writer,
     mailer:{authorizeRecipient:async q=>proof(q),send:async m=>sent.push(m),draft:async()=>{}},
-    config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,exchange:{mode:'abc'},exchangePartner:()=>ex}});
+    config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,exchange:{scope:'pitches',mode:'abc'},exchangePartner:()=>ex}});
   assert.equal(r.sent,1);assert.equal(pr.history[0].writer,'template');assert.doesNotMatch(decode(sent[0].raw),/runnersworld/);assert.equal(writer.reasons.unknown_site,1);
 });

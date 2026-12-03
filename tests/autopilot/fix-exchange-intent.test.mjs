@@ -27,7 +27,7 @@ function proof(q){const t=Date.now(),email=q.email;return {ok:true,email,evidenc
   verification:hunterVerdict({data:{email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},email,t)}}
 const transport=()=>{const m={drafts:[],sent:[]};m.draft=async r=>{m.drafts.push(r)};m.send=async x=>{m.sent.push(x)};m.authorizeRecipient=async q=>proof(q);return m};
 const ready=state=>Object.assign(state,{reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso()});
-const SEND={replyMode:'send',mode:'send',fromAddress:'me@owned.example',senderName:'Alex',sendWindow:false}; // (the send window has its own tests)
+const SEND={replyMode:'send',mode:'send',fromAddress:'me@owned.example',senderName:'Alex',sendWindow:false,exchangeScope:'pitches'}; // (the send window has its own tests)
 const decode=raw=>Buffer.from(raw.slice(raw.indexOf('\r\n\r\n')+4).replace(/\r\n/g,''),'base64').toString('utf8');
 
 const COUNTERS=['Sure, sounds good, but I would prefer the link from your shoe guide.','Sure, deal. But link to us from the running one, not the plant one.',

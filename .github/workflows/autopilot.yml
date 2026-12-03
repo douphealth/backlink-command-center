@@ -134,13 +134,19 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund --omit=dev
         if: steps.due.outputs.due == 'true'
+      # CC-10 / ACT-2: the crawl cache (.autopilot-cache/crawl.json, one record per page of our sites) is restored here and saved
+      # by its own step right after the cycle. Only main saves it (autopilot-crawl-main-*), so a branch dry run starts from main's
+      # newest cache, not from a stale cache of its own. On main, the entries from before this split (autopilot-crawl-<run id>)
+      # are the fallback, so the first cycle after it does not start cold.
       - name: Restore crawl cache
         if: steps.due.outputs.due == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .autopilot-cache
-          key: autopilot-crawl-${{ github.run_id }}
-          restore-keys: autopilot-crawl-
+          key: autopilot-crawl-main-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            autopilot-crawl-main-
+            ${{ github.ref == 'refs/heads/main' && 'autopilot-crawl-' || 'autopilot-crawl-main-' }}
       # RC-9: every cycle commits the sealed vault (about 2 MB that git cannot delta-compress), so the repository grows by
       # roughly 15 MB a day. The size GitHub reports (KB, a number only) reaches the cycle through GITHUB_ENV, and the
       # self-diagnosis warns from 1 GB (repo_size, scripts/autopilot/health.mjs). See OPERATIONS.md, "Repository growth".
@@ -258,6 +264,16 @@ jobs:
           if(process.env.OUTREACH_HOLD==='YES'){process.env.LINKFORGE_HELD_OUTREACH_MODE=String(settings.OUTREACH_MODE||'');process.env.LINKFORGE_SETTINGS=JSON.stringify({...settings,OUTREACH_MODE:'off'});console.log('OUTREACH_HOLD=YES: outbound email is held')}
           const {runAutopilot}=await import('./scripts/autopilot/run.mjs');
           await runAutopilot();"
+      # Saved even when the cycle failed, timed out or was cancelled: its page fetches are kept (each record is per URL and dated,
+      # and run.mjs replaces the file atomically, so a cycle stopped mid-write leaves the previous cache). Main only (ACT-2); a
+      # failed save never fails this job, which would block publishing.
+      - name: Save crawl cache
+        if: ${{ always() && steps.due.outputs.due == 'true' && github.ref == 'refs/heads/main' && hashFiles('.autopilot-cache/crawl.json') != '' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .autopilot-cache
+          key: autopilot-crawl-main-${{ github.run_id }}-${{ github.run_attempt }}
       # The only privacy barrier before anything is published: no address in the public summary, and a sealed vault.
       - name: Guard against leaking private data
         id: guard
