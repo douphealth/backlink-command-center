@@ -62,10 +62,19 @@ export function demandPrior(values){
   return v.length>=5?clamp(Math.round(v[Math.floor((v.length-1)/4)]),15,45):30;
 }
 const SITE_TOPICS=new Map(SITES.map(s=>[s.domain,s.topic||'']));
-
+/** Where a page's demand number comes from (AEO-7/GA-5): Search Console (observed), DataForSEO (an estimate) or the imputed prior. */
+export const DEMAND_BASES=['observed_gsc','estimate_dataforseo','imputed_prior'];
+const day=v=>/^\d{4}-\d\d-\d\d/.test(String(v||''))?String(v).slice(0,10):null;
+/** Counts of ranked pages by demand basis (records ranked before the label existed are 'unlabelled'). */
+export function demandBasisCounts(ranked){
+  const c=Object.fromEntries(DEMAND_BASES.map(k=>[k,0]));
+  for(const a of ranked||[])if(DEMAND_BASES.includes(a?.demand_basis))c[a.demand_basis]++;else c.unlabelled=(c.unlabelled||0)+1;
+  return c;
+}
 /**
  * Rank every page in the portfolio. Returns sorted assets with reasons and internal-link stats. topics: Map(domain -> topic).
- * Each asset says what its numbers rest on: citation (heuristic readiness, display only, null before the page was refetched) and monetization
+ * Each asset says what its numbers rest on: demand_basis/demand_used/demand_as_of (observed, estimate or imputed; the ranking
+ * itself is unchanged), citation (heuristic readiness, display only, null before the page was refetched) and monetization
  * (affiliate/sponsored link counts observed in the page, null before the page was refetched).
  */
 export function rankPortfolio(crawl,{demand={},maxPerSite=25,topics=SITE_TOPICS}={}){
@@ -88,15 +97,16 @@ export function rankPortfolio(crawl,{demand={},maxPerSite=25,topics=SITE_TOPICS}
       const dem=demandScore(m);
       const internal=Math.max(inlinks.get(p.url)||0,inlinks.get(p.final_url)||0);
       let promotion=Math.round(link.score*.55+(dem??prior)*.45);
+      const basis=!m||dem==null?'imputed_prior':m.source==='gsc'?'observed_gsc':'estimate_dataforseo',asOf=m?day(m.as_of):null;
       const reasons=[...link.reasons];
-      if(m?.source==='gsc'&&m.position>=4&&m.position<=20)reasons.unshift(`Striking distance: avg position ${Number(m.position).toFixed(1)} on ${Math.round(m.impressions).toLocaleString('en-US')} impressions`);
-      else if(m?.etv)reasons.unshift(`~${Math.round(m.etv).toLocaleString('en-US')} est. monthly visits from ${m.keywords} keywords`);
+      if(m?.source==='gsc'&&m.position>=4&&m.position<=20)reasons.unshift(`Striking distance: avg position ${Number(m.position).toFixed(1)} on ${Math.round(m.impressions).toLocaleString('en-US')} impressions (Search Console, observed)`);
+      else if(basis==='estimate_dataforseo'&&m.etv)reasons.unshift(`~${Math.round(m.etv).toLocaleString('en-US')} est. monthly visits from ${m.keywords} keywords (DataForSEO estimate, ${asOf?'as of '+asOf:'date unknown'})`);
       const cite=citationReadiness(p.cite),mon=p.monetization&&typeof p.monetization==='object'?p.monetization:null;
       if(internal<=2){promotion+=4;reasons.push(`Under-linked internally (${internal} inbound)`)}
       if(p.configured){promotion+=6;reasons.push('Flagship asset')}
       if(link.sensitive)reasons.push('Health/YMYL topic — pitch only to expert publishers');
       out.push({site:site.site,url:p.final_url||p.url,title:p.title,h1:p.h1,description:p.description,type:link.type,
-        promotion:clamp(promotion,0,100),linkability:link.score,demand:dem,metrics:m||null,
+        promotion:clamp(promotion,0,100),linkability:link.score,demand:dem,metrics:m||null,demand_basis:basis,demand_used:dem??prior,demand_as_of:asOf,
         citation:cite?{score:cite.score,missing:cite.missing.map(x=>x.feature),basis:'heuristic'}:null,
         monetization:mon?{affiliate_links:Number(mon.affiliate_links)||0,networks:Array.isArray(mon.networks)?mon.networks.slice(0,10):[],sponsored:Number(mon.sponsored)||0,basis:'observed'}:null,
         internal_inlinks:internal,

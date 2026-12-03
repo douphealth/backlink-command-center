@@ -25,7 +25,7 @@ export async function gscDemand(sites,env,log=()=>{},opts={}){
     if(!prop){log(`gsc: no access to ${s.domain}`);return null}
     try{
       const rows=await queryAll(client,prop,body),out=[];
-      for(const r of rows){const url=normUrl(r.keys?.[0]);if(url)out.push([url,{source:'gsc',impressions:r.impressions,clicks:r.clicks,ctr:r.ctr,position:r.position}])}
+      for(const r of rows){const url=normUrl(r.keys?.[0]);if(url)out.push([url,{source:'gsc',impressions:r.impressions,clicks:r.clicks,ctr:r.ctr,position:r.position,as_of:rows.stale?.to||body.endDate}])}
       log(`gsc: ${s.domain} ${out.length} pages${rows.stale?` (live query failed; data to ${rows.stale.to})`:''}`);
       return out;
     }catch(e){log(`gsc: ${s.domain} ${e.message}`);return null}
@@ -34,6 +34,7 @@ export async function gscDemand(sites,env,log=()=>{},opts={}){
   // Merged in site order, so the map is the same however the parallel queries finish.
   return Object.fromEntries(per.filter(Array.isArray).flat());
 }
+/** DataForSEO page-traffic estimates per owned URL, each dated with the lookup it came from (as_of). */
 export async function dfsDemand(sites,dfs,state,{covered=new Set(),maxAgeDays=7,log=()=>{}}={}){
   state.demand_cache??={};
   const out={};
@@ -46,7 +47,8 @@ export async function dfsDemand(sites,dfs,state,{covered=new Set(),maxAgeDays=7,
       if(Array.isArray(items)){entry={at:NOW(),items:items.slice(0,150)};state.demand_cache[s.domain]=entry;log(`dataforseo demand: ${s.domain} ${items.length} ranking pages`)}
       else if(entry)log(`dataforseo demand: ${s.domain} lookup failed; keeping the pages cached ${Math.round(ageDays(entry.at))} days ago`);
     }
-    for(const x of entry?.items||[]){const url=normUrl(x.url);if(url)out[url]={source:'dataforseo',...x}}
+    // as_of: when DataForSEO gave these estimates (AEO-7); the cache can outlive its week when lookups cannot be paid for.
+    for(const x of entry?.items||[]){const url=normUrl(x.url);if(url)out[url]={source:'dataforseo',...x,as_of:entry.at||null}}
   }
   return out;
 }
