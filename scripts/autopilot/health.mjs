@@ -373,6 +373,10 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     'Unlock the vault on the dashboard, open Prospects > Exchanges and add each link as shown there: a contextual link to their article from the page of your other site that is named. Autopilot finds it on the next crawl and closes this alert.');
   else if(xOwed>0)add('warn','exchange_owed',`${plural(xOwed,'publisher has','publishers have')} linked to you in a link exchange; the return link you promised is due within 7 days of their link (none is overdue yet).`,
     'Unlock the vault on the dashboard, open Prospects > Exchanges and add each link from the page shown there. Autopilot verifies it from the crawl by itself.');
+  // v8 BL-7: links confirmed lost in the last 7 days (two strikes, backlinks.mjs), counts and reasons only; the pages stay in the vault.
+  const bl=signals.backlinks,blN=Number(bl?.lost_7d)||0;
+  if(blN>0)add('warn','backlinks_lost',`${plural(blN,'backlink','backlinks')} lost in the last 7 days (${[['page_gone','page gone'],['link_removed','link removed'],['redirected','redirected']].filter(([k])=>Number(bl[k])>0).map(([k,l])=>`${Number(bl[k])} ${l}`).join(', ')||'reason not recorded'}).`,
+    'Unlock the dashboard and open the Backlinks list to see each page and why. Any note to an editor goes through the normal outreach approval and suppression rules.');
   // v8 ACQ-EX-1: proactive 3-way offers (LINK_EXCHANGE=abc_pitches) are the owner's explicit choice; while on, say what it risks.
   if(sender?.exchange_proactive===true&&sender?.link_exchange!=='off')add('warn','exchange_offers_proactive','Proactive link-exchange offers are on: first pitches, contact-form messages and follow-ups may offer a return link from another site of yours, and exchange answers may go out by themselves. Google\'s spam policies count excessive link exchanges as a link scheme.',
     'To lead with the value of your page alone (the default), open ⚙ Settings and set LINK_EXCHANGE back to abc (exchange only when a publisher asks, as a draft for you) or off. Offers already made are still tracked and honoured.');

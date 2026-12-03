@@ -191,7 +191,7 @@ test('CC-5: Bing status comes from the quota reads: sites Bing does not know are
 });
 
 test('CC-9: the sitemap check runs on the shared client and publishes counts and our own sitemap URLs only',async()=>{
-  const A=OWN[0],g=googleWeb({sites:OWN,sitemaps:d=>d===A?[{path:`https://${d}/sitemap.xml`,errors:'2',warnings:'1',isPending:false,lastDownloaded:ago(3)}]:[]});
+  const A=OWN[0],g=googleWeb({sites:OWN,sitemaps:d=>d===A?[{path:`https://${d}/sitemap.xml`,errors:'2',warnings:'1',isPending:false,lastDownloaded:ago(3.5)}]:[]});
   const {summary,text,printed}=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:g.fetchImpl});
   assert.equal(summary.stages.gsc_sitemaps.ok,true,JSON.stringify(summary.stages.gsc_sitemaps));
   const sm=summary.gsc_sitemaps;assert.equal(sm.day,new Date().toISOString().slice(0,10));assert.equal(sm.sites.length,OWN.length);
@@ -227,4 +227,50 @@ test('GA-3: Google Analytics is read once a day into the vault; the summary gets
   assert.match(r.summary.stages.analytics.skipped,/oauth_rejected/);assert.equal(refused.calls.analytics,0);assert.equal(r.summary.capabilities.analytics.connected,false);
   const none=await cycle({});assert.match(none.summary.stages.analytics.skipped,/not set/);assert.equal(none.summary.analytics,null);
   assert.deepEqual(none.summary.capabilities.analytics,{key:false,connected:false,sites_tracking:0,sites_with_property:0,error:null});
+});
+
+// ---- BL-5, BL-6, BL-10, BL-7: the backlink ledger is seeded, re-checked within the cycle's deadline, counted, and alerts ----
+const linkPage=href=>html(`<html><head><title>Guide</title></head><body><main><article><h1>Guide</h1><p>${'Useful words about the topic. '.repeat(40)}<a href="${href}">our tool</a></p></article></main></body></html>`);
+const noLinkPage=()=>html(`<html><head><title>Guide</title></head><body><main><article><h1>Guide</h1><p>${'Useful words about the topic. '.repeat(40)}</p></article></main></body></html>`);
+const lentry=(src,target,extra={})=>({source_url:src,source_domain:new URL(src).hostname,target_url:target,site:new URL(target).hostname.replace(/^www\./,''),anchor:'ledger secret anchor',rel:'follow',
+  nofollow:false,sponsored:false,ugc:false,placement:'content',origin:'outreach',prospect_id:null,first_seen:ago(90),last_seen:ago(20),last_checked:ago(20),checks:2,http_status:200,final_url:src,canonical:null,
+  canonical_matches:null,noindex:false,page_nofollow:false,state:'live',missing_since:null,lost_at:null,lost_reason:null,recovered_at:null,etag:null,last_modified:null,next_check:ago(1),fail_streak:0,changes:[],...extra});
+test('BL-5/6/10/7: seeded from prospects, re-checked (bounded), targets checked, lost links counted and alerted, nothing of it public',async()=>{
+  const [A,B]=OWN,key=(s,t)=>`${s}|${t}`;
+  const keep='https://keep-secret-pub.example/guide',gone='https://gone-secret-pub.example/guide',old='https://ancient-secret-pub.example/x',won='https://won-secret-pub.example/post';
+  const L={[key(keep,`https://${A}/tool`)]:lentry(keep,`https://${A}/tool`),
+    [key(gone,`https://${A}/tool`)]:lentry(gone,`https://${A}/tool`,{state:'missing',missing_since:ago(5),last_checked:ago(5),next_check:ago(2)}),
+    [key(old,`https://${B}`)]:lentry(old,`https://${B}`,{state:'lost',lost_at:ago(500),lost_reason:'page_gone',next_check:null})};
+  const prospects={w:{id:'w',site:B,domain:'won-secret-pub.example',status:'won',page_url:won,found_at:ago(40),next_link_check:ago(-10),
+    won:{target:`https://${B}/guide/`,anchor:'won secret anchor',rel:'follow',found_at:ago(30),checked_at:ago(1)},history:[{type:'initial',at:ago(40),mode:'send'},{type:'won',at:ago(30)}]}};
+  const reads=[];
+  const fetchImpl=async u=>{u=String(u);reads.push(u);
+    if(u.startsWith(keep))return linkPage(`https://${A}/tool/`);if(u.startsWith(gone))return noLinkPage();if(u.startsWith(won))return linkPage(`https://${B}/guide/`);
+    if(u===`https://${A}/tool`||u===`https://${A}/tool/`)return html('<html><head><title>Tool</title></head><body>ok</body></html>');
+    if(u.startsWith(`https://${B}/guide`))return html('',404);
+    return html('',404)};
+  const {summary,vault,text,printed}=await cycle({fetchImpl,state0:{backlinks:L,prospects}});
+  const st=summary.stages.backlink_recheck;assert.equal(st.ok,true,JSON.stringify(st));
+  assert.ok(st.result.fetched>=2&&st.result.fetched<=30,JSON.stringify(st.result));assert.equal(st.result.lost,1,'the second miss 5 days on makes it lost');
+  assert.ok(vault.migrations?.backlink_ledger_v1,'the seed migration is recorded');
+  const seeded=Object.values(vault.backlinks).find(e=>e.source_url.startsWith('https://won-secret-pub.example'));assert.ok(seeded,'the won prospect is in the ledger');
+  assert.equal(Object.values(vault.backlinks).some(e=>e.source_url===old),false,'a link lost 500 days ago is pruned');
+  assert.equal(vault.backlinks[key(gone,`https://${A}/tool`)].lost_reason,'link_removed');
+  assert.equal(st.result.target_issues,1,'the won link points to a page of ours that answers 404');
+  const b=summary.backlinks;assert.equal(b.lost_30d,1);assert.equal(b.broken_targets,1);assert.ok(b.live>=2);assert.ok(Number.isInteger(b.referring_domains_live));
+  const lostAlert=summary.attention.find(a=>a.code==='backlinks_lost');assert.equal(lostAlert?.level,'warn');assert.match(lostAlert.message,/1 backlink lost in the last 7 days \(1 link removed\)/);
+  assert.equal(summary.signals?.backlinks,undefined,'the alert inputs are not a public field of their own');
+  const pub=JSON.stringify(summary)+text+printed;
+  assert.doesNotMatch(pub,/secret-pub|secret anchor/,'no publisher, page or anchor in public or in the log');
+  assertNoSecrets(JSON.stringify(summary),text,printed);
+  // Bounded: a cycle already past its deadline reads nothing more.
+  assert.ok(reads.filter(u=>/secret-pub/.test(u)).length<=31);
+});
+test('BL-6: the re-check never runs with a locked vault, and an old vault without a ledger publishes the old counts',async()=>{
+  const locked=await cycle({env:{LINKFORGE_DATA_KEY:'wrong-key-'.repeat(4)}});
+  assert.equal(locked.summary.stages.backlink_recheck.ok,null);
+  const plain=await cycle({});
+  assert.equal(plain.summary.stages.backlink_recheck.ok,true);assert.equal(plain.summary.stages.backlink_recheck.result.fetched,0);
+  assert.deepEqual(Object.keys(plain.summary.backlinks).sort(),['already_linking','by_site','lost','missing','monitored','won']);
+  assert.equal(plain.vault.backlinks,undefined,'nothing is written to a vault with nothing to record');
 });

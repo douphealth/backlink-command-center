@@ -72,3 +72,18 @@ test('Bing: sites Bing does not know are named (warn); a key refused for every s
   for(const status of ['missing','unchecked','connected','unreachable'])assert.deepEqual(b({key:status!=='missing',status,sites_ok:status==='connected'?21:0,missing:[]}),[],status);
   assert.deepEqual(b(undefined),[],'an older summary without capabilities.bing');
 });
+
+// ---- v8 BL-7: a lost backlink reaches the owner (counts only) ----
+test('backlinks_lost: links lost in the last 7 days give a counts-only warning with the reasons; none lost, none raised',()=>{
+  const d=b=>diagnose({capabilities:{verifier:{ready:true}},outreach:{mode:'off'},funnel:{ready:5},signals:{backlinks:b}}).filter(a=>a.code==='backlinks_lost');
+  const [a]=d({lost_7d:2,page_gone:1,link_removed:1,redirected:0});
+  assert.equal(a.level,'warn');assert.equal(a.message,'2 backlinks lost in the last 7 days (1 page gone, 1 link removed).');
+  assert.match(a.fix,/Backlinks/);assert.match(a.fix,/approval and suppression rules/);assert.doesNotMatch(a.message+a.fix,/https?:|@/);
+  assert.match(d({lost_7d:1,page_gone:0,link_removed:0,redirected:1})[0].message,/^1 backlink lost in the last 7 days \(1 redirected\)\.$/);
+  assert.deepEqual(d({lost_7d:0,page_gone:0,link_removed:0,redirected:0}),[]);assert.deepEqual(d(undefined),[]);
+});
+test('backlinks_lost opens a GitHub issue (a warning that needs the owner) and is not cleared by a cycle with the vault locked',async()=>{
+  const {WARN_CODES,evaluated}=await import('../../scripts/autopilot/notify.mjs');
+  assert.ok(WARN_CODES.has('backlinks_lost'));
+  assert.equal(evaluated('backlinks_lost',{vault_open:false}),false);assert.equal(evaluated('backlinks_lost',{vault_open:true}),true);
+});

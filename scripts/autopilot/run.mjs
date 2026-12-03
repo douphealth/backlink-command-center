@@ -31,7 +31,8 @@ import {gscClient,monitorIndex,indexReport,searchPerformance,sitemapReport} from
 import {analyticsSession,ga4Daily,analyticsSummary,analyticsTotals} from './analytics.mjs';
 import {submitToBing,bingStatus} from './bing.mjs';
 import {PitchWriter,aiProviders} from './pitch.mjs';
-import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,gmailTransport,dailyCap,outreachStatus} from './outreach.mjs';
+import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,gmailTransport,dailyCap,outreachStatus,backlinkOf} from './outreach.mjs';
+import {seedLedger,recheckLedger,targetHealth,ledgerCounts,pruneLedger} from './backlinks.mjs';
 import {assetStats,learningSummary} from './learn.mjs';
 import {answerReplies,ownerDecisionPending,answerDue} from './replies.mjs';
 import {sealJson,open,vaultFormat} from './vault.mjs';
@@ -186,17 +187,40 @@ export function configuredOutreachMode(env={}){
 /**
  * Backlinks for the public summary (SEC-1, counts only): links won after outreach and pages that already linked to us, in all
  * and per site of ours. No publisher, page, title, anchor or target: those stay in the vault.
+ * Per publisher (outreach.mjs backlinkOf, v8 W2-A): won and already_linking count live and missing links, lost and missing are
+ * counted apart, monitored = re-read within 35 days. by_site credits the site of ours the link points to (else the pitched site).
+ * With the backlink ledger in the vault (v8 BL-5/7, one record per link): live links by rel, live referring domains, lost and
+ * recovered in the last 30 days, degraded (a rel, noindex, canonical, placement or target change), unverifiable, verified in
+ * 14 days and live links whose page of ours is broken; by_site adds live and lost. Never split by origin (no exchange count).
  */
 export function backlinkCounts(state,sites=SITES){
-  const ours=new Set((sites||[]).map(s=>s?.domain).filter(Boolean)),by_site={};let won=0,already=0;
-  for(const p of Object.values(state?.prospects||{})){
-    const k=p?.status==='won'?'won':p?.status==='already_linked'?'already_linking':null;if(!k)continue;
-    if(k==='won')won++;else already++;
-    if(ours.has(p.site))(by_site[p.site]??={won:0,already_linking:0})[k]++;
+  const own=(sites||[]).map(s=>s?.domain).filter(Boolean),ours=new Set(own),by_site={};let won=0,already=0,lost=0,missing=0,monitored=0;
+  const siteOf=u=>{try{const h=new URL(u).hostname.toLowerCase().replace(/^www\./,'');return own.filter(d=>h===d||h.endsWith('.'+d)).sort((a,b)=>b.length-a.length)[0]||''}catch{return ''}};
+  const row=d=>by_site[d]??={won:0,already_linking:0};
+  for(const p of Object.values(state?.prospects||{})){const b=backlinkOf(p);if(!b)continue;
+    if(b.state==='lost'){lost++;continue}
+    if(b.state==='missing')missing++;if(ageDays(b.checked_at)<=35)monitored++;
+    const k=b.kind==='won'?'won':'already_linking';if(k==='won')won++;else already++;
+    const site=siteOf(k==='won'?p.won?.target:p.existing_link?.url)||(ours.has(p.site)?p.site:'');
+    if(site)row(site)[k]++;
   }
-  return {won,already_linking:already,by_site};
+  const out={won,already_linking:already,by_site,lost,missing,monitored},L=state?.backlinks;
+  if(!L||typeof L!=='object'||Array.isArray(L))return out;
+  const c=ledgerCounts(L),now=Date.now(),recent=t=>now-Date.parse(t||'')<=30*864e5,live=Object.values(L).filter(e=>e?.state==='live');
+  for(const [d,x] of Object.entries(c.by_site))if(ours.has(d))Object.assign(row(d),{live:x.live,lost:x.lost});
+  for(const r of Object.values(by_site))if(r.live===undefined)Object.assign(r,{live:0,lost:0});
+  return {...out,live:c.live,live_follow:c.followed,live_nofollow:live.filter(e=>e.nofollow||e.sponsored||e.ugc).length,
+    referring_domains_live:new Set(live.map(e=>String(e.source_domain||'').replace(/^www\./,'')).filter(Boolean)).size,
+    lost_30d:Object.values(L).filter(e=>e?.state==='lost'&&recent(e.lost_at)).length,recovered_30d:Object.values(L).filter(e=>e?.recovered_at&&recent(e.recovered_at)).length,
+    degraded:live.filter(e=>Array.isArray(e.flags)&&e.flags.length).length,unverifiable:c.unverifiable,verified_14d:c.verified_14d,broken_targets:c.broken_targets};
 }
 
+/** Links the ledger confirmed lost in the last 7 days, by reason (counts only; BL-7's backlinks_lost alert). */
+export function lostSignal(ledger,now=new Date()){
+  const out={lost_7d:0,page_gone:0,link_removed:0,redirected:0};
+  for(const e of Object.values(ledger&&typeof ledger==='object'?ledger:{}))if(e?.state==='lost'&&now-Date.parse(e.lost_at||'')<=7*864e5){out.lost_7d++;if(e.lost_reason in out)out[e.lost_reason]++}
+  return out;
+}
 // Search Console errors that are a verdict on the key or its project; any other code is an outage the next cycle retries.
 const GSC_REFUSED=new Set(['oauth_rejected','invalid_key','api_disabled','no_permission']);
 /**
@@ -303,6 +327,7 @@ export function prune(state,{rejectedDays=REJECTED_KEEP_DAYS}={}){
     delete state.prospects[id];rejected++;
   }
   state.ledger=(state.ledger||[]).filter(x=>ageDays(x.at)<400);
+  if(state.backlinks&&typeof state.backlinks==='object')pruneLedger(state.backlinks); // links lost more than 400 days ago (BL-5)
   for(const [k,t] of Object.entries(state.seen_replies||{}))if(ageDays(t)>60)delete state.seen_replies[k];
   pruneRestoredSends(state);
   return {rejected};
@@ -604,7 +629,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     await stage('reply_drafts',vaultOk&&gmailOk&&cfg.outreach.replyMode!=='off'&&typeof mailer?.draft==='function',()=>answerReplies({state,writer,mailer,config:{...cfg.outreach,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,failingSites:failing,sentIndex},exchangePartner,assets:ranked,deadline:deadline-4*60e3,log}),!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error:cfg.outreach.replyMode==='off'?'REPLY_MODE=off':'transport cannot save drafts',{until:deadline-3.5*60e3});
     // Contact-form-only publishers: messages for the owner to paste by hand (never submitted), counted as contacted (forms.mjs).
     await stage('forms',vaultOk,()=>import('./forms.mjs').then(m=>m.prepareForms({state,writer,exchangePartner,sites:SITES,assets:ranked,fetchImpl,log,deadline:deadline-3.5*60e3,config:{...cfg.outreach,daily:cfg.forms.daily,backlog:cfg.forms.backlog,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,pickAsset,blockedAssets,failingSites:failing,hold:!gmailOk?'gmail_not_connected':cfg.outreach.mode==='off'?'outreach_off':env.OUTREACH_HOLD==='YES'?'outreach_hold':sentUnknown?'sent_check_failed':state.rebuild_required?'mailbox_rebuild_pending':''}})),privateWhy,{until:deadline-3*60e3});
-    await stage('outreach',vaultOk&&gmailOk&&cfg.outreach.mode!=='off'&&!noVerifier&&!!cfg.outreach.senderName&&!sentUnknown&&!state.rebuild_required,()=>runOutreach({state,assets:ranked,sites:SITES,writer,mailer,config:{...cfg.outreach,blockedAssets,pickAsset,sentIndex,demand,exchange:cfg.exchange,exchangePartner,failingSites:failing},deadline:deadline-2*60e3,log}),mailWhy||rebuildHold(state,stages.rebuild)||(sentUnknown?'Sent-folder check failed, so nothing is sent this cycle (prevents duplicate emails)':'SENDER_NAME not set'));
+    await stage('outreach',vaultOk&&gmailOk&&cfg.outreach.mode!=='off'&&!noVerifier&&!!cfg.outreach.senderName&&!sentUnknown&&!state.rebuild_required,()=>runOutreach({state,assets:ranked,sites:SITES,writer,mailer,config:{...cfg.outreach,blockedAssets,pickAsset,sentIndex,demand,exchange:cfg.exchange,exchangePartner,failingSites:failing,fetchImpl},deadline:deadline-2*60e3,log}),mailWhy||rebuildHold(state,stages.rebuild)||(sentUnknown?'Sent-folder check failed, so nothing is sent this cycle (prevents duplicate emails)':'SENDER_NAME not set'));
     if(stages.outreach?.ok)stages.outreach.writer={claude:writer.used,free_ai:writer.usedAi,template_fallbacks:writer.fallbacks,...(writer.aiModel?{ai_provider:writer.aiProvider,ai_model:writer.aiModel}:{}),...(Object.keys(writer.reasons||{}).length?{fallback_reasons:writer.reasons}:{})};
     aiWriter=writer.ai;
     if(stages.outreach?.ok&&(writer.used+writer.usedAi+writer.fallbacks)>0){const why=Object.entries(writer.reasons||{}).map(([k,n])=>`${k} x${n}`).join(', ');
@@ -628,7 +653,16 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
       !vaultOk?privateWhy:noVerifier?'mailbox verifier not configured':braked?'outreach is off, so no inbox is verified':!mailer?.authorizeRecipient?'no Gmail transport':rebuildHold(state,stages.rebuild),{until:deadline-30e3});
   }finally{await mailer?.close?.().catch(()=>{})}
   // ---- 6. Link verification ----
-  await stage('link_checks',vaultOk,()=>checkLinks({state,ourDomains:SITES.map(s=>s.domain),fetchImpl,deadline,fulfilDays:cfg.exchange.fulfilDays,pageCap:cfg.exchange.perPartnerPage,log}),privateWhy,{until:deadline+90e3});
+  const linkPages=new Set(); // pages checkLinks read this cycle (W2-A): the ledger re-check does not read them again
+  await stage('link_checks',vaultOk,()=>checkLinks({state,ourDomains:SITES.map(s=>s.domain),fetchImpl,deadline,fulfilDays:cfg.exchange.fulfilDays,pageCap:cfg.exchange.perPartnerPage,read:linkPages,log}),privateWhy,{until:deadline+90e3});
+  // v8 BL-5/6/10: the backlink ledger (vault only). Links prospects record are added (idempotent; the first run is the migration),
+  // due links are re-read (at most RECHECK_MAX pages, conditional GET) and the pages of ours they point to are checked (at most
+  // TARGET_MAX GETs, our hosts only), all before the cycle deadline. Counts only leave the stage.
+  await stage('backlink_recheck',vaultOk,async()=>{const ourDomains=SITES.map(s=>s.domain),seed=seedLedger(state,{ourDomains});
+    const r=state.backlinks?await recheckLedger({state,fetchImpl,ourDomains,deadline,skip:linkPages,log}):{fetched:0};
+    const t=state.backlinks?await targetHealth(state.backlinks,crawl,{fetchImpl,ourDomains,deadline}):null;
+    return {seeded:seed.added,fetched:r.fetched||0,...(r.pages_due!=null?{pages_due:r.pages_due,not_modified:r.not_modified,live:r.live,recovered:r.recovered,missing:r.missing,lost:r.lost,unverifiable:r.unverifiable,deferred:r.deferred}:{}),
+      ...(t?{targets_fetched:t.fetched,target_issues:t.broken}:{})}},privateWhy,{until:deadline+30e3});
   // Every cycle, free: opt-outs close offers, stale offers lapse, and each return link owed is looked for on its partner page.
   await stage('exchanges',vaultOk,()=>trackExchanges({state,index:partnerIndex,cfg:cfg.exchange,fetchImpl,now:new Date(),deadline:deadline+120e3,log}),privateWhy,{until:deadline+150e3});
   // ---- Outputs ----
@@ -754,7 +788,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Self-diagnosis: what Autopilot cannot fix by itself, with the exact fix.
   // History and signals are counts only; the outcome rules (stalls, throughput, inflow) never fire on weekends, holds or dry runs.
   const signals={now:now.toISOString(),dry_run:cfg.dryRun,hold,paused_all:paused?.length>0&&SITES.every(s=>paused.includes(s.domain)),brake:env.OUTREACH_HOLD==='YES',mode:cfg.outreach.mode,reply_mode:cfg.outreach.replyMode,saturday:cfg.outreach.saturday,vault:{key:!!cfg.dataKey,open:vaultOk},
-      ...(vaultOk?{discovery:state.discovery_log||[],paid_discovery:paidDiscovery,...replySignals(state,now),
+      ...(vaultOk?{discovery:state.discovery_log||[],paid_discovery:paidDiscovery,...replySignals(state,now),backlinks:lostSignal(state.backlinks,now),
         ...(state.rebuild_required?{rebuild_days:Math.max(0,Math.floor((now-Date.parse(state.rebuild?.requested_at||state.rebuild_required))/864e5))||0}:{})}:{})};
   summary.attention=diagnose({stages,capabilities:summary.capabilities,outreach:summary.outreach||{},funnel:summary.funnel||{},spend:summary.spend,held:cfg.outreach.mode==='off',noPitchSites,indexation,
     history,sender:summary.sender,signals});
