@@ -130,3 +130,90 @@ test('token checks never write to the workflow: the explicit re-check cancels a 
   assert.ok(gh.calls.every(c=>c.startsWith('GET ')),'routine checks only read');
   assert.equal(d.actions,true,'remembered result reused');
 });
+
+// DASH-P3: the module graph is preloaded in parallel, and TweetNaCl loads only when a secret is saved.
+test('every module app.js imports (recursively) has a modulepreload link; no blocking nacl script on the page',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const read=f=>readFileSync(new URL('../../public/'+f,import.meta.url),'utf8'),html=read('index.html');
+  const graph=new Set(),walk=f=>{if(graph.has(f))return;graph.add(f);
+    for(const m of read(f).matchAll(/^import\s[^;]*?from\s*'\.\/([\w-]+\.js)'/gm))walk(m[1])};
+  walk('app.js');
+  assert.ok(graph.size>=6,[...graph].join());
+  const head=html.slice(0,html.indexOf('</head>')),pre=new Set([...head.matchAll(/<link rel="modulepreload" href="\/([\w-]+\.js)">/g)].map(m=>m[1]));
+  assert.deepEqual([...pre].sort(),[...graph].sort(),'the preload list is exactly the static import graph');
+  assert.doesNotMatch(html,/<script[^>]*nacl-fast/,'TweetNaCl is not loaded on every page');
+  assert.match(html,/<script type="module" src="\/app\.js"><\/script>/);
+});
+
+test('setSecret loads TweetNaCl once, on first use, and still seals for GitHub',async()=>{
+  const gh=mockGitHub();control.token.set('tok');
+  const nacl=globalThis.nacl,saved=globalThis.document;delete globalThis.nacl;
+  let appended=[];
+  try{
+    // The script fails to load: the save says so (sealed-box's message), nothing is sent, and the next save tries again.
+    globalThis.document={createElement:()=>({}),head:{append(el){appended.push(el.src);setTimeout(()=>el.onerror(),1)}}};
+    await assert.rejects(control.setSecret('D_SECRET','z'),/Encryption library failed to load/);
+    assert.equal(gh.state.secrets.D_SECRET,undefined);assert.deepEqual(appended,['/vendor/nacl-fast.min.js']);
+    appended=[];
+    globalThis.document={createElement:()=>({}),head:{append(el){appended.push(el.src);setTimeout(()=>{globalThis.nacl=nacl;el.onload()},5)}}};
+    await Promise.all([control.setSecret('A_SECRET','abcdabcdabcdabcd'),control.setSecret('B_SECRET','x')]);
+    await control.setSecret('C_SECRET','y');
+    assert.deepEqual(appended,['/vendor/nacl-fast.min.js'],'one script, once');
+    assert.ok(gh.state.secrets.A_SECRET.encrypted_value&&gh.state.secrets.B_SECRET&&gh.state.secrets.C_SECRET);
+  }finally{globalThis.nacl=nacl;globalThis.document=saved;control.token.set('')}
+});
+
+// DASH-P4: the Autopilot view needs neither /api/setup nor the legacy tracker's store, so its summary and GitHub's workflow state
+// are asked for at boot, in parallel with /api/setup; the first render still waits for the control state (Run and Stop never
+// show a guess). The real index.html and app.js run in jsdom against a timed fetch mock. No network.
+async function boot(hash,{setupMs=500}={}){
+  const {JSDOM}=await import('jsdom'),{readFileSync}=await import('node:fs');
+  const html=readFileSync(new URL('../../public/index.html',import.meta.url),'utf8').replace(/<script type="module"[^>]*><\/script>/,'');
+  const dom=new JSDOM(html,{url:'https://backlink-command-center.pages.dev/'+hash,pretendToBeVisual:true});
+  const w=dom.window,t0=performance.now(),calls=[];
+  Object.assign(globalThis,{window:w,document:w.document,location:w.location,history:w.history,MutationObserver:w.MutationObserver,getSelection:w.getSelection});
+  w.HTMLElement.prototype.scrollIntoView=function(){};w.scrollTo=()=>{};
+  const json=(b,status=200)=>new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}});
+  const summary={generated_at:new Date().toISOString(),capabilities:{outreach_mode:'send'},outreach:{mode:'send'},funnel:{},sites:[]};
+  globalThis.fetch=async(url,init={})=>{const u=String(url),at=performance.now()-t0;calls.push({u,at});
+    if(u==='/api/setup')return new Promise(r=>setTimeout(()=>r(new Response('<html></html>',{headers:{'content-type':'text/html'}})),setupMs));
+    if(u==='/portfolio.json')return new Response('',{status:404});
+    if(u==='/data/autopilot.json')return json(summary);
+    if(u.startsWith('https://api.github.com/'))return new Promise(r=>setTimeout(()=>r(u.includes('/runs')?json({workflow_runs:[]}):json({state:'active'})),50));
+    return new Response('',{status:404});
+  };
+  await import('../../public/app.js?boot='+encodeURIComponent(hash));
+  const until=async(f,ms=5000)=>{const end=Date.now()+ms;while(!f()){if(Date.now()>end)throw Error('timed out');await new Promise(r=>setTimeout(r,10))}};
+  return {w,calls,until,close:()=>w.close()};
+}
+test('boot on Autopilot: the summary and the 3 GitHub status reads start before /api/setup answers; one summary fetch; Run/Stop wait for GitHub',async()=>{
+  control.token.set('');
+  const b=await boot('#autopilot');
+  try{
+    await b.until(()=>b.w.document.querySelector('.today-grid'));
+    const setup=b.calls.find(c=>c.u==='/api/setup'),sum=b.calls.filter(c=>c.u==='/data/autopilot.json'),gh=b.calls.filter(c=>c.u.startsWith('https://api.github.com/'));
+    assert.ok(setup);assert.equal(sum.length,1,'the prefetched summary is used, not fetched again');
+    assert.equal(gh.length,3);
+    for(const c of [...sum,...gh])assert.ok(c.at<setup.at+400,`${c.u} at ${Math.round(c.at)} ms, before /api/setup answers (500 ms)`);
+    assert.ok(b.w.document.getElementById('hero-run')||b.w.document.getElementById('hero-stop'),'the hero shows Run or Stop from GitHub\'s answer');
+  }finally{b.close()}
+});
+test('boot on a legacy view: nothing for Autopilot is fetched',async()=>{
+  const b=await boot('#prospects',{setupMs:20});
+  try{
+    await b.until(()=>b.w.document.querySelector('#main .table-toolbar, #main .empty'));
+    assert.deepEqual(b.calls.filter(c=>c.u==='/data/autopilot.json'||c.u.startsWith('https://api.github.com/')),[]);
+  }finally{b.close()}
+});
+
+// DASH-M4: standalone text buttons ("Go to your to-do list", "Set up →", "Unlock to see each link") are at least 24 px tall
+// (WCAG 2.2 2.5.8), and action buttons 44 px on a touch screen; links inside sentences are unchanged.
+test('text buttons get a 24 px target, touch screens 44 px action buttons',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const css=readFileSync(new URL('../../public/styles.css',import.meta.url),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+  const rule=sel=>[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m=>m[1].split(',').map(x=>x.trim()).includes(sel)).map(m=>m[2]).join(';');
+  for(const sel of ['button.linklike','.hero-next']){const r=rule(sel);const h=r.match(/min-height:\s*(\d+)px/);assert.ok(h&&Number(h[1])>=24,`${sel} min-height ≥ 24px (${r})`)}
+  const coarse=css.match(/@media\s*\(pointer:\s*coarse\)\s*\{([^{}]*\{[^{}]*\})+\s*\}/);assert.ok(coarse,'a pointer:coarse block');
+  for(const sel of ['.outline-btn','.primary','.secondary'])assert.match(coarse[0],new RegExp(`\\${sel}[^{]*\\{[^}]*min-height:\\s*44px`),sel);
+  assert.doesNotMatch(css,/(^|[},])\s*a\s*\{[^}]*min-height/,'plain links are not resized');
+});

@@ -4,27 +4,31 @@
  * /data/vault.json entirely in this browser. The key never leaves the device.
  */
 import * as control from './github-control.js';
-const KEY='linkforge-autopilot-key';
+import {createKeystore} from './keystore.js';
+import {loadVault} from './vault-open.js';
 const REPO='https://github.com/'+control.REPO;
-const store={get:()=>{try{return localStorage.getItem(KEY)||''}catch{return ''}},set:v=>{try{v?localStorage.setItem(KEY,v):localStorage.removeItem(KEY)}catch{}}};
-// One-click unlock link: https://…pages.dev/#key=YOUR_KEY (hash is never sent to the server).
-if(location.hash.startsWith('#key=')){store.set(decodeURIComponent(location.hash.slice(5)));history.replaceState(null,'',location.pathname+'#autopilot')}
+// The vault key as non-extractable keys, never as text in browser storage (DASH-P6, keystore.js).
+const vaultKey=createKeystore();
+// One-click unlock link: https://…pages.dev/#key=YOUR_KEY (hash is never sent to the server); kept like an unlock.
+if(location.hash.startsWith('#key=')){vaultKey.unlock(decodeURIComponent(location.hash.slice(5))).catch(()=>{});history.replaceState(null,'',location.pathname+'#autopilot')}
 
-const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-// v1: AES-GCM over the JSON text; v2: the JSON was gzipped before encryption ({z:'gzip'}), see scripts/autopilot/vault.mjs.
-async function openVault(box,pass){
-  if(!box||![1,2].includes(box.v)||!box.ct||(box.v===2&&box.z!=='gzip'))throw Error('Unrecognized vault format');
-  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
-  const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b64(box.salt),iterations:box.iterations},base,{name:'AES-GCM',length:256},false,['decrypt']);
-  let plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(box.iv)},key,b64(box.ct));
-  if(box.v===2){if(typeof DecompressionStream!=='function')throw Error('This browser cannot unpack the vault; update it');
-    plain=await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}
-  return JSON.parse(new TextDecoder().decode(plain));
+/**
+ * Fetch and open the vault off the main thread (DASH-P5): a module worker gets the key's PBKDF2 CryptoKey by postMessage (never
+ * the text), keeps nothing, and answers with only what the page reads (vault-open.js loadVault). Without module workers, or if
+ * one fails to start, the same reader runs here. The worker is terminated after each open.
+ */
+function readVault(keys,skipSealed=''){
+  const here=()=>loadVault({key:keys,skipSealed});
+  if(typeof Worker!=='function')return here();
+  return new Promise(res=>{let w;try{w=new Worker('/vault-worker.js',{type:'module'})}catch{return res(here())}
+    w.onmessage=e=>{w.terminate();res(e.data&&typeof e.data==='object'?e.data:{box:false})};
+    w.onerror=e=>{e?.preventDefault?.();w.terminate();res(here())};
+    w.postMessage({key:{base:keys.base},skipSealed})});
 }
-// One retry on network failure, then a clear error the view can explain (instead of a raw "Failed to fetch").
+// Revalidated, not re-downloaded (DASH-P7): an unchanged file is a 304. One retry on network failure, then a clear error the view can explain (instead of a raw "Failed to fetch").
 const fetchJson=async url=>{
   for(let attempt=0;;attempt++){
-    try{const r=await fetch(url,{cache:'no-store'});if(!r.ok||!(r.headers.get('content-type')||'').includes('json'))return null;return await r.json()}
+    try{const r=await fetch(url,{cache:'no-cache'});if(!r.ok||!(r.headers.get('content-type')||'').includes('json'))return null;return await r.json()}
     catch(err){if(attempt>=1){const e=Error('offline');e.offline=true;throw e}await new Promise(r=>setTimeout(r,1200))}
   }
 };
@@ -35,6 +39,8 @@ function offlineCard(h){
 }
 /** A panel whose heading can take focus by a stable id (jumps and "Open Sending" move focus there: DASH-8). */
 const headed=(html,id)=>String(html).replace(/<h2(?=[\s>])/,`<h2 id="${id}" tabindex="-1"`);
+/** A table that becomes cards on a phone (.ap-stack, styles.css) instead of scrolling sideways: each cell is labelled with its column (DASH-M3). */
+const stacked=(h,heads,rows)=>`<div class="ap-stack">${h.table(heads,rows.map(r=>{let i=0;return String(r).replace(/<td(?=[\s>])/g,()=>`<td data-th="${h.escapeHTML(heads[i++]??'')}"`)}))}</div>`;
 const ago=t=>{if(!t)return 'never';const m=Math.round((Date.now()-Date.parse(t))/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'};
 
 // Every status the engine sets (outreach.mjs, owner-actions.mjs, forms.mjs), live conversations first; retired ones last (DASH-6).
@@ -98,6 +104,15 @@ export function secretProblem(f,v,{vaultKey='',token=''}={}){
   if(own.some(k=>k===x||k===bare))return `That is your ${String(vaultKey||'').trim()===x||String(vaultKey||'').trim()===bare?'vault key':'GitHub control token'}, not a ${f.label}. Nothing was saved.`;
   return apiKeyProblem(f.name,v);
 }
+/**
+ * Which of these values is this device's vault key ('' when none): compared by HMAC with the stored key (DASH-P6), the value
+ * as pasted and without a "Bearer " prefix, so secretProblem can refuse it by name.
+ */
+export async function ownVaultKey(values){
+  for(const v of values){const x=String(v||'').trim();for(const c of [x,x.replace(/^bearer\s+/i,'').trim()])if(await vaultKey.matches(c))return c}
+  return '';
+}
+const REENTER='This browser keeps the vault key only in a form that cannot be read back. Press Lock, then unlock with the key once: Copy vault key works again until the page is reloaded.';
 // Settings travel as one encrypted secret (no Variables permission needed); this browser remembers them for display.
 const local=(k,fallback)=>({get:()=>{try{return JSON.parse(localStorage.getItem(k))??fallback}catch{return fallback}},set:v=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}});
 const savedSettings=local('linkforge-settings',{});
@@ -112,8 +127,30 @@ export function showApTab(k){
   document.querySelectorAll('[data-ap-tab]').forEach(x=>{const on=x.dataset.apTab===k;x.classList.toggle('active',on);x.setAttribute('aria-selected',String(on))});
   document.querySelectorAll('[data-ap-pane]').forEach(x=>x.classList.toggle('hidden',x.dataset.apPane!==k));
   document.querySelectorAll('.nav-link[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===k&&!!document.querySelector('[data-ap-pane]')));
+  revealTab();
   // The quotes on Today can be measured only once their pane shows (a render while another tab was open could not: R6UI-1).
   if(k==='overview')fitQuotes();
+}
+/**
+ * On a phone the tab strip scrolls sideways, so the tab shown is scrolled into it (DASH-M1), after a tap and after every render
+ * (a refresh rebuilds the strip at its start). Only the strip scrolls, never the page.
+ */
+function revealTab(){
+  const bar=document.querySelector('.ap-tabs'),t=bar?.querySelector?.('.ap-tab.active');if(!t||typeof bar.getBoundingClientRect!=='function')return;
+  const b=bar.getBoundingClientRect(),r=t.getBoundingClientRect();
+  if(r.left<b.left)bar.scrollLeft-=b.left-r.left+8;else if(r.right>b.right)bar.scrollLeft+=r.right-b.right+8;
+}
+/** After a render: a fresh strip starts scrolled to its start, where the first tab already shows, so only a later tab is
+ *  checked, and by an IntersectionObserver: the browser reports where the tab is as part of its next frame, so the render
+ *  never forces a layout of its own, and the strip is scrolled only when the tab is in fact cut off. */
+let revealIO=null;
+function revealAfterRender(){
+  const bar=document.querySelector('.ap-tabs'),t=bar?.querySelector?.('.ap-tab.active');if(!t||t===bar.querySelector('.ap-tab'))return;
+  if(typeof IntersectionObserver!=='function')return revealTab();
+  revealIO?.disconnect();
+  revealIO=new IntersectionObserver(([e])=>{revealIO?.disconnect();revealIO=null;const b=e?.rootBounds,r=e?.boundingClientRect;if(!b||e.intersectionRatio>=.99)return;
+    if(r.left<b.left)bar.scrollLeft-=b.left-r.left+8;else if(r.right>b.right)bar.scrollLeft+=r.right-b.right+8},{root:bar,threshold:[0,1]});
+  revealIO.observe(t);
 }
 const navCount=(id,v,warn=false)=>{const x=document.getElementById(id);if(x){x.textContent=v==null?'—':Number(v).toLocaleString('en-US');x.classList.toggle('warn',!!(warn&&v))}};
 const vaultResetAt=local('linkforge-vault-reset-at','');
@@ -153,28 +190,53 @@ function schedulePoll(){
   pollTimer=setTimeout(()=>{if(['','#','#autopilot','#main'].includes(location.hash))reloadView()},ms);
 }
 
-export async function renderAutopilot(h){
-  const {escapeHTML:e,external,n,niceTime,panel,table,empty}=h;
+/**
+ * Boot on the Autopilot view (DASH-P4): its summary and GitHub's workflow state are asked for at once, in parallel with the
+ * app's /api/setup and legacy store, which this view does not need. The first render uses them; it is never called while a
+ * module is merely imported, so a test import fetches nothing. Only a render within PREFETCH_MS of the boot uses it (T7-C2,
+ * long enough for /api/setup's 9 s limit): a later first render (a cloud sign-in, a user who left #autopilot meanwhile) asks
+ * again, so neither the summary nor ▶ Run / ■ Stop shows what was true at boot.
+ */
+const PREFETCH_MS=15000;
+let prefetched=null;
+export function prefetchAutopilot(){
+  if(prefetched)return;
+  const summary=fetchJson('/data/autopilot.json');summary.catch(()=>{});
+  prefetched={at:Date.now(),summary,control:refreshControl().catch(()=>{})};
+}
+export async function renderAutopilot(h,{soft=false}={}){
+  // `soft` (a search, a status filter, Lock: only what is shown changed, DASH-P8): the summary fetched less than a minute ago is
+  // used again and GitHub is not asked. Polls, ↻ Refresh and every action render hard.
+  if(soft&&lastSummary&&Date.now()-summaryAt<60000)return renderSummary(h,lastSummary);
+  // The summary and GitHub's workflow state in parallel (the boot's prefetch once); the page waits for both, so ▶ Run and ■ Stop
+  // never show a state GitHub has not confirmed.
+  const pre=prefetched&&Date.now()-prefetched.at<PREFETCH_MS?prefetched:null;prefetched=null;
+  const ctlRead=pre?pre.control:refreshControl().catch(()=>{});
   // A page that waits for something (a kept action, a run) keeps looking through one failed refresh: the network down after
   // a laptop wakes, or an error page from Pages (R6C-4).
-  let s;try{s=await fetchJson('/data/autopilot.json')}catch(err){if(err.offline){schedulePoll();return offlineCard(h)}throw err}
-  lastSummary=s;
+  let s;try{s=await (pre?pre.summary:fetchJson('/data/autopilot.json'))}catch(err){if(err.offline){schedulePoll();return offlineCard(h)}throw err}
+  lastSummary=s;summaryAt=Date.now();
   if(!s){schedulePoll();return h.intro('autopilot')+`<div class="focus-bar"><div><strong>Autopilot has not published its first run yet.</strong><p>It runs in GitHub Actions several times a day and redeploys this dashboard automatically. Start it now from GitHub.</p></div><a class="primary" target="_blank" rel="noopener" href="${REPO}/actions/workflows/autopilot.yml">Run Autopilot ↗</a></div>`}
-  await refreshControl();
-  const key=store.get();
+  await ctlRead;
+  return renderSummary(h,s);
+}
+async function renderSummary(h,s){
+  const {escapeHTML:e,external,n,niceTime,panel,table,empty}=h;
+  const key=await vaultKey.keys();
   // The vault is read again whenever a newer cycle is published, so what the owner's actions changed shows up by itself.
   if(!key)ui.vault=null;
   else{
     const stale=!!ui.vault&&ui.vaultAt!==s.generated_at;
     // A freshly created key keeps retrying until the run that re-seals the vault has deployed.
     if(stale||(!ui.vault&&(!ui.error||ui.pendingVault))){
-      const box=await fetchJson('/data/vault.json').catch(()=>null);if(box)ui.boxSealed=box.sealed_at||'';
+      // Only the prospects and owner_skipped come back (DASH-P5); the same sealed file as on screen is not decrypted again.
+      const r=await readVault(key,stale?ui.vaultSealed||'':''),box=r.box;if(box)ui.boxSealed=r.sealed_at||'';
       // `vaultAt`: the published data the vault on screen belongs to ("Mark handled" says so). It moves on only once that data
       // is here: opened again, or the same sealed file (nothing in it changed); a failed read leaves it, and is retried.
-      let here=!!box&&stale&&!!box.sealed_at&&box.sealed_at===ui.vaultSealed;
+      let here=!!box&&stale&&!!r.sealed_at&&!!r.same;
       if(box&&!here){
-        try{ui.vault=await openVault(box,key);ui.vaultSealed=box.sealed_at||'';ui.pendingVault=false;ui.error='';here=true}
-        catch{if(!stale){ui.pendingVault=vaultResetAt.get()>(box.sealed_at||'');if(ui.pendingVault)ui.settleUntil=Math.max(ui.settleUntil,Date.now()+60000);ui.error=ui.pendingVault?'New vault key saved. It unlocks automatically once the next Autopilot run finishes.':'That key does not unlock this vault. Check you pasted the vault key (not the GitHub token), or create a new vault key.'}}
+        if(r.ok){ui.vault={prospects:r.prospects,owner_skipped:r.owner_skipped};ui.vaultSealed=r.sealed_at||'';ui.pendingVault=false;ui.error='';here=true}
+        else{if(!stale){ui.pendingVault=vaultResetAt.get()>(r.sealed_at||'');if(ui.pendingVault)ui.settleUntil=Math.max(ui.settleUntil,Date.now()+60000);ui.error=ui.pendingVault?'New vault key saved. It unlocks automatically once the next Autopilot run finishes.':'That key does not unlock this vault. Check you pasted the vault key (not the GitHub token), or create a new vault key.'}}
       }
       if(ui.vault&&here)ui.vaultAt=s.generated_at;
     }
@@ -231,13 +293,13 @@ export async function renderAutopilot(h){
   const sp=s.search_performance||[],gi=s.google_index,bg=s.bing,hs=s.history||[];
   const trend=k=>{const v=hs.filter(x=>x[k]!=null);if(v.length<2)return '';const d=v.at(-1)[k]-v[0][k];return `<small class="ap-delta ${d>0?'up':d<0?'down':''}">${d>0?'+':''}${n(d)} since ${e(v[0].date)}</small>`};
   const spPanel=sp.length?`<div class="ap-gap">${panel('Google search performance',`Last 7 days to ${e(sp[0].to)} (Search Console data lags ~3 days). Clicks: ${n(sp.reduce((a,x)=>a+x.clicks,0))} ${trend('search_clicks_7d')} · Impressions: ${n(sp.reduce((a,x)=>a+x.impressions,0))} ${trend('search_impressions_7d')}`,
-    table(['Site','Clicks','Impressions','Avg position','Pages with impressions','Striking distance (4–20)'],[...sp].sort((a,b)=>b.impressions-a.impressions).map(x=>`<tr><td><strong>${e(x.site)}</strong></td><td>${n(x.clicks)}</td><td>${n(x.impressions)}</td><td>${x.position||'—'}</td><td>${n(x.pages_with_impressions)}</td><td>${n(x.striking_distance)}</td></tr>`)))}</div>`:'';
+    stacked(h,['Site','Clicks','Impressions','Avg position','Pages with impressions','Striking distance (4–20)'],[...sp].sort((a,b)=>b.impressions-a.impressions).map(x=>`<tr><td><strong>${e(x.site)}</strong></td><td>${n(x.clicks)}</td><td>${n(x.impressions)}</td><td>${x.position||'—'}</td><td>${n(x.pages_with_impressions)}</td><td>${n(x.striking_distance)}</td></tr>`)))}</div>`:'';
   const giPanel=gi?`<div class="ap-gap">${panel('Google index status (URL Inspection)',`${n(gi.sites.reduce((a,x)=>a+x.indexed,0))} indexed · ${n(gi.sites.reduce((a,x)=>a+x.not_indexed,0))} not indexed of ${n(gi.sites.reduce((a,x)=>a+x.checked,0))} important pages checked (rotating, re-checked every 3–14 days)`,
-    table(['Site','Checked','Indexed','Unknown to Google','Discovered, not indexed','Crawled, not indexed','Other'],gi.sites.filter(x=>x.checked).map(x=>`<tr><td><strong>${e(x.site)}</strong></td><td>${n(x.checked)}</td><td>${n(x.indexed)}</td><td>${n(x.unknown||0)}</td><td>${n(x.discovered_not_indexed||0)}</td><td>${n(x.crawled_not_indexed||0)}</td><td>${n(x.not_indexed-(x.unknown||0)-(x.discovered_not_indexed||0)-(x.crawled_not_indexed||0))}</td></tr>`))+
-    (gi.pages.length?table(['Page Google is ignoring','Status','Fix'],gi.pages.slice(0,40).map(x=>`<tr><td>${external(x.url,x.title||new URL(x.url).pathname)}<small>${e(x.site)}${x.promotion?` · promotion ${n(x.promotion)}`:''}</small></td><td><strong>${e(x.class.replaceAll('_',' '))}</strong><small>${e(x.coverage)}</small></td><td><small>${e(x.fix)}</small></td></tr>`)):''))}</div>`:'';
+    stacked(h,['Site','Checked','Indexed','Unknown to Google','Discovered, not indexed','Crawled, not indexed','Other'],gi.sites.filter(x=>x.checked).map(x=>`<tr><td><strong>${e(x.site)}</strong></td><td>${n(x.checked)}</td><td>${n(x.indexed)}</td><td>${n(x.unknown||0)}</td><td>${n(x.discovered_not_indexed||0)}</td><td>${n(x.crawled_not_indexed||0)}</td><td>${n(x.not_indexed-(x.unknown||0)-(x.discovered_not_indexed||0)-(x.crawled_not_indexed||0))}</td></tr>`))+
+    (gi.pages.length?stacked(h,['Page Google is ignoring','Status','Fix'],gi.pages.slice(0,40).map(x=>`<tr><td>${external(x.url,x.title||new URL(x.url).pathname)}<small>${e(x.site)}${x.promotion?` · promotion ${n(x.promotion)}`:''}</small></td><td><strong>${e(x.class.replaceAll('_',' '))}</strong><small>${e(x.coverage)}</small></td><td><small>${e(x.fix)}</small></td></tr>`)):''))}</div>`:'';
   const bgLine=bg?`<div class="ap-msg"><strong>Bing URL submission:</strong> ${n(bg.submitted_total)} URLs submitted so far${bg.last_run?.submitted?` (${n(bg.last_run.submitted)} this cycle)`:''}.${Object.keys(bg.errors||{}).length?` Issues: ${e(Object.entries(bg.errors).map(([d,x])=>d+': '+x.error).join(' · '))}. Add/verify those sites in Bing Webmaster Tools (import from Search Console works).`:''}</div>`:'';
   const ixPanel=ix?`<div class="ap-gap">${panel('Indexation health',`${n(ixBlocking)} sitemap URL${ixBlocking===1?'':'s'} cannot be indexed as ${ixBlocking===1?'it is':'they are'} (404, server error, noindex or wrong canonical): fix these first. ${n(ixReview)} need a look (redirect, blocked or no canonical). ${n(ixThin)} are indexable but thin. ${ix.note||''}`,
-    ixRows.length?table(['Site','Cannot be indexed','Needs a look','Thin (indexable)','Healthy'],ixSites)+table(['URL','Problem','Fix'],ixRows):empty('No indexation problems found','Every crawled sitemap URL returns 200, is indexable and self-canonical.'))}</div>`:'';
+    ixRows.length?stacked(h,['Site','Cannot be indexed','Needs a look','Thin (indexable)','Healthy'],ixSites)+stacked(h,['URL','Problem','Fix'],ixRows):empty('No indexation problems found','Every crawled sitemap URL returns 200, is indexable and self-canonical.'))}</div>`:'';
   const tab=currentApTab(),sites=siteRows(s,{prospects:vp,pending:marks}),pausedCount=sites.filter(x=>x.paused).length;
   // The Today tab carries the to-do count; the sidebar follows the same numbers.
   const TABS=[['overview','Today',todo.count,'warn'],['prospects','Prospects',f.ready,''],['sites','Sites',pausedCount?pausedCount:0,pausedCount?'warn':''],['pages','Best pages',t.promotable,''],['index','Indexation',ixBlocking,'warn'],['learning','Learning',0,'']];
@@ -246,8 +308,8 @@ export async function renderAutopilot(h){
   const tabBar=`<div class="ap-tabs" role="tablist" aria-label="Autopilot sections">${TABS.map(([k,label,count,tone])=>`<button type="button" role="tab" id="ap-tab-${k}" aria-controls="ap-pane-${k}" class="ap-tab${k===tab?' active':''}" data-ap-tab="${k}" aria-selected="${k===tab}" tabindex="${k===tab?0:-1}">${label}${count?`<span class="${tone}">${n(count)}</span>`:''}</button>`).join('')}</div>`;
   const pane=(k,html)=>`<section class="ap-pane${k===tab?'':' hidden'}" id="ap-pane-${k}" data-ap-pane="${k}" role="tabpanel" aria-labelledby="ap-tab-${k}" tabindex="-1">${html}</section>`;
   const attention=todo.count?`<button type="button" class="ap-pointer" data-ap="goto-overview"><span class="ap-needs-dot" aria-hidden="true"></span><span><b>Needs you:</b> ${n(todo.count)} thing${todo.count===1?'':'s'} on your to-do list</span><span>Open Today →</span></button>`:'';
-  const bestPanel=`<div class="ap-gap">${panel('Best URLs to promote','Linkability × real search demand; templated duplicates and thin pages are demoted',best.length?table(['#','URL & why','Score','Internal links','Prospects'],best):empty('No promotable URLs yet','The next crawl will rank your pages.'))}</div>`;
-  const internalPanel=`<div class="ap-gap">${panel('Internal link plan','Add these links on your own pages: highest-ROI, zero-cost ranking boost',internal.length?table(['On this page','Add anchor','Linking to'],internal):empty('No internal gaps found','Your best URLs are already well linked.'))}</div>`;
+  const bestPanel=`<div class="ap-gap">${panel('Best URLs to promote','Linkability × real search demand; templated duplicates and thin pages are demoted',best.length?stacked(h,['#','URL & why','Score','Internal links','Prospects'],best):empty('No promotable URLs yet','The next crawl will rank your pages.'))}</div>`;
+  const internalPanel=`<div class="ap-gap">${panel('Internal link plan','Add these links on your own pages: highest-ROI, zero-cost ranking boost',internal.length?stacked(h,['On this page','Add anchor','Linking to'],internal):empty('No internal gaps found','Your best URLs are already well linked.'))}</div>`;
   const winsPanel=`<div class="ap-gap ap-anchor" id="ap-backlinks">${headed(backlinksPanel(s,h,{prospects:vp}),'ap-backlinks-title')}</div>`;
   const today=`<div class="today-grid"><div class="today-main">${todoPanel(todo,h,{vaultOpen:!!vp,token,lastActions:s.owner_actions,marks,now,unlockError:ui.error,stopped,keptAt})}</div>
     <div class="today-side">${progressPanel(s,h,{now})}${pipelinePanel(s,h,{now})}</div></div>`+engineRoom(s,h,{tasks:ny,control:ui.control,open:!!ui.open.engine,now,keyOpens});
@@ -779,7 +841,8 @@ export function sourceRows(s){
     .map(([k,v])=>({name:k,label:SOURCE_INFO[k]?.[0]||k.replaceAll('_',' '),what:SOURCE_INFO[k]?.[1]||'',cost:SOURCE_INFO[k]?.[2]||'free',candidates:toInt(v.candidates),qualified:toInt(v.qualified),with_email:toInt(v.with_email)}))
     .sort((a,b)=>b.with_email-a.with_email||b.qualified-a.qualified||(order.indexOf(a.name)>>>0)-(order.indexOf(b.name)>>>0));
 }
-const shortDate=d=>{const t=new Date(String(d)+'T12:00:00Z');return Number.isNaN(t.getTime())?String(d||''):t.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'})};
+const SHORT_DATE=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'}); // built once (DASH-P2)
+const shortDate=d=>{const t=new Date(String(d)+'T12:00:00Z');return Number.isNaN(t.getTime())?String(d||''):SHORT_DATE.format(t)};
 /**
  * A 14-day column chart as inline SVG (no library, no inline styles: the CSP forbids them). One series, or two stacked
  * (first pitches under follow-ups) with a 2px gap; 4px rounded tops; a threshold line for the daily cap; the extreme and
@@ -879,7 +942,7 @@ export function backlinksPanel(s,h,{prospects=null}={}){
   if(!won&&!already)return panel('Backlinks',sub,empty('No verified backlinks yet','Pitched pages are re-checked every 4 days for 150 days.'));
   const by=b?.by_site&&typeof b.by_site==='object'?Object.entries(b.by_site).filter(([d,x])=>/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(d)&&x&&typeof x==='object').map(([d,x])=>[d,toInt(x.won),toInt(x.already_linking)]).filter(([,w,a])=>w||a).sort((x,y)=>y[1]-x[1]||y[2]-x[2]||x[0].localeCompare(y[0])):[];
   const tiles=`<div class="ap-split bl-counts"><div class="ap-split-item good"><strong data-bl="won">${n(won)}</strong><span>Won after outreach</span></div><div class="ap-split-item"><strong data-bl="already">${n(already)}</strong><span>Already linking to you</span></div></div>`;
-  const sites=by.length?table(['Your site','Won','Already linking'],by.map(([d,w,a])=>`<tr><td><strong>${e(d)}</strong></td><td>${n(w)}</td><td>${n(a)}</td></tr>`)):'';
+  const sites=by.length?stacked(h,['Your site','Won','Already linking'],by.map(([d,w,a])=>`<tr><td><strong>${e(d)}</strong></td><td>${n(w)}</td><td>${n(a)}</td></tr>`)):'';
   return panel('Backlinks',`${sub} The public summary carries counts only.`,`<div class="panel-pad">${tiles}<p class="ap-note">Which publisher, page and anchor is in the vault. <button type="button" class="linklike" data-ap="unlock">Unlock to see each link</button></p></div>${sites}`);
 }
 
@@ -975,7 +1038,7 @@ function learningPanel(h,s){
   if(!L)return '';
   const fps=(L.footprints||[]).slice(0,10).map(x=>`<tr><td><strong>${e(FP_LABEL[x.footprint]||x.footprint)}</strong></td><td>${n(x.queries)}</td><td>${n(x.ready)}</td><td><strong>${Math.round(x.rate*100)}%</strong><small>${x.queries<3?'still testing':''}</small></td></tr>`);
   const assets=(L.assets||[]).slice(0,10).map(x=>`<tr><td>${external(x.url,new URL(x.url).pathname)}</td><td>${n(x.sent)}</td><td>${n(x.replied)}</td><td>${n(x.positive)}</td><td>${n(x.won)}</td></tr>`);
-  return `<div class="ap-gap">${panel('What Autopilot is learning: searches','Search patterns ranked by pitchable prospects found per search; the best ones are used first',fps.length?table(['Search pattern','Searches','Prospects','Yield'],fps):empty('Not enough data yet','Yields appear after the first searches.'))}</div><div class="ap-gap">${panel('Which of your pages earn replies','Pages with better reply and link rates get more prospecting',assets.length?table(['Page','Pitched','Replies','Positive','Links won'],assets):empty('No pitches yet','Results appear after the first pitches.'))}</div>`;
+  return `<div class="ap-gap">${panel('What Autopilot is learning: searches','Search patterns ranked by pitchable prospects found per search; the best ones are used first',fps.length?stacked(h,['Search pattern','Searches','Prospects','Yield'],fps):empty('Not enough data yet','Yields appear after the first searches.'))}</div><div class="ap-gap">${panel('Which of your pages earn replies','Pages with better reply and link rates get more prospecting',assets.length?stacked(h,['Page','Pitched','Replies','Positive','Links won'],assets):empty('No pitches yet','Results appear after the first pitches.'))}</div>`;
 }
 // ---- Overview: "what needs me, and is the engine working". Built from the public summary only (counts, code names). ----
 const GMAIL_INBOX='https://mail.google.com/mail/u/0/#inbox',MiB=1048576;
@@ -1074,7 +1137,8 @@ export function exchangeFunnel(s,{escapeHTML:e,n}){
     sites?`${n(sites)} of your sites ${sites===1?'gives or owes':'give or owe'} return links.`:''].filter(Boolean).join(' ');
   return `<div class="panel-pad ap-xfunnel"><h3 class="ap-sub">3-way link exchanges</h3><div class="ap-split ap-split-4">${items.map(([l,x,t])=>`<div class="ap-split-item ${t}"><strong>${n(int(x))}</strong><span>${e(l)}</span></div>`).join('')}</div><p class="ap-note">${e(note)}</p></div>`;
 }
-const shortDay=d=>{const t=new Date(String(d)+'T12:00:00Z');return Number.isNaN(t.getTime())?String(d||''):t.toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})};
+const SHORT_DAY=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}); // built once (DASH-P2)
+const shortDay=d=>{const t=new Date(String(d)+'T12:00:00Z');return Number.isNaN(t.getTime())?String(d||''):SHORT_DAY.format(t)};
 const LEDGER_COLS=[['checks','Checks'],['valid','Valid'],['invalid','Invalid'],['catch_all','Catch-all'],['unknown','Unknown'],['unknown_server','Server unknown'],['no_answer','No answer'],['screen_only','Screen only'],['emails_sent','Sent']];
 /** Sends against the cap, verification credits, the ready queue split and the 14-day verification ledger. */
 /** When pitches can go out, in the recipient's own time: weekdays, plus Saturday mornings unless the owner turned them off. */
@@ -1174,7 +1238,7 @@ export function prospectFilterOptions(all,filter='active'){
 export function prospectTag(status,{escapeHTML:e,statusTag}){
   return status==='lost'?'<span class="tag amber">Lost</span>':status==='delivery_uncertain'?'<span class="tag amber">Sent, outcome unknown</span>':statusTag(status);
 }
-export const PROSPECT_ROWS=200;
+export const PROSPECT_ROWS=200,PROSPECT_PAGE=50;
 /** Said whenever the table shows only its first rows. */
 export const prospectCapNote=(total,{n=x=>String(x)}={})=>total>PROSPECT_ROWS?`<p class="ap-note ap-pad" role="status">Showing ${PROSPECT_ROWS} of ${n(total)}: search to find one.</p>`:'';
 /** The row badge for a reply that waits for the owner, with the condition in plain words. */
@@ -1284,7 +1348,7 @@ export function settingsPlan({values=[],changed=new Set(),cleared=new Set(),save
 }
 /** Whether the last cycle had a postal address (summary.sender, booleans only); undefined when unknown. */
 const savedPostal=s=>typeof s?.sender?.postal_address==='boolean'?s.sender.postal_address:undefined;
-let lastSummary=null;
+let lastSummary=null,summaryAt=0;
 /** Plain answer to "why aren't more pitches going out?" */
 function outreachLine(s,{escapeHTML:e,n,niceTime},now=Date.now()){
   const o=s.outreach,v=s.capabilities?.verifier,today=capacityToday(s,{now});
@@ -1484,12 +1548,15 @@ function privatePanel(h,s=null,tasks=ownerTasks(s),marks={},keptAt='stopped'){
       <button class="outline-btn" type="button" data-ap="newvault" ${canReset&&!ui.busy?'':'disabled'} title="${canReset?'':'Needs a working GitHub token (step 1 above)'}">${ui.busy==='newvault'?'Creating…':'Create a new vault key'}</button></form>${ui.error?`<div class="alert-warning ap-inset">${e(ui.error)}</div>`:''}`);
   }
   const all=Object.values(ui.vault.prospects||{}),shown=prospectView(all,ui.filter,ui.q);
-  const rows=shown.slice(0,PROSPECT_ROWS)
+  // 50 rows at a time (a phone stacks each as a card), "Show 50 more" up to the 200-row cap (DASH-M5).
+  const limit=Math.min(PROSPECT_ROWS,Math.max(PROSPECT_PAGE,ui.rows||0)),capped=Math.min(shown.length,PROSPECT_ROWS);
+  const moreRows=shown.length>limit&&limit<PROSPECT_ROWS?`<p class="ap-note ap-pad ap-more-rows">Showing ${n(limit)} of ${n(shown.length)}. <button type="button" class="outline-btn" id="ap-more-rows" data-ap="more-rows">Show ${n(Math.min(PROSPECT_PAGE,capped-limit))} more</button></p>`:'';
+  const rows=shown.slice(0,limit)
     .map(p=>{const last=(p.history||[]).at(-1);const lastReply=[...(p.history||[])].reverse().find(h=>h.type==='reply');return `<tr><td data-th="Publisher"><strong>${e(p.domain)}</strong><small>${e(p.site)} · fit ${n(p.score)}</small></td><td data-th="Their page">${external(p.page_url,p.title||p.page_url)}<small>${e(p.reason||p.fit_section||p.query||'')}</small>${p.broken_link?`<small class="ap-why">Dead link to replace: “${e(p.broken_link.anchor||p.broken_link.host)}” (${e(p.broken_link.host)}, ${e(String(p.broken_link.reason).replaceAll('_',' '))})</small>`:''}</td><td data-th="Contact">${p.email?e(p.email):p.contact_form?external(p.contact_form,'Contact form'):'—'}${p.contact_quality?`<small>${e(p.contact_quality.status==='verified'?'✓ inbox verified':'held: '+String(p.contact_quality.reason||'').replaceAll('_',' '))}</small>`:''}</td><td data-th="Our asset">${external(p.asset_url,(p.asset_title||'').slice(0,60))}</td><td data-th="Status">${prospectTag(p.status,h)}${replyBadge(p,h)}${lastReply?.excerpt?`<small>“${e(lastReply.excerpt.slice(0,160))}”</small>`:''}<small>${last?e(last.type+' · '+niceTime(last.at)):''}</small>${skipControl(p,marks,h,{keptAt})}</td></tr>`});
   const opts=prospectFilterOptions(all,ui.filter),q=String(ui.q||'').trim();
   const search=`<input type="search" class="search-input ap-search" id="ap-search" value="${e(ui.q||'')}" placeholder="Search all: domain, email or page URL" aria-label="Search all prospects by domain, email or page URL" autocomplete="off">`;
   return panel('Prospects & conversations',`${n(all.length)} publishers tracked · decrypted locally`,
-    `${vaultInfo}<div class="table-toolbar">${search}<select class="selector" id="ap-filter" aria-label="Show prospects"${q?' disabled title="Clear the search to filter by status"':''}>${opts}</select><button class="outline-btn" id="ap-lock" type="button">Lock</button><button class="outline-btn" type="button" data-ap="copykey">Copy vault key</button></div>${q?`<p class="ap-note ap-pad" role="status">${n(shown.length)} match${shown.length===1?'':'es'} “${e(q)}” among all prospects.</p>`:''}${prospectCapNote(shown.length,h)}${rows.length?`<div class="ap-stack ap-prospects">${table(['Publisher','Their page','Contact','Our asset','Status'],rows)}</div>`:empty(q?'No prospect matches':'Nothing in this view',q?'Try part of the domain, the email or the page address.':'Change the filter to see more prospects.')}`);
+    `${vaultInfo}<div class="table-toolbar">${search}<select class="selector" id="ap-filter" aria-label="Show prospects"${q?' disabled title="Clear the search to filter by status"':''}>${opts}</select><button class="outline-btn" id="ap-lock" type="button">Lock</button><button class="outline-btn" type="button" data-ap="copykey">Copy vault key</button></div>${q?`<p class="ap-note ap-pad" role="status">${n(shown.length)} match${shown.length===1?'':'es'} “${e(q)}” among all prospects.</p>`:''}${limit>=PROSPECT_ROWS?prospectCapNote(shown.length,h):''}${rows.length?`<div class="ap-stack ap-prospects">${table(['Publisher','Their page','Contact','Our asset','Status'],rows)}</div>${moreRows}`:empty(q?'No prospect matches':'Nothing in this view',q?'Try part of the domain, the email or the page address.':'Change the filter to see more prospects.')}`);
 }
 
 /** Statuses a publisher can still be contacted from: "Never contact" (owner action skip) stops every path, follow-ups included. */
@@ -1576,7 +1643,8 @@ async function flushOwnerActions(){
   // actions are carried, as ▶ Run does, so a Pause never waits on a prospect action still on its way (R7C-2). A prospect action
   // not sent yet is left visibly waiting for Send now once the vault is unlocked; when nothing this device can send is left,
   // the page says why and nothing is dispatched.
-  const key=store.get(),all=carryMarks(PENDING.get(),lastSummary),list=key?all:all.filter(m=>m.x.site),left=all.filter(m=>!m.sent&&!list.includes(m));
+  const key=(await vaultKey.keys())?.hmac||'';if(sending){clearTimeout(flushTimer);flushTimer=setTimeout(flushOwnerActions,800);return}
+  const all=carryMarks(PENDING.get(),lastSummary),list=key?all:all.filter(m=>m.x.site),left=all.filter(m=>!m.sent&&!list.includes(m));
   const LOCKED='unlock the vault on this device to send a prospect action';
   // Every flush also makes this device's slot on GitHub hold all of it (DOA-1), whatever happens to the dispatch.
   const slot=syncSlot({verify:true});
@@ -1614,7 +1682,7 @@ function keepCancelled(){
 let slotChain=Promise.resolve();
 function syncSlot({verify=false}={}){
   slotChain=slotChain.then(async()=>{
-    const list=carryMarks(PENDING.get(),lastSummary),key=store.get();
+    const key=(await vaultKey.keys())?.hmac||'',list=carryMarks(PENDING.get(),lastSummary);
     const tokens=new Map(list.filter(m=>m.x.id&&/^[0-9a-f]{16}$/.test(String(m.t||''))).map(m=>[m.x.id,m.t]));
     // The digests the published data acknowledged: an unconfirmed write of this device whose content was applied is no longer
     // proven this device's by GitHub's time alone (R2RC-1).
@@ -1653,7 +1721,7 @@ export function bindAutopilot(reload){
   reloadView=reload;
   // The CSP forbids inline style attributes; set bar widths through the CSSOM instead.
   const main=document.getElementById('main');
-  if(main)new MutationObserver(()=>{main.querySelectorAll('[data-w]').forEach(el=>{el.style.width=el.dataset.w+'%'});main.querySelectorAll('[data-l]').forEach(el=>{el.style.left=el.dataset.l+'%'});fitQuotes()}).observe(main,{childList:true});
+  if(main)new MutationObserver(()=>{main.querySelectorAll('[data-w]').forEach(el=>{el.style.width=el.dataset.w+'%'});main.querySelectorAll('[data-l]').forEach(el=>{el.style.left=el.dataset.l+'%'});fitQuotes();revealAfterRender()}).observe(main,{childList:true});
   if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){let t=null;window.addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(fitQuotes,150)})}
   document.fonts?.addEventListener?.('loadingdone',()=>fitQuotes());
   // Folded sections keep their state across the automatic refreshes.
@@ -1690,7 +1758,8 @@ export function bindAutopilot(reload){
     if(a==='goto-tab'){showApTab(b.dataset.tab);const pane=document.getElementById('ap-pane-'+b.dataset.tab);if(pane){pane.scrollIntoView({behavior:'smooth',block:'start'});pane.focus({preventScroll:true})}return}
     // The unlock field in view (Today's, or the Prospects tab's from anywhere else, e.g. the Backlinks panel), never a hidden one.
     if(a==='unlock'){let k=document.getElementById('td-key');if(!k||!k.offsetParent){showApTab('prospects');k=document.getElementById('ap-key')}if(k){k.scrollIntoView({behavior:'smooth',block:'center'});k.focus({preventScroll:true})}return}
-    if(a==='needs-you'){ui.filter='needs_you';showApTab('prospects');await reload();window.scrollTo({top:0});return}
+    if(a==='more-rows'){ui.rows=Math.min(PROSPECT_ROWS,Math.max(PROSPECT_PAGE,ui.rows||0)+PROSPECT_PAGE);await reload({soft:true});if(!focusEl('ap-more-rows'))focusEl('ap-search');return}
+    if(a==='needs-you'){ui.filter='needs_you';ui.rows=0;showApTab('prospects');await reload();window.scrollTo({top:0});return}
     if(a==='goto-exchanges'||a==='goto-forms')return jumpTo(a==='goto-forms'?'ap-forms':'ap-exchanges');
     // The Engine room's Sending panel (a stall's to-do): open the folded section, then its heading takes focus.
     if(a==='goto-sending'){showApTab('overview');ui.open.engine=true;const d=document.querySelector('details.engine');if(d)d.open=true;
@@ -1711,7 +1780,8 @@ export function bindAutopilot(reload){
     // checklist after a re-check, the result line (announced too) after a copy.
     if(a==='forget'){control.token.set('');ui.configured=null;ui.diag=null;await reload();focusEl('ap-token');return}
     if(a==='recheck'){ui.msg='';ui.err='';ui.showConnect=true;ui.forceDiag=true;ui.probeActions=true;await reload();focusEl('ap-token-title');return}
-    if(a==='copykey'){try{await navigator.clipboard.writeText(store.get());ui.msg='Vault key copied. Paste it on your other devices to unlock there.'}catch{ui.err='Clipboard blocked by the browser.'}
+    // The key text is kept in this tab's memory only, from an unlock in this session (DASH-P6), while the store still holds it.
+    if(a==='copykey'){await vaultKey.keys();const pass=vaultKey.passphrase();if(!pass)ui.err=REENTER;else try{await navigator.clipboard.writeText(pass);ui.msg='Vault key copied. Paste it on your other devices to unlock there.'}catch{ui.err='Clipboard blocked by the browser.'}
       await reload();announce(ui.err||ui.msg);focusOutcome('copykey');return}
     if(a==='newvault'){
       const stopped=isStopped();
@@ -1723,7 +1793,7 @@ export function bindAutopilot(reload){
         await control.setSecret('LINKFORGE_DATA_KEY',key);
         const at=new Date().toISOString();
         await control.setSecret('LINKFORGE_VAULT_RESET_AT',at);
-        store.set(key);vaultResetAt.set(at);ui.vault=null;ui.error='';
+        await vaultKey.unlock(key);vaultResetAt.set(at);ui.vault=null;ui.error='';
         if(stopped)return;
         try{await control.run();ui.settleUntil=Date.now()+600000}
         catch(err){if(!err?.stopped&&!err?.unknown)throw err;return `New vault key saved in this browser and on GitHub. ${err.message} The next run creates the new vault.`}
@@ -1736,7 +1806,12 @@ export function bindAutopilot(reload){
     if(a==='resend'){clearTimeout(flushTimer);return flushOwnerActions()}
     // A locked engine vault (vault_locked) while this device's key opens the published vault: save that key as the secret.
     if(a==='savekey'){
-      const key=store.get();if(!key||!ui.vault||(ui.vaultSealed||'')!==(ui.boxSealed||''))return;
+      if(!ui.vault||(ui.vaultSealed||'')!==(ui.boxSealed||''))return;
+      // The text, from an unlock in this session; after a reload it is asked for again and checked against the stored key.
+      // Read the store first: the text is dropped once another tab locked or changed the key (T7-C1).
+      await vaultKey.keys();let key=vaultKey.passphrase();
+      if(!key){const v=typeof prompt==='function'?String(prompt('Paste the vault key (LINKFORGE_DATA_KEY) to save it to GitHub. This browser keeps it only in a form that cannot be read back.')||'').trim():'';
+        if(!v)return;if(!await vaultKey.matches(v)){ui.err='That is not the vault key this device unlocked with. Nothing was saved.';await reload();announce(ui.err);focusOutcome('savekey');return}key=v}
       const stopped=isStopped();
       if(!confirm('Save this device\'s vault key to GitHub?\n\nThe last run could not open the vault with the key saved on GitHub. The key on this device opens the published vault, so the next run can open it again with this key.'))return;
       return act('savekey',async()=>{await control.setSecret('LINKFORGE_DATA_KEY',key);ui.forceDiag=true;if(stopped)return;
@@ -1752,7 +1827,7 @@ export function bindAutopilot(reload){
     }
     // Run takes along the actions this device kept (while stopped, or not sent yet), so the run applies them first.
     if(a==='run')return act('run',async()=>{const list=carryMarks(PENDING.get(),lastSummary);
-      const r=await control.run({pending:list.map(m=>m.x),key:store.get(),enable:true});
+      const r=await control.run({pending:list.map(m=>m.x),key:(await vaultKey.keys())?.hmac||'',enable:true});
       if(r.count)settleMarks(list.filter(m=>r.sent.some(x=>pendingKey(x)===pendingKey(m.x))),{digest:r.digest});
       ui.settleUntil=Date.now()+600000},'Autopilot started. This page refreshes on its own while it runs.');
     if(a==='stop'){if(!confirm('Stop Autopilot? Automatic runs pause until you press Run.'))return;
@@ -1783,7 +1858,8 @@ export function bindAutopilot(reload){
     };
     if(gscJson){try{const j=JSON.parse(gscJson[1]);if(j.type!=='service_account'||!j.private_key||!j.client_email)throw 0}catch{return showErr('The Search Console field must be the complete service-account JSON key file (type "service_account"). Nothing was saved.','GSC_SERVICE_ACCOUNT_JSON')}}
     if(bad)return showErr(bad[0].name==='GMAIL_APP_PASSWORD'?'A Gmail app password is exactly 16 letters. Nothing was saved.':`${bad[0].label} doesn't look like an email address. Nothing was saved.`,bad[0].name);
-    const keyBad=values.map(([f,v])=>[f,secretProblem(f,v,{vaultKey:store.get(),token:control.token.get()})]).find(([,m])=>m);
+    const own=await ownVaultKey(values.filter(([f])=>f.kind==='secret').map(([,v])=>v));
+    const keyBad=values.map(([f,v])=>[f,secretProblem(f,v,{vaultKey:own,token:control.token.get()})]).find(([,m])=>m);
     if(keyBad)return showErr(keyBad[1],keyBad[0].name);
     // What the owner changed: every field shows the value saved here or the live one, so only a difference is an edit.
     const changed=new Set(FIELDS.filter(f=>f.kind==='setting').filter(f=>{const el=ev.target.elements?.namedItem?.(f.name);if(!el)return false;
@@ -1815,15 +1891,15 @@ export function bindAutopilot(reload){
     if(!ev.target.matches?.('form[data-unlock]'))return;ev.preventDefault();
     const fromTodo=!!ev.target.closest('.td-panel'),v=String(ev.target.querySelector('input')?.value||'').trim();
     if(/^(github_pat_|ghp_|gho_)/.test(v)){ui.error='That is your GitHub token, not the vault key. Put the token in Settings (step 1). If you don\'t have the vault key, use "Create a new vault key" under Prospects.';return reload()}
-    store.set(v);ui.vault=null;ui.error='';await reload();
+    await vaultKey.unlock(v);ui.vault=null;ui.error='';await reload();
     // Focus lands on what the unlock opened (R1UX-5): the to-do list's first action, or the Prospects search; after a refusal, the field again.
     if(ui.jump&&ui.vault)jumpTo(ui.jump);
     else if(fromTodo&&ui.vault){document.getElementById('td-title')?.scrollIntoView({behavior:'smooth',block:'start'});(document.querySelector('.td-list .td-btn')||document.getElementById('td-title'))?.focus({preventScroll:true})}
     else if(ui.vault)focusEl('ap-search');
     else focusEl(fromTodo?'td-key':'ap-key');
   });
-  document.addEventListener('change',async ev=>{if(ev.target.id==='ap-filter'){ui.filter=ev.target.value;await reload()}});
+  document.addEventListener('change',async ev=>{if(ev.target.id==='ap-filter'){ui.filter=ev.target.value;ui.rows=0;await reload({soft:true})}});
   // The Prospects search re-renders after a short pause; the in-place refresh keeps the field, its caret and the focus.
-  let searchT=null;document.addEventListener('input',ev=>{if(ev.target.id!=='ap-search')return;clearTimeout(searchT);const v=ev.target.value;searchT=setTimeout(()=>{ui.q=v;reload()},250)});
-  document.addEventListener('click',async ev=>{if(ev.target.id==='ap-lock'){store.set('');ui.vault=null;ui.error='';await reload();focusEl('ap-key')}});
+  let searchT=null;document.addEventListener('input',ev=>{if(ev.target.id!=='ap-search')return;clearTimeout(searchT);const v=ev.target.value;searchT=setTimeout(()=>{ui.q=v;ui.rows=0;reload({soft:true})},250)});
+  document.addEventListener('click',async ev=>{if(ev.target.id==='ap-lock'){await vaultKey.lock();ui.vault=null;ui.error='';await reload({soft:true});focusEl('ap-key')}});
 }

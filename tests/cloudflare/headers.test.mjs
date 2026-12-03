@@ -1,0 +1,28 @@
+// DASH-P7: static files are revalidated (ETag, 304) instead of downloaded again on every load, poll and search. The API keeps
+// its own no-store (functions/api/[[path]].js), and so do GitHub API reads.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=f=>readFileSync(new URL('../../'+f,import.meta.url),'utf8');
+/** public/_headers as {path: {header: value}} (Cloudflare Pages format: a path line, then indented "Name: value" lines). */
+function parseHeaders(text){
+  const out={};let cur=null;
+  for(const line of text.split('\n')){if(!line.trim()||line.trim().startsWith('#'))continue;
+    if(!/^\s/.test(line)){cur=out[line.trim()]={};continue}
+    const i=line.indexOf(':');cur[line.slice(0,i).trim().toLowerCase()]=line.slice(i+1).trim()}
+  return out;
+}
+test('every static file revalidates (private, no-cache), never no-store; the security headers stay',()=>{
+  const h=parseHeaders(read('public/_headers'))['/*'];
+  assert.equal(h['cache-control'],'private, no-cache');
+  assert.doesNotMatch(read('public/_headers'),/no-store/);
+  assert.match(h['content-security-policy'],/script-src 'self';/);assert.match(h['content-security-policy'],/connect-src 'self' https:\/\/api\.github\.com;/);
+  for(const k of ['x-content-type-options','referrer-policy','x-frame-options','x-robots-tag','permissions-policy'])assert.ok(h[k],k);
+});
+test('the dashboard fetches its data with no-cache (a conditional request); the API and GitHub stay no-store',()=>{
+  const view=read('public/autopilot-view.js'),reader=read('public/vault-open.js');
+  assert.match(view.match(/const fetchJson=[\s\S]*?\n\};/)[0],/cache:'no-cache'/);
+  assert.match(reader.match(/export async function fetchBox[\s\S]*?\n\}/)[0],/cache:'no-cache'/);
+  assert.match(read('public/github-control.js').match(/async function gh\([\s\S]*?\n\}/)[0],/cache:'no-store'/);
+  assert.match(read('functions/api/[[path]].js'),/'cache-control':'no-store, private'/);
+});

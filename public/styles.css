@@ -458,3 +458,8 @@ h2[tabindex="-1"]:focus{outline:none}h2[tabindex="-1"]:focus-visible{outline:3px
 .bl-counts{grid-template-columns:repeat(2,minmax(0,1fr));max-width:420px;margin-bottom:10px}
 /* DASH-7: the legacy Suppression note. */
 .legacy-note{margin-bottom:14px}.legacy-note .secondary{margin-top:10px;display:block;width:max-content;max-width:100%}
+/* DASH-M5: "Show 50 more" under the Prospects table */
+.ap-more-rows{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+/* DASH-M4: standalone text buttons are at least 24 px tall (WCAG 2.2 2.5.8); links inside sentences are unchanged */
+button.linklike,.hero-next{min-height:24px;padding-top:3px;padding-bottom:3px}.hero-next{display:inline-block}
+@media(pointer:coarse){.outline-btn,.primary,.secondary{min-height:44px}}
