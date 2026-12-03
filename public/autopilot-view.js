@@ -222,6 +222,32 @@ export async function renderAutopilot(h,{soft=false}={}){
   await ctlRead;
   return renderSummary(h,s);
 }
+/**
+ * Where a best URL's demand number comes from (v8 AEO-7/GA-5): demand_basis observed_gsc|estimate_dataforseo|imputed_prior with
+ * demand_used and demand_as_of (or the GA-5 spelling demand_source gsc|dataforseo|assumed with assumed_demand). An older summary
+ * has only metrics.source, and a null demand there means the ranking used the assumed prior. Plain text; the caller escapes it.
+ */
+export function demandLabel(a){
+  const int=x=>Number.isFinite(Number(x))&&x!==null&&x!==''?Math.max(0,Math.round(Number(x))):0;
+  const src=a?.demand_basis??a?.demand_source,old=a?.metrics?.source;
+  const basis=['observed_gsc','gsc'].includes(src)?'gsc':['estimate_dataforseo','dataforseo'].includes(src)?'dfs':['imputed_prior','assumed'].includes(src)?'assumed'
+    :src==null&&a?.demand!=null?(old==='gsc'?'gsc':old==='dataforseo'?'dfs':'unknown'):'assumed';
+  if(basis==='assumed'){const v=a?.demand_basis==='imputed_prior'?a?.demand_used:a?.assumed_demand??a?.demand_used;return 'no demand data · assumed'+(v!=null&&Number.isFinite(Number(v))?' '+int(v):'')}
+  const d='demand '+int(a?.demand??a?.demand_used),asOf=String(a?.demand_as_of??a?.as_of??'').slice(0,10);
+  return basis==='gsc'?d+' · Search Console (observed)':basis==='dfs'?`${d} · DataForSEO estimate, ${ISO_DAY.test(asOf)?'as of '+asOf:'date unknown'}`:d+' · source not recorded';
+}
+/** The readiness features' first fix (v8 AEO-6, citation.mjs RULES order); the summary carries only the feature keys. */
+const CITE_FIX={answer_first:'open with a 15-90 word direct answer before the first H2',question_headings:'phrase 2+ section headings as the questions readers ask',
+  structured:'add a table, steps or a list where the content is a comparison or procedure',statistics:'give concrete numbers with their source',cites_sources:'cite primary or authoritative sources in the body',
+  author:'show a named author (byline and schema author)',dated:'show published and updated dates (visible and in schema)'};
+/** "Citation readiness N/100 (heuristic) · first fix: …": readiness only, never a claim of AI citations; '' when the summary has no field. */
+export function citationLabel(a){
+  if(!a||!('citation' in a))return '';
+  const c=a.citation;if(c==null)return 'Citation readiness: not measured yet (the page is measured when it is next fetched)';
+  if(typeof c!=='object')return '';
+  const sc=Number(c.score),fix=(Array.isArray(c.missing)?c.missing:[]).map(k=>CITE_FIX[k]).find(Boolean);
+  return `Citation readiness ${Number.isFinite(sc)?Math.max(0,Math.min(100,Math.round(sc))):0}/100 (heuristic)${fix?' · first fix: '+fix:''}`;
+}
 async function renderSummary(h,s){
   const {escapeHTML:e,external,n,niceTime,panel,table,empty}=h;
   const key=await vaultKey.keys();
@@ -289,7 +315,7 @@ async function renderSummary(h,s){
   const ix=s.indexation;
   const ixSum=k=>(ix?.sites||[]).reduce((a,x)=>a+(x[k]||0),0);
   const ixBlocking=ix?.blocking??ixSum('critical'),ixThin=ix?.thin??ixSum('thin'),ixReview=ix?.review??Math.max(0,(ix?.total_issues||0)-ixBlocking-ixThin);
-  const best=(s.best_urls||[]).slice(0,40).map((a,i)=>`<tr><td><strong>${String(i+1).padStart(2,'0')}</strong></td><td>${external(a.url,a.title)}<small>${e(a.site)} · ${e(String(a.type||'').replaceAll('_',' '))}${a.promoting?' · promoting now':''}</small><small class="ap-why">${e((a.reasons||[]).join(' · '))}</small></td><td><strong>${n(a.promotion)}</strong><small>link ${n(a.linkability)}${a.demand!=null?' · demand '+n(a.demand):''}</small></td><td>${n(a.internal_inlinks)}<small>${n(a.internal_link_suggestions)} to add</small></td><td>${n(a.prospects)}</td></tr>`);
+  const best=(s.best_urls||[]).slice(0,40).map((a,i)=>`<tr><td><strong>${String(i+1).padStart(2,'0')}</strong></td><td>${external(a.url,a.title)}<small>${e(a.site)} · ${e(String(a.type||'').replaceAll('_',' '))}${a.promoting?' · promoting now':''}</small><small class="ap-why">${e((a.reasons||[]).join(' · '))}</small></td><td><strong>${n(a.promotion)}</strong><small>link ${n(a.linkability)} · ${e(demandLabel(a))}</small>${(c=>c?`<small class="ap-why">${e(c)}</small>`:'')(citationLabel(a))}</td><td>${n(a.internal_inlinks)}<small>${n(a.internal_link_suggestions)} to add</small></td><td>${n(a.prospects)}</td></tr>`);
   const internal=(s.internal_links||[]).slice(0,60).map(x=>`<tr><td>${external(x.from,x.from_title||x.from)}<small>${e(x.site)}</small></td><td><strong>“${e(x.anchor)}”</strong></td><td>${external(x.to,x.to_title||x.to)}</td></tr>`);
   const ixSites=(ix?.sites||[]).filter(x=>x.problems||x.alert).sort((a,b)=>b.critical-a.critical||b.problems-a.problems).map(x=>`<tr><td><strong>${e(x.site)}</strong><small>${n(x.checked)} sitemap URLs checked</small>${x.alert?`<small class="ap-why">${e(x.alert)}</small>`:''}</td><td><strong>${n(x.critical)}</strong>${x.critical?`<small>${e([[x.not_found,'404'],[x.server_error,'server error'],[x.noindex,'noindex'],[x.canonical_mismatch,'wrong canonical']].filter(y=>y[0]).map(y=>y[0]+' '+y[1]).join(' · '))}</small>`:''}</td><td>${n(x.review??(x.problems-x.critical-(x.thin||0)))}</td><td>${n(x.thin||0)}</td><td>${n(x.healthy)}</td></tr>`);
   const ixRows=(ix?.issues||[]).slice(0,60).map(x=>`<tr><td>${httpUrl(x.url)?external(x.url,new URL(x.url).pathname):e(x.url)}<small>${e(x.site)}</small></td><td><strong>${e(x.label)}</strong>${x.final_url?`<small>→ ${e(x.final_url)}</small>`:''}${x.canonical?`<small>canonical: ${e(x.canonical)}</small>`:''}${x.words?`<small>${n(x.words)} words</small>`:''}${x.detail?`<small>${e(x.detail)}</small>`:''}</td><td><small>${e(x.fix)}</small></td></tr>`);
@@ -311,7 +337,7 @@ async function renderSummary(h,s){
   const tabBar=`<div class="ap-tabs" role="tablist" aria-label="Autopilot sections">${TABS.map(([k,label,count,tone])=>`<button type="button" role="tab" id="ap-tab-${k}" aria-controls="ap-pane-${k}" class="ap-tab${k===tab?' active':''}" data-ap-tab="${k}" aria-selected="${k===tab}" tabindex="${k===tab?0:-1}">${label}${count?`<span class="${tone}">${n(count)}</span>`:''}</button>`).join('')}</div>`;
   const pane=(k,html)=>`<section class="ap-pane${k===tab?'':' hidden'}" id="ap-pane-${k}" data-ap-pane="${k}" role="tabpanel" aria-labelledby="ap-tab-${k}" tabindex="-1">${html}</section>`;
   const attention=todo.count?`<button type="button" class="ap-pointer" data-ap="goto-overview"><span class="ap-needs-dot" aria-hidden="true"></span><span><b>Needs you:</b> ${n(todo.count)} thing${todo.count===1?'':'s'} on your to-do list</span><span>Open Today →</span></button>`:'';
-  const bestPanel=`<div class="ap-gap">${panel('Best URLs to promote','Linkability × real search demand; templated duplicates and thin pages are demoted',best.length?stacked(h,['#','URL & why','Score','Internal links','Prospects'],best):empty('No promotable URLs yet','The next crawl will rank your pages.'))}</div>`;
+  const bestPanel=`<div class="ap-gap">${panel('Best URLs to promote','Linkability × search demand (each row says whether its demand was observed, estimated or assumed); templated duplicates and thin pages are demoted',best.length?stacked(h,['#','URL & why','Score','Internal links','Prospects'],best):empty('No promotable URLs yet','The next crawl will rank your pages.'))}</div>`;
   const internalPanel=`<div class="ap-gap">${panel('Internal link plan','Add these links on your own pages: highest-ROI, zero-cost ranking boost',internal.length?stacked(h,['On this page','Add anchor','Linking to'],internal):empty('No internal gaps found','Your best URLs are already well linked.'))}</div>`;
   const winsPanel=`<div class="ap-gap ap-anchor" id="ap-backlinks">${headed(backlinksPanel(s,h,{prospects:vp,ledger:ui.vault?.backlinks||null,filter:ui.blFilter}),'ap-backlinks-title')}</div>`;
   const today=`<div class="today-grid"><div class="today-main">${todoPanel(todo,h,{vaultOpen:!!vp,token,lastActions:s.owner_actions,marks,now,unlockError:ui.error,stopped,keptAt})}</div>

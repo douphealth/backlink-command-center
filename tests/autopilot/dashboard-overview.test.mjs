@@ -248,3 +248,49 @@ test('CV-4/CV-6: the verification ledger shows re-checks, re-check passes, unuse
   assert.doesNotMatch(before,/Re-checks:|catch-all domains known/);
 });
 
+test('AEO-7/GA-5: every demand number says whether it was observed, estimated (with its date) or assumed',()=>{
+  assert.equal(view.demandLabel({demand:54,demand_basis:'observed_gsc',demand_used:54}),'demand 54 · Search Console (observed)');
+  assert.equal(view.demandLabel({demand:69,demand_basis:'estimate_dataforseo',demand_used:69,demand_as_of:'2026-11-28'}),'demand 69 · DataForSEO estimate, as of 2026-11-28');
+  assert.equal(view.demandLabel({demand:69,demand_basis:'estimate_dataforseo',demand_used:69,demand_as_of:null}),'demand 69 · DataForSEO estimate, date unknown');
+  assert.equal(view.demandLabel({demand:null,demand_basis:'imputed_prior',demand_used:30}),'no demand data · assumed 30');
+  // The GA-5 spelling of the same fields.
+  assert.equal(view.demandLabel({demand:54,demand_source:'gsc'}),'demand 54 · Search Console (observed)');
+  assert.equal(view.demandLabel({demand:null,demand_source:'assumed',assumed_demand:30}),'no demand data · assumed 30');
+  // A summary from before the labels: the metrics source says where a number came from; no number means the assumed prior.
+  assert.equal(view.demandLabel({demand:12,metrics:{source:'dataforseo',etv:20}}),'demand 12 · DataForSEO estimate, date unknown');
+  assert.equal(view.demandLabel({demand:12,metrics:{source:'gsc'}}),'demand 12 · Search Console (observed)');
+  assert.equal(view.demandLabel({demand:null,metrics:null}),'no demand data · assumed');
+  assert.equal(view.demandLabel({demand:'<b>',demand_basis:'estimate_dataforseo',demand_as_of:'<i>2026'}),'demand 0 · DataForSEO estimate, date unknown','never echoes markup');
+});
+
+test('AEO-6: citation readiness is labelled a heuristic with its first fix; not measured yet when null; nothing for an older summary',()=>{
+  assert.equal(view.citationLabel({citation:{score:65,missing:['answer_first','author'],basis:'heuristic'}}),'Citation readiness 65/100 (heuristic) · first fix: open with a 15-90 word direct answer before the first H2');
+  assert.equal(view.citationLabel({citation:{score:100,missing:[]}}),'Citation readiness 100/100 (heuristic)');
+  assert.equal(view.citationLabel({citation:null}),'Citation readiness: not measured yet (the page is measured when it is next fetched)');
+  assert.equal(view.citationLabel({}),'');
+  assert.equal(view.citationLabel({citation:{score:'<b>',missing:['<img>']}}),'Citation readiness 0/100 (heuristic)');
+  for(const x of [view.citationLabel({citation:{score:65,missing:['author']}}),view.citationLabel({citation:null})])assert.doesNotMatch(x,/cited by|AI citations? (?:found|observed)/i);
+});
+
+test('AEO-6/AEO-7: the Best URLs table labels demand and readiness; the production summary renders every row labelled',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const prod=JSON.parse(readFileSync(new URL('../../public/data/autopilot.json',import.meta.url),'utf8'));
+  const files={'/data/autopilot.json':prod};
+  globalThis.fetch=async url=>{
+    const json=(b,status=200)=>new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}});
+    if(files[url])return json(files[url]);
+    if(url==='/data/vault.json')return new Response('',{status:404});
+    if(String(url).startsWith('https://api.github.com/')){const u=new URL(url);return u.pathname.endsWith('/runs')?json({workflow_runs:[]}):u.pathname.endsWith('/autopilot.yml')?json({state:'active'}):json({message:'Not Found'},404)}
+    throw Error('unexpected fetch '+url);
+  };
+  localStorage.removeItem('linkforge-autopilot-key');
+  const rows=html=>{const p=pane(html,'pages');return p.slice(p.indexOf('Best URLs to promote')).split('</table>')[0].split('<tr>').slice(2)};
+  const base=rows(await view.renderAutopilot(h));
+  assert.equal(base.length,Math.min(40,prod.best_urls.length));
+  for(const r of base)assert.match(r,/demand \d+ · (?:Search Console \(observed\)|DataForSEO estimate, date unknown)|no demand data · assumed/,'every row says where its demand comes from');
+  files['/data/autopilot.json']={...prod,best_urls:[{...prod.best_urls[0],demand:69,demand_basis:'estimate_dataforseo',demand_used:69,demand_as_of:'2026-11-28',citation:{score:45,missing:['answer_first']}},
+    {...prod.best_urls[1],demand:null,demand_basis:'imputed_prior',demand_used:30,citation:null}]};
+  const syn=rows(await view.renderAutopilot(h));
+  assert.match(syn[0],/demand 69 · DataForSEO estimate, as of 2026-11-28/);assert.match(syn[0],/Citation readiness 45\/100 \(heuristic\)/);
+  assert.match(syn[1],/no demand data · assumed 30/);assert.match(syn[1],/not measured yet/);
+});
