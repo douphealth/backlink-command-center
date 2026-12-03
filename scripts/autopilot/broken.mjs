@@ -20,13 +20,21 @@ const SKIP_HOST=/(^|\.)(facebook|twitter|x|instagram|pinterest|linkedin|youtube|
 const SKIP_PATH=/\.(?:jpe?g|png|gif|webp|svg|pdf|zip|mp[34]|css|js)(?:$|\?)|\/(?:share|sharer|intent|login|signin|cart|checkout|wp-login)\b/i;
 
 const NOT_CONTENT=/(?:id|class)=["'][^"']*(?:comment|related|sidebar|widget|share|social|footer)[^"']*["']/gi;
+/** Characters of paragraph text in `h` (what the article body is made of). */
+const paraText=h=>blocks(h,{names:['p'],ws:false}).reduce((n,b)=>n+stripTags(b.inner).replace(/\s+/g,' ').trim().length,0);
 /** Main-content HTML only: links in nav, header, footer, sidebars and comments are not editorial. */
 export function contentHtml(html){
   // Linear time on any markup (html-blocks.mjs): an unclosed opener never makes the page rescan itself.
   let h=replaceBlocks(stripComments(String(html||'')),{names:['script','style','noscript','template','svg'],after:'name',ws:false});
   const main=firstBlock(h,{names:['main','article'],ws:false});if(main&&main.inner.length>800)h=main.inner;
   h=replaceBlocks(h,{names:['nav','header','footer','aside','form'],after:'name',ws:false});
-  return replaceBlocks(h,{names:['section','div','ol','ul'],attr:NOT_CONTENT,ws:false});
+  // W2S-1: a layout wrapper named after its sidebar (Genesis "content-sidebar-wrap") that holds most of the page's paragraph
+  // text is the article, not furniture: its opener loses its name and the furniture inside it is removed on the next pass.
+  const total=paraText(h);
+  for(let pass=0;pass<4;pass++){let kept=false;
+    h=replaceBlocks(h,{names:['section','div','ol','ul'],attr:NOT_CONTENT,ws:false},b=>total>=200&&paraText(b.inner)*2>total?(kept=true,`<${b.name}>${b.inner}</${b.name}>`):' ');
+    if(!kept)break}
+  return h;
 }
 
 /**

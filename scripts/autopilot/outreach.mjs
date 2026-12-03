@@ -181,6 +181,10 @@ export function retireFollowup(p,detail){
 export const followupMaxDays=(followupDays=6,configured)=>{const c=Number(configured);return Math.max(Math.max(0,Number(followupDays)||0)+7,Number.isFinite(c)&&c>0?c:21)};
 /** Weeks after the pitch a follow-up reads as a new cold email: the conversation is left alone (counts as a retirement). */
 const expireFollowup=p=>{p.no_followup=true;p.no_followup_reason='followup_window_passed';p.no_followup_detail='followup_window_passed'};
+/** W2S-1: the pitched page links to us outside its article (checkLinks link_check.placement 'boilerplate'): the editor already
+ * links to us, as freshPage's "already linked" reads any placement, so they are never followed up (not a won link, though). */
+const LINKS_US='Already links to us (outside the article), so no follow-up';
+const linksUs=p=>{if(p?.link_check?.placement!=='boilerplate')return false;if(!p.no_followup){p.no_followup=true;p.no_followup_reason=LINKS_US}return true};
 export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date()}){
  const ready=Object.values(state.prospects||{}).filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=qualifyVersion);
  const cap=mode==='send'?dailyCap(state,limit):limit,sent=sentToday(state);
@@ -854,6 +858,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  const fmax=followupMaxDays(followupDays,maxFollowupDays);
  const fus=[];if(followups)for(const p of all){
   if(p.status!=='sent'||p.replied_at||p.no_followup||!p.email||(p.qv||1)<QUALIFY_VERSION||suppressed(state,p.email,p.domain))continue;
+  if(linksUs(p)){extra.followups_linked=(extra.followups_linked||0)+1;continue} // no credit for a follow-up that never goes out
   const initial=(p.history||[]).find(h=>h.type==='initial'&&h.mode!=='draft'),first=Date.parse(initial?.at)||nowMs;
   // Past FOLLOWUP_MAX_DAYS no follow-up goes out: it leaves the follow-up queue, with no credit and no reservation.
   if(initial&&nowMs-first>fmax*DAY){expireFollowup(p);extra.followups_expired++;continue}
@@ -1063,6 +1068,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  if(config.mode==='send')for(const p of Object.values(state.prospects||{})){
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
   if(p.status!=='sent'||p.replied_at||p.no_followup||(p.qv||1)<QUALIFY_VERSION||suppressed(state,p.email,p.domain))continue;
+  if(linksUs(p)){stats.followups_linked=(stats.followups_linked||0)+1;continue} // an editor who already links to us is not chased
   const initial=p.history.find(h=>h.type==='initial'&&h.mode!=='draft');if(!initial||ageDays(initial.at)<config.followupDays)continue;
   // Weeks after the first email a follow-up reads as a new cold pitch: past FOLLOWUP_MAX_DAYS the conversation is left alone.
   if(ageDays(initial.at)>maxAge){expireFollowup(p);stats.followups_expired=(stats.followups_expired||0)+1;continue}
@@ -1324,7 +1330,7 @@ export function backlinkOf(p){
  * v8 BL-1..4, ACQ-LL-1 (the page is read by backlinks.mjs classifyCheck):
  * - Only a link in the page's content counts (contentHtml: no nav, footer, sidebar or comments); a link to the pitched site
  *   first, then to another of ours, a followed one preferred (rel_flags kept next to rel). A page linking to us only from its
- *   furniture is recorded (link_check.placement 'boilerplate'), never won.
+ *   furniture is recorded (link_check.placement 'boilerplate'), never won, and its editor is never followed up (W2S-1: no_followup).
  * - A page that cannot show whether the link is there is unverifiable, never read as won or lost: a non-200 answer, a 200
  *   challenge interstitial, an empty body, or a miss on a body cut at the byte cap (link_check.truncated). Repeated failures
  *   back off 4, 8, 16, 30 days (link_check.fails).
@@ -1397,6 +1403,8 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
   }
   delete p.page_gone_since;
   const boiler=!hit&&cands.length>0;if(boiler){p.link_check.placement='boilerplate';bump('boilerplate')}
+  // W2S-1: never won, but a link to us anywhere on the page (as freshPage reads it) means no follow-up to that editor.
+  if(boiler&&!existing&&p.status!=='won'&&p.status!=='lost'&&!p.no_followup){p.no_followup=true;p.no_followup_reason=LINKS_US;bump('followups_stopped')}
   p.next_link_check=inDays(4);
   if(hit){const at=NOW(),seen={anchor:hit.anchor,rel:hit.rel||'follow',rel_flags:{nofollow:hit.nofollow,sponsored:hit.sponsored,ugc:hit.ugc},placement:hit.placement};
    if(existing){const e=p.existing_link;
