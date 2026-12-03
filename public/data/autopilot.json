@@ -1,7 +1,7 @@
 {
  "schema": "linkforge-autopilot/1",
- "generated_at": "2026-12-03T03:04:40.657Z",
- "duration_s": 258,
+ "generated_at": "2026-12-03T05:07:47.334Z",
+ "duration_s": 170,
  "dry_run": false,
  "schedule": "Send-window waker: a cycle when a recipient send window opens (at least 2 h after the last cycle, or 15 min when the window opens after it), otherwise 5 h after the last cycle; Sunday verification cycles at 11, 15, 19 UTC. GitHub's schedule (3 slots an hour) is the backup. Sends only in recipients' business hours",
  "capabilities": {
@@ -31,14 +31,14 @@
    "key": true,
    "enabled": true,
    "daily_limit": 25,
-   "used_today": 10,
+   "used_today": 20,
    "balance": {
     "provider": "verifalia",
-    "free_credits": 15,
-    "reset_in": "20:55:43",
-    "checked_at": "2026-12-03T03:04:16.474Z"
+    "free_credits": 5,
+    "reset_in": "18:53:38",
+    "checked_at": "2026-12-03T05:06:21.335Z"
    },
-   "catch_all_domains_skipped": 96,
+   "catch_all_domains_skipped": 97,
    "hunter_daily_limit": 0,
    "hunter_used_today": 0,
    "ledger": [
@@ -184,29 +184,29 @@
     },
     {
      "date": "2026-12-03",
-     "checks": 10,
-     "credits": 10,
-     "valid": 6,
+     "checks": 20,
+     "credits": 20,
+     "valid": 11,
      "invalid": 0,
-     "catch_all": 4,
-     "unknown": 0,
-     "unknown_server": 0,
+     "catch_all": 5,
+     "unknown": 4,
+     "unknown_server": 4,
      "no_answer": 0,
      "hunter_checks": 0,
      "screen_only": 0,
      "emails_sent": 0
     }
    ],
-   "credits_per_email": 2.46,
+   "credits_per_email": 2.67,
    "by_mx_class": {
     "google": {
-     "n": 71,
-     "valid": 38,
-     "catch_all": 19
+     "n": 75,
+     "valid": 41,
+     "catch_all": 20
     },
     "other": {
-     "n": 39,
-     "valid": 7,
+     "n": 45,
+     "valid": 9,
      "catch_all": 0
     },
     "microsoft": {
@@ -242,7 +242,7 @@
    }
   },
   "asset_baselines": 3,
-  "vault_bytes": 2170134,
+  "vault_bytes": 2185902,
   "vault_format": "v2-gzip",
   "rebuild_required": false
  },
@@ -359,7 +359,7 @@
   },
   "crawl": {
    "ok": true,
-   "ms": 13874,
+   "ms": 17070,
    "result": {
     "sites": 21,
     "pages": 2809
@@ -367,7 +367,7 @@
   },
   "demand": {
    "ok": true,
-   "ms": 2,
+   "ms": 1,
    "result": {
     "gsc_pages": 0,
     "dataforseo_pages": 159
@@ -391,7 +391,7 @@
   },
   "requalify": {
    "ok": true,
-   "ms": 2,
+   "ms": 1,
    "result": {
     "checked": 0,
     "rejected": 0,
@@ -401,36 +401,36 @@
   },
   "second_look": {
    "ok": true,
-   "ms": 102814,
+   "ms": 23014,
    "result": {
-    "checked": 60,
-    "found": 0,
-    "unreachable": 3,
-    "waiting": 15
+    "checked": 20,
+    "found": 1,
+    "unreachable": 0,
+    "waiting": 0
    }
   },
   "prospects": {
    "ok": true,
-   "ms": 105906,
+   "ms": 35177,
    "result": {
-    "queries": 12,
+    "queries": 1,
     "paid_queries": 0,
     "paid_new_domains": 0,
     "mention_queries": 0,
-    "serp_results": 120,
-    "candidates": 102,
-    "qualified": 17,
+    "serp_results": 10,
+    "candidates": 29,
+    "qualified": 4,
     "mentions": 0,
     "already_linked": 0,
-    "rejected": 85,
-    "with_email": 5,
-    "held_address": 7,
-    "contact_form": 1,
+    "rejected": 25,
+    "with_email": 2,
+    "held_address": 0,
+    "contact_form": 0,
     "broken_links": 0,
     "rejections_expired": 0,
     "sources": {
      "neighbour": {
-      "candidates": 20,
+      "candidates": 13,
       "qualified": 1,
       "with_email": 0
      },
@@ -440,41 +440,40 @@
       "with_email": 0
      },
      "deepdive": {
-      "publishers": 12,
-      "sitemaps": 19,
-      "pages_checked": 18,
-      "candidates": 9,
+      "publishers": 14,
+      "sitemaps": 15,
+      "pages_checked": 14,
+      "candidates": 7,
       "qualified": 1,
       "with_email": 0,
-      "queued": 1,
+      "queued": 7,
       "robots_unreachable": 0,
       "robots_skipped": 0,
       "moved": 0,
-      "urls": 8259,
-      "fetches": 58
+      "urls": 5204,
+      "fetches": 59,
+      "starved": 1
      },
      "hn": {
       "queries": 8,
-      "hits": 209,
+      "hits": 206,
       "errors": 0,
       "timeouts": 0,
-      "candidates": 18,
-      "qualified": 2,
+      "candidates": 6,
+      "qualified": 1,
       "with_email": 1,
       "sites_resting": 9,
       "filtered": {
-       "no_url": 43,
-       "platform_or_giant": 39,
-       "duplicate": 2,
-       "hn_post": 88,
-       "not_a_page": 9,
-       "homepage": 8
+       "no_url": 85,
+       "hn_post": 56,
+       "platform_or_giant": 58,
+       "not_a_page": 1
       }
      },
      "search": {
-      "candidates": 55,
-      "qualified": 13,
-      "with_email": 4
+      "candidates": 3,
+      "qualified": 1,
+      "with_email": 1
      },
      "linkgap": {
       "candidates": 0,
@@ -487,29 +486,19 @@
     "linkgap_candidates": 0,
     "cited_candidates": 0,
     "filtered": {
-     "already_evaluated": 54,
-     "forum_or_ugc": 3,
-     "zero_relevance": 56,
-     "duplicate_this_run": 2,
-     "platform_or_giant": 20,
-     "gov_or_edu": 21,
-     "competitor": 4,
-     "contacted_or_suppressed": 1,
-     "own_site": 1,
-     "page_unresolvable_recently": 1
+     "already_evaluated": 57,
+     "forum_or_ugc": 2,
+     "platform_or_giant": 13,
+     "gov_or_edu": 2,
+     "zero_relevance": 29,
+     "duplicate_this_run": 1,
+     "own_site": 1
     },
     "neighbor_pages": 12,
-    "neighbor_candidates": 20,
-    "webclaw_queries": 12,
-    "new_domains": 55,
-    "bylines": 1,
-    "deferred": 0,
-    "held_by_shape": {
-     "personal_name": 3,
-     "obfuscated": 1,
-     "freemail": 3
-    },
-    "list_pages": 1
+    "neighbor_candidates": 13,
+    "webclaw_queries": 1,
+    "new_domains": 3,
+    "deferred": 0
    }
   },
   "bing_submit": {
@@ -518,17 +507,17 @@
   },
   "broken_links": {
    "ok": true,
-   "ms": 355,
+   "ms": 3,
    "result": {
-    "checked": 1,
+    "checked": 0,
     "found": 0
    }
   },
   "replies": {
    "ok": true,
-   "ms": 1938,
+   "ms": 1246,
    "result": {
-    "scanned": 4,
+    "scanned": 3,
     "replies": 0,
     "positive": 0,
     "negative": 0,
@@ -538,7 +527,7 @@
   },
   "sent_check": {
    "ok": true,
-   "ms": 1803,
+   "ms": 816,
    "result": {
     "restored": 0,
     "duplicates": 0
@@ -546,10 +535,10 @@
   },
   "screen": {
    "ok": true,
-   "ms": 1582,
+   "ms": 1834,
    "result": {
-    "screened": 5,
-    "kept": 5,
+    "screened": 3,
+    "kept": 3,
     "held": 0,
     "retired": 0,
     "address_updated": 0,
@@ -559,7 +548,7 @@
   },
   "reply_drafts": {
    "ok": true,
-   "ms": 8,
+   "ms": 3,
    "result": {
     "drafted": 0,
     "sent": 0,
@@ -580,13 +569,13 @@
   },
   "outreach": {
    "ok": true,
-   "ms": 321,
+   "ms": 154,
    "result": {
     "followups": 0,
     "sent": 0,
     "drafted": 0,
     "skipped": 0,
-    "deferred": 56,
+    "deferred": 54,
     "cap": 12,
     "verification_held": 0,
     "cooling": 1
@@ -599,33 +588,36 @@
   },
   "preverify": {
    "ok": true,
-   "ms": 24564,
+   "ms": 75197,
    "result": {
-    "checked": 14,
-    "verified": 7,
-    "held": 7,
+    "checked": 13,
+    "verified": 5,
+    "held": 8,
     "credits": 10,
     "held_by": {
-     "publisher_pages_unreachable": 1,
-     "mailbox_accept_all": 4,
-     "catch_all_domain": 1,
-     "mailbox_recently_inconclusive": 1
+     "mailbox_accept_all": 1,
+     "mx_dns_unverified": 1,
+     "mailbox_recently_inconclusive": 1,
+     "mailbox_unknown_repeated": 2,
+     "mailbox_unknown_server": 3
     }
    }
   },
   "link_checks": {
    "ok": true,
-   "ms": 3,
+   "ms": 11218,
    "result": {
-    "checked": 0,
+    "checked": 9,
     "won": 0,
     "lost": 0,
-    "unverifiable": 0
+    "unverifiable": 0,
+    "site_checks": 1,
+    "site_requests": 1
    }
   },
   "exchanges": {
    "ok": true,
-   "ms": 4,
+   "ms": 3,
    "result": {
     "their_link_live": 0,
     "fulfilled": 0,
@@ -652,13 +644,13 @@
   "monthly_cap_usd": 10,
   "calls_this_run": 0,
   "webclaw": {
-   "credits_this_month": 250,
-   "credits_today": 120,
+   "credits_this_month": 260,
+   "credits_today": 130,
    "monthly_cap": 4000,
    "credits_per_search": 10,
-   "credits_this_run": 120,
-   "searches_this_run": 12,
-   "plan_credits_left": 8226
+   "credits_this_run": 10,
+   "searches_this_run": 1,
+   "plan_credits_left": 8324
   },
   "balance_usd": 0,
   "external": {
@@ -670,17 +662,18 @@
  "outreach": {
   "mode": "send",
   "ready": 52,
-  "verified_ready": 7,
-  "pending_verification": 45,
+  "verified_ready": 12,
+  "pending_verification": 40,
   "holds": {
-   "mailbox_recently_inconclusive": 24,
+   "mailbox_recently_inconclusive": 21,
    "mailbox_unknown": 2,
+   "mailbox_unknown_server": 7,
    "publisher_pages_unreachable": 3,
    "no_email_published": 1,
-   "mailbox_unknown_server": 4,
    "only_non_editorial_inbox_published": 1,
    "mailbox_invalid": 1,
-   "publisher_mismatch": 1
+   "publisher_mismatch": 1,
+   "mx_dns_unverified": 1
   },
   "form_queue": {
    "ready": 20,
@@ -692,18 +685,18 @@
    "last_60d": 0,
    "by_tie": {}
   },
-  "sendable_now": 20,
-  "retry_later": 31,
+  "sendable_now": 17,
+  "retry_later": 34,
   "held_permanent": 1,
   "held_owner": 0,
-  "to_verify": 13,
+  "to_verify": 5,
   "retired_by_reason": {
    "only_non_editorial_inbox_published": 156,
    "catch_all_domain": 45,
    "no_email_published": 97,
-   "mailbox_accept_all": 43,
+   "mailbox_accept_all": 44,
    "publisher_pages_unreachable": 1,
-   "mailbox_unknown_repeated": 1,
+   "mailbox_unknown_repeated": 3,
    "publisher_mismatch": 6,
    "mx_dns_unverified": 3,
    "mailbox_unknown": 2
@@ -888,17 +881,17 @@
   "sent_today": 0,
   "drafted_today": 0,
   "cap_today": 12,
-  "next_send_at": "2026-12-03T03:04:40.631Z",
+  "next_send_at": "2026-12-03T05:07:47.316Z",
   "sending_now": false,
   "reply_health": "ok"
  },
  "funnel": {
-  "prospects_evaluated": 8449,
-  "qualified": 1175,
+  "prospects_evaluated": 8471,
+  "qualified": 1179,
   "ready": 52,
-  "broken_link_ready": 3,
-  "contact_form_only": 184,
-  "contact_form_usable": 168,
+  "broken_link_ready": 2,
+  "contact_form_only": 185,
+  "contact_form_usable": 169,
   "no_contact": 430,
   "contacted": 132,
   "replied": 8,
@@ -1766,12 +1759,12 @@
   },
   {
    "date": "2026-12-03",
-   "prospects_evaluated": 8449,
-   "qualified": 1175,
+   "prospects_evaluated": 8471,
+   "qualified": 1179,
    "ready": 52,
-   "broken_link_ready": 3,
-   "contact_form_only": 184,
-   "contact_form_usable": 168,
+   "broken_link_ready": 2,
+   "contact_form_only": 185,
+   "contact_form_usable": 169,
    "no_contact": 430,
    "contacted": 132,
    "replied": 8,
@@ -1795,16 +1788,16 @@
    "first_pitches": 0,
    "followups": 0,
    "sent": 0,
-   "verifier_used": 10,
-   "new_with_email": 5,
-   "ready_sendable": 20,
-   "cycles": 1,
-   "in_window_cycles": 1,
+   "verifier_used": 20,
+   "new_with_email": 8,
+   "ready_sendable": 17,
+   "cycles": 2,
+   "in_window_cycles": 2,
    "cap": 12,
    "sources": {
     "neighbour": {
-     "candidates": 20,
-     "qualified": 1,
+     "candidates": 33,
+     "qualified": 2,
      "with_email": 0
     },
     "cited": {
@@ -1813,19 +1806,19 @@
      "with_email": 0
     },
     "deepdive": {
-     "candidates": 9,
-     "qualified": 1,
+     "candidates": 16,
+     "qualified": 2,
      "with_email": 0
     },
     "hn": {
-     "candidates": 18,
-     "qualified": 2,
-     "with_email": 1
+     "candidates": 24,
+     "qualified": 3,
+     "with_email": 2
     },
     "search": {
-     "candidates": 55,
-     "qualified": 13,
-     "with_email": 4
+     "candidates": 58,
+     "qualified": 14,
+     "with_email": 5
     },
     "linkgap": {
      "candidates": 0,
@@ -1833,9 +1826,9 @@
      "with_email": 0
     },
     "second_look": {
-     "candidates": 60,
+     "candidates": 80,
      "qualified": 0,
-     "with_email": 0
+     "with_email": 1
     }
    }
   }
@@ -1845,8 +1838,8 @@
    {
     "footprint": "link_gap",
     "queries": 20,
-    "ready": 39,
-    "rate": 1.739
+    "ready": 38,
+    "rate": 1.696
    },
    {
     "footprint": "statistics",
@@ -1916,9 +1909,9 @@
    },
    {
     "footprint": "best_guides",
-    "queries": 71,
+    "queries": 72,
     "ready": 11,
-    "rate": 0.162
+    "rate": 0.16
    },
    {
     "footprint": "cited_by_us",
@@ -1982,7 +1975,7 @@
    },
    {
     "footprint": "neighbor",
-    "queries": 691,
+    "queries": 703,
     "ready": 16,
     "rate": 0.024
    }
@@ -2984,7 +2977,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 26,
+   "prospects": 27,
    "internal_link_suggestions": 5,
    "promoting": true
   },
@@ -3189,7 +3182,7 @@
    "pitchable": true,
    "prospects": 5,
    "internal_link_suggestions": 5,
-   "promoting": true
+   "promoting": false
   },
   {
    "site": "gearuptofit.com",
@@ -3240,7 +3233,7 @@
    "internal_inlinks": 40,
    "words": 2385,
    "interactive": true,
-   "modified": "2026-11-28T07:52:05+00:00",
+   "modified": "2026-12-03T04:54:10+00:00",
    "reasons": [
     "~0 est. monthly visits from 8 keywords",
     "Has an interactive tool/quiz — earns links naturally",
@@ -3558,7 +3551,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 12,
+   "prospects": 13,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -3847,7 +3840,7 @@
    "linkability": 88,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 7,
+   "internal_inlinks": 8,
    "words": 1952,
    "interactive": true,
    "modified": "2026-11-28T07:55:34+00:00",
@@ -4143,7 +4136,7 @@
    "pitchable": true,
    "prospects": 0,
    "internal_link_suggestions": 4,
-   "promoting": false
+   "promoting": true
   },
   {
    "site": "affiliatemarketingforsuccess.com",
@@ -4182,7 +4175,7 @@
    "linkability": 79,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 1,
+   "internal_inlinks": 0,
    "words": 1428,
    "interactive": false,
    "modified": "2026-12-01T13:12:48+00:00",
@@ -4190,7 +4183,7 @@
     "1 data table",
     "Cites 6 authoritative sources",
     "Recently updated",
-    "Under-linked internally (1 inbound)"
+    "Under-linked internally (0 inbound)"
    ],
    "pitchable": false,
    "not_pitched_because": "too thin to earn a link",
@@ -4263,7 +4256,7 @@
    "linkability": 73,
    "demand": null,
    "metrics": null,
-   "internal_inlinks": 19,
+   "internal_inlinks": 20,
    "words": 3391,
    "interactive": false,
    "modified": "2026-11-28T08:03:59+00:00",
@@ -4420,33 +4413,6 @@
    "pitchable": false,
    "not_pitched_because": "review, comparison or sales page",
    "prospects": 2,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/fitness/video-workout/the-best-abs-workout/",
-   "title": "Secret Core Strength Exercises That Burn Fat Fast and Build Power | GearUpToFit",
-   "h1": "Best Abs Workout 2026: Science-Backed Core Circuits",
-   "description": "Explore our comprehensive lower abs workout! Strengthen and tone your core with effective exercises for a healthier lifestyle.",
-   "type": "general_article",
-   "promotion": 52,
-   "linkability": 75,
-   "demand": null,
-   "metrics": null,
-   "internal_inlinks": 1,
-   "words": 3114,
-   "interactive": false,
-   "modified": "2026-11-28T07:46:56+00:00",
-   "reasons": [
-    "In-depth (3,114 words)",
-    "1 data table",
-    "Cites 4 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (1 inbound)"
-   ],
-   "pitchable": true,
-   "prospects": 0,
    "internal_link_suggestions": 0,
    "promoting": false
   },
@@ -4786,12 +4752,12 @@
    "demand": null,
    "metrics": null,
    "internal_inlinks": 9,
-   "words": 3246,
+   "words": 3248,
    "interactive": true,
    "modified": "2026-11-20T18:16:29+00:00",
    "reasons": [
     "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (3,246 words)",
+    "In-depth (3,248 words)",
     "3 data tables",
     "Recently updated"
    ],
@@ -4813,12 +4779,12 @@
    "demand": null,
    "metrics": null,
    "internal_inlinks": 5,
-   "words": 3686,
+   "words": 3693,
    "interactive": true,
    "modified": "2026-11-20T17:41:25+00:00",
    "reasons": [
     "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (3,686 words)",
+    "In-depth (3,693 words)",
     "3 data tables",
     "Recently updated"
    ],
@@ -5134,6 +5100,33 @@
    "prospects": 0,
    "internal_link_suggestions": 0,
    "promoting": false
+  },
+  {
+   "site": "gearuptofit.com",
+   "url": "https://gearuptofit.com/health/athletes-with-asthma/",
+   "title": "Managing Asthma for Athletes in 2026: Expert Tips and Practices | GearUpToFit",
+   "h1": "Athletes with Asthma: 2026 Management & Training Guide",
+   "description": "Swimming and other sports for asthma patients. Learn how to manage asthma effectively and boost your athletic performance in 2026!",
+   "type": "general_article",
+   "promotion": 49,
+   "linkability": 69,
+   "demand": null,
+   "metrics": null,
+   "internal_inlinks": 1,
+   "words": 4547,
+   "interactive": false,
+   "modified": "2026-12-02T15:00:11+00:00",
+   "reasons": [
+    "In-depth (4,547 words)",
+    "15 data tables",
+    "Recently updated",
+    "Under-linked internally (1 inbound)"
+   ],
+   "pitchable": false,
+   "not_pitched_because": "not distinctive enough to earn a link",
+   "prospects": 0,
+   "internal_link_suggestions": 0,
+   "promoting": false
   }
  ],
  "internal_links": [
@@ -5199,16 +5192,6 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness/video-workout/the-best-abs-workout/",
-   "from_title": "Secret Core Strength Exercises That Burn Fat Fast and Build Power | GearUpToFit",
-   "to": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
-   "to_title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
-   "anchor": "body fat",
-   "relevance": 4,
-   "from_strength": 52
-  },
-  {
-   "site": "gearuptofit.com",
    "from": "https://gearuptofit.com/fitness-and-health-calculators/calculate-bmi-bmr-and-whr-now/",
    "from_title": "BMI, BMR, WHR & TDEE Calculator: The Only Health-Metrics Tool You Actually Need | GearUpToFit",
    "to": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
@@ -5241,6 +5224,16 @@
    "site": "gearuptofit.com",
    "from": "https://gearuptofit.com/fitness-and-health-calculators/lean-body-mass-calculator/",
    "from_title": "Lean Body Mass (LBM) and FFMI Calculator | GearUpToFit",
+   "to": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
+   "to_title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
+   "anchor": "body fat",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "gearuptofit.com",
+   "from": "https://gearuptofit.com/fitness-and-health-calculators/bmi-reduction-tips/",
+   "from_title": "Effective Diet Changes to Boost BMI Improvement in Record Time | GearUpToFit",
    "to": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
    "to_title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
    "anchor": "body fat",
@@ -5669,6 +5662,16 @@
   },
   {
    "site": "gearuptofit.com",
+   "from": "https://gearuptofit.com/fitness-and-health-calculators/the-best-tdee-calculator/",
+   "from_title": "Calculate TDEE &amp; Maximize Fat Burn: Proven Methods to Boost Your Metabolic Rate | GearUpToFit",
+   "to": "https://gearuptofit.com/weight-loss/how-to-lose-weight-in-2-weeks/",
+   "to_title": "Prevent Crash Diets and Achieve Lasting Weight Loss Strategies | GearUpToFit",
+   "anchor": "lose weight",
+   "relevance": 4,
+   "from_strength": 48
+  },
+  {
+   "site": "gearuptofit.com",
    "from": "https://gearuptofit.com/health/supplements/ranking-the-best-pills-to-lose-belly-fat/",
    "from_title": "Top 5 Pills to Lose Belly Fat Fast in 2025 You Can Trust | GearUpToFit",
    "to": "https://gearuptofit.com/weight-loss/how-to-lose-weight-in-2-weeks/",
@@ -5691,16 +5694,6 @@
    "site": "gearuptofit.com",
    "from": "https://gearuptofit.com/weight-loss/the-best-meal-plan-for-losing-belly-fat/",
    "from_title": "Proven Meal Plan for Losing Belly Fat and Boosting Metabolism | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-to-lose-weight-in-2-weeks/",
-   "to_title": "Prevent Crash Diets and Achieve Lasting Weight Loss Strategies | GearUpToFit",
-   "anchor": "lose weight",
-   "relevance": 4,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness-and-health-calculators/calculate-macronutrients-for-weight-loss/",
-   "from_title": "Macro Calculator for Weight Loss 2026: Calculate Daily Ratios | GearUpToFit",
    "to": "https://gearuptofit.com/weight-loss/how-to-lose-weight-in-2-weeks/",
    "to_title": "Prevent Crash Diets and Achieve Lasting Weight Loss Strategies | GearUpToFit",
    "anchor": "lose weight",
@@ -5769,6 +5762,16 @@
   },
   {
    "site": "gearuptofit.com",
+   "from": "https://gearuptofit.com/fitness-and-health-calculators/the-best-tdee-calculator/",
+   "from_title": "Calculate TDEE &amp; Maximize Fat Burn: Proven Methods to Boost Your Metabolic Rate | GearUpToFit",
+   "to": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
+   "to_title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
+   "anchor": "many hours should",
+   "relevance": 3,
+   "from_strength": 48
+  },
+  {
+   "site": "gearuptofit.com",
    "from": "https://gearuptofit.com/weight-loss/24-hour-fast/",
    "from_title": "Breaking News: Effective Fast Meal Plans for Rapid Fat Loss! | GearUpToFit",
    "to": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
@@ -5781,16 +5784,6 @@
    "site": "gearuptofit.com",
    "from": "https://gearuptofit.com/review/best-dumbbells-for-home-workouts/",
    "from_title": "Top Dumbbell Sets for Home Fitness in 2025: Our Expert Guide | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
-   "to_title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
-   "anchor": "many hours should",
-   "relevance": 3,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness-and-health-calculators/the-best-tdee-calculator/",
-   "from_title": "Calculate TDEE &amp; Maximize Fat Burn: Proven Methods to Boost Your Metabolic Rate | GearUpToFit",
    "to": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
    "to_title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
    "anchor": "many hours should",
@@ -6499,6 +6492,16 @@
   },
   {
    "site": "plantastichaven.com",
+   "from": "https://plantastichaven.com/how-often-to-water-pothos/",
+   "from_title": "Pothos Watering Guide: How Often to Water Pothos Indoors",
+   "to": "https://plantastichaven.com/spider-plant-leaves-bending/",
+   "to_title": "Spider Plant Leaves Bending? 7 Causes & Quick Fixes",
+   "anchor": "spider plant",
+   "relevance": 5,
+   "from_strength": 0
+  },
+  {
+   "site": "plantastichaven.com",
    "from": "https://plantastichaven.com/snake-plant-yellow-leaves/",
    "from_title": "Why Are My Snake Plant Leaves Turning Yellow? Common Causes and Fixes",
    "to": "https://plantastichaven.com/spider-plant-leaves-bending/",
@@ -6511,16 +6514,6 @@
    "site": "plantastichaven.com",
    "from": "https://plantastichaven.com/lemon-lime-philodendron-care/",
    "from_title": "Lemon Lime Philodendron Care: 2026 Guide",
-   "to": "https://plantastichaven.com/spider-plant-leaves-bending/",
-   "to_title": "Spider Plant Leaves Bending? 7 Causes & Quick Fixes",
-   "anchor": "spider plant",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/spider-plant-vs-dracaena/",
-   "from_title": "Spider Plant vs Dracaena: Differences, Care & Pet Safety",
    "to": "https://plantastichaven.com/spider-plant-leaves-bending/",
    "to_title": "Spider Plant Leaves Bending? 7 Causes & Quick Fixes",
    "anchor": "spider plant",
@@ -6559,8 +6552,8 @@
   },
   {
    "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/easy-indoor-plants-for-beginners/",
-   "from_title": "5 Easy Houseplants for Beginners: Light, Water & Pets",
+   "from": "https://plantastichaven.com/how-often-to-water-pothos/",
+   "from_title": "Pothos Watering Guide: How Often to Water Pothos Indoors",
    "to": "https://plantastichaven.com/choosing-the-perfect-pot-for-your-spider-plant/",
    "to_title": "Best Pot for Spider Plants: Size, Drainage & Material",
    "anchor": "spider plant",
@@ -6569,8 +6562,8 @@
   },
   {
    "site": "plantastichaven.com",
-   "from": "https://plantastichaven.com/pink-spider-plant/",
-   "from_title": "Pink Spider Plant: What It Is and How to Identify Yours",
+   "from": "https://plantastichaven.com/easy-indoor-plants-for-beginners/",
+   "from_title": "5 Easy Houseplants for Beginners: Light, Water & Pets",
    "to": "https://plantastichaven.com/choosing-the-perfect-pot-for-your-spider-plant/",
    "to_title": "Best Pot for Spider Plants: Size, Drainage & Material",
    "anchor": "spider plant",
@@ -8147,7 +8140,7 @@
  "bing": null,
  "tuning": {
   "max_queries": 16,
-  "updated_at": "2026-12-03T03:04:09.677Z"
+  "updated_at": "2026-12-03T05:06:16.673Z"
  },
  "backlinks": {
   "won": 0,
@@ -8164,51 +8157,50 @@
   }
  },
  "log": [
-  "03:00:24 connection dataforseo: connected",
-  "03:00:24 connection gmail: connected",
-  "03:00:27 crawl plantastichaven.com: 155/155 urls, fetched 1, 304 0, reused 154",
-  "03:00:28 crawl gearuptogrow.com: 103/103 urls, fetched 0, 304 0, reused 103",
-  "03:00:28 crawl gearuptofit.com: 300/525 urls, fetched 0, 304 0, reused 300",
-  "03:00:30 crawl micegoneguide.com: 41/41 urls, fetched 0, 304 0, reused 41",
-  "03:00:32 crawl frenchyfab.com: 153/153 urls, fetched 0, 304 0, reused 153",
-  "03:00:32 crawl mysticaldigits.com: 300/468 urls, fetched 0, 304 0, reused 300",
-  "03:00:33 crawl openclaw-skillshub.com: 97/97 urls, fetched 0, 304 0, reused 97",
-  "03:00:33 crawl imagealchemy.app: 28/28 urls, fetched 0, 304 0, reused 28",
-  "03:00:34 crawl tenderatlas.shop: 300/5894 urls, fetched 0, 304 0, reused 300",
-  "03:00:34 crawl signalroom.store: 142/142 urls, fetched 0, 304 0, reused 142",
-  "03:00:35 crawl stainsolver.shop: 67/67 urls, fetched 0, 304 0, reused 67",
-  "03:00:35 crawl borderwise.online: 300/574 urls, fetched 0, 304 0, reused 300",
-  "03:00:35 crawl checkthetag.shop: 125/125 urls, fetched 0, 304 0, reused 125",
-  "03:00:35 crawl solarpayback.shop: 44/44 urls, fetched 0, 304 0, reused 44",
-  "03:00:36 crawl efficientgptprompts.com: 300/487 urls, fetched 0, 304 0, reused 300",
-  "03:00:36 crawl stopthat.shop: 84/84 urls, fetched 0, 304 0, reused 84",
-  "03:00:36 crawl buyonce.site: 27/27 urls, fetched 0, 304 0, reused 27",
-  "03:00:37 crawl cabinvolt.shop: 48/48 urls, fetched 0, 304 0, reused 48",
-  "03:00:37 crawl bordercover.shop: 71/71 urls, fetched 0, 304 0, reused 71",
-  "03:00:37 crawl fixorrefund.shop: 11/11 urls, fetched 0, 304 0, reused 11",
-  "03:00:38 crawl affiliatemarketingforsuccess.com: 113/113 urls, fetched 0, 304 0, reused 113",
-  "03:00:38 - index_monitor: skipped (Search Console not connected (GSC_SERVICE_ACCOUNT_JSON))",
-  "03:00:38 - search_performance: skipped (Search Console not connected)",
-  "03:00:40 pitch policy: 94 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
-  "03:00:40 indexation: 3 sitemap URLs cannot be indexed, 1 need a look, 110 are thin (114 in all)",
-  "03:02:23 second look: 60 qualified pages without an address re-checked, 0 now have one (3 unreachable, 15 waiting for a later cycle)",
-  "03:02:26 link neighbourhood (free): 12 qualified pages mined, 20 recommended sites to evaluate",
-  "03:04:09 publisher deep-dive (free): 12 publishers already evaluated, 19 sitemaps read, 8259 URLs scored, 9 pages to evaluate; 18 pages checked, 1 qualified, 0 with a usable email",
-  "03:04:09 hacker news (free): 8 searches, 209 stories, 18 candidates, 2 qualified, 1 with a usable email, 9 sites resting after 6 searches with no result",
-  "03:04:09 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 0 from our own citations; 20 from the link neighbourhood; 12 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 102 candidates, 17 qualified (0 unlinked mentions), 5 with a usable email, 7 with only an address the send rules hold (personal_name x3, obfuscated x1, freemail x3), 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
-  "03:04:09 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
-  "03:04:09 self-tuning: next cycle runs up to 16 searches",
-  "03:04:10 broken links: 1 queued pages scanned, 0 with a dead link our page can replace",
-  "03:04:12 replies: 4 scanned, 0 replies, 0 failures, 0 delays; ok",
-  "03:04:13 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
-  "03:04:15 queue screening (free, nothing sent): 5 checked, 5 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
-  "03:04:15 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
-  "03:04:15 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 20 waiting for you to paste, none prepared until you mark some sent or skipped",
-  "03:04:15 outreach: 0 sent, 0 follow-ups, 0 drafts, 0 held for verification",
-  "03:04:40 pre-verify (nothing sent): 14 inboxes visited, 10 credits spent, 7 verified, 7 held (mailbox accept all 4, publisher pages unreachable 1, catch all domain 1, mailbox recently inconclusive 1)",
-  "03:04:40 link checks: 0 pages, 0 new links won, 0 lost",
-  "03:04:40 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined",
-  "03:04:40 vault: 8 rejected prospects older than 7 days removed (their domains stay deduplicated)"
+  "05:04:59 connection dataforseo: connected",
+  "05:04:59 connection gmail: connected",
+  "05:05:01 crawl gearuptofit.com: 300/525 urls, fetched 10, 304 0, reused 290",
+  "05:05:03 crawl plantastichaven.com: 155/155 urls, fetched 10, 304 0, reused 145",
+  "05:05:05 crawl gearuptogrow.com: 103/103 urls, fetched 25, 304 0, reused 78",
+  "05:05:07 crawl mysticaldigits.com: 300/468 urls, fetched 1, 304 0, reused 299",
+  "05:05:07 crawl affiliatemarketingforsuccess.com: 113/113 urls, fetched 9, 304 0, reused 104",
+  "05:05:07 crawl micegoneguide.com: 41/41 urls, fetched 9, 304 0, reused 32",
+  "05:05:08 crawl frenchyfab.com: 153/153 urls, fetched 23, 304 0, reused 130",
+  "05:05:09 crawl tenderatlas.shop: 300/5894 urls, fetched 0, 304 0, reused 300",
+  "05:05:09 crawl signalroom.store: 142/142 urls, fetched 0, 304 0, reused 142",
+  "05:05:10 crawl stainsolver.shop: 67/67 urls, fetched 0, 304 0, reused 67",
+  "05:05:10 crawl imagealchemy.app: 28/28 urls, fetched 21, 304 0, reused 7",
+  "05:05:10 crawl openclaw-skillshub.com: 97/97 urls, fetched 87, 304 0, reused 10",
+  "05:05:11 crawl borderwise.online: 300/574 urls, fetched 0, 304 0, reused 300",
+  "05:05:11 crawl checkthetag.shop: 125/125 urls, fetched 0, 304 0, reused 125",
+  "05:05:11 crawl solarpayback.shop: 44/44 urls, fetched 0, 304 0, reused 44",
+  "05:05:11 crawl buyonce.site: 27/27 urls, fetched 0, 304 0, reused 27",
+  "05:05:11 crawl stopthat.shop: 84/84 urls, fetched 0, 304 0, reused 84",
+  "05:05:11 crawl cabinvolt.shop: 48/48 urls, fetched 0, 304 0, reused 48",
+  "05:05:11 crawl fixorrefund.shop: 11/11 urls, fetched 0, 304 0, reused 11",
+  "05:05:12 crawl bordercover.shop: 71/71 urls, fetched 0, 304 0, reused 71",
+  "05:05:16 crawl efficientgptprompts.com: 300/487 urls, fetched 19, 304 0, reused 281",
+  "05:05:16 - index_monitor: skipped (Search Console not connected (GSC_SERVICE_ACCOUNT_JSON))",
+  "05:05:16 - search_performance: skipped (Search Console not connected)",
+  "05:05:17 pitch policy: 94 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
+  "05:05:17 indexation: 3 sitemap URLs cannot be indexed, 1 need a look, 110 are thin (114 in all)",
+  "05:05:40 second look: 20 qualified pages without an address re-checked, 1 now have one (0 unreachable, 0 waiting for a later cycle)",
+  "05:05:47 link neighbourhood (free): 12 qualified pages mined, 13 recommended sites to evaluate",
+  "05:06:16 publisher deep-dive (free): 14 publishers already evaluated, 15 sitemaps read, 5204 URLs scored, 7 pages to evaluate; 14 pages checked, 1 qualified, 0 with a usable email",
+  "05:06:16 hacker news (free): 8 searches, 206 stories, 6 candidates, 1 qualified, 1 with a usable email, 9 sites resting after 6 searches with no result",
+  "05:06:16 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 0 from our own citations; 13 from the link neighbourhood; 1 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 29 candidates, 4 qualified (0 unlinked mentions), 2 with a usable email, 0 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
+  "05:06:16 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
+  "05:06:16 self-tuning: next cycle runs up to 16 searches",
+  "05:06:16 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
+  "05:06:18 replies: 3 scanned, 0 replies, 0 failures, 0 delays; ok",
+  "05:06:18 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
+  "05:06:20 queue screening (free, nothing sent): 3 checked, 3 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
+  "05:06:20 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
+  "05:06:20 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 20 waiting for you to paste, none prepared until you mark some sent or skipped",
+  "05:06:20 outreach: 0 sent, 0 follow-ups, 0 drafts, 0 held for verification",
+  "05:07:36 pre-verify (nothing sent): 13 inboxes visited, 10 credits spent, 5 verified, 8 held (mailbox unknown server 3, mailbox unknown repeated 2, mailbox accept all 1, mx dns unverified 1, mailbox recently inconclusive 1)",
+  "05:07:47 link checks: 9 pages, 0 new links won, 0 lost; 1 engaged publishers searched site-wide (1 requests)",
+  "05:07:47 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined"
  ],
  "exchanges": {
   "by_partner_site_count": 11,
@@ -8217,8 +8209,8 @@
  "paused_sites": [],
  "sources7d": {
   "neighbour": {
-   "candidates": 271,
-   "qualified": 30,
+   "candidates": 284,
+   "qualified": 31,
    "with_email": 5
   },
   "cited": {
@@ -8227,19 +8219,19 @@
    "with_email": 0
   },
   "deepdive": {
-   "candidates": 185,
-   "qualified": 31,
+   "candidates": 192,
+   "qualified": 32,
    "with_email": 3
   },
   "hn": {
-   "candidates": 675,
-   "qualified": 73,
-   "with_email": 18
+   "candidates": 681,
+   "qualified": 74,
+   "with_email": 19
   },
   "search": {
-   "candidates": 113,
-   "qualified": 28,
-   "with_email": 4
+   "candidates": 116,
+   "qualified": 29,
+   "with_email": 5
   },
   "linkgap": {
    "candidates": 0,
@@ -8247,9 +8239,9 @@
    "with_email": 0
   },
   "second_look": {
-   "candidates": 639,
+   "candidates": 659,
    "qualified": 0,
-   "with_email": 6
+   "with_email": 7
   }
  },
  "attention": [
@@ -8262,7 +8254,7 @@
   {
    "level": "warn",
    "code": "prospect_inflow_low",
-   "message": "Only 13 queued inboxes are left to verify, under 2 days of verification credits (25 a day).",
+   "message": "Only 5 queued inboxes are left to verify, under 2 days of verification credits (25 a day).",
    "fix": "Free sources (the link neighbourhood and second-look checks) keep running by themselves. More inflow needs your decision on funding discovery: a Webclaw API key (or a higher WEBCLAW_MONTHLY_CREDITS within your Webclaw plan), a DataForSEO top-up within the existing caps, or a Brave Search key."
   },
   {
@@ -8280,7 +8272,7 @@
   {
    "level": "info",
    "code": "holds",
-   "message": "37 queued inboxes are held; most often (24) because mailbox recently inconclusive.",
+   "message": "38 queued inboxes are held; most often (21) because mailbox recently inconclusive.",
    "fix": "Handled automatically; held inboxes are re-checked after 3 days."
   },
   {
