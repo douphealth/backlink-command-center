@@ -264,7 +264,8 @@ test('AEO-7/GA-5: every demand number says whether it was observed, estimated (w
 });
 
 test('AEO-6: citation readiness is labelled a heuristic with its first fix; not measured yet when null; nothing for an older summary',()=>{
-  assert.equal(view.citationLabel({citation:{score:65,missing:['answer_first','author'],basis:'heuristic'}}),'Citation readiness 65/100 (heuristic) · first fix: open with a 15-90 word direct answer before the first H2');
+  assert.equal(view.citationLabel({citation:{score:65,missing:['answer_first','author'],basis:'heuristic'}}),'Citation readiness 65/100 (heuristic) · first fix: Open with a 15-90 word direct answer before the first H2');
+  assert.equal(view.citationLabel({citation:{score:85,missing:['statistics']}}),'Citation readiness 85/100 (heuristic) · first fix: Give concrete numbers (amounts, timings, percentages) with their source','the exact W2-C fix text');
   assert.equal(view.citationLabel({citation:{score:100,missing:[]}}),'Citation readiness 100/100 (heuristic)');
   assert.equal(view.citationLabel({citation:null}),'Citation readiness: not measured yet (the page is measured when it is next fetched)');
   assert.equal(view.citationLabel({}),'');

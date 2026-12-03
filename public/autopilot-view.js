@@ -247,9 +247,9 @@ export function monetizationLabel(a){
   return [aff&&`${aff} affiliate link${aff===1?'':'s'}`,sp&&`${sp} sponsored`,net.length&&net.join(', ')].filter(Boolean).join(' · ')+' (observed on the page)';
 }
 /** The readiness features' first fix (v8 AEO-6, citation.mjs RULES order); the summary carries only the feature keys. */
-const CITE_FIX={answer_first:'open with a 15-90 word direct answer before the first H2',question_headings:'phrase 2+ section headings as the questions readers ask',
-  structured:'add a table, steps or a list where the content is a comparison or procedure',statistics:'give concrete numbers with their source',cites_sources:'cite primary or authoritative sources in the body',
-  author:'show a named author (byline and schema author)',dated:'show published and updated dates (visible and in schema)'};
+const CITE_FIX={answer_first:'Open with a 15-90 word direct answer before the first H2',question_headings:'Phrase 2+ section headings as the questions readers ask',
+  structured:'Add a table, steps or a list where the content is a comparison or procedure',statistics:'Give concrete numbers (amounts, timings, percentages) with their source',
+  cites_sources:'Cite primary or authoritative sources in the body',author:'Show a named author (byline and schema author)',dated:'Show published and updated dates (visible and in schema)'};
 /** "Citation readiness N/100 (heuristic) · first fix: …": readiness only, never a claim of AI citations; '' when the summary has no field. */
 export function citationLabel(a){
   if(!a||!('citation' in a))return '';
