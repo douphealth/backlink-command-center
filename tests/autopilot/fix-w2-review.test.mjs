@@ -141,3 +141,16 @@ test('F2: the dashboard prints link impact as percentages of the stored fraction
   assert.match(view.impactLine(state.prospects.w.link_impact),/page clicks \+100% vs site \+10%/);
 });
 
+// ---- F3: the sitemap panel reads the shape the engine publishes ----
+test('F3: the sitemaps panel reads gsc_sitemaps as the engine publishes it ({day, sites}) and the older array',async()=>{
+  const A=OWN[0],g=googleWeb({sites:OWN,sitemaps:d=>d===A?[{path:`https://${d}/sitemap.xml`,errors:'2',warnings:'1',isPending:false,lastDownloaded:ago(3.5)}]:[]});
+  const {summary}=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:g.fetchImpl});
+  assert.equal(Array.isArray(summary.gsc_sitemaps),false);
+  const panel=view.sitemapsPanel(summary,h);
+  assert.doesNotMatch(panel,/Not connected/);assert.ok(panel.includes(A));assert.match(panel,/2 errors/);
+  assert.match(panel,new RegExp(`checked ${summary.gsc_sitemaps.day}`),'the day of the check is shown');
+  const arr=view.sitemapsPanel({gsc_sitemaps:summary.gsc_sitemaps.sites},h);assert.ok(arr.includes(A),'an array (older shape) still renders');
+  assert.match(view.sitemapsPanel({gsc_sitemaps:null},h),/Not connected/);
+  assert.match(view.sitemapsPanel({gsc_sitemaps:{day:'2026-12-01',sites:[]}},h),/No sitemap data yet/);
+});
+

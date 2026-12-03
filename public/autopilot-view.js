@@ -1144,9 +1144,11 @@ const SM_WHY={no_property:'no Search Console property for this site',no_permissi
 export function sitemapsPanel(s,h){
   const {escapeHTML:e,n,panel,empty}=h;
   if(!s||!('gsc_sitemaps' in s))return '';
-  const rows=(Array.isArray(s.gsc_sitemaps)?s.gsc_sitemaps:[]).filter(x=>x&&typeof x==='object'&&DOMAIN.test(String(x.site||'')));
-  const title='Sitemaps in Search Console',sub='Which of each site\'s sitemaps Google has, read from Search Console every day (observed)';
-  if(!Array.isArray(s.gsc_sitemaps))return panel(title,sub,empty('Not connected','Unlocks the daily sitemap check: save the Search Console service-account JSON in ⚙ Settings and add its client_email to each property.'));
+  // The engine publishes {day, sites:[...]} (run.mjs); a bare array is read too.
+  const sm=s.gsc_sitemaps,list=Array.isArray(sm)?sm:Array.isArray(sm?.sites)?sm.sites:null,day=String(sm?.day||'');
+  const rows=(list||[]).filter(x=>x&&typeof x==='object'&&DOMAIN.test(String(x.site||'')));
+  const title='Sitemaps in Search Console',sub='Which of each site\'s sitemaps Google has, read from Search Console every day (observed)'+(ISO_DAY.test(day)?` · checked ${day}`:'');
+  if(!list)return panel(title,sub,empty('Not connected','Unlocks the daily sitemap check: save the Search Console service-account JSON in ⚙ Settings and add its client_email to each property.'));
   if(!rows.length)return panel(title,sub,empty('No sitemap data yet','The first check runs in the next cycle.'));
   const body=rows.map(x=>{
     if(x.skipped||x.error)return `<tr><td><strong>${e(x.site)}</strong></td><td>—</td><td><small>${e(own(SM_WHY,x.skipped||x.error)||String(x.skipped||x.error).replaceAll('_',' '))}</small></td><td>—</td></tr>`;

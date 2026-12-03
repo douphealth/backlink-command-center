@@ -192,9 +192,10 @@ test('W2-D1: sitemaps in Search Console per site (submitted, not submitted, erro
     table:(hd,rows)=>`<table><tr>${hd.map(x=>`<th>${e(x)}</th>`).join('')}</tr>${rows.join('')}</table>`,empty:(t,d)=>`<div class="empty"><strong>${e(t)}</strong>${e(d)}</div>`};
   assert.equal(view.sitemapsPanel({},h),'','an older summary: no panel');
   assert.match(view.sitemapsPanel({gsc_sitemaps:null},h),/Not connected/);
-  const html=view.sitemapsPanel({gsc_sitemaps:[
+  const html=view.sitemapsPanel({gsc_sitemaps:{day:'2026-12-01',sites:[ // the shape run.mjs publishes
     {site:'a.com',submitted:2,checked:3,not_submitted:['https://a.com/post-sitemap.xml'],errors:1,warnings:2,pending:0,oldest_download_days:9},
-    {site:'b.com',skipped:'no_property'},{site:'c.com',error:'quota'},{site:'<img src=x>.com',submitted:1,checked:1,not_submitted:[],errors:0,warnings:0}]},h);
+    {site:'b.com',skipped:'no_property'},{site:'c.com',error:'quota'},{site:'<img src=x>.com',submitted:1,checked:1,not_submitted:[],errors:0,warnings:0}]}},h);
+  assert.match(html,/checked 2026-12-01/);
   const row=d=>html.slice(html.indexOf(d),html.indexOf('</tr>',html.indexOf(d)));
   assert.match(row('a.com'),/1 not submitted[\s\S]*post-sitemap\.xml/);assert.match(row('a.com'),/1 error/);assert.match(row('a.com'),/read 9 days ago/);
   assert.match(row('b.com'),/no Search Console property/i);assert.match(row('c.com'),/quota/);
