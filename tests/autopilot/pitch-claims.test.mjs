@@ -147,3 +147,22 @@ test('AIP-4: a stored sidebar or boilerplate section is dropped when writing: te
   const w=writerWith(answer(draft('').replace('your "Choosing shoes" section','your "Related posts" section'))),out=await w.write(side,guide,site,{senderName:'Alex'});
   assert.equal(out.writer,'template');assert.deepEqual(w.reasons,{unverified_section:1});
 });
+
+test('AIP-9: the Claude path tidies the draft like the free path and records every fallback reason',async()=>{
+  const claude=(create,log=()=>{})=>{const w=new PitchWriter({senderName:'Alex',log});w.client={beta:{messages:{create}}};return w};
+  const json=body=>async()=>({stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify({subject:SUBJECT,body})}]});
+  // Our URL left out: added back (withAssetUrl), as on the free path, instead of throwing the email away.
+  const noUrl=draft('').replace('https://gearuptofit.com/shoe-guide/\n\n','');
+  const a=claude(json(noUrl)),out=await a.write(p,guide,site,{senderName:'Alex'});
+  assert.equal(out.writer,'claude',JSON.stringify(a.reasons));assert.equal(a.used,1);assert.ok(out.body.includes(guide.url));
+  const pay=claude(json(draft('I can pay a small fee for your time.'))),t=await pay.write(p,guide,site,{senderName:'Alex'});
+  assert.equal(t.writer,'template');assert.deepEqual(pay.reasons,{payment_not_allowed:1});assert.equal(pay.fallbacks,1);
+  const claim=claude(json(draft('Your readers have been asking for this.')));await claim.write(p,guide,site,{senderName:'Alex'});assert.deepEqual(claim.reasons,{claims_about_readers:1});
+  const refused=claude(async()=>({stop_reason:'refusal',content:[]}));await refused.write(p,guide,site,{senderName:'Alex'});assert.deepEqual(refused.reasons,{refusal:1});
+  const garbled=claude(async()=>({stop_reason:'end_turn',content:[{type:'text',text:'not json'}]}));await garbled.write(p,guide,site,{senderName:'Alex'});assert.deepEqual(garbled.reasons,{answer_not_json:1});
+  const logs=[];const down=claude(async()=>{throw new TypeError('fetch failed for Jane at pub.example')},m=>logs.push(m));
+  await down.write(p,guide,site,{senderName:'Alex'});assert.deepEqual(down.reasons,{claude_unreachable:1});assert.doesNotMatch(logs.join('\n'),/Jane|pub\.example/,'no error text in the log');
+  const Anthropic=(await import('@anthropic-ai/sdk')).default;
+  const busy=claude(async()=>{throw new Anthropic.APIError(529,{type:'overloaded_error'},'Overloaded',new Headers())});
+  await busy.write(p,guide,site,{senderName:'Alex'});assert.deepEqual(busy.reasons,{claude_http_529:1});
+});

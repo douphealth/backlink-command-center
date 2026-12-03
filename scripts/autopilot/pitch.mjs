@@ -766,16 +766,19 @@ export class PitchWriter{
         output_config:{effort:'low',format:{type:'json_schema',schema:SCHEMA}},
         system:SYSTEM,messages:[{role:'user',content:'Write the email from these facts (JSON):\n'+JSON.stringify(facts)}],
       });
-      if(res.stop_reason==='refusal'){this.fallbacks++;return template}
+      // Every fallback is counted by reason, as on the free path, so a failing Claude writer explains itself in fallback_reasons.
+      if(res.stop_reason==='refusal'){this.fail('refusal');return template}
       const text=res.content.filter(b=>b.type==='text').map(b=>b.text).join('');
-      const {o,why}=check(JSON.parse(text));
-      if(why){this.fallbacks++;return template}
+      let answer=null;try{answer=JSON.parse(text)}catch{}
+      if(!answer||typeof answer!=='object'){this.fail('answer_not_json',`claude ${this.model}: ${text.length} characters`);return template}
+      // The same tidying as the free path: a draft that left our URL out gets it back instead of being thrown away.
+      const {o,why}=check(tidyPitch(answer,asset));
+      if(why){this.fail(why,`claude ${this.model}`);return template}
       this.used++;return done(o,'claude');
     }catch(e){
       if(e instanceof Anthropic.AuthenticationError){this.log('claude: API key rejected; using templates');this.client=null}
-      else if(e instanceof Anthropic.APIError)this.log(`claude: API error ${e.status}; template used`);
-      else this.log('claude: '+String(e.message).slice(0,120));
-      this.fallbacks++;return template;
+      // The reason names the status or the error's kind, never its message (which may echo the request's facts).
+      this.fail(e instanceof Anthropic.APIError?`claude_http_${e.status??'error'}`:'claude_unreachable',e instanceof Anthropic.APIError?'':String(e?.name||''));return template;
     }
   }
 }
