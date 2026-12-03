@@ -507,6 +507,9 @@ export function greetingName(body){
  * Whether the words at `i` describe their page: in the same clause, the last reference before them is "your" ("your list of the
  * best free apps"). After "our", "it", "this", "we" or "I", or with no reference at all, they are about ours.
  */
+/** What a set of verified strings backs: their words (attribute vocabulary) and every number in them. URLs and hosts back nothing. */
+const vocab=strs=>{const t=strs.filter(s=>typeof s==='string'&&!LINKISH.test(s.trim())).map(canonText).join('\n');
+  return {words:attrText(t),nums:new Set(t.replace(/(\d),(?=\d{3}\b)/g,'$1').match(/\d+(?:\.\d+)?/g)||[])}};
 const aboutThem=(t,i)=>{const seg=t.slice(Math.max(...[...'.?!;:\n,'].map(c=>t.lastIndexOf(c,i-1)))+1,i);
   return /^your/.test([...seg.matchAll(/\b(?:yours?|ours?|its?|we|us|this|these|my|mine|i)\b/g)].at(-1)?.[0]||'')};
 export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situation}={}){
@@ -533,8 +536,6 @@ export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situat
   // description, facts), our page's own title and description, the partner page of an offer. Their page, the competitor's
   // context, list names and the topic never vouch for us (copied word for word, their text is already out of `bare`).
   // A word in a phrase about their page ("your list of the best free apps") may be backed by anything we were given about it.
-  const vocab=strs=>{const t=strs.filter(s=>typeof s==='string'&&!LINKISH.test(s.trim())).map(canonText).join('\n');
-    return {words:attrText(t),nums:new Set(t.replace(/(\d),(?=\d{3}\b)/g,'$1').match(/\d+(?:\.\d+)?/g)||[])}};
   const ours=vocab([...leaves(facts?.our_asset||{}),asset?.title,asset?.description,facts?.exchange?.partner_title,facts?.new_fact]),theirs=vocab(leaves(facts));
   const by=(t,i)=>aboutThem(t,i)?theirs:ours;
   // Numbers first, all of them (grounded() reads those of 2+ digits): an invented count is reported as one, whatever else the sentence claims.
@@ -546,6 +547,27 @@ export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situat
   if(sit==='alternative_to_linked_resource'&&COMPARES.test(bare))return 'compares_competitor';
   if(READERS.test(bare))return 'claims_about_readers';
   if(sit==='unlinked_mention'){const said=canonText(p?.mention?.sentence);for(const [,v] of bare.matchAll(MENTION_VERB))if(!said.includes(v))return 'unverified_mention'}
+  return null;
+}
+/**
+ * Rules 3-5 of claimProblem for any other AI text, such as an answer to a publisher's reply (v8 AIP-10): every quoted span is in
+ * `quotable` (our page's title and description, the offer's titles, their own reply), and every number word, lone digit, number
+ * of 2+ digits and attribute, credential or endorsement word (free, offline, an app, research, written by experts...) is backed
+ * by `backing` (what we verified about our page and the offer; never their reply, which may ask "is it free?"). Text copied word
+ * for word from `backing`, site names and URLs aside. Returns the reason or null.
+ */
+export function unsupportedClaim(text,{quotable=[],backing=[]}={}){
+  const t=canonText(String(text||'').replace(/https?:\/\/\S+/g,' ').replace(EMAIL_ADDR,' '));
+  const src=[...quotable,...backing].filter(s=>typeof s==='string'&&s.trim()).map(core).filter(Boolean);
+  for(const m of t.matchAll(/"([^"\n]{2,200})"/g)){const q=core(m[1]);if(q.length>=3&&!src.some(s=>s.includes(q)))return 'unverified_quote'}
+  let bare=t.replace(/"[^"\n]{0,200}"/g,' \u00a4 ');
+  for(const s of [...new Set(backing.filter(x=>typeof x==='string').map(core))].filter(s=>s.length>=8).sort((a,b)=>b.length-a.length))bare=bare.split(s).join(' \u00a4 ');
+  bare=bare.replace(SITE_NAME,' ');
+  const v=vocab(backing);
+  if(!grounded({subject:'',body:String(text||'').replace(EMAIL_ADDR,' ')},backing))return 'number_not_in_facts';
+  for(const m of bare.matchAll(NUM_WORD))if(!new RegExp(`\\b${m[1]}s?\\b`).test(v.words)&&!v.nums.has(String(NUM_WORDS[m[1]])))return 'number_not_in_facts';
+  for(const m of bare.matchAll(/(?<![\w.,])\d(?!\w|[.,]\d)/g))if(!v.nums.has(m[0]))return 'number_not_in_facts';
+  const said=attrText(bare);for(const m of said.matchAll(CLAIM_ATTRIBUTE))if(!backed(m[0],v.words))return 'unsupported_claim';
   return null;
 }
 export const validPitch=(out,asset)=>pitchProblem(out,asset)===null;
