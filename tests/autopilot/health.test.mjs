@@ -86,4 +86,6 @@ test('backlinks_lost opens a GitHub issue (a warning that needs the owner) and i
   const {WARN_CODES,evaluated}=await import('../../scripts/autopilot/notify.mjs');
   assert.ok(WARN_CODES.has('backlinks_lost'));
   assert.equal(evaluated('backlinks_lost',{vault_open:false}),false);assert.equal(evaluated('backlinks_lost',{vault_open:true}),true);
+  // Bing's status is read from the vault's quota records: a locked cycle cannot clear its issue either.
+  assert.equal(evaluated('bing_site_missing',{vault_open:false}),false);assert.equal(evaluated('gsc_no_access',{vault_open:false}),true,'Search Console is read without the vault');
 });

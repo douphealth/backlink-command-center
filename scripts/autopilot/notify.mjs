@@ -48,7 +48,7 @@ export const withMarker=(body,m)=>{body=String(body||'');const last=[...body.mat
   return last?body.slice(0,last.index)+markerText(m)+body.slice(last.index+last[0].length):`${body}\n\n${markerText(m)}`};
 // Rules that run only in some cycles: when summary.watchdog says one did not run, its code's absence proves nothing.
 const OUTCOME_RULES=new Set(['sending_stalled','low_throughput']);
-const VAULT_RULES=new Set(['prospect_inflow_low','owner_decision_pending','replies_waiting','mailbox_rebuild_pending','backlinks_lost']);
+const VAULT_RULES=new Set(['prospect_inflow_low','owner_decision_pending','replies_waiting','mailbox_rebuild_pending','backlinks_lost','bing_site_missing']);
 /** Did this cycle evaluate the rule behind `code`? Summaries without a watchdog record (older cycles): yes. */
 export function evaluated(code,w){
   if(!w||typeof w!=='object')return true;
