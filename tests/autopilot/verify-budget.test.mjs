@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RecipientVerifier,usableVerification,verifyLedger,jurisdictionHold,serverUnknown,verifaliaVerdict} from '../../scripts/autopilot/recipient-policy.mjs';
-import {applyProof,publisherHold,preverify,coolingDown,setSendPolicy} from '../../scripts/autopilot/outreach.mjs';
+import {RecipientVerifier,usableVerification,verifyLedger,jurisdictionHold,serverUnknown,verifaliaVerdict,checkMx} from '../../scripts/autopilot/recipient-policy.mjs';
+import {applyProof,publisherHold,preverify,coolingDown,setSendPolicy,retireFollowup} from '../../scripts/autopilot/outreach.mjs';
 
 const now=Date.parse('2026-11-25T09:00:00Z'),today='2026-11-25'; // a Wednesday
 const env={EMAIL_VERIFICATION_ENABLED:'YES',EMAIL_VERIFY_DAILY_LIMIT:'25',VERIFALIA_USERNAME:'lf-user',VERIFALIA_PASSWORD:'not-a-real-secret'};
@@ -300,4 +300,33 @@ test('CV-2: with two inboxes on the server, the skipped one inherits the retry t
   assert.equal(coolingDown(p,wed+5*3600e3),true);
   await preverify({state:g.state,mailer,max:5,now:()=>new Date(wed+5*3600e3)});
   assert.deepEqual(asked,['p'],'no visit, no credit on the second inbox');assert.equal(g.posts().length,1);assert.equal(p.status,'ready');
+});
+
+// v8 CV-5: the MX gate tells our own resolver's failures from a publisher with no mail host, and looks a domain up once a run.
+const dnsErr=code=>Object.assign(Error(`query ${code}`),{code});
+test('CV-5: checkMx: resolver timeouts and refusals are dns_timeout (our side), NXDOMAIN/no records are no_explicit_mx, the rest dns_unverified',async()=>{
+  for(const code of ['ETIMEOUT','ECONNREFUSED','EREFUSED','ECANCELLED','ECONNRESET','EBADRESP'])
+    assert.deepEqual(await checkMx('pub.example',async()=>{throw dnsErr(code)}),{ok:false,reason:'dns_timeout'},code);
+  for(const code of ['ENODATA','ENOTFOUND'])assert.deepEqual(await checkMx('pub.example',async()=>{throw dnsErr(code)}),{ok:false,reason:'no_explicit_mx'},code);
+  for(const code of ['ESERVFAIL','EFORMERR',undefined])assert.deepEqual(await checkMx('pub.example',async()=>{throw dnsErr(code)}),{ok:false,reason:'dns_unverified'},String(code));
+  assert.equal((await checkMx('pub.example',async()=>[{priority:10,exchange:'mx.pub.example'}])).ok,true);
+  // our-side: a timeout neither holds the publisher for 3 days nor retires it; no MX still means no credit and no send
+  assert.equal(publisherHold('mx_dns_timeout'),false);assert.equal(publisherHold('mx_dns_unverified'),true);
+  const p=prospect({qv:2}),r={ok:false,reason:'no_verified_mailbox',detail:'mx_dns_timeout'};
+  applyProof({},p,r);applyProof({},p,r);assert.equal(p.status,'ready');
+  const f=rig();f.v.resolveMx=async()=>{throw dnsErr('ETIMEOUT')};
+  const out=await f.v.verify(prospect());assert.equal(out.ok,false);assert.equal(out.detail,'mx_dns_timeout');assert.deepEqual(f.posts(),[],'no credit without a usable MX');
+  assert.equal(await f.v.mxClassOf('editor@pub.example'),null,'a timeout says nothing about the mail host');
+  // a follow-up with no MX at all is retired (PERMANENT_HOLD); a timeout only waits
+  const fu=()=>prospect({status:'sent',history:[{type:'initial',at:new Date(now).toISOString(),mode:'send',message_id:'<x@y>'}]});
+  const a=fu();assert.equal(retireFollowup(a,'mx_no_explicit_mx'),true);const b=fu();assert.equal(retireFollowup(b,'mx_dns_timeout'),false);
+});
+test('CV-5: one MX lookup per mail domain per run, shared by the queue ranking and the gate of every inbox',async()=>{
+  const f=rig({html:editorial('editor@pub.example','submissions@pub.example','tips@pub.example'),results:Object.fromEntries(['editor','submissions','tips'].map(x=>[x+'@pub.example',{classification:'Undeliverable',status:'MailboxDoesNotExist'}]))});
+  let n=0;f.v.resolveMx=async()=>{n++;return [{priority:10,exchange:'aspmx.l.google.com'}]};
+  assert.equal(await f.v.mxClassOf('editor@pub.example'),'google');
+  const r=await f.v.verify(prospect());assert.equal(r.ok,false);assert.equal(f.posts().length,3);
+  assert.equal(n,1,'1 lookup instead of 1 + 3');
+  const g=rig();let m=0;g.v.resolveMx=async()=>{m++;throw dnsErr('ETIMEOUT')};
+  await g.v.mxClassOf('editor@pub.example');await g.v.verify(prospect());assert.equal(m,1,'a failed lookup is not repeated within the run either');
 });

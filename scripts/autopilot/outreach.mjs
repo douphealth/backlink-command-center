@@ -524,10 +524,10 @@ export function applyProof(state,p,proof,{followup=false}={}){
 }
 /**
  * Holds caused by the publisher (no address, wrong inbox type, DNS, catch-all, invalid/unknown mailbox) wait 3 days.
- * Holds caused on our side (login, permissions, credits, provider outage, time budget) or with no recorded reason
+ * Holds caused on our side (login, permissions, credits, provider outage, time budget, our DNS resolver timing out) or with no recorded reason
  * are re-checked on the next run: fixing a login must not leave inboxes stuck for days.
  */
-export const OUR_SIDE_HOLD=/^(?:mailbox_(?:verifalia_|verification_|verifier_|recently_inconclusive$|unknown_server$)|time_budget$|verification_error$|recipient_not_verified$|email_source_unreachable$)/;
+export const OUR_SIDE_HOLD=/^(?:mailbox_(?:verifalia_|verification_|verifier_|recently_inconclusive$|unknown_server$)|time_budget$|verification_error$|recipient_not_verified$|email_source_unreachable$|mx_dns_timeout$)/;
 export const publisherHold=detail=>!!detail&&!OUR_SIDE_HOLD.test(detail);
 /** Holds that mean "this mail server accepts every address": no check can ever pass there. */
 export const CATCH_ALL_HOLD=/^(?:mailbox_accept_all|catch_all_domain)$/;
@@ -867,7 +867,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
    if(!r||r.ok)continue; // a screen never authorises anything
    if(NO_CREDITS.test(`${r.reason||''} ${r.detail||''}`)){stats.out_of_credits=true;break}
    if(!r.screened){applyProof(state,x.p,r);continue} // failed a free rule before any check (DE/AT/CH, no published inbox...): an ordinary hold
-   if(/^(?:mailbox_(?:verifalia_|verification_|verifier_)|time_budget$|verification_error$)/.test(r.detail||''))continue; // no answer (our side): screen it again later
+   if(/^(?:mailbox_(?:verifalia_|verification_|verifier_)|time_budget$|verification_error$|mx_dns_timeout$)/.test(r.detail||''))continue; // no answer (our side): screen it again later
    extra.screened++;const at=NOW();x.p.prescreen={result:r.screened||'unknown',at};
    if(r.screened==='valid')extra.prescreen_valid++;
    else if(x.p.status==='ready'&&(r.screened==='invalid'||r.screened==='catch_all'||RETIRE_AT_ONCE.test(r.detail||''))){
