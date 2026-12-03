@@ -2,7 +2,7 @@
 // article's own (AIP-4). Pure HTML fixtures; nothing is fetched.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {qualifyPage,pageAuthor} from '../../scripts/autopilot/prospect.mjs';
+import {qualifyPage,pageAuthor,siteOwnName} from '../../scripts/autopilot/prospect.mjs';
 import {extractEditorialCandidates} from '../../scripts/autopilot/recipient-policy.mjs';
 import {templatePitch} from '../../scripts/autopilot/pitch.mjs';
 
@@ -21,8 +21,9 @@ test('AIP-5: only a person is the author: organisations, the site\'s own name an
     // An organisation listed first does not hide the person after it; an untyped author is read as a name.
     [{'@type':'Article',author:[{'@type':'Organization',name:'Fit Media Group'},{'@type':['Person'],name:'Sam Lee'}]},'','Sam Lee','Hi Sam,'],
     [{'@type':'Article',author:'Maria Lopez'},'','Maria Lopez','Hi Maria,'],
-    // The site's own name (og:site_name or the JSON-LD publisher) typed as a Person is still not a person.
-    [{'@type':'Article',author:{'@type':'Person',name:'Trail Notes'}},'<meta property="og:site_name" content="Trail Notes">',null,'Hi there,'],
+    // The site's own name typed as a Person is still not a person: an og:site_name that reads as a publication, or the name of a
+    // publisher that is not a Person. (An og:site_name that reads as a person's name is a personal blog's: see W1T3-C2.)
+    [{'@type':'Article',author:{'@type':'Person',name:'Trail Notes Daily'}},'<meta property="og:site_name" content="Trail Notes Daily">',null,'Hi there,'],
     [{'@type':'Article',author:{'@type':'Person',name:'Pace Lab'},publisher:{'@type':'Organization',name:'Pace Lab'}},'',null,'Hi there,'],
     [{'@type':'Article',author:{'@type':'Person',name:'admin'}},'',null,'Hi there,'],
   ];
@@ -66,4 +67,22 @@ test('W1T3-SAFE-1: the author is read from the article\'s own node only, never f
   assert.equal(qualify(page({'@context':'https://schema.org','@graph':[{'@type':'WebSite',name:'RW'},{'@type':'BlogPosting',author:[{'@type':'Organization',name:'RW'},{'@type':'Person',name:'Sam Lee'}]},
     {'@type':'Review',author:{'@type':'Person',name:'Bob Smith'}}]})).author,'Sam Lee');
   assert.equal(qualify(page({'@type':'Recipe',author:{'@type':'Person',name:'Maria Lopez'}})).author,'Maria Lopez');
+});
+
+test('W1T3-C2: a personal blog keeps its author when the site is named after the blogger',()=>{
+  for(const [ld,head] of [[{'@type':'BlogPosting',author:{'@type':'Person',name:'Jane Doe'}},'<meta property="og:site_name" content="Jane Doe">'],
+    [{'@type':'BlogPosting',author:{'@type':'Person',name:'Jane Doe'},publisher:{'@type':'Person',name:'Jane Doe'}},''],
+    [{'@type':'BlogPosting',author:{'@type':'Person',name:'Jane Doe'},publisher:{'@type':['Person','Organization'],name:'Jane Doe'}},'<meta property="og:site_name" content="Jane Doe">'],
+    [{'@type':'BlogPosting',author:'Jane Doe'},'<meta property="og:site_name" content="Jane Doe">']]){
+    const q=qualify(page(ld,head));assert.equal(q.author,'Jane Doe',JSON.stringify(ld)+head);assert.equal(greeting(q),'Hi Jane,')}
+  // The blogger's own address on the article is then found as the named author's.
+  const html=`<html><head><meta property="og:site_name" content="Jane Doe"><script type="application/ld+json">${JSON.stringify({'@type':'BlogPosting',author:{'@type':'Person',name:'Jane Doe'}})}</script></head><body><article><p>I am the author of this blog. Email me at <a href="mailto:jane.doe@janedoe.example">jane.doe@janedoe.example</a>.</p></article></body></html>`;
+  assert.deepEqual(extractEditorialCandidates(html,'https://janedoe.example/post/',{domain:'janedoe.example',author:pageAuthor(html)||''}).map(c=>[c.email,c.role]),[['jane.doe@janedoe.example','named_author']]);
+  // A publication's name is still not a person: an Organization publisher, or an og:site_name that reads as an organisation.
+  for(const [ld,head] of [[{'@type':'Article',author:{'@type':'Person',name:'Pace Lab'},publisher:{'@type':'Organization',name:'Pace Lab'}},''],
+    [{'@type':'Article',author:{'@type':'Person',name:'Trail Running Weekly'}},'<meta property="og:site_name" content="Trail Running Weekly">']])
+    assert.equal(qualify(page(ld,head)).author,null,JSON.stringify(ld));
+  assert.equal(siteOwnName('Jane Doe','<meta property="og:site_name" content="Jane Doe">',[]),false);
+  assert.equal(siteOwnName('Runner Weekly','<meta property="og:site_name" content="Runner Weekly">',[]),true);
+  assert.equal(siteOwnName('Pace Lab','',[{'@type':'Article',publisher:{'@type':'Organization',name:'Pace Lab'}}]),true);
 });

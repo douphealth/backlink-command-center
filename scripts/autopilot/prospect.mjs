@@ -12,7 +12,7 @@ import {extractEditorialCandidates,pageKind,isSuppressed,PARSER_VERSION,GENERIC_
 import {bestPitchAsset} from './assets.mjs';
 import {resolveWrapped} from './serp-unwrap.mjs';
 import {readArticle,cleanByline} from './article.mjs';
-import {usableSection} from './pitch.mjs';
+import {usableSection,greetName} from './pitch.mjs';
 import {deepDive,queueDeepDive,reopenable,deepdiveAllow,DEEPDIVE} from './deepdive.mjs';
 import {hnCandidates,hnSettle,HN_LIMITS} from './hn.mjs';
 import {ownerSkippedDomain} from './owner-actions.mjs';
@@ -202,24 +202,30 @@ export function fitExcerpt(html,heading,want=[]){
   return best<0?null:clip(parts.slice(best).join(' '),600);
 }
 
-/** Names that are the site itself, not a person: og:site_name and the JSON-LD publisher. */
-const siteNames=(html,ld)=>[metaContent(html,'og:site_name'),...ld.flatMap(x=>[].concat(x.publisher||[])).map(x=>typeof x==='string'?x:x?.name)]
-  .map(n=>String(n||'').trim().toLowerCase()).filter(Boolean);
+const isPersonLd=x=>!!x&&typeof x==='object'&&[].concat(x['@type']||[]).some(t=>/^(?:https?:\/\/schema\.org\/)?Person$/i.test(String(t)));
+/**
+ * Whether a name is the site itself, not a person: a JSON-LD publisher that is not a Person, or og:site_name when the name
+ * reads as an organisation ("Runner Weekly"). A personal blog is named after its blogger (og:site_name "Jane Doe", publisher
+ * Person "Jane Doe"), and that blogger is the author to greet and the named-author contact.
+ */
+export function siteOwnName(name,html,ld=jsonLd(html)){
+  const n=String(name||'').trim().toLowerCase();if(!n)return false;
+  if(ld.flatMap(x=>[].concat(x.publisher||[])).some(x=>!isPersonLd(x)&&String(typeof x==='string'?x:x?.name||'').trim().toLowerCase()===n))return true;
+  return String(metaContent(html,'og:site_name')||'').trim().toLowerCase()===n&&!greetName(name);
+}
+const ARTICLE_LD=/^(?:https?:\/\/schema\.org\/)?(?:\w*Article|BlogPosting|LiveBlogPosting|Report|WebPage|\w+Page)$/i;
 /**
  * The article's author when it is a person, or null: a JSON-LD author typed Person (or untyped), read like a byline (cleanByline),
  * and not the site's own name. An Organization author ("Runner Weekly") is never greeted as "Hi Runner".
  */
-const ARTICLE_LD=/^(?:https?:\/\/schema\.org\/)?(?:\w*Article|BlogPosting|LiveBlogPosting|Report|WebPage|\w+Page)$/i;
 export function pageAuthor(html,ld=jsonLd(html)){
-  const own=siteNames(html,ld);
   // Only the article's own node is read (the first article-typed one with an author, else the first with an author, as before):
   // a Review's reviewer or a related post's writer is not who wrote this page, and must not become the greeting or the named-author contact.
   const node=ld.find(x=>x.author&&[].concat(x['@type']||[]).some(t=>ARTICLE_LD.test(String(t))))||ld.find(x=>x.author);
   for(const a of [].concat(node?.author||[])){
-    const types=a&&typeof a==='object'?[].concat(a['@type']||[]).map(String):[];
-    if(types.length&&!types.some(t=>/^(?:https?:\/\/schema\.org\/)?Person$/i.test(t)))continue;
+    if(a&&typeof a==='object'&&[].concat(a['@type']||[]).length&&!isPersonLd(a))continue;
     const name=cleanByline(typeof a==='string'?a:a?.name);
-    if(name&&!own.includes(name.toLowerCase()))return name;
+    if(name&&!siteOwnName(name,html,ld))return name;
   }
   return null;
 }
@@ -838,7 +844,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       const expected=marketOf(site).language==='en'?'eng':null;
       if(expected&&art.lang!=='und'&&art.lang!==expected&&art.text.length>=600)return {...rec,qv:QUALIFY_VERSION,status:'rejected',reason:`Page is not in English (${art.lang})`};
       if(art.text.length>=400)rec.excerpt=art.text.slice(0,1800);
-      if(!rec.author&&art.byline&&!siteNames(res.body,jsonLd(res.body)).includes(art.byline.toLowerCase())){rec.author=art.byline;stats.bylines=(stats.bylines||0)+1}
+      if(!rec.author&&art.byline&&!siteOwnName(art.byline,res.body)){rec.author=art.byline;stats.bylines=(stats.bylines||0)+1}
     }
     const contact=await findContact(rec.page_url,res.body,{fetchImpl,author:rec.author});
     // Vendors that mention us may still link; for cold pitches they're competitors.
