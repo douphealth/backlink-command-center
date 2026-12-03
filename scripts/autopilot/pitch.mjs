@@ -77,8 +77,8 @@ const listName=p=>p.list_page?.title||p.title||'';
 // Headings of a page's furniture (sidebars, widgets, comments, newsletter boxes), never a spot where an editor adds a link.
 export const SECTION_BOILER=/\b(?:related|popular|recent|trending|latest|you (?:may|might) also|leave a (?:reply|comment)|comments?|subscribe|newsletter|share|follow us|about the author|categories|tags|archives|search|table of contents|sponsored|advertis\w*)\b/i;
 /**
- * A section heading an email may name as the linking spot, or null. Applied when writing, so sections stored before qualification
- * read only the article's own headings (a sidebar "Popular running shoe reviews") are dropped without fetching the page again.
+ * A section heading an email may name as the linking spot, or null. Applied when writing, so a section stored before qualification
+ * read only the article's own headings (a sidebar's "Popular running shoe reviews") is dropped without fetching the page again.
  */
 export const usableSection=s=>typeof s==='string'&&s.trim()&&!SECTION_BOILER.test(s)?s:null;
 /** A list's own section for additions ("Other notable tools", "Honourable mentions"), read from the page; '' when none. */
