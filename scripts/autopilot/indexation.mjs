@@ -48,40 +48,57 @@ export function pageIssue(p){
   return null;
 }
 
+/** What a failed sitemap read did, in words (ACT-1): a not_xml answer is a page served instead of the sitemap, not a success. */
+export const sitemapProblem=e=>e.reason==='not_xml'?`answered with a page instead of sitemap XML (HTTP ${e.status||200})`:e.status?`answered HTTP ${e.status}`:`read failed (${e.reason||'no answer'})`;
 const mostCommon=list=>{const c=new Map();for(const x of list)c.set(x,(c.get(x)||0)+1);return [...c].sort((a,b)=>b[1]-a[1])[0]?.[0]};
+/**
+ * Problems that come and go (a 5xx, no answer, a bot block) count only from answers of the last 24 hours (CC-2): the crawl
+ * rotates through each sitemap and returns cached records too, and a site is never reported failing (or kept out of 3-way
+ * exchanges, exchange.mjs failingSites) on what it answered days ago. A record with no fetched_at is from this cycle.
+ */
+export const TRANSIENT=['server_error','unreachable','bot_blocked'];
+const FRESH_MS=864e5;
+const fresh=(p,now)=>{const t=Date.parse(p.fetched_at);return !Number.isFinite(t)||now-t<=FRESH_MS};
 /** One sentence when a whole site is failing, so 150 identical rows are not mistaken for 150 separate problems. */
-function siteAlert(s,counts){
+function siteAlert(s,counts,now){
   const parts=[];
-  const failing=s.pages.filter(p=>pageIssue(p)==='server_error');
+  const recent=s.pages.filter(p=>fresh(p,now)),failing=recent.filter(p=>pageIssue(p)==='server_error');
   if(failing.length>=10||s.outage){
     const status=mostCommon(failing.map(p=>p.status))||s.outage?.status,hint=mostCommon(failing.map(p=>p.server_hint).filter(Boolean))||s.outage?.hint;
-    parts.push(`${counts.server_error} of ${s.pages.length} URLs answered HTTP ${status||'5xx'}${hint?` (the site says: ${hint})`:''}. The site itself is failing under light crawling, not individual pages`
+    parts.push(`${counts.server_error} of ${recent.length} URLs answered HTTP ${status||'5xx'}${hint?` (the site says: ${hint})`:''}. The site itself is failing under light crawling, not individual pages`
       +(s.outage?.stopped?`; the crawl stopped early after ${s.outage.failed} failures to avoid adding load`:''));
   }
   const map=(s.sitemap_errors||[])[0];
-  if(map)parts.push(`the sitemap answered HTTP ${map.status}${s.reused_known?`, so ${s.reused_known} URLs known from earlier cycles were checked instead`:''}`);
+  if(map)parts.push(`the sitemap ${sitemapProblem(map)}${s.reused_known?`, so ${s.reused_known} URLs known from earlier cycles were checked instead`:''}`);
   return parts.length?parts.join('. ')+'.':null;
 }
 
-/** Per-site counts plus example issues, most severe first (public data: URLs of your own sites only). */
-export function indexationReport(crawl,{limit=150}={}){
-  const sites=[],issues=[];let total=0;const sum=keys=>counts=>keys.reduce((n,k)=>n+counts[k],0);
+/**
+ * Per-site counts plus example issues, most severe first (public data: URLs of your own sites only). `stale`: problem records
+ * of the TRANSIENT kinds older than 24 hours, kept out of the counts, the alerts and `issues`, and listed apart in
+ * `stale_issues` (marked stale, with checked_at), so a view that lists `issues` never shows them as current problems.
+ */
+export function indexationReport(crawl,{limit=150,now=Date.now()}={}){
+  const sites=[],issues=[];let total=0,staleTotal=0;const sum=keys=>counts=>keys.reduce((n,k)=>n+counts[k],0);
   for(const s of crawl){
-    const counts=Object.fromEntries(Object.keys(ISSUES).map(k=>[k,0]));let healthy=0;
+    const counts=Object.fromEntries(Object.keys(ISSUES).map(k=>[k,0])),shown={};let healthy=0,stale=0;
     for(const p of s.pages){
       const k=pageIssue(p);
       if(!k){if(p.status===200)healthy++;continue}
-      counts[k]++;total++;
-      if(counts[k]>EXAMPLES_PER_GROUP)continue;
+      const old=TRANSIENT.includes(k)&&!fresh(p,now),group=old?'stale_'+k:k;
+      if(old){stale++;staleTotal++}else{counts[k]++;total++}
+      shown[group]=(shown[group]||0)+1;
+      if(shown[group]>EXAMPLES_PER_GROUP)continue;
       const detail=k==='server_error'?[`HTTP ${p.status}`,p.retry_after?`retry-after ${p.retry_after}`:'',p.server_hint||''].filter(Boolean).join(' · '):'';
-      issues.push({site:s.site,url:p.url,issue:k,label:ISSUES[k].label,fix:ISSUES[k].fix,severity:ISSUES[k].severity,status:p.status,
+      issues.push({site:s.site,url:p.url,issue:k,label:ISSUES[k].label,fix:ISSUES[k].fix,severity:ISSUES[k].severity,status:p.status,...(p.fetched_at?{checked_at:p.fetched_at}:{}),...(old?{stale:true}:{}),
         ...(detail?{detail}:{}),...(k==='redirect'?{final_url:p.final_url}:{}),...(k==='canonical_mismatch'?{canonical:p.canonical}:{}),...(k==='thin'?{words:p.words}:{})});
     }
-    const problems=Object.values(counts).reduce((a,b)=>a+b,0),alert=siteAlert(s,counts);
-    sites.push({site:s.site,checked:s.pages.length,healthy,problems,critical:sum(BLOCKING)(counts),review:sum(REVIEW)(counts),...counts,...(alert?{alert}:{})});
+    const problems=Object.values(counts).reduce((a,b)=>a+b,0),alert=siteAlert(s,counts,now);
+    sites.push({site:s.site,checked:s.pages.length,healthy,problems,critical:sum(BLOCKING)(counts),review:sum(REVIEW)(counts),...counts,stale,...(alert?{alert}:{})});
   }
+  // Most severe first; the stale rows apart.
   issues.sort((a,b)=>a.severity-b.severity||a.site.localeCompare(b.site)||a.url.localeCompare(b.url));
   const t=k=>sites.reduce((n,x)=>n+x[k],0);
-  return {sites,issues:issues.slice(0,limit),total_issues:total,blocking:t('critical'),review:t('review'),thin:t('thin'),
-    note:`Covers the sitemap URLs crawled this cycle (up to 300 per site, newest first); up to ${EXAMPLES_PER_GROUP} examples are listed per site and problem.`};
+  return {sites,issues:issues.filter(x=>!x.stale).slice(0,limit),stale_issues:issues.filter(x=>x.stale).slice(0,limit),total_issues:total,blocking:t('critical'),review:t('review'),thin:t('thin'),stale:staleTotal,
+    note:`Covers every sitemap URL with a crawl record: each cycle checks a rotating share of each sitemap, so every URL is checked about every 14 days (7 without a sitemap lastmod; a page that did not answer or answered 5xx/429/403 the next cycle, other problem pages daily). A 5xx, timeout or bot block older than 24 hours is listed as stale and not counted; up to ${EXAMPLES_PER_GROUP} examples are listed per site and problem.`};
 }

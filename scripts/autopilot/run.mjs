@@ -13,10 +13,11 @@
  */
 import {readFile,writeFile,mkdir,stat} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SITES} from '../../functions/_lib/sites.js';
-import {crawlPortfolio} from './crawl.mjs';
+import {crawlPortfolio,mergeCrawlCache,writeCacheAtomic,listedCache,CRAWL_BUDGET} from './crawl.mjs';
 import {rankPortfolio,internalLinkPlan} from './score.mjs';
 import {DataForSEO,trackExternalSpend} from './dataforseo.mjs';
 import {BraveSearch,WebclawSearch,WEBCLAW_CREDITS_PER_SEARCH,NOT_A_WEBCLAW_KEY} from './search.mjs';
@@ -109,7 +110,9 @@ export function loadConfig(env=process.env,argv=process.argv){
   const mode=['off','draft','send'].includes(env.OUTREACH_MODE)?env.OUTREACH_MODE:gmail?'draft':'off';
   return {
     dryRun,
-    minutes:22,maxUrlsPerSite:300,assetsPerSite:3,queriesPerAsset:3,maxNewProspects:60,
+    // crawl: the page-fetch budget per site and per cycle (crawl.mjs CRAWL_BUDGET). maxUrlsPerSite is no longer read: the crawl
+    // rotates through every sitemap URL instead of keeping the newest 300 (CC-1).
+    minutes:22,crawl:CRAWL_BUDGET,maxUrlsPerSite:300,assetsPerSite:3,queriesPerAsset:3,maxNewProspects:60,
     dataKey:env.LINKFORGE_DATA_KEY||'',vaultResetAt:env.LINKFORGE_VAULT_RESET_AT||'',
     dfs:{login:env.DATAFORSEO_LOGIN||'',password:env.DATAFORSEO_PASSWORD||'',dailyUsd:amount(env.DATAFORSEO_DAILY_USD,0.5),monthlyUsd:amount(env.DATAFORSEO_MONTHLY_USD,10)},
     outreach:{mode,gmail,fromAddress:env.GMAIL_ADDRESS||(dryRun?'dry-run@linkforge.invalid':''),senderName:env.SENDER_NAME||'',postalAddress:String(env.SENDER_POSTAL_ADDRESS||'').trim(),senderNames:parseSenderNames(env.SENDER_NAMES),
@@ -329,8 +332,23 @@ export function dryRunKeyCheck(w,vaultOk){
   if(Number.isInteger(w.balanceStatus))return `not proven, the balance read answered HTTP ${w.balanceStatus}${w.balanceStatus<300?' without a balance':''}`;
   return 'not checked';
 }
+/**
+ * Outbound HTTP requests by cycle stage (ACT-3), integers only: no host, URL or answer is kept. The stage is read from the
+ * async context when a request starts, so work a stage left running past its `until` deadline is still counted as its own;
+ * a request made outside any stage counts as 'other'. A transparent pass-through: the same answer, the same error.
+ */
+export function httpCounter(fetchImpl){
+  const als=new AsyncLocalStorage(),by={};
+  const kind=s=>s>=200&&s<300?'ok':s>=300&&s<400?'redirect':s>=400&&s<500?'client_error':s>=500&&s<600?'server_error':'failed';
+  return {by,run:(name,fn)=>als.run(name,fn),
+    fetch:async(...args)=>{
+      const c=by[als.getStore()||'other']??={requests:0,ok:0,redirect:0,client_error:0,server_error:0,failed:0};c.requests++;
+      let res;try{res=await fetchImpl(...args)}catch(e){c.failed++;throw e}
+      c[kind(Number(res?.status))]++;return res}};
+}
 export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=fetch,mailer:injectedMailer,write=true,useCache=true,paths={}}={}){
   const cfg=loadConfig(env,argv),started=Date.now(),deadline=started+cfg.minutes*60e3;
+  const http=httpCounter(fetchImpl);fetchImpl=http.fetch; // every stage below gets the counting fetch (ACT-3)
   const P={...PATHS,...paths}; // summary, vault and crawl-cache files (tests run whole cycles against a temporary folder)
   const rawEnv=env; // before the dashboard settings are merged in: the configured outreach mode under OUTREACH_HOLD (senderSummary)
   env=verifierDefaults(withDashboardSettings(env)); // the recipient verifier reads its opt-in and budget from here
@@ -347,7 +365,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const stage=async(name,enabled,fn,why='',{until}={})=>{
     if(!enabled){stages[name]={ok:null,skipped:why};log(`- ${name}: skipped (${why})`);return null}
     const t=Date.now();let timer;
-    try{const work=fn();
+    try{const work=http.run(name,fn);
       const r=until?await Promise.race([work,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(`stopped at its time budget (${Math.round((Date.now()-t)/1000)} s); continues next cycle`)),Math.max(1000,until-Date.now()));timer.unref?.()})]):await work;
       clearTimeout(timer);stages[name]={ok:true,ms:Date.now()-t,...(r&&typeof r==='object'&&!Array.isArray(r)?{result:r}:{})};return r}
     catch(e){clearTimeout(timer);stages[name]={ok:false,ms:Date.now()-t,error:String(e?.message||e).slice(0,200)};log(`! ${name} failed: ${e?.message}`);return null}
@@ -435,9 +453,11 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   }
   // ---- 1. Crawl ----
   const cache=useCache?await readJson(P.cache,{}):{};
-  const crawl=await stage('crawl',true,()=>crawlPortfolio(SITES,{cache,fetchImpl,limitPerSite:cfg.maxUrlsPerSite,deadline:started+cfg.minutes*0.45*60e3,log}))||[];
-  if(stages.crawl?.ok)stages.crawl.result={sites:crawl.length,pages:crawl.reduce((n,s)=>n+s.pages.length,0)};
-  if(write&&crawl.length){const next={};for(const s of crawl)for(const p of s.pages)next[p.url]=p;await mkdir(dirname(P.cache),{recursive:true});await writeFile(P.cache,JSON.stringify(next))}
+  const crawl=await stage('crawl',true,()=>crawlPortfolio(SITES,{cache,fetchImpl,budget:cfg.crawl,deadline:started+cfg.minutes*0.45*60e3,log}))||[];
+  const cov=k=>crawl.reduce((n,s)=>n+(s.coverage?.[k]??0),0);
+  if(stages.crawl?.ok)stages.crawl.result={sites:crawl.length,pages:crawl.reduce((n,s)=>n+s.pages.length,0),fetched:cov('fetched_now')};
+  // Merged, not replaced (CC-1): URLs not fetched this cycle keep their record; URLs no sitemap listed for 30 days are dropped.
+  if(write&&crawl.length)await writeCacheAtomic(P.cache,mergeCrawlCache(cache,crawl)); // a temp file renamed over the old one (CC-10)
   // ---- 2. Demand ----
   let demand={};
   await stage('demand',true,async()=>{
@@ -512,7 +532,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // ---- 4b. 3-way exchanges: the pages of our OTHER sites that can carry a return link (this cycle's crawl, else the cache) ----
   // exchangePartner(p,site) -> offer|null is used by the reply_drafts (a link-back request on a pitch that offered none),
   // forms and outreach stages; null when exchanges are off or the vault is closed.
-  const partnerIndex=buildPartnerIndex(crawl.length?crawl:cache,SITES,{failing:failingSites(indexation)});
+  const partnerIndex=buildPartnerIndex(crawl.length?crawl:listedCache(cache),SITES,{failing:failingSites(indexation)});
   // Never for a prospect the owner holds (its site paused, or its publisher skipped): no stage offers it an exchange.
   const exchangePartner=vaultOk&&cfg.exchange.mode==='abc'?(p,site,o={})=>ownerHold(state,p)?null:pickPartner(p,site,{index:partnerIndex,state,cfg:cfg.exchange,now:new Date(),loose:!!o?.loose}):null;
   // ---- 5. Mail ----
@@ -586,6 +606,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const history=(previous.history||[]).filter(h=>h.date!==today&&ageDays(h.date)<120),prevToday=(previous.history||[]).find(h=>h.date===today);
   const dayBase=f&&{date:today,...f,spend_usd:Number(dfs.spend('day').toFixed(4)),
     ...(search?.length?{search_clicks_7d:search.reduce((n,x)=>n+x.clicks,0),search_impressions_7d:search.reduce((n,x)=>n+x.impressions,0),striking_distance_pages:search.reduce((n,x)=>n+x.striking_distance,0)}:{}),
+    ...(cov('discovered')?{crawl_coverage_pct:Math.round(1000*cov('fresh_14d')/cov('discovered'))/10}:{}),
     ...(state.index_status?{google_indexed:Object.values(state.index_status).filter(x=>x.class==='indexed').length,google_not_indexed:Object.values(state.index_status).filter(x=>x.class!=='indexed').length}:{})};
   // One entry per UTC day, overwritten by each cycle. A cycle that cannot open the vault keeps the day's last real entry.
   if(f&&vaultOk)history.push(dailyEntry(prevToday,dayBase,{state,newWithEmail:found?.with_email||0,readySendable:outreach?.sendable_now??null,cap:sendCap,
@@ -596,6 +617,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const internalByAsset=new Map();for(const s of internal)internalByAsset.set(s.to,(internalByAsset.get(s.to)||0)+1);
   // Verification ledger by day (counts only): what the credits bought and how many emails they backed.
   const vLedger=vaultOk?verifyLedger(state):{ledger:previous.capabilities?.verifier?.ledger||[],credits_per_email:previous.capabilities?.verifier?.credits_per_email??null};
+  // Requests per stage so far (counts only); http_total also counts those made outside any stage.
+  for(const [name,c] of Object.entries(http.by))if(stages[name])stages[name].http={...c};
+  const httpTotal=Object.values(http.by).reduce((t,c)=>{for(const k in c)t[k]=(t[k]||0)+c[k];return t},{requests:0,ok:0,redirect:0,client_error:0,server_error:0,failed:0});
+  httpTotal.outside_stages=http.by.other?.requests||0;
   const summary={
     schema:'linkforge-autopilot/1',generated_at:NOW(),duration_s:Math.round((Date.now()-started)/1000),dry_run:cfg.dryRun,
     schedule:scheduleText(),
@@ -609,8 +634,9 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
       // Pages whose search demand was recorded when their first email went out (the "before" for traffic around won links).
       asset_baselines:vaultOk?Object.keys(state.asset_baseline||{}).length:previous.capabilities?.asset_baselines??0},
     sender:senderSummary(cfg,{hold:rawEnv.OUTREACH_HOLD==='YES',configuredMode:configuredOutreachMode(rawEnv)}),
-    setup:setupChecklist(cfg),stages,
-    totals:{sites:SITES.length,pages_crawled:crawl.reduce((n,s)=>n+s.pages.length,0),urls_discovered:crawl.reduce((n,s)=>n+(s.discovered||0),0),
+    setup:setupChecklist(cfg),stages,http_total:httpTotal,
+    // pages_crawled: sitemap URLs with a crawl record from the last 14 days; crawl_fetched: page requests this cycle (CC-1).
+    totals:{sites:SITES.length,pages_crawled:cov('fresh_14d'),crawl_fetched:cov('fetched_now'),urls_discovered:crawl.reduce((n,s)=>n+(s.discovered||0),0),
       promotable:ranked.length,internal_suggestions:internal.length,promoting_now:chosen.length},
     spend:{today_usd:Number(dfs.spend('day').toFixed(4)),month_usd:Number(dfs.spend('month').toFixed(4)),daily_cap_usd:cfg.dfs.dailyUsd,monthly_cap_usd:cfg.dfs.monthlyUsd,calls_this_run:dfs.calls,
       ...(brave?{brave:{requests_this_month:brave.used(),requests_today:brave.usedToday(),monthly_cap:brave.limit,requests_this_run:brave.calls}}:{}),
@@ -625,7 +651,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // The funnel and outreach numbers are republished from an earlier cycle when the vault cannot be opened.
     funnel:f,funnel_stale:!vaultOk,history,learning:vaultOk?learningSummary(state,SITES):previous.learning||null,
     // pitchable / pitch_url: from every page worth pitching (best_urls below is only the portfolio's top 80).
-    sites:crawl.map(s=>({domain:s.site,pages:s.pages.length,discovered:s.discovered,sitemaps:s.sitemaps.length,
+    sites:crawl.map(s=>({domain:s.site,pages:s.pages.length,discovered:s.discovered,sitemaps:s.sitemaps.length,...(s.coverage?{coverage:s.coverage}:{}),...(s.sitemap_failed?{sitemap_failed:s.sitemap_failed}:{}),
       eligible:ranked.filter(a=>a.site===s.site).length,top:ranked.find(a=>a.site===s.site)?.url||null,
       pitchable:(pitchBySite.get(s.site)||[]).length,pitch_url:(pitchBySite.get(s.site)||[])[0]?.url||null})),
     best_urls:ranked.slice(0,80).map(({terms,...a})=>({...a,prospects:prospectsByAsset.get(a.url)||0,internal_link_suggestions:internalByAsset.get(a.url)||0,promoting:chosen.some(c=>c.url===a.url)})),
