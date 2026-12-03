@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {indexClass,monitorIndex,indexReport,searchPerformance} from '../../scripts/autopilot/searchconsole.mjs';
+import {indexClass,monitorIndex,indexReport,searchPerformance,gscClient,sitemapStatus,sitemapReport} from '../../scripts/autopilot/searchconsole.mjs';
 import {submitToBing,bingCandidates,bingStatus} from '../../scripts/autopilot/bing.mjs';
 
 const sites=[{domain:'a.com',assets:['https://a.com/tool']},{domain:'b.com',assets:[]}];
@@ -103,4 +103,39 @@ test('bing status: sites whose quota read fails are missing; all failing means t
   const st3={};await submitToBing({state:st3,env,sites:[sites[0]],crawl,fetchImpl:bingFake({submitStatus:400}).fetchImpl});
   assert.deepEqual(bingStatus({state:st3,env,sites:[sites[0]]}),{key:true,status:'connected',sites_ok:1,missing:[]},'a failed submission is not a missing site');
   assert.doesNotMatch(JSON.stringify(bingStatus({state,env,sites})),/k-123/);
+});
+
+// CC-9: read-only check that the sitemaps we find are the ones Google has, and what Google says about them.
+function gscSitemapsFake(){
+  const n={oauth:0,sitemaps:0},urls=[];
+  const old=new Date(Date.now()-5*864e5).toISOString(),fresh=new Date(Date.now()-864e5).toISOString();
+  const fetchImpl=async(u,o={})=>{u=String(u);
+    if(u.includes('oauth2')){n.oauth++;return Response.json({access_token:'t'})}
+    if(u.endsWith('/webmasters/v3/sites'))return Response.json({siteEntry:[{siteUrl:'sc-domain:a.com',permissionLevel:'siteRestrictedUser'}]});
+    if(u.includes('/sitemaps')){n.sitemaps++;urls.push(u);assert.equal(o.method,'GET');
+      if(u.includes('sitemapIndex='))return Response.json({sitemap:[{path:'https://a.com/post-sitemap.xml',errors:'0',warnings:'0',lastDownloaded:fresh}]});
+      return Response.json({sitemap:[{path:'https://a.com/sitemap_index.xml',isSitemapsIndex:true,isPending:false,errors:'2',warnings:'1',lastDownloaded:old},{path:'https://a.com/old.xml',errors:'0',warnings:'0',isPending:true}]});}
+    return new Response('',{status:404});
+  };
+  return {n,urls,fetchImpl};
+}
+test('sitemap status: a found sitemap Google does not have is flagged; Google\'s error and warning counts surface; no property is skipped',async()=>{
+  const g=gscSitemapsFake(),client=await gscClient({GSC_SERVICE_ACCOUNT_JSON:'x'},{fetchImpl:g.fetchImpl,session:{call:async(u,b)=>{const r=await g.fetchImpl(u,{method:b?'POST':'GET'});return r.json()}}});
+  const found=['https://a.com/sitemap_index.xml','https://a.com/post-sitemap.xml','https://a.com/news-sitemap.xml'];
+  const r=await sitemapStatus(client,'a.com',found);
+  assert.deepEqual({submitted:r.submitted,checked:r.checked,not_submitted:r.not_submitted,errors:r.errors,warnings:r.warnings,pending:r.pending,oldest_download_days:r.oldest_download_days},
+    {submitted:2,checked:3,not_submitted:['https://a.com/news-sitemap.xml'],errors:2,warnings:1,pending:1,oldest_download_days:5});
+  assert.ok(g.urls.every(u=>/\/sites\/sc-domain%3Aa\.com\/sitemaps/.test(u)));
+  assert.deepEqual(await sitemapStatus(client,'b.com',['https://b.com/sitemap.xml']),{site:'b.com',skipped:'no_property'});
+});
+test('sitemap report: once a day per site (cached), from the crawl\'s sitemaps, 0 calls for sites without a property',async()=>{
+  const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
+  const dir=await mkdtemp(join(tmpdir(),'sm-')),crawl=[{site:'a.com',sitemaps:['https://a.com/sitemap_index.xml','https://a.com/news-sitemap.xml'],pages:[]},{site:'b.com',sitemaps:['https://b.com/sitemap.xml'],pages:[]}];
+  const g=gscSitemapsFake(),session={call:async(u,b)=>(await g.fetchImpl(u,{method:b?'POST':'GET'})).json()};
+  const one=await sitemapReport({client:await gscClient({GSC_SERVICE_ACCOUNT_JSON:'x'},{session,cacheDir:dir}),sites,crawl});
+  assert.equal(g.n.sitemaps,2,'1 list + 1 index expansion');
+  assert.deepEqual(one.map(x=>[x.site,x.not_submitted||x.skipped]),[['a.com',['https://a.com/news-sitemap.xml']],['b.com','no_property']]);
+  const two=await sitemapReport({client:await gscClient({GSC_SERVICE_ACCOUNT_JSON:'x'},{session,cacheDir:dir}),sites,crawl});
+  assert.equal(g.n.sitemaps,2,'the same UTC day reads the cache');assert.deepEqual(two,one);
+  await rm(dir,{recursive:true});
 });

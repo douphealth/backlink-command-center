@@ -198,3 +198,32 @@ export async function searchPerformance({client,sites,log=()=>{}}){
   log(`search performance (7 days to ${range.endDate}): ${out.reduce((n,x)=>n+x.clicks,0)} clicks, ${out.reduce((n,x)=>n+x.impressions,0)} impressions across ${out.length} sites`);
   return out;
 }
+
+/**
+ * Read-only sitemap check for one site (GET sites/{property}/sitemaps, cached once a day with the client's cache).
+ * `discovered`: sitemap URLs the crawl found. A found sitemap counts as submitted when Google lists it or lists it inside a
+ * submitted sitemap index. -> {site,submitted,checked,not_submitted:[own URLs],errors,warnings,pending,oldest_download_days,sitemaps}
+ * | {site,skipped:'no_property'} | {site,error:code}. Counts and the owner's own sitemap URLs only.
+ */
+export async function sitemapStatus(client,site,discovered=[],{now=Date.now(),maxIndexes=3}={}){
+  const prop=client.property(site);if(!prop)return {site,skipped:'no_property'};
+  try{
+    const listed=(await client.sitemaps(prop))?.sitemap||[],known=new Set(listed.map(x=>normUrl(x.path)));
+    for(const ix of listed.filter(x=>x.isSitemapsIndex).slice(0,maxIndexes))
+      for(const c of (await client.sitemaps(prop,{sitemapIndex:ix.path}))?.sitemap||[])known.add(normUrl(c.path));
+    const found=[...new Set(discovered.map(u=>normUrl(u)).filter(Boolean))];
+    const days=listed.map(x=>Date.parse(x.lastDownloaded)).filter(Number.isFinite).map(t=>Math.floor((now-t)/864e5));
+    return {site,submitted:listed.length,checked:found.length,not_submitted:found.filter(u=>!known.has(u)),
+      errors:listed.reduce((n,x)=>n+(Number(x.errors)||0),0),warnings:listed.reduce((n,x)=>n+(Number(x.warnings)||0),0),pending:listed.filter(x=>x.isPending).length,
+      oldest_download_days:days.length?Math.max(...days):null,
+      sitemaps:listed.slice(0,20).map(x=>({path:x.path,index:!!x.isSitemapsIndex,errors:Number(x.errors)||0,warnings:Number(x.warnings)||0,pending:!!x.isPending,last_downloaded:x.lastDownloaded||null}))};
+  }catch(e){return {site,error:e.code||'unreachable'}}
+}
+/** sitemapStatus for every site, 4 at a time; `discovered` defaults to each crawl result's sitemaps. */
+export async function sitemapReport({client,sites,crawl=[],discovered=null,log=()=>{}}){
+  const out=await pool(sites,4,s=>sitemapStatus(client,s.domain,discovered?.get?.(s.domain)||crawl.find(c=>c.site===s.domain)?.sitemaps||[]));
+  await client.flush?.();
+  const rows=out.filter(x=>x?.site),flag=rows.filter(x=>x.not_submitted?.length||x.errors);
+  log(`gsc sitemaps: ${rows.filter(x=>'submitted' in x).length} sites checked${flag.length?`; attention: ${flag.map(x=>`${x.site} (${x.not_submitted.length} not submitted, ${x.errors} errors)`).join(', ')}`:''}`);
+  return rows;
+}
