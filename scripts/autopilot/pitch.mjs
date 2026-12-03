@@ -142,6 +142,13 @@ export function linkLabel(c){
   return usable?`"${a}" (${c.host})`:c?.host||'another site';
 }
 /**
+ * The competitor link the pitch may open with: one the editor's page cites from its content (any source, v8 ACQ-CG-1), and only
+ * while the page we pitch is the one it was paired with (competitor_link.asset_url). A pitched page that changed since (outreach
+ * re-pairing) is not "a second option" for that link, so the framing is dropped, like a dead link's. Link-gap records stored
+ * before the pairing was recorded keep it.
+ */
+const altLink=(p,asset)=>{const c=p?.competitor_link;return !!c?.host&&(c.asset_url?c.asset_url===asset?.url:p.kind==='linkgap')};
+/**
  * The editor already links to a competing resource from this page: point to that exact link and offer ours
  * as a second option for the same readers. Never claims ours is better and never criticises the other site.
  */
@@ -173,7 +180,7 @@ export function listInclusionPitch(p,asset,{senderName,site,exchange}={}){
 export function templatePitch(p,asset,{senderName,site,exchange}={}){
   const o={senderName,site,exchange};
   if(p.broken_link)return brokenLinkPitch(p,asset,o);
-  if(p.kind==='linkgap'&&p.competitor_link?.host)return alternativePitch(p,asset,o);
+  if(altLink(p,asset))return alternativePitch(p,asset,o);
   if(isListPage(p))return listInclusionPitch(p,asset,o);
   if(usableOffer(exchange,site,asset,p))return exchangePitch(p,asset,o);
   const name=greetName(p.author),kind=KIND[asset.type]||'resource',pick=parseInt(hashId(p.id),36)%3,title=short(asset.title,80),v=valueOf(asset,site),cited=citedLine(p,asset);
@@ -545,7 +552,7 @@ export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situat
   for(const m of bare.matchAll(NUM_WORD)){const v=by(bare,m.index);if(!new RegExp(`\\b${m[1]}s?\\b`).test(v.words)&&!v.nums.has(String(NUM_WORDS[m[1]])))return 'number_not_in_facts'}
   for(const m of bare.matchAll(/(?<![\w.,])\d(?!\w|[.,]\d)/g))if(!by(bare,m.index).nums.has(m[0]))return 'number_not_in_facts';
   const said=attrText(bare);for(const m of said.matchAll(CLAIM_ATTRIBUTE))if(!backed(m[0],by(said,m.index).words))return 'unsupported_claim';
-  const sit=followup?situationOf(p):situation;
+  const sit=followup?situationOf(p,asset):situation;
   if(sit==='alternative_to_linked_resource'&&COMPARES.test(bare))return 'compares_competitor';
   if(READERS.test(bare))return 'claims_about_readers';
   if(sit==='unlinked_mention'){const said=canonText(p?.mention?.sentence);for(const [,v] of bare.matchAll(MENTION_VERB))if(!said.includes(v))return 'unverified_mention'}
@@ -615,10 +622,10 @@ export function withAssetUrl(body,asset){
 const exchangeFacts=(p,ex)=>({exchange:{partner_site:bareHost(ex.partner_site),partner_title:String(ex.partner_title),their_title:ex.their_title||null,their_url:ex.their_url||null,
   same_page:!ex.their_url||samePage(ex.their_url,p.page_url),relationship:'a separate site I run'}});
 /** Which first pitch a prospect gets: the same order as templatePitch. */
-const situationOf=p=>p.kind==='mention'?'unlinked_mention':p.broken_link?'broken_link_replacement':p.kind==='linkgap'&&p.competitor_link?.host?'alternative_to_linked_resource':isListPage(p)?'list_inclusion':'resource_suggestion';
+const situationOf=(p,asset)=>p.kind==='mention'?'unlinked_mention':p.broken_link?'broken_link_replacement':altLink(p,asset)?'alternative_to_linked_resource':isListPage(p)?'list_inclusion':'resource_suggestion';
 /** What the AI writer is told for a first pitch: only crawl- and page-derived facts, and the situation it is in. */
 function pitchFacts(p,asset,site,{senderName,exchange=null}){
-  const situation=situationOf(p);
+  const situation=situationOf(p,asset);
   const cited=p.cited_by_us?.our_url?String(p.cited_by_us.our_url).replace(/^https?:\/\/(?:www\.)?/,'').replace(/\/+$/,''):null;
   // A stored section that is page furniture is not named, and the text under it is not "where the link would go".
   const section=usableSection(p.fit_section),dropped=!!p.fit_section&&!section;
