@@ -333,3 +333,15 @@ test('wave-1 hand-off: a stage\'s HTTP counts show under it in the engine room; 
   assert.equal((html.match(/HTTP: /g)||[]).length,1,'only the stage that carries counts');
   assert.doesNotMatch(view.engineRoom(summary(),h,{open:true}),/HTTP: /);
 });
+
+test('review: engine codes that are Object property names (constructor, toString, __proto__) never print a function or [object Object]',()=>{
+  const bad=/function|\[object|native code/;
+  assert.equal(view.citationLabel({citation:{score:5,missing:['constructor','__proto__','toString']}}),'Citation readiness 5/100 (heuristic)');
+  for(const err of ['constructor','toString','__proto__'])
+    assert.doesNotMatch(view.indexSetupLine({capabilities:{search_console:{key:true,connected:false,error:err}}},h),bad,err);
+  const ga=view.analyticsPanel({analytics:[{site:'a.example',tracking:false,reason:'constructor'},{site:'b.example',tracking:false,error:'toString'}]},h);
+  assert.doesNotMatch(ga,bad);
+  const T='https://a.example/x',L=[{source_url:'https://p.example/1',source_domain:'p.example',target_url:T,site:'a.example',state:'lost',lost_reason:'constructor',lost_at:'2026-11-28T00:00:00Z',flags:['constructor','toString'],target_issue:'constructor'},
+    {source_url:'https://p.example/2',source_domain:'p.example',target_url:T,site:'a.example',state:'unverifiable',unverifiable_reason:'toString'},{source_url:'https://p.example/3',source_domain:'p.example',target_url:T,site:'a.example',state:'constructor'}];
+  assert.doesNotMatch(view.backlinksPanel({},h,{prospects:[],ledger:L}),bad);
+});

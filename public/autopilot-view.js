@@ -223,6 +223,8 @@ export async function renderAutopilot(h,{soft=false}={}){
   await ctlRead;
   return renderSummary(h,s);
 }
+/** A table's own entry for an engine code, never an inherited Object property (constructor, toString, __proto__). */
+const own=(t,k)=>typeof k==='string'&&Object.hasOwn(t,k)?t[k]:undefined;
 /**
  * Where a best URL's demand number comes from (v8 AEO-7/GA-5): demand_basis observed_gsc|estimate_dataforseo|imputed_prior with
  * demand_used and demand_as_of (or the GA-5 spelling demand_source gsc|dataforseo|assumed with assumed_demand). An older summary
@@ -246,7 +248,7 @@ export function citationLabel(a){
   if(!a||!('citation' in a))return '';
   const c=a.citation;if(c==null)return 'Citation readiness: not measured yet (the page is measured when it is next fetched)';
   if(typeof c!=='object')return '';
-  const sc=Number(c.score),fix=(Array.isArray(c.missing)?c.missing:[]).map(k=>CITE_FIX[k]).find(Boolean);
+  const sc=Number(c.score),fix=(Array.isArray(c.missing)?c.missing:[]).map(k=>own(CITE_FIX,k)).find(Boolean);
   return `Citation readiness ${Number.isFinite(sc)?Math.max(0,Math.min(100,Math.round(sc))):0}/100 (heuristic)${fix?' · first fix: '+fix:''}`;
 }
 async function renderSummary(h,s){
@@ -956,8 +958,8 @@ const BL_TARGET={not_found:'your page answers 404',server_error:'your page has a
 const BL_FLAG={rel_degraded:'was followed, now is not',moved_to_boilerplate:'moved out of the article',noindexed:'',canonicalized:'',target_changed:'now points to another page of yours'};
 const BL_ORDER={missing:0,lost:1,unverifiable:2,live:3};
 export const BL_ROWS=200;
-const blReason=k=>k?BL_REASON[k]||String(k).replaceAll('_',' '):'';
-const blUnverifiable=(code,http)=>{const m=/^http_(\d{3})$/.exec(String(code||''));if(m)return `HTTP ${m[1]}`;if(BL_UNVERIFIABLE[code])return BL_UNVERIFIABLE[code];
+const blReason=k=>k?own(BL_REASON,k)||String(k).replaceAll('_',' '):'';
+const blUnverifiable=(code,http)=>{const m=/^http_(\d{3})$/.exec(String(code||''));if(m)return `HTTP ${m[1]}`;if(own(BL_UNVERIFIABLE,code))return own(BL_UNVERIFIABLE,code);
   return toInt(http)&&toInt(http)!==200?`HTTP ${toInt(http)}`:code?String(code).replaceAll('_',' '):'no readable answer'};
 const relOf=rel=>{const t=String(rel||'').toLowerCase().split(/\s+/);return {nofollow:t.includes('nofollow'),sponsored:t.includes('sponsored'),ugc:t.includes('ugc')}};
 const blPath=u=>{try{const x=new URL(u);return x.pathname==='/'?x.hostname.replace(/^www\./,''):decodeURIComponent(x.pathname)}catch{return String(u||'')}};
@@ -984,7 +986,7 @@ function ledgerRows(ledger,prospects){
       noindex:x.noindex,canonical_matches:x.canonical_matches,canonical:x.canonical||'',page_nofollow:x.page_nofollow,flags:Array.isArray(x.flags)?x.flags.map(String):[],target_issue:x.target_issue||'',
       note:x.last_checked?`last checked ${utcDay(x.last_checked)}`:'not re-checked yet',
       exchange:x.origin==='exchange'||['their_link_live','accepted','fulfilled'].includes(p?.exchange?.status)}})
-    .sort((a,b)=>BL_ORDER[a.state]-BL_ORDER[b.state]||at(b).localeCompare(at(a)));
+    .sort((a,b)=>(own(BL_ORDER,a.state)??9)-(own(BL_ORDER,b.state)??9)||at(b).localeCompare(at(a)));
 }
 /**
  * Each link from the vault. With the backlink ledger (`ledger`: the worker's list of entries, v8 BL-8) one row per link with its
@@ -995,10 +997,10 @@ function backlinkRow(w,h){
   const {escapeHTML:e,external}=h,d=t=>utcDay(t);
   const src=httpUrl(w.source_url),tgt=httpUrl(w.target);
   const page=`<strong>${e(w.publisher||'—')}</strong>${src?external(src,w.title||blPath(src)):`<small>${e(w.source_url||'—')}</small>`}`;
-  const to=`${tgt?external(tgt,blPath(tgt)):e(w.target||'—')}${w.anchor?`<small>“${e(w.anchor)}”</small>`:''}<small>${e(w.site)}</small>${BL_TARGET[w.target_issue]?`<small class="st-bad">${e(BL_TARGET[w.target_issue])}</small>`:''}`;
+  const to=`${tgt?external(tgt,blPath(tgt)):e(w.target||'—')}${w.anchor?`<small>“${e(w.anchor)}”</small>`:''}<small>${e(w.site)}</small>${own(BL_TARGET,w.target_issue)?`<small class="st-bad">${e(own(BL_TARGET,w.target_issue))}</small>`:''}`;
   const attrs=[...(w.nofollow||w.sponsored||w.ugc?[w.nofollow&&'nofollow',w.sponsored&&'sponsored',w.ugc&&'ugc'].filter(Boolean):['follow'])].map(x=>`<span class="tag ${x==='follow'?'green':''}">${e(x)}</span>`).join(' ')
     +`<small>${w.placement==='content'?'in content':w.placement==='boilerplate'?'boilerplate (navigation, sidebar or footer)':'placement not checked yet'}</small>`;
-  const flags=w.flags?.map(f=>BL_FLAG[f]).filter(Boolean)||[];
+  const flags=w.flags?.map(f=>own(BL_FLAG,f)).filter(Boolean)||[];
   const state=w.state==='lost'?`<span class="tag red">Lost${blReason(w.lost_reason)?': '+e(blReason(w.lost_reason)):''}${d(w.lost_at)?', '+d(w.lost_at):''}</span>`
     :w.state==='missing'?`<span class="tag amber">Missing since ${d(w.missing_since)||'—'}</span><small>${e(blReason(w.missing_reason)||'link not found')}; lost only if still missing 3 days later</small>`
     :w.state==='unverifiable'?`<span class="tag blue">Unverifiable: ${e(blUnverifiable(w.unverifiable_reason,w.http_status))}</span>`
@@ -1071,10 +1073,10 @@ export function analyticsPanel(s,h,{revenue=null}={}){
   const cols=[['sessions_28d','Sessions'],['organic_sessions_28d','Organic'],['key_events_28d','Key events'],...(has('ai_referral_sessions_28d')?[['ai_referral_sessions_28d','From AI assistants']]:[]),...(has('outbound_clicks_28d')?[['outbound_clicks_28d','Outbound clicks']]:[])];
   const money=x=>Number(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   const revCell=d=>{const r=rev?.[d];return r?.revenue==='observed'&&Number.isFinite(r.revenue_28d)?`<strong>${e(money(r.revenue_28d))}</strong>`:r?.revenue==='restricted'?'<span class="muted">hidden from the service account (No Revenue Metrics)</span>':'—'};
-  const why=x=>x.tracking===false?GA_WHY[x.error]||GA_WHY[x.reason]||(x.error?String(x.error).replaceAll('_',' '):'not tracked'):'not read yet';
+  const why=x=>x.tracking===false?own(GA_WHY,x.error)||own(GA_WHY,x.reason)||(x.error?String(x.error).replaceAll('_',' '):'not tracked'):'not read yet';
   const heads=['Site',...cols.map(c=>c[1]),...(rev?['Revenue (28 days)']:[])];
   const rows=[...list].sort((a,b)=>(b.tracking===true)-(a.tracking===true)||toInt(b.sessions_28d)-toInt(a.sessions_28d)||String(a.site).localeCompare(String(b.site))).map(x=>x.tracking===true
-    ?`<tr><td><strong>${e(x.site)}</strong>${x.error?`<small class="ap-why">${e(GA_WHY[x.error]||String(x.error).replaceAll('_',' '))}: showing the last day read</small>`:''}</td>${cols.map(([k])=>`<td>${x[k]==null?'—':n(toInt(x[k]))}</td>`).join('')}${rev?`<td>${revCell(x.site)}</td>`:''}</tr>`
+    ?`<tr><td><strong>${e(x.site)}</strong>${x.error?`<small class="ap-why">${e(own(GA_WHY,x.error)||String(x.error).replaceAll('_',' '))}: showing the last day read</small>`:''}</td>${cols.map(([k])=>`<td>${x[k]==null?'—':n(toInt(x[k]))}</td>`).join('')}${rev?`<td>${revCell(x.site)}</td>`:''}</tr>`
     :`<tr><td><strong>${e(x.site)}</strong><small class="ap-why">${e(why(x))}</small></td>${cols.map(()=>'<td>—</td>').join('')}${rev?'<td>—</td>':''}</tr>`);
   const sub=`Observed in GA4${to?`, 28 days to ${e(to)}`:''}: ${n(sum('sessions_28d'))} sessions ${trendOf(s?.history,'ga4_sessions_28d',h)}(${n(sum('organic_sessions_28d'))} organic) and ${n(sum('key_events_28d'))} key events; ${n(tracked.length)} of ${n(list.length)} sites tracked, as GA4 measured them.`;
   const note=rev?'Revenue comes from the vault, decrypted in this browser; it is never published.':tracked.length?'Revenue stays in the vault: unlock to see it.':'';
@@ -1594,7 +1596,7 @@ export function indexSetupLine(s,{escapeHTML:e}){
   const keyed={GSC_SERVICE_ACCOUNT_JSON:gsc?.key===true,BING_WEBMASTER_API_KEY:bing?.key===true};
   const lines=setupRows(s).filter(r=>!r.done&&r.field in keyed&&!keyed[r.field]).map(r=>`Not connected: <b>${e(r.label)}</b> (unlocks: ${e(r.unlocks.charAt(0).toLowerCase()+r.unlocks.slice(1))}). ${go(r.field)}`);
   if(gsc?.key===true){const no=ownDomains(gsc.sites_without_access);
-    if(!gsc.connected)lines.push(`Search Console: ${e(GSC_WHY[gsc.error]||(gsc.error?`not working (${String(gsc.error).replaceAll('_',' ')}).`:'key saved; the first check runs next cycle.'))} ${go('GSC_SERVICE_ACCOUNT_JSON')}`);
+    if(!gsc.connected)lines.push(`Search Console: ${e(own(GSC_WHY,gsc.error)||(gsc.error?`not working (${String(gsc.error).replaceAll('_',' ')}).`:'key saved; the first check runs next cycle.'))} ${go('GSC_SERVICE_ACCOUNT_JSON')}`);
     else if(no.length)lines.push(`Search Console: connected, no access to ${plural(no.length,'site')}: ${e(no.join(', '))}. In Search Console, open each property → Settings → Users and permissions → Add user: the service account's client_email (in its JSON key).`);
   }
   if(bing?.key===true){const m=ownDomains(bing.missing);
