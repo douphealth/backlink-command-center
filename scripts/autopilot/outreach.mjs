@@ -1026,6 +1026,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
    variant:pitch.variant||`${by==='template'?'template':'ai'}:${type==='followup'?'followup':'pitch'}`,rev,verified,
    facts_used:Array.isArray(pitch.facts_used)?pitch.facts_used:[],sender_name:senderName||null,...(pitch.base_variant?{base_variant:pitch.base_variant}:{}),
    ...(type==='initial'?{context:CONTEXTS.has(pitch.context)?pitch.context:contextOf(p)}:{})});
+  if(type==='initial'){const c=p.history.at(-1).context;(stats.context??={})[c]=(stats.context[c]||0)+1} // this cycle's first pitches by context (labels only)
   p.last_subject=subject;
  };
  /** Book a failed send. Returns true when nothing more may be sent this cycle. */
@@ -1165,6 +1166,8 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(res.status===404||res.status===410){p.status='rejected';p.reason='Page gone before sending';p.rejected_at=NOW();bump('page_gone');return 'gone'}
   if(res.status>=500||res.status===429||res.status===0&&!['robots_disallowed','unsafe_url'].includes(res.error)){cycle.stuck.add(p);bump('page_deferred');return 'later'}
   if(res.status!==200||!res.body){bump('page_unread');return 'ok'}
+  // It now ends on another site (a sold or parked domain): the page we would name is gone.
+  if(res.url&&hostOf(p.page_url)&&![hostOf(p.page_url),p.domain].some(d=>d&&publisherFamily(hostOf(res.url),d))){p.status='rejected';p.reason='Page now redirects to another site';p.rejected_at=NOW();bump('page_gone');return 'gone'}
   const check=classifyCheck(res,{ourDomains});
   if(check.status==='ok'&&check.links.length){const at=NOW(),l=check.links.find(x=>sameSite(hostOf(x.url),p.site))||check.links[0];
    p.status='already_linked';p.reason='Already links to us (seen before sending)';
@@ -1205,7 +1208,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   // A dead link was matched to one of our pages: that page stays the replacement while it is still pitchable.
   const pick=pickFor(p,site);
   if(pick===null){cycle.stuck.add(p);stats.no_pitchable_page=(stats.no_pitchable_page||0)+1;continue}
-  if(await freshPage(p,site)!=='ok')continue; // before any verification credit
+  if(await freshPage(p,site).catch(()=>{cycle.stuck.add(p);bump('page_deferred');return 'later'})!=='ok')continue; // before any verification credit
   if(!await prepare(p,false))continue;
   {const t=emailedWithin(emailed,p.email);if(t){sameAddress(p,t);delete p.recipient_proof;continue}}
   if(config.pickAsset&&p.kind!=='mention'){
@@ -1359,7 +1362,8 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
   return first&&ageDays(first.at)<150&&!['declined','bounced'].includes(p.status)&&passed(p.next_link_check);
  });
  const ex=due.filter(p=>p.status==='already_linked');
- const list=[...due.filter(p=>p.status!=='already_linked'),...ex.slice(0,Math.max(0,existingMax))].slice(0,max);
+ const exSlots=ex.slice(0,Math.max(0,Math.min(existingMax,max))); // their slots are kept within max: a long queue never starves them
+ const list=[...due.filter(p=>p.status!=='already_linked').slice(0,Math.max(0,max-exSlots.length)),...exSlots];
  const xch=list.some(p=>p.exchange)?await import('./exchange.mjs'):null;
  const had=state.backlinks,ledger=had&&typeof had==='object'&&!Array.isArray(had)?had:{};
  for(const p of list){if(Date.now()>deadline)break;
@@ -1374,7 +1378,8 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
   p.link_check={status:res.status||0,at:NOW(),...(res.error?{error:String(res.error).slice(0,40)}:{})};
   const cands=check.status==='ok'?(elsewhere?check.links.filter(mine):check.links):[],content=cands.filter(l=>l.placement==='content');
   const best=ls=>ls.find(l=>!l.nofollow&&!l.sponsored&&!l.ugc)||ls[0]||null;
-  const hit=best(content.filter(mine))||(elsewhere?null:best(content.filter(l=>!mine(l))));
+  // A link found while prospecting was never an editorial win: it is still there wherever on the page it sits (placement kept).
+  const hit=best(content.filter(mine))||(elsewhere?null:best(content.filter(l=>!mine(l))))||(existing?best(cands.filter(mine))||best(cands):null);
   // Nothing the page shows can be trusted either way: recorded as unverifiable, never read as won or lost.
   const why=check.status!=='ok'?check.reason:!hit&&check.truncated?'truncated':null;
   if(why){stats.unverifiable++;const fails=(prev.fails||0)+1;p.link_check.fails=fails;
@@ -1393,7 +1398,7 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
   delete p.page_gone_since;
   const boiler=!hit&&cands.length>0;if(boiler){p.link_check.placement='boilerplate';bump('boilerplate')}
   p.next_link_check=inDays(4);
-  if(hit){const at=NOW(),seen={anchor:hit.anchor,rel:hit.rel||'follow',rel_flags:{nofollow:hit.nofollow,sponsored:hit.sponsored,ugc:hit.ugc},placement:'content'};
+  if(hit){const at=NOW(),seen={anchor:hit.anchor,rel:hit.rel||'follow',rel_flags:{nofollow:hit.nofollow,sponsored:hit.sponsored,ugc:hit.ugc},placement:hit.placement};
    if(existing){const e=p.existing_link;
     if(e.lost_at){bump('recovered');(p.history??=[]).push({type:'recovered',at,url:hit.url,existing:true});e.recovered_at=at;delete e.lost_at;delete e.lost_reason}
     Object.assign(e,{url:hit.url,...seen,first_seen_at:e.first_seen_at||p.found_at||at,last_seen_at:at,checked_at:at});delete e.missing_since;delete e.missing_reason;

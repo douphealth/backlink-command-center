@@ -141,6 +141,18 @@ test('ACQ-LL-1: links found while prospecting are monitored every 30 days (at mo
   r=await run({prospects:many},g);assert.equal(g.calls.length,15);
 });
 
+test('review: an existing link in the page furniture is still an existing link; existing links are not starved by a long queue',async()=>{
+  const ex=(id)=>({id,site:'gearuptofit.com',domain:`${id}.example`,page_url:`https://${id}.example/list/`,status:'already_linked',found_at:ago(60),history:[],
+    existing_link:{url:'https://gearuptofit.com/',anchor:'GearUpToFit',rel:''}});
+  const p=ex('e1'),f=serve(page('<p>No link in the article.</p>',{footer:'<a href="https://gearuptofit.com/">GearUpToFit</a>'}));
+  await run({prospects:{e1:p}},f);
+  assert.equal(p.existing_link.missing_since,undefined,'a footer link is still there: not missing');assert.equal(p.existing_link.placement,'boilerplate');assert.ok(p.existing_link.last_seen_at);
+  const prospects={};for(let i=0;i<70;i++)prospects[`s${i}`]=sent({id:`s${i}`,page_url:`https://s${i}.example/a/`});
+  for(const i of [1,2,3])prospects[`e${i}`]=ex(`e${i}`);
+  const g=serve(page('<p>No link.</p>'));const r=await run({prospects},g);
+  assert.equal(g.calls.length,60);assert.equal(r.existing_checked,3,'existing links keep their slots within max');
+});
+
 test('backlinkOf reads every record shape, old ones included',()=>{
   const b=p=>{const r=backlinkOf(p);return r&&`${r.kind}:${r.state}`};
   assert.equal(b({status:'won',won:{}}),'won:live');assert.equal(b({status:'won'}),'won:live');assert.equal(b({status:'won',won:{missing_since:ago(1)}}),'won:missing');

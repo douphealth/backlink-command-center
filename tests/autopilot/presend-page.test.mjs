@@ -96,3 +96,14 @@ test('a deep-dive page is read only where the publisher\'s robots.txt allows',as
   assert.deepEqual(fetchImpl.calls,['https://a.example/robots.txt'],'the page itself is not fetched');
   assert.equal(f.state.prospects.a.status,'sent','not readable: sent on the stored record, as before');assert.equal(r.page_unread,1);
 });
+
+test('review: a page that now redirects off the publisher\'s site is gone (rejected, no credit)',async()=>{
+  const fetchImpl=web({'https://a.example/resources/':()=>new Response('',{status:301,headers:{location:'https://parked.example/'}}),
+    'https://parked.example/':()=>resp(html('<p>This domain is for sale.</p>'))});
+  const f=fixture({a:mk('a')},{fetchImpl}),r=await runOutreach(f.args);
+  assert.equal(f.state.prospects.a.status,'rejected');assert.equal(r.page_gone,1);assert.deepEqual(f.verified,[]);assert.equal(f.sent.length,0);
+  // A move within the publisher's own site is fine.
+  const g=web({'https://b.example/resources/':()=>new Response('',{status:301,headers:{location:'https://www.b.example/resources-2/'}}),
+    'https://www.b.example/resources-2/':()=>resp(html('<p>Moved.</p>'))});
+  const h=fixture({b:mk('b')},{fetchImpl:g});await runOutreach(h.args);assert.equal(h.state.prospects.b.status,'sent');
+});

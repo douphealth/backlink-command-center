@@ -35,6 +35,7 @@ test('a delivered first pitch records its context; a follow-up does not need one
   const f=fixture({a:mk('a',{fit_section:'Choosing shoes'}),b:mk('b')});
   const r=await runOutreach(f.args);assert.equal(r.sent,2);
   assert.equal(f.state.prospects.a.history[0].context,'section');assert.equal(f.state.prospects.b.history[0].context,'title_only');
+  assert.deepEqual(r.context,{section:1,title_only:1},'per-cycle counts for stages.outreach (labels only)');
 });
 
 test('sendStats.by_context: first pitches per label with replies and a Wilson interval; old sends are unrecorded',()=>{
