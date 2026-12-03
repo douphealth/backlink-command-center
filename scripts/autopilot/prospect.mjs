@@ -209,9 +209,13 @@ const siteNames=(html,ld)=>[metaContent(html,'og:site_name'),...ld.flatMap(x=>[]
  * The article's author when it is a person, or null: a JSON-LD author typed Person (or untyped), read like a byline (cleanByline),
  * and not the site's own name. An Organization author ("Runner Weekly") is never greeted as "Hi Runner".
  */
+const ARTICLE_LD=/^(?:https?:\/\/schema\.org\/)?(?:\w*Article|BlogPosting|LiveBlogPosting|Report|WebPage|\w+Page)$/i;
 export function pageAuthor(html,ld=jsonLd(html)){
   const own=siteNames(html,ld);
-  for(const x of ld)for(const a of [].concat(x.author||[])){
+  // Only the article's own node is read (the first article-typed one with an author, else the first with an author, as before):
+  // a Review's reviewer or a related post's writer is not who wrote this page, and must not become the greeting or the named-author contact.
+  const node=ld.find(x=>x.author&&[].concat(x['@type']||[]).some(t=>ARTICLE_LD.test(String(t))))||ld.find(x=>x.author);
+  for(const a of [].concat(node?.author||[])){
     const types=a&&typeof a==='object'?[].concat(a['@type']||[]).map(String):[];
     if(types.length&&!types.some(t=>/^(?:https?:\/\/schema\.org\/)?Person$/i.test(t)))continue;
     const name=cleanByline(typeof a==='string'?a:a?.name);

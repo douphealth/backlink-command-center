@@ -2,7 +2,8 @@
 // article's own (AIP-4). Pure HTML fixtures; nothing is fetched.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {qualifyPage} from '../../scripts/autopilot/prospect.mjs';
+import {qualifyPage,pageAuthor} from '../../scripts/autopilot/prospect.mjs';
+import {extractEditorialCandidates} from '../../scripts/autopilot/recipient-policy.mjs';
 import {templatePitch} from '../../scripts/autopilot/pitch.mjs';
 
 const site={domain:'g.com',topic:'running shoes'};
@@ -49,4 +50,20 @@ test('AIP-4: the linking spot is a heading of the article itself, never a sideba
   assert.equal(r.fit_section,'Choosing running shoes');assert.ok(r.fit_excerpt.startsWith('Running is a simple sport'),r.fit_excerpt.slice(0,60));
   let wrong=0;for(const x of [q,r])if(/popular|related|reply/i.test(String(x.fit_section)))wrong++;
   assert.equal(wrong,0);
+});
+
+test('W1T3-SAFE-1: the author is read from the article\'s own node only, never from a review or a related post',()=>{
+  const graph={'@context':'https://schema.org','@graph':[{'@type':'Article',headline:'Best running shoes 2026',author:{'@type':'Organization',name:'Runner Weekly'}},
+    {'@type':'Review',itemReviewed:{'@type':'Product',name:'Shoe X'},author:{'@type':'Person',name:'Bob Smith'}}]};
+  const related=[{'@type':'NewsArticle',author:[{'@type':'Organization',name:'Fit Media Group'}]},{'@type':'BlogPosting',headline:'Related: marathon tips',author:{'@type':'Person',name:'Carol Jones'}}];
+  for(const ld of [graph,related]){const q=qualify(page(ld));assert.equal(q.author,null,JSON.stringify(ld));assert.equal(greeting(q),'Hi there,')}
+  // So a reviewer's published address never outranks the editorial inbox as the "named author".
+  const body='<article><h1>Best running shoes</h1><p>Shoe X review by Bob Smith, guest writer: <a href="mailto:bob.smith@rw.example">bob.smith@rw.example</a>.</p><p>For editorial pitches and story ideas email <a href="mailto:editor@rw.example">editor@rw.example</a>.</p></article>';
+  const html=`<html><head><script type="application/ld+json">${JSON.stringify(graph)}</script></head><body>${body}</body></html>`;
+  const top=extractEditorialCandidates(html,'https://rw.example/best-shoes',{domain:'rw.example',author:pageAuthor(html)||''}).sort((a,b)=>b.rank-a.rank)[0];
+  assert.equal(top.email,'editor@rw.example');assert.notEqual(top.role,'named_author');
+  // The article's own Person author is still found, also after an Organization in its own list, and with no article type at all.
+  assert.equal(qualify(page({'@context':'https://schema.org','@graph':[{'@type':'WebSite',name:'RW'},{'@type':'BlogPosting',author:[{'@type':'Organization',name:'RW'},{'@type':'Person',name:'Sam Lee'}]},
+    {'@type':'Review',author:{'@type':'Person',name:'Bob Smith'}}]})).author,'Sam Lee');
+  assert.equal(qualify(page({'@type':'Recipe',author:{'@type':'Person',name:'Maria Lopez'}})).author,'Maria Lopez');
 });
