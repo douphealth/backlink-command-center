@@ -1017,7 +1017,8 @@ function ledgerRows(ledger,prospects){
  * GA-4 (W2-C impact.mjs, vault p.link_impact): what Search Console showed around the link date, labelled as observed and never as
  * proof: observed (page vs whole-site clicks per day), pending (measurable_from), no_data or not_attributable (with the reason).
  */
-const pctSigned=x=>Number.isFinite(x)?`${x>0?'+':''}${Math.round(x)}%`:'';
+// impact.mjs stores each change as a fraction (1 = +100%).
+const pctSigned=x=>Number.isFinite(x)?`${x>0?'+':''}${Math.round(100*x)}%`:'';
 export function impactLine(r){
   if(!r||typeof r!=='object')return '';const why=x=>typeof x==='string'&&x?` (${x.replaceAll('_',' ').slice(0,60)})`:'';
   if(r.kind==='observed'){const pg=pctSigned(r.change?.page_clicks),st=pctSigned(r.change?.site_clicks);

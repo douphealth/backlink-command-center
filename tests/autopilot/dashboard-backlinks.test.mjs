@@ -159,7 +159,7 @@ test('GA-4 (W2-C): link impact is shown as observed around the link date, never 
   assert.match(locked,/not proof the link caused it/);
   assert.doesNotMatch(view.backlinksPanel({backlinks:{won:2,already_linking:1,by_site:{}}},h),/Impact/);
   const T=`https://${A}/tool/`,base={site:A,status:'won',page_url:'https://pub.example/a',found_at:'2026-11-01T00:00:00Z',won:{target:T,anchor:'A',rel:'follow',found_at:'2026-11-02T00:00:00Z'}};
-  const prospects=[{...base,id:'o',domain:'obs.example',link_impact:{kind:'observed',clicks_up:true,change:{page_clicks:42.4,site_clicks:3.1,per:'day'}}},
+  const prospects=[{...base,id:'o',domain:'obs.example',link_impact:{kind:'observed',clicks_up:true,change:{page_clicks:0.424,site_clicks:0.031,per:'day'}}},
     {...base,id:'p',domain:'pend.example',link_impact:{kind:'pending',measurable_from:'2026-12-20'}},
     {...base,id:'n',domain:'nodata.example',link_impact:{kind:'no_data',reason:'search_console_not_connected'}},
     {...base,id:'x',domain:'old.example',status:'already_linked',existing_link:{url:T,anchor:'x'},link_impact:{kind:'not_attributable',reason:'link_predates_first_observation'}},

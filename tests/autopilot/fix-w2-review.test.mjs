@@ -128,3 +128,16 @@ test('F7: a lost link of an engaged publisher found again on another of their pa
   assert.deepEqual(p.history.map(x=>x.type),['initial','reply','won','lost','recovered']);assert.equal(p.history.at(-1).page_url,moved);
 });
 
+// ---- F2: impact percentages are stored as fractions ----
+test('F2: the dashboard prints link impact as percentages of the stored fractions (1 = +100%)',async()=>{
+  assert.equal(view.impactLine({kind:'observed',clicks_up:true,change:{page_clicks:1,site_clicks:0.1,per:'day'}}),'Impact: page clicks +100% vs site +10% (observed around the link date)');
+  assert.equal(view.impactLine({kind:'observed',clicks_up:false,change:{page_clicks:-0.254,site_clicks:0}}),'Impact: page clicks -25% vs site 0% (observed around the link date)');
+  // End to end: the record impact.mjs writes for a page whose clicks doubled while the site rose 10%.
+  const found=ago(60),gsc={property:d=>'sc-domain:'+d,query:async(prop,b)=>{const after=b.startDate>found.slice(0,10);
+    if(b.dimensions)return {rows:[{keys:['https://ours.example/tool/'],clicks:after?56:28,impressions:500,position:5}]};
+    return {rows:[{clicks:after?1100:1000,impressions:9000}]}}};
+  const state={prospects:{w:{id:'w',site:'ours.example',status:'won',page_url:'https://pub.example/p',won:{target:'https://ours.example/tool/',found_at:found,checked_at:new Date().toISOString()}}}};
+  await measureLinkImpact({state,gsc,sites:[{domain:'ours.example'}],now:Date.now()});
+  assert.match(view.impactLine(state.prospects.w.link_impact),/page clicks \+100% vs site \+10%/);
+});
+
