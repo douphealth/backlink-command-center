@@ -17,7 +17,7 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SITES} from '../../functions/_lib/sites.js';
-import {crawlPortfolio,mergeCrawlCache,writeCacheAtomic,CRAWL_BUDGET} from './crawl.mjs';
+import {crawlPortfolio,mergeCrawlCache,writeCacheAtomic,listedCache,CRAWL_BUDGET} from './crawl.mjs';
 import {rankPortfolio,internalLinkPlan} from './score.mjs';
 import {DataForSEO,trackExternalSpend} from './dataforseo.mjs';
 import {BraveSearch,WebclawSearch,WEBCLAW_CREDITS_PER_SEARCH,NOT_A_WEBCLAW_KEY} from './search.mjs';
@@ -532,7 +532,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // ---- 4b. 3-way exchanges: the pages of our OTHER sites that can carry a return link (this cycle's crawl, else the cache) ----
   // exchangePartner(p,site) -> offer|null is used by the reply_drafts (a link-back request on a pitch that offered none),
   // forms and outreach stages; null when exchanges are off or the vault is closed.
-  const partnerIndex=buildPartnerIndex(crawl.length?crawl:cache,SITES,{failing:failingSites(indexation)});
+  const partnerIndex=buildPartnerIndex(crawl.length?crawl:listedCache(cache),SITES,{failing:failingSites(indexation)});
   // Never for a prospect the owner holds (its site paused, or its publisher skipped): no stage offers it an exchange.
   const exchangePartner=vaultOk&&cfg.exchange.mode==='abc'?(p,site,o={})=>ownerHold(state,p)?null:pickPartner(p,site,{index:partnerIndex,state,cfg:cfg.exchange,now:new Date(),loose:!!o?.loose}):null;
   // ---- 5. Mail ----

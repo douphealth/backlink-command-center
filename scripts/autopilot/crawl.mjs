@@ -245,6 +245,17 @@ export function mergeCrawlCache(prev={},crawl=[],{now=Date.now(),dropDays=30}={}
   return next;
 }
 
+/**
+ * The cache records a cycle without a crawl may use (T1-SAFE-3): those a sitemap listed in the site's latest read (within
+ * `days` of it), as the cache held before it was merged. The merged cache keeps a delisted page for 30 days with its last
+ * good answer, which must never be offered as a live page. A record with no last_listed (an older cache) is kept. Pure.
+ */
+export function listedCache(cache={},{days=1}={}){
+  const all=Object.entries(cache||{}).filter(([,r])=>r&&typeof r==='object'),newest=new Map(),at=r=>Date.parse(r.last_listed);
+  for(const [,r] of all)if(Number.isFinite(at(r))&&!(newest.get(r.site)>=at(r)))newest.set(r.site,at(r));
+  return Object.fromEntries(all.filter(([,r])=>!Number.isFinite(at(r))||newest.get(r.site)-at(r)<=days*DAY));
+}
+
 /** Writes the crawl cache to a temporary file and renames it over the old one (CC-10): an interrupted write never leaves half a file. */
 export async function writeCacheAtomic(file,data,{rename:mv=rename}={}){
   const tmp=`${file}.tmp`;

@@ -3,7 +3,7 @@
 // built from the cache. Mocked fetch and clock; no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {crawlPortfolio,discoverSite,mergeCrawlCache,lastmodMs} from '../../scripts/autopilot/crawl.mjs';
+import {crawlPortfolio,discoverSite,mergeCrawlCache,lastmodMs,listedCache} from '../../scripts/autopilot/crawl.mjs';
 import {indexationReport} from '../../scripts/autopilot/indexation.mjs';
 import {failingSites,buildPartnerIndex} from '../../scripts/autopilot/exchange.mjs';
 
@@ -129,4 +129,29 @@ test('T1-SAFE-2: child sitemaps that redirect use one of the maxSitemaps slots, 
     return resp('no',{status:404})};
   const r=await discoverSite({domain:d,assets:[]},{fetchImpl:f,retryMs:0});
   assert.equal(r.discovered,250);assert.equal(r.sitemaps.length,26);
+});
+
+test('T1-SAFE-3: without a crawl this cycle, the cache offers only pages its sitemap still listed',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:T0});
+  const d='retain.com';let paths=['/guide/keep-me-alpha-beta','/guide/removed-page-gamma-delta'];
+  const f=async url=>{const u=new URL(url);
+    if(u.pathname==='/robots.txt')return resp(`Sitemap: https://${d}/s.xml`,{type:'text/plain'});
+    if(u.pathname==='/s.xml')return xml(urlset(d,paths));
+    if(/\.xml$/.test(u.pathname))return resp('no',{status:404});
+    if(!paths.includes(u.pathname))return resp('gone',{status:404});
+    return resp(page(d,u.pathname))};
+  const S=[{domain:d,assets:[]}];
+  let cache=mergeCrawlCache({},await crawlPortfolio(S,{fetchImpl:f,retryMs:0}),{now:Date.now()});
+  paths=['/guide/keep-me-alpha-beta'];
+  for(let day=1;day<=20;day++){t.mock.timers.setTime(T0+day*DAY);cache=mergeCrawlCache(cache,await crawlPortfolio(S,{cache,fetchImpl:f,retryMs:0}),{now:Date.now()})}
+  assert.ok(cache[`https://${d}/guide/removed-page-gamma-delta`],'the merged cache still holds the delisted record (30-day retention)');
+  const urls=idx=>(idx.sites.get(d)||[]).map(e=>e.url);
+  assert.deepEqual(urls(buildPartnerIndex(listedCache(cache),S)),[`https://${d}/guide/keep-me-alpha-beta`]);
+  // A cache from before last_listed existed is used as it is (it was the previous cycle's crawl).
+  const legacy={[`https://${d}/a`]:{site:d,url:`https://${d}/a`,status:200}};
+  assert.deepEqual(Object.keys(listedCache(legacy)),[`https://${d}/a`]);
+  // A site whose crawl failed for days keeps the pages its last good read listed.
+  const at=ms=>new Date(ms).toISOString();
+  const older={x:{site:'b.com',url:'https://b.com/x',last_listed:at(T0-9*DAY)},y:{site:'b.com',url:'https://b.com/y',last_listed:at(T0-9*DAY-36e5)},z:{site:'b.com',url:'https://b.com/z',last_listed:at(T0-12*DAY)}};
+  assert.deepEqual(Object.keys(listedCache(older)).sort(),['x','y']);
 });
