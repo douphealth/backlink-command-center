@@ -11,7 +11,8 @@
  *    per cycle, and only when its last check is missing, stale or for another URL.
  *  - New messages wait for a complete, current reply scan and Sent-folder check (opt-outs and earlier emails known).
  *  - Preparing a message counts as contacting the publisher: state.contacted[domain] is set, so it is never also emailed
- *    within 90 days. A 3-way exchange offer the message makes is recorded on the prospect (p.exchange, via 'form').
+ *    within 90 days. A message makes a 3-way exchange offer only with proactive offers turned on (exchange scope 'pitches');
+ *    one it makes is recorded on the prospect (p.exchange, via 'form').
  *  - A prepared message without a reply after 21 days expires (form_expired) and is never prepared again.
  * Only counts are logged and returned; the message, the form URL and the offer stay in the sealed vault.
  */
@@ -189,8 +190,8 @@ const repliedAfter=(p,t)=>!!p.replied_at||(p.history||[]).some(h=>h.type==='repl
 /** The most prepared messages that may wait for the owner at once: config.backlog, else twice the daily number. */
 export const formBacklogCap=(config={},daily=0)=>{const b=Number(config.backlog);return Math.max(0,Math.floor(config.backlog!==undefined&&config.backlog!==null&&config.backlog!==''&&Number.isFinite(b)?b:2*daily))};
 /**
- * One cycle of the queue. `config`: {daily, backlog, fromAddress, senderName, senderNames, allowDach, exchangeMode, pickAsset,
- * blockedAssets, hold, maxChecks, requireMailbox}. `hold` (a reason code) stops new messages but not expiry. A full backlog
+ * One cycle of the queue. `config`: {daily, backlog, fromAddress, senderName, senderNames, allowDach, exchangeMode, exchangeScope
+ * (or exchange.scope), pickAsset, blockedAssets, hold, maxChecks, requireMailbox}. `hold` (a reason code) stops new messages but not expiry. A full backlog
  * (config.backlog messages waiting to be pasted) holds new ones too: stats.held 'owner_queue_full', stats.waiting.
  * `exchangePartner(p,site)` returns a 3-way offer or null. Returns counts only.
  */
@@ -226,7 +227,10 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
   const emailRoute=new Set(all.filter(p=>p?.status==='ready'&&p.email).map(p=>p.domain));
   const queue=all.filter(p=>p?.status==='contact_form'&&p.contact_form&&p.domain&&(p.qv||1)>=QUALIFY_VERSION&&!p.form_message)
     .map(p=>({p,v:linkLikelihood(p,{assets:learned})})).sort((a,b)=>b.v-a.v||(b.p.score||0)-(a.p.score||0)).map(x=>x.p);
-  const exchangeOn=typeof exchangePartner==='function'&&(config.exchangeMode??'abc')==='abc',optOut=formOptOut();
+  // A 3-way offer is made only while the owner has turned proactive offers on (exchange scope 'pitches', the rule of
+  // outreach.mjs exchangeScope; config.exchange.scope or config.exchangeScope): by default the message leads with its value alone.
+  const proactive=(config.exchange?.scope??config.exchangeScope)==='pitches';
+  const exchangeOn=proactive&&typeof exchangePartner==='function'&&(config.exchangeMode??'abc')==='abc',optOut=formOptOut();
   const maxChecks=Math.max(1,Math.floor(Number(config.maxChecks)||Math.max(3,daily*3)));let checks=0;
   const skip=k=>{stats.skipped++;(stats.skipped_by??={})[k]=(stats.skipped_by[k]||0)+1};
   // Pair the page like outreach does: the configured picker (undefined keeps the pairing, null = nothing worth pitching),

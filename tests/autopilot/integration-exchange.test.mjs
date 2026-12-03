@@ -86,7 +86,9 @@ test('an offer drafted as an answer (not sent yet) holds its partner page while 
   assert.equal(sent.page.get(C_PAGE),1,'never counted twice once the offer is on record');
 });
 
-test('a 3-way exchange from first pitch to verified return link, across four cycles, with counts only in public',async()=>{
+// v8 ACQ-EX-1: by default (no proactive exchange scope) the first pitch and the form message lead with their value alone; an
+// offer already on record from before v8 is still honoured: its acceptance, their link and our return link are tracked as before.
+test('value-first by default: no offer in the first pitch or form message; an offer made before v8 is honoured across four cycles, counts only in public',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'lf-exchange-flow-')),phase={now:'pitch'};
   const paths={vault:join(dir,'vault.json'),summary:join(dir,'autopilot.json'),cache:join(dir,'crawl.json')};
   try{
@@ -106,21 +108,17 @@ test('a 3-way exchange from first pitch to verified return link, across four cyc
     const env={LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'draft',AUTOPILOT_SEND_WINDOW:'off'};
     const cycle=mailer=>runAutopilot({env,argv:[],fetchImpl:web(phase),mailer,useCache:false,paths});
 
-    // ---- Cycle 1: the forms stage prepares the form message, then the first pitch to B offers a link from C ----
+    // ---- Cycle 1: the forms stage prepares the form message, then the first pitch to B: both lead with their value alone ----
     const g1=gmail();
     const c1=await cycle(g1);
     assert.equal(sendPolicy().saturday,true,'the run applied the Saturday-morning setting');
     const st=c1.summary.stages,order=Object.keys(st);
     assert.ok(order.indexOf('reply_drafts')<order.indexOf('forms')&&order.indexOf('forms')<order.indexOf('outreach'),'forms runs after reply_drafts and before outreach');
     assert.ok(order.indexOf('link_checks')<order.indexOf('exchanges'),'the exchanges stage follows the link checks');
-    assert.equal(st.outreach.ok,true);assert.equal(st.outreach.result.drafted,1);assert.equal(st.outreach.result.exchange_offered,1);
-    assert.equal(st.forms.ok,true);assert.equal(st.forms.result.prepared,1);
+    assert.equal(st.outreach.ok,true);assert.equal(st.outreach.result.drafted,1);assert.equal(st.outreach.result.exchange_offered,undefined,'no proactive offer');
+    assert.equal(st.forms.ok,true);assert.equal(st.forms.result.prepared,1);assert.equal(st.forms.result.exchange_offers,undefined);
     let s=await vaultOf(paths),b=s.prospects.b1;
-    assert.equal(b.status,'drafted');
-    assert.equal(b.exchange.status,'offered');assert.equal(b.exchange.via,'email');assert.ok(b.exchange.offered_at);
-    assert.equal(b.exchange.partner_site,C,'C is the related page on another of our sites');assert.notEqual(b.exchange.partner_site,A,'never A itself');
-    assert.ok(SITES.some(x=>x.domain===b.exchange.partner_site),'C is one of our sites');
-    assert.equal(b.exchange.partner_page,C_PAGE);assert.equal(b.exchange.their_url,B_URL);
+    assert.equal(b.status,'drafted');assert.equal(b.exchange,undefined,'no promise on record');
     assert.equal(g1.drafts.length,1,'one pitch saved for the owner');
     const pitch=readDraft(g1.drafts[0]);
     assert.doesNotMatch(pitch.head,/List-Unsubscribe/i,'no List-Unsubscribe header by default');
@@ -128,21 +126,24 @@ test('a 3-way exchange from first pitch to verified return link, across four cyc
     assert.ok(pitch.body.includes(OPT_OUT),'the plain closing sentence on how to stop all email');
     assert.doesNotMatch(pitch.body,/P\.S\.|reply "no"/i,'the old P.S. is gone');
     assert.ok(pitch.body.includes(ASSET),'the page we pitch');
-    assert.ok(pitch.body.includes(C),'the offer names C');assert.match(pitch.body,/a separate site I run/,'and says honestly that C is ours');
-    assert.ok(!pitch.body.includes(C_PAGE),'C\'s page is named, not linked');
+    assert.ok(!pitch.body.includes(C),'no partner site is named');assert.doesNotMatch(pitch.body,/a separate site I run|in return/i,'no return-link offer');
     assert.doesNotMatch(pitch.body,/\b(?:pay|paid|fee|\$\d|already (?:added|linked|placed))\b/i,'no money and no claim that a link is in place');
-    assert.equal(b.history.find(h=>h.type==='initial').variant,'template:link_exchange');
+    assert.doesNotMatch(b.history.find(h=>h.type==='initial').variant,/link_exchange/);
     const f=s.prospects.f1;
     assert.equal(f.status,'form_ready');assert.ok(f.form_message.body.includes(OPT_OUT));assert.equal(f.form_message.form_url,`https://${F}/contact/`);
-    assert.equal(f.exchange?.via,'form','the form message carries its own offer');assert.notEqual(f.exchange.partner_site,A);
-    assert.ok(f.form_message.body.includes(f.exchange.partner_site));
-    assert.deepEqual(exchangeFunnel(c1.summary.funnel),{exchanges_offered:2,exchanges_offered_email:1,exchanges_offered_form:1,exchanges_accepted:0,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:0});
+    assert.equal(f.exchange,undefined,'the form message makes no offer');assert.equal(f.form_message.variant,'template:form');
+    assert.doesNotMatch(f.form_message.body,/a separate site I run|in return/i);
+    assert.deepEqual(exchangeFunnel(c1.summary.funnel),{exchanges_offered:0,exchanges_offered_email:0,exchanges_offered_form:0,exchanges_accepted:0,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:0});
     assert.deepEqual(c1.summary.outreach.form_queue,{ready:1,prepared_today:1,expired:0});
     assert.ok(c1.summary.attention.some(a=>a.code==='forms_ready'),'the owner is told a form message waits');
     assert.equal(c1.summary.sender.list_unsubscribe,false);assert.equal(c1.summary.sender.link_exchange,'abc');
     await assertPublic(c1.summary,paths);
     // The form prospect is link-checked like an emailed one, from the day its message was prepared.
     assert.equal(s.prospects.f1.link_check?.status,200);
+
+    // An offer made before v8 (one of the offers still open when proactive offers were turned off) is on record for B.
+    await advance(paths,x=>{x.prospects.b1.exchange={partner_site:C,partner_page:C_PAGE,partner_title:'Marathon recovery: sleep, stretching and foam rolling',
+      their_url:B_URL,their_title:B_TITLE,status:'offered',offered_at:iso(Date.now()-DAY),via:'email'}});
 
     // ---- Cycle 2: the owner sent the pitch; B says yes on the condition we offered ourselves ----
     const mid=pitch.head.match(/Message-ID: (<[^>]+>)/i)[1],sentAt=iso(Date.now()-DAY);
@@ -161,7 +162,7 @@ test('a 3-way exchange from first pitch to verified return link, across four cyc
     for(const u of [B_URL,ASSET,C_PAGE])assert.ok(answer.body.includes(u),`the confirmation names ${u}`);
     assert.match(answer.body,/a separate site I run/);assert.match(answer.body,/as soon as yours is live/,'the return link goes live once theirs is');
     assert.equal(b.reply_draft.mode,'draft');
-    assert.deepEqual(exchangeFunnel(c2.summary.funnel),{exchanges_offered:2,exchanges_offered_email:1,exchanges_offered_form:1,exchanges_accepted:1,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:0});
+    assert.deepEqual(exchangeFunnel(c2.summary.funnel),{exchanges_offered:1,exchanges_offered_email:1,exchanges_offered_form:0,exchanges_accepted:1,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:0});
     await assertPublic(c2.summary,paths);
 
     // ---- Cycle 3, days later: B's page links to A; the return link is now owed ----
@@ -172,7 +173,7 @@ test('a 3-way exchange from first pitch to verified return link, across four cyc
     assert.equal(b.status,'won');assert.equal(b.exchange.status,'their_link_live');
     assert.ok(Math.abs(Date.parse(b.exchange.owed_by)-Date.parse(b.exchange.their_link_at)-7*DAY)<1000,'owed within 7 days of their link');
     assert.equal(c3.summary.stages.link_checks.result.exchange_links,undefined,'no per-cycle exchange count next to the public win list');
-    assert.deepEqual(exchangeFunnel(c3.summary.funnel),{exchanges_offered:2,exchanges_offered_email:1,exchanges_offered_form:1,exchanges_accepted:1,exchanges_owed:1,exchanges_overdue:0,exchanges_fulfilled:0});
+    assert.deepEqual(exchangeFunnel(c3.summary.funnel),{exchanges_offered:1,exchanges_offered_email:1,exchanges_offered_form:0,exchanges_accepted:1,exchanges_owed:1,exchanges_overdue:0,exchanges_fulfilled:0});
     const due=c3.summary.attention.find(a=>a.code==='exchange_owed');
     assert.equal(due?.level,'warn','the owner is told a return link is due');assert.doesNotMatch(`${due.message} ${due.fix}`,/https?:|runnerblog|gearuptogrow/);
     assert.deepEqual(c3.summary.exchanges,{by_partner_site_count:1,paused:false});
@@ -185,7 +186,7 @@ test('a 3-way exchange from first pitch to verified return link, across four cyc
     s=await vaultOf(paths);b=s.prospects.b1;
     assert.equal(b.exchange.status,'fulfilled');assert.equal(b.exchange.verified_by,'crawl');assert.ok(b.exchange.fulfilled_at);
     assert.equal(c4.summary.stages.exchanges.result.fulfilled,1);
-    assert.deepEqual(exchangeFunnel(c4.summary.funnel),{exchanges_offered:2,exchanges_offered_email:1,exchanges_offered_form:1,exchanges_accepted:1,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:1});
+    assert.deepEqual(exchangeFunnel(c4.summary.funnel),{exchanges_offered:1,exchanges_offered_email:1,exchanges_offered_form:0,exchanges_accepted:1,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:1});
     assert.ok(!c4.summary.attention.some(a=>/^exchange/.test(a.code)),'nothing owed, nothing to tell');
     await assertPublic(c4.summary,paths);
   }finally{setSendPolicy({saturday:true});await rm(dir,{recursive:true,force:true})}

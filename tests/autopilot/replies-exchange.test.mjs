@@ -170,6 +170,8 @@ test('an accepted exchange gets an answer that confirms the exact deal: their pa
 });
 
 test('REPLY_MODE=send: an accepted exchange may go out automatically; counters, fees, guest posts and old-pitch swaps never do',async()=>{
+  // v8 ACQ-EX-1: only with proactive offers turned on (scope 'pitches'); by default the confirmation is a draft (exchange-scope.test.mjs).
+  const answer=(state,m,config={},extra={})=>answerReplies({state:current(state),mailer:m,writer:null,assets:[ASSET],config:{...CFG,exchange:{scope:'pitches'},...config},...extra});
   const p=accepted(),state=stateOf(p),m=transport();
   const r=await answer(state,m,{replyMode:'send'});
   assert.equal(r.sent,1,'the link back we offered no longer blocks the automatic answer');assert.equal(m.checks,1);assert.equal(m.sent[0].to,'ed@pub.example');
@@ -182,7 +184,7 @@ test('REPLY_MODE=send: an accepted exchange may go out automatically; counters, 
     assert.equal(m2.sent.length,0,reason);assert.equal(q.reply_draft.reason,reason);
   }
   const stale=accepted(),s3=stateOf(stale),m3=transport();current(s3);s3.reply_health.status='backlog';
-  await answerReplies({state:s3,mailer:m3,assets:[ASSET],config:{...CFG,replyMode:'send'}});assert.equal(m3.sent.length,0);assert.equal(stale.reply_draft.reason,'reply_scan_not_current');
+  await answerReplies({state:s3,mailer:m3,assets:[ASSET],config:{...CFG,replyMode:'send',exchange:{scope:'pitches'}}});assert.equal(m3.sent.length,0);assert.equal(stale.reply_draft.reason,'reply_scan_not_current');
   // Asks that need the owner: a link back from A (counter), a fee, a guest post, and a link-back request on a pitch that offered nothing.
   const counter=pros({status:'positive',awaiting_us:true,needs_owner:true,condition:'reciprocal'});
   counter.history.push({type:'reply',at:iso(),from:'ed@pub.example',sentiment:'positive',condition:'reciprocal',exchange:'counter',question:false,message_id:'<their-2@pub.example>',subject:'Re: x',excerpt:'Sure, only if you link back from owned.example.'});

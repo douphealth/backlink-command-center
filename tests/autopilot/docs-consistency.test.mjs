@@ -254,9 +254,28 @@ test('RECIPIENT-SAFETY and README: every statement of when an answer goes out au
   for(const s of said)assert.match(s,/EXCHANGE_REPLIES/,s.slice(0,200));
   assert.doesNotMatch(rs,/Paid-placement offers \([^)]*\) get no draft, only the owner flag/,'the first fee request is answered under EXCHANGE_REPLIES');
   assert.match(rs,/`REPLY_MODE=off` writes and sends no answer at all, the `EXCHANGE_REPLIES` ones included/);
-  assert.doesNotMatch(readme,/Paid offers always go to the owner\./);assert.match(readme,/first fee request in a conversation gets the owner's standing no-fee 3-way answer \(`EXCHANGE_REPLIES=send`, the default/);
+  assert.doesNotMatch(readme,/Paid offers always go to the owner\./);assert.match(readme,/first fee request in a conversation gets the owner's standing no-fee 3-way answer \(`EXCHANGE_REPLIES=send`, the default, as a Gmail draft for you to review/);
   // Automatic answers keep the send window (RECIPIENT-SAFETY says every rule holds for them alike).
   assert.match(rs,/Automatic answers keep the same hours/);
+});
+
+// ---- v8 ACQ-EX-1: value first. The docs say what the code does: no proactive offers, exchange answers are drafts ----
+test('RECIPIENT-SAFETY and README: no proactive exchange offers by default, exchange answers are drafts, and offers already made are honoured',async()=>{
+  const {exchangeScope}=await import('../../scripts/autopilot/outreach.mjs');
+  // The production config carries no scope until the owner sets one, so the default is "replies".
+  assert.equal(exchangeScope({exchange:loadConfig({},[]).exchange}),'replies');
+  const rs=doc['RECIPIENT-SAFETY.md'],readme=read('README.md');
+  assert.match(rs,/\*\*Value first: no proactive exchange offers\*\*/);
+  assert.match(rs,/No first pitch, contact-form message or follow-up offers or restates a return link/);
+  assert.match(rs,/only ever Gmail drafts for the owner to review, never sent automatically: `EXCHANGE_REPLIES=send` acts as `draft`/);
+  assert.match(rs,/Offers already made stay on record and are tracked, verified and honoured/);
+  // Every sentence that still says an exchange answer goes out by itself names the scope it needs.
+  for(const s of rs.split(/(?<=[.!?])\s+/).filter(s=>/EXCHANGE_REPLIES=send/.test(s)&&/(?:go(?:es)? out|sent) (?:by itself|automatically)/i.test(s)))
+    assert.match(s,/scope `pitches`|acts as `draft`/,s.slice(0,200));
+  const row=r=>section(readme,'Configuration reference').split('\n').find(l=>l.startsWith(`| \`${r}\``))||'';
+  assert.match(row('LINK_EXCHANGE'),/first pitches, contact-form messages and follow-ups never offer one/);
+  assert.match(row('EXCHANGE_REPLIES'),/`send` and `draft` both save them in Gmail Drafts/);
+  assert.doesNotMatch(readme,/`send` lets them go out by themselves/);
 });
 
 // ---- Webclaw (W1INT-3, W1PRI-2, W1SPE-1): the spend promises say exactly when they hold ----
