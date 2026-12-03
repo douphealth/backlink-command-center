@@ -503,6 +503,12 @@ export function greetingName(body){
   const b=line.match(/^(\p{Lu}[\p{L}'.-]*(?: \p{Lu}[\p{L}'.-]*){0,2})[ \t]*[,!]$/u);
   return b&&!/^(?:thanks|thank you|cheers|apologies|congrat\w*|sorry)$/i.test(b[1])?core(b[1]):'';
 }
+/**
+ * Whether the words at `i` describe their page: in the same clause, the last reference before them is "your" ("your list of the
+ * best free apps"). After "our", "it", "this", "we" or "I", or with no reference at all, they are about ours.
+ */
+const aboutThem=(t,i)=>{const seg=t.slice(Math.max(...[...'.?!;:\n,'].map(c=>t.lastIndexOf(c,i-1)))+1,i);
+  return /^your/.test([...seg.matchAll(/\b(?:yours?|ours?|its?|we|us|this|these|my|mine|i)\b/g)].at(-1)?.[0]||'')};
 export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situation}={}){
   if(!out||typeof out.body!=='string')return 'no_subject_or_body';
   const followup=situation==='followup';
@@ -526,14 +532,16 @@ export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situat
   // What our page is, and how many of anything it has, is backed only by what we verified about ours: our_asset (title, kind,
   // description, facts), our page's own title and description, the partner page of an offer. Their page, the competitor's
   // context, list names and the topic never vouch for us (copied word for word, their text is already out of `bare`).
-  const known=[...leaves(facts?.our_asset||{}),asset?.title,asset?.description,facts?.exchange?.partner_title,facts?.new_fact]
-    .filter(s=>typeof s==='string'&&!LINKISH.test(s.trim())).map(canonText).join('\n'),words=attrText(known);
-  const nums=new Set(known.replace(/(\d),(?=\d{3}\b)/g,'$1').match(/\d+(?:\.\d+)?/g)||[]);
+  // A word in a phrase about their page ("your list of the best free apps") may be backed by anything we were given about it.
+  const vocab=strs=>{const t=strs.filter(s=>typeof s==='string'&&!LINKISH.test(s.trim())).map(canonText).join('\n');
+    return {words:attrText(t),nums:new Set(t.replace(/(\d),(?=\d{3}\b)/g,'$1').match(/\d+(?:\.\d+)?/g)||[])}};
+  const ours=vocab([...leaves(facts?.our_asset||{}),asset?.title,asset?.description,facts?.exchange?.partner_title,facts?.new_fact]),theirs=vocab(leaves(facts));
+  const by=(t,i)=>aboutThem(t,i)?theirs:ours;
   // Numbers first, all of them (grounded() reads those of 2+ digits): an invented count is reported as one, whatever else the sentence claims.
   if(!grounded({subject:followup?'':out.subject||'',body:out.body},facts))return 'number_not_in_facts';
-  for(const [,w] of bare.matchAll(NUM_WORD))if(!new RegExp(`\\b${w}s?\\b`).test(words)&&!nums.has(String(NUM_WORDS[w])))return 'number_not_in_facts';
-  for(const d of bare.match(/(?<![\w.,])\d(?!\w|[.,]\d)/g)||[])if(!nums.has(d))return 'number_not_in_facts';
-  for(const [w] of attrText(bare).matchAll(CLAIM_ATTRIBUTE))if(!backed(w,words))return 'unsupported_claim';
+  for(const m of bare.matchAll(NUM_WORD)){const v=by(bare,m.index);if(!new RegExp(`\\b${m[1]}s?\\b`).test(v.words)&&!v.nums.has(String(NUM_WORDS[m[1]])))return 'number_not_in_facts'}
+  for(const m of bare.matchAll(/(?<![\w.,])\d(?!\w|[.,]\d)/g))if(!by(bare,m.index).nums.has(m[0]))return 'number_not_in_facts';
+  const said=attrText(bare);for(const m of said.matchAll(CLAIM_ATTRIBUTE))if(!backed(m[0],by(said,m.index).words))return 'unsupported_claim';
   const sit=followup?situationOf(p):situation;
   if(sit==='alternative_to_linked_resource'&&COMPARES.test(bare))return 'compares_competitor';
   if(READERS.test(bare))return 'claims_about_readers';

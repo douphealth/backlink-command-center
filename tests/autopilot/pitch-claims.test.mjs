@@ -234,3 +234,13 @@ test('W1T3-C5: a Claude outage or timeout as the real SDK reports it is claude_u
   const c=claude(async()=>{throw new Anthropic.APIConnectionError({cause:new TypeError('fetch failed')})});
   assert.equal((await c.complete({system:'s',user:'u'})).why,'claude_unreachable');
 });
+
+test('W1T3-C1: words that describe their page may come from their page; words about ours may not',async()=>{
+  const title='The 12 Best Free Running Apps and Quizzes',pr={...p,title},seen=[];await writerWith('',seen).write(pr,guide,site,{senderName:'Alex'});
+  const check=s=>P.claimProblem({subject:'Suggestion',body:`Hi there,\n\nI'm writing from gearuptofit.com. ${s}\n\nhttps://gearuptofit.com/shoe-guide/\n\n${OPT_OUT}\n\nBest,\nAlex`},{p:pr,asset:guide,facts:seen[0].facts});
+  for(const s of ['Would you consider adding Running Shoe Buying Guide to your list of the best free running apps?','I enjoyed your roundup of the twelve best free quizzes.'])
+    assert.equal(check(s),null,s);
+  for(const [s,why] of [['Like your list of free apps, ours is a free app too.','unsupported_claim'],['Your list is great, and it is a free quiz.','unsupported_claim'],
+    ['As your list says, a free quiz like ours helps.','unsupported_claim'],['Would you like a free app?','unsupported_claim'],['Our guide has 5 quizzes.','number_not_in_facts']])
+    assert.equal(check(s),why,s);
+});
