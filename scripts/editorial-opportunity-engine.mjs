@@ -20,7 +20,9 @@ export function decodeTitle(input){
 const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 // The SALES test only: the site's own topic words (4+ letters) and its domain or brand are what the site is about, not
 // sales intent (an affiliate-marketing course site, "| StainSolver.shop"). "review" in the study sense is not either.
+// With no topic and no domain the text is unchanged, so callers without site context keep the old labels.
 function salesText(combined,topic,domain){
+  if(!topic&&!domain)return combined;
   let t=combined.replace(/\breview (?=(?:schedule|session|interval|cycle)s?\b)/g,' ');
   const d=tokenized(domain).replace(/^www\./,''),brand=d.split('.')[0];
   for(const w of [d,brand.length>=4&&brand,...tokenized(topic).split(' ').filter(w=>w.length>=4)].filter(Boolean))

@@ -20,8 +20,12 @@ test('an affiliate-marketing guide on an affiliate-marketing site is a guide, no
 test('a spaced-repetition review schedule is not commercial and passes the review-title gate',()=>{
   const url='https://gearuptogrow.com/learning/spaced-repetition/',title='Spaced Repetition: A Simple Review Schedule';
   assert.notEqual(classifyAsset(url,title,{topic:'study skills spaced repetition',domain:'gearuptogrow.com'}).type,'commercial');
-  for(const t of [title,'Review session planner for exams','Choosing a review interval','The weekly review cycle'.replace('weekly ','')])
-    assert.notEqual(classifyAsset('https://gearuptogrow.com/x/',t).type,'commercial',t);
+  // Every title reaches the SALES test (each is commercial on the old code); site context drops study-sense "review".
+  for(const t of [title,'How long should a review session be','Choosing a review interval','The review cycle']){
+    assert.notEqual(classifyAsset('https://gearuptogrow.com/x/',t,{domain:'gearuptogrow.com'}).type,'commercial',t);
+    // No context keeps the old behaviour (the Cloudflare opportunity snapshot calls classifyAsset without context).
+    assert.equal(classifyAsset('https://gearuptogrow.com/x/',t).type,'commercial',t);
+  }
   const a={site:'gearuptogrow.com',url:'https://gearuptogrow.com/learning/review-schedule/',title,type:'practical_guide',words:2400,linkability:80,reasons:[]};
   assert.deepEqual(pitchable(a,{domain:'gearuptogrow.com',assets:[]}),{ok:true,why:'in-depth guide'});
   for(const t of ['A Review Session That Sticks','How to pick a review interval'])
