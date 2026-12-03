@@ -205,3 +205,15 @@ test('boot on a legacy view: nothing for Autopilot is fetched',async()=>{
     assert.deepEqual(b.calls.filter(c=>c.u==='/data/autopilot.json'||c.u.startsWith('https://api.github.com/')),[]);
   }finally{b.close()}
 });
+
+// DASH-M4: standalone text buttons ("Go to your to-do list", "Set up →", "Unlock to see each link") are at least 24 px tall
+// (WCAG 2.2 2.5.8), and action buttons 44 px on a touch screen; links inside sentences are unchanged.
+test('text buttons get a 24 px target, touch screens 44 px action buttons',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const css=readFileSync(new URL('../../public/styles.css',import.meta.url),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+  const rule=sel=>[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m=>m[1].split(',').map(x=>x.trim()).includes(sel)).map(m=>m[2]).join(';');
+  for(const sel of ['button.linklike','.hero-next']){const r=rule(sel);const h=r.match(/min-height:\s*(\d+)px/);assert.ok(h&&Number(h[1])>=24,`${sel} min-height ≥ 24px (${r})`)}
+  const coarse=css.match(/@media\s*\(pointer:\s*coarse\)\s*\{([^{}]*\{[^{}]*\})+\s*\}/);assert.ok(coarse,'a pointer:coarse block');
+  for(const sel of ['.outline-btn','.primary','.secondary'])assert.match(coarse[0],new RegExp(`\\${sel}[^{]*\\{[^}]*min-height:\\s*44px`),sel);
+  assert.doesNotMatch(css,/(^|[},])\s*a\s*\{[^}]*min-height/,'plain links are not resized');
+});
