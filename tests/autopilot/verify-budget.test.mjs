@@ -282,3 +282,22 @@ test('VC-1: with paid credits allowed, a check still lowers the free balance scr
   assert.equal((await f.v.mailbox('b@pub.example',{screen:true})).reason,'verifalia_free_credits_used_up');
   assert.deepEqual(f.posts(),['a@pub.example']);
 });
+
+// v8 CV-2: the other inboxes on a mail server that just gave a server-level unknown wait as long as the one checked, so a
+// publisher with two published inboxes cools at once too instead of costing a credit on the next cycle.
+test('CV-2: with two inboxes on the server, the skipped one inherits the retry time and the prospect cools for 3 days',async()=>{
+  const t0=Date.now(),state={prospects:{p:prospect({qv:2,score:80})}};
+  const f=rig({state,clock:()=>t0,html:editorial('editor@pub.example','submissions@pub.example'),results:{'editor@pub.example':SERVER}}),asked=[];
+  const direct=await f.v.verify(prospect());
+  const first=Object.values(state.email_verifications)[0]; // the one inbox checked (stored under a hash)
+  assert.equal(direct.detail,'mailbox_unknown_server');assert.deepEqual(f.posts(),['editor@pub.example']);
+  assert.equal(direct.retry_after,new Date(Date.parse(first.checked_at)+3*864e5).toISOString(),'the first inbox\'s checked_at + 3 days');
+  const g=rig({state:{prospects:{p:prospect({qv:2,score:80})}},clock:()=>t0,html:editorial('editor@pub.example','submissions@pub.example'),results:{'editor@pub.example':SERVER}});
+  const mailer={authorizeRecipient:async(q,o)=>{asked.push(q.id);return g.v.verify(q,o)},verifierCredits:async o=>g.v.creditsLeft(o)};
+  const wed=Date.parse('2026-11-25T12:00:00Z'),p=g.state.prospects.p;
+  await preverify({state:g.state,mailer,max:5,now:()=>new Date(wed)});
+  assert.deepEqual(asked,['p']);assert.equal(g.posts().length,1);assert.ok(Date.parse(p.contact_quality.retry_after)>Date.now()+2.9*864e5);
+  assert.equal(coolingDown(p,wed+5*3600e3),true);
+  await preverify({state:g.state,mailer,max:5,now:()=>new Date(wed+5*3600e3)});
+  assert.deepEqual(asked,['p'],'no visit, no credit on the second inbox');assert.equal(g.posts().length,1);assert.equal(p.status,'ready');
+});

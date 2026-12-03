@@ -287,7 +287,7 @@ export class RecipientVerifier{
     if(!state||typeof fetchPage!=='function')throw Error('Recipient verifier requires state and bounded page fetch');
     Object.assign(this,{state,fetchPage,fetch:fetchImpl,env,now});this.resolveMx=resolveMx||((d)=>new Resolver({timeout:4000,tries:1}).resolveMx(d));
     state.email_verifications??={};state.email_verifier_usage??={};this.pages=new Map();
-    this.requests=0;this.serverDown=new Set(); // per cycle: mail domains whose server gave a server-level "unknown"
+    this.requests=0;this.serverDown=new Set();this.serverRetry=new Map(); // per cycle: mail domains whose server gave a server-level "unknown", and when it may answer
   }
   /** Configured providers, cheapest first: Verifalia's free daily credits, then Hunter (only with its own daily budget above 0). */
   get providers(){
@@ -490,8 +490,9 @@ export class RecipientVerifier{
       if(!this.allowDach&&jurisdictionHold({email:c.email,source:c.source})){out('jurisdiction_consent_required');continue} // costs no credit
       // A catch-all mail server accepts every address, so no provider can prove this inbox: don't spend a credit.
       const seenCatchAll=this.state.catch_all_domains?.[d];if(seenCatchAll&&this.now()-Date.parse(seenCatchAll)<90*DAY){out('catch_all_domain');continue}
-      // This cycle the server already timed out or was unavailable: another address there would get the same answer.
-      if(this.serverDown.has(d)){out('mailbox_unknown_server');continue}
+      // This cycle the server already timed out or was unavailable: another address there would get the same answer. It waits as
+      // long as the inbox whose server did not answer, so the prospect cools instead of costing a credit next cycle (v8 CV-2).
+      if(this.serverDown.has(d)){out('mailbox_unknown_server',this.serverRetry.get(d)||null);continue}
       const mx=await checkMx(d,this.resolveMx);if(!mx.ok){out('mx_'+mx.reason);continue}
       const v=await this.mailbox(c.email,{mxClass:mx.class,screen:prescreen});
       if(prescreen&&v.status==='valid'&&!v.reason)return {ok:false,reason:'screen_only',screened:'valid',email:c.email,outcomes:[...outcomes,'mailbox_valid']};
@@ -500,7 +501,7 @@ export class RecipientVerifier{
       // A fresh "unknown" from this inbox itself. The second one (the stored answer keeps them at least 3 days apart), server-level
       // or mailbox-level, means this inbox will not be verified: it retires the prospect instead of costing a credit every 3-24 days.
       const fresh=v.status==='unknown'&&!v.reason&&!v.catch_all,server=serverUnknown(v);
-      if(server)this.serverDown.add(d);
+      if(server){this.serverDown.add(d);const at=Date.parse(v.checked_at)+unknownWait(v);if(Number.isFinite(at))this.serverRetry.set(d,new Date(at).toISOString())}
       if(fresh&&(v.unknown_count||1)>=2){out('mailbox_unknown_repeated');continue}
       // A first one waits like the stored answer does, so the prospect is not visited again for a cached answer (no credit, no use).
       if(fresh){const at=Date.parse(v.checked_at)+unknownWait(v);out(server?'mailbox_unknown_server':'mailbox_unknown',Number.isFinite(at)?new Date(at).toISOString():null);continue}
