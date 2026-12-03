@@ -194,3 +194,31 @@ test('CV-1 runOutreach: while a verified sibling waits (its page has its emails 
   assert.deepEqual(asked,[],'no credit for the sibling');assert.equal(sent.length,0);assert.equal(r.same_publisher_deferred,1);
   assert.equal(w.status,'ready','not marked skipped_duplicate: the verified sibling may still be held');assert.equal(w.recipient_proof,undefined);
 });
+
+// v8 CV-3: preverify buys no proof for a prospect the send loop would skip anyway (eligible: our site known, its page not
+// blocked, the site has a pitchable page). v8 CV-7: no send proofs while the send stage is known blocked (Gmail login,
+// SENDER_NAME, Sent-folder check); only credits that would expire are used, on screens that are never a proof.
+test('CV-3: preverify never asks a prospect the send loop could not use (not_sendable), and without the filter nothing changes',async()=>{
+  const state={prospects:{a:mk('a',{score:99}),blocked:mk('blocked',{score:98}),c:mk('c',{score:80})}};
+  const {asked,mailer}=recorder(),r=await preverify({state,mailer,max:10,cap:5,now:()=>new Date(AT),eligible:p=>p.id!=='blocked'});
+  assert.deepEqual(asked,['a','c']);assert.equal(r.not_sendable,1);assert.equal(state.prospects.blocked.status,'ready');
+  const s={prospects:{a:mk('a',{score:99}),blocked:mk('blocked',{score:98})}},all=recorder();
+  const q=await preverify({state:s,mailer:all.mailer,max:10,cap:5,now:()=>new Date(AT)});
+  assert.deepEqual(all.asked,['a','blocked']);assert.equal(q.not_sendable,undefined);
+  // a filter that throws is fail-safe: the prospect is just not pre-verified (the send loop still checks it before any send)
+  const t={prospects:{a:mk('a')}},th=recorder();await preverify({state:t,mailer:th.mailer,max:10,cap:5,now:()=>new Date(AT),eligible:()=>{throw Error('x')}});
+  assert.deepEqual(th.asked,[]);
+});
+test('CV-7: while sending is blocked, preverify buys no proof; in the last hours before the reset it only screens',async()=>{
+  const fresh=()=>({prospects:{a:mk('a',{score:99}),b:mk('b',{score:90})}});
+  const morning=fresh(),m=recorder({screen:p=>({ok:false,reason:'screen_only',screened:'valid',email:p.email})});
+  const r=await preverify({state:morning,mailer:m.mailer,max:10,cap:5,now:()=>new Date('2026-11-25T10:00:00Z'),sendBlocked:true});
+  assert.deepEqual(m.asked,[]);assert.equal(r.send_blocked,true);assert.equal(r.checked,0);
+  const evening=fresh(),e=recorder({screen:p=>({ok:false,reason:'screen_only',screened:'valid',email:p.email})});
+  const q=await preverify({state:evening,mailer:e.mailer,max:10,cap:5,now:()=>new Date('2026-11-25T20:00:00Z'),sendBlocked:true});
+  assert.ok(e.asked.length>0);assert.ok(e.asked.every(x=>x.startsWith('screen:')),e.asked.join());assert.equal(q.send_blocked,true);
+  for(const p of Object.values(evening.prospects))assert.equal(p.recipient_proof,undefined,'no proof written');
+  // not blocked: the same evening buys proofs as before
+  const open=fresh(),o=recorder();await preverify({state:open,mailer:o.mailer,max:10,cap:5,now:()=>new Date('2026-11-25T20:00:00Z')});
+  assert.ok(o.asked.some(x=>!x.startsWith('screen:')));
+});

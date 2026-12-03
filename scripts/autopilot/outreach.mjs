@@ -797,10 +797,14 @@ const utcDay=ms=>new Date(ms).toISOString().slice(0,10);
  * and from 5 h before it, credits no send can use any more (every inbox left is covered: its day's sends are full, or its
  * page has its first emails that day) screen the queue instead of expiring, on any day of the week.
  *
+ * v8: one proof per publisher family (CV-1, stats.same_publisher); `eligible(p)` (optional) leaves out prospects the send loop
+ * could not use (unknown site, blocked page, no pitchable page: stats.not_sendable, CV-3); `sendBlocked` (the send stage cannot
+ * run this cycle) buys no proofs at all, only screens in the last 5 h before the reset (stats.send_blocked, CV-7).
+ *
  * Follow-ups past FOLLOWUP_MAX_DAYS (`maxFollowupDays`) leave the queue without a credit, and a follow-up whose check gives
  * an answer no wait can change is retired here, by the send loop's rule (retireFollowup).
  */
-export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,maxFollowupDays,cap=Infinity,drafts=false,sentIndex=null,log=()=>{}}){
+export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,maxFollowupDays,cap=Infinity,drafts=false,sentIndex=null,eligible=null,sendBlocked=false,log=()=>{}}){
  const stats={checked:0,verified:0,held:0},extra={followups_checked:0,followups_verified:0,followups_retired:0,followups_expired:0,followups_sent_elsewhere:0,reserved_for_followups:0,capacity_full:0,catch_all_retired:0,screened:0,prescreen_valid:0,prescreen_retired:0,owner_held:0};
  const fuRetiredBy={},heldBy={};
  if(typeof mailer?.authorizeRecipient!=='function')return stats;
@@ -830,6 +834,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
   const w=nextSendWindow(p.domain,new Date(Math.max(nowMs,first+followupDays*DAY)));if(w&&w.getTime()-first<=fmax*DAY)fus.push({p,w:w.getTime()});
  }
  const fresh=all.filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION&&!suppressed(state,p.email,p.domain)&&!ownerHold(state,p)&&!contactedWithin(state,p.domain,90)&&!emailedWithin(emailed,p.email))
+  .filter(p=>{if(typeof eligible!=='function')return true;let ok=false;try{ok=!!eligible(p)}catch{ok=false}if(!ok)extra.not_sendable=(extra.not_sendable||0)+1;return ok})
   .map(p=>({p,w:nextSendWindow(p.domain,t)?.getTime()})).filter(x=>x.w);
  const inH=x=>x.w-nowMs<=horizon; // a proof bought now must not expire before the window
  // Sending capacity per UTC day: cap minus what was already sent (in draft mode: drafted) that day, minus proofs and
@@ -878,7 +883,10 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
    else if(x.p.status==='ready'&&(r.screened==='invalid'||r.screened==='catch_all'||RETIRE_AT_ONCE.test(r.detail||''))){
     x.p.status='contact_unverifiable';x.p.reason=`No verifiable editorial inbox (${r.detail})`;x.p.contact_quality={status:'held',reason:'no_verified_mailbox',detail:r.detail,checked_at:at};extra.prescreen_retired++}
   }};
- if([...fus,...fresh].some(backable)){
+ // The send stage cannot run (v8 CV-7: Gmail login, SENDER_NAME, Sent-folder check): a proof bought now would expire unused, so
+ // only credits that expire anyway (the last 5 hours before the reset) are spent, on screens that are never a proof.
+ if(sendBlocked){stats.send_blocked=true;if(toReset<=5*36e5&&typeof mailer.prescreenRecipient==='function'){const list=screenable();if(list.length)await runScreens(await ranked(list))}}
+ else if([...fus,...fresh].some(backable)){
   // Credits are the scarce resource: follow-ups first, then where (chance to verify) x (chance of a link) is highest.
   const due=fus.filter(x=>inH(x)&&!proofUntil(x.p)&&!waiting(x.p)).sort((a,b)=>a.w-b.w);
   const queue=[...due.map(x=>({...x,followup:true})),...await ranked(fresh.filter(x=>inH(x)&&!proofUntil(x.p)&&!waiting(x.p)))];
@@ -915,7 +923,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  const why=Object.entries(heldBy).sort((a,b)=>b[1]-a[1]).map(([k,c])=>`${k.replaceAll('_',' ')} ${c}`).join(', ');
  log(`pre-verify (nothing sent): ${stats.checked} inboxes visited${measured?`, ${spent} credits spent`:''}${extra.followups_checked?` (${extra.followups_checked} due follow-ups first)`:''}, ${stats.verified} verified, ${stats.held} held${why?` (${why})`:''}`+
   `${extra.followups_retired?`, ${extra.followups_retired} follow-ups retired (address can no longer pass)`:''}${extra.followups_expired?`, ${extra.followups_expired} follow-ups past their window`:''}`+
-  `${reserved?`, ${reserved} credits kept for follow-ups due later today`:''}${extra.capacity_full?`, ${extra.capacity_full} skipped (the day's sends are already covered)`:''}${extra.asset_full?`, ${extra.asset_full} skipped (their page already has its first emails for that day)`:''}${extra.same_publisher?`, ${extra.same_publisher} skipped (their publisher already has a proof)`:''}${extra.catch_all_retired?`, ${extra.catch_all_retired} catch-all holds retired`:''}`+
+  `${reserved?`, ${reserved} credits kept for follow-ups due later today`:''}${extra.capacity_full?`, ${extra.capacity_full} skipped (the day's sends are already covered)`:''}${extra.asset_full?`, ${extra.asset_full} skipped (their page already has its first emails for that day)`:''}${extra.same_publisher?`, ${extra.same_publisher} skipped (their publisher already has a proof)`:''}${extra.not_sendable?`, ${extra.not_sendable} skipped (their page or site cannot be pitched now)`:''}${stats.send_blocked?'; sending is blocked this cycle, so no send proofs were bought':''}${extra.catch_all_retired?`, ${extra.catch_all_retired} catch-all holds retired`:''}`+
   `${extra.screened?`; ${extra.screened} inboxes screened with free credits no send could use before they reset (${extra.prescreen_valid} deliverable, ${extra.prescreen_retired} retired; a screen is never a send proof)`:''}`);
  return stats;
 }
@@ -1112,17 +1120,21 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   // of them can be emailed, so no credit here. Not a duplicate yet: that one may still be held (v8 CV-1).
   if(requiresProof&&!usableVerification(p.recipient_proof?.verification,p.email)&&ready.some(q=>q!==p&&q.status==='ready'&&publisherFamily(q.domain,p.domain)&&usableVerification(q.recipient_proof?.verification,q.email))){
    stats.same_publisher_deferred=(stats.same_publisher_deferred||0)+1;continue}
-  if(!await prepare(p,false))continue;
-  {const t=emailedWithin(emailed,p.email);if(t){sameAddress(p,t);delete p.recipient_proof;continue}}
   // Pitch only a page an editor would link to: a prospect paired with a thin, templated or review page is
-  // re-paired with the site's best pitchable page for that editor's topic before anything is written.
+  // re-paired with the site's best pitchable page for that editor's topic before anything is written. The page does not depend
+  // on the address, so it is chosen before any verification credit (v8 CV-3): nothing worth pitching costs no credit.
+  // A dead link was matched to one of our pages: that page stays the replacement while it is still pitchable.
+  let pick;
   if(config.pickAsset&&p.kind!=='mention'){
-   // A dead link was matched to one of our pages: that page stays the replacement while it is still pitchable.
-   if(p.broken_link)p.broken_link.asset_url??=p.asset_url;
-   const pinned=p.broken_link?.asset_url;
-   const pick=pinned&&pinned!==p.asset_url&&assetByUrl.has(pinned)&&config.pickAsset({...p,asset_url:pinned},site)===undefined
+   const pinned=p.broken_link?(p.broken_link.asset_url??p.asset_url):undefined;
+   pick=pinned&&pinned!==p.asset_url&&assetByUrl.has(pinned)&&config.pickAsset({...p,asset_url:pinned},site)===undefined
     ?{asset:assetByUrl.get(pinned)}:config.pickAsset(p,site);
    if(pick===null){stats.no_pitchable_page=(stats.no_pitchable_page||0)+1;continue}
+  }
+  if(!await prepare(p,false))continue;
+  {const t=emailedWithin(emailed,p.email);if(t){sameAddress(p,t);delete p.recipient_proof;continue}}
+  if(config.pickAsset&&p.kind!=='mention'){
+   if(p.broken_link)p.broken_link.asset_url??=p.asset_url;
    if(pick&&pick.asset.url!==p.asset_url){p.asset_repaired_from=p.asset_url;p.asset_url=pick.asset.url;p.asset_title=pick.asset.title;if(p.competitor_link&&pick.match)p.competitor_link.match=pick.match;stats.repaired=(stats.repaired||0)+1}
    // Otherwise the "replacement" could be unrelated to the dead link: drop the dead-link framing instead.
    if(p.broken_link&&p.broken_link.asset_url!==p.asset_url){p.broken_link_dropped_reason='Pitched page changed, so it is no longer the replacement for the dead link';p.broken_link_dropped_at=NOW();delete p.broken_link;stats.broken_link_dropped=(stats.broken_link_dropped||0)+1}

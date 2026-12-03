@@ -69,3 +69,17 @@ test('AEO-2: a contact-form message for a site in an outage is not prepared (ass
   assert.equal(down.p.status,'contact_form');assert.deepEqual(down.state.contacted,{});
   for(const f of [undefined,new Set(['plantastichaven.com']),['plantastichaven.com']]){const up=await run(f);assert.equal(up.stats.prepared,1);assert.equal(up.p.status,'form_ready')}
 });
+
+// v8 CV-3: the page to pitch is chosen before the address is verified (it does not depend on the address): a prospect whose
+// site has nothing worth pitching costs no verification credit.
+test('CV-3: no pitchable page means no verification credit (no_pitchable_page); a re-paired page still goes out after the proof',async()=>{
+  const f=fixture();f.args.config.pickAsset=()=>null;const r=await runOutreach(f.args);
+  assert.equal(r.no_pitchable_page,1);assert.deepEqual([f.n.verify,f.n.write,f.sent.length],[0,0,0]);assert.equal(f.pr.status,'ready');
+  const other={...asset,url:'https://gearuptofit.com/trail-shoes/',title:'Trail Shoe Guide'};
+  const g=fixture();g.args.assets.push(other);g.args.config.pickAsset=()=>({asset:other});const q=await runOutreach(g.args);
+  assert.equal(q.sent,1);assert.equal(q.repaired,1);assert.equal(g.pr.asset_url,other.url);assert.equal(g.pr.asset_repaired_from,asset.url);assert.equal(g.n.verify,1);
+  // a pinned dead-link replacement that is still pitchable stays the page, as before
+  const h=fixture({prospect:{broken_link:{url:'https://dead.example/x',asset_url:asset.url}}});h.args.assets.push(other);
+  h.args.config.pickAsset=(p)=>p.asset_url===asset.url?undefined:{asset:other};h.args.config.recheckBroken=async()=>({dead:true});
+  const z=await runOutreach(h.args);assert.equal(z.sent,1);assert.equal(h.pr.asset_url,asset.url);assert.ok(h.pr.broken_link);
+});
