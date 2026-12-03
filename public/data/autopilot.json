@@ -1,7 +1,7 @@
 {
  "schema": "linkforge-autopilot/1",
- "generated_at": "2026-12-03T11:16:25.095Z",
- "duration_s": 134,
+ "generated_at": "2026-12-03T13:27:08.516Z",
+ "duration_s": 623,
  "dry_run": false,
  "schedule": "Send-window waker: a cycle when a recipient send window opens (at least 2 h after the last cycle, or 15 min when the window opens after it), otherwise 5 h after the last cycle; Sunday verification cycles at 11, 15, 19 UTC. GitHub's schedule (3 slots an hour) is the backup. Sends only in recipients' business hours",
  "capabilities": {
@@ -31,14 +31,14 @@
    "key": true,
    "enabled": true,
    "daily_limit": 25,
-   "used_today": 20,
+   "used_today": 23,
    "balance": {
     "provider": "verifalia",
-    "free_credits": 5,
-    "reset_in": "18:53:38",
-    "checked_at": "2026-12-03T05:06:21.335Z"
+    "free_credits": 2,
+    "reset_in": "10:34:23",
+    "checked_at": "2026-12-03T13:25:36.595Z"
    },
-   "catch_all_domains_skipped": 97,
+   "catch_all_domains_skipped": 98,
    "hunter_daily_limit": 0,
    "hunter_used_today": 0,
    "ledger": [
@@ -184,24 +184,24 @@
     },
     {
      "date": "2026-12-03",
-     "checks": 20,
-     "credits": 20,
-     "valid": 11,
+     "checks": 23,
+     "credits": 23,
+     "valid": 13,
      "invalid": 0,
-     "catch_all": 5,
+     "catch_all": 6,
      "unknown": 4,
      "unknown_server": 4,
      "no_answer": 0,
      "hunter_checks": 0,
      "screen_only": 0,
-     "emails_sent": 0
+     "emails_sent": 12
     }
    ],
-   "credits_per_email": 2.67,
+   "credits_per_email": 2.17,
    "by_mx_class": {
     "google": {
-     "n": 75,
-     "valid": 41,
+     "n": 77,
+     "valid": 43,
      "catch_all": 20
     },
     "other": {
@@ -210,9 +210,9 @@
      "catch_all": 0
     },
     "microsoft": {
-     "n": 19,
+     "n": 20,
      "valid": 15,
-     "catch_all": 3
+     "catch_all": 4
     },
     "forwarder": {
      "n": 8,
@@ -242,7 +242,7 @@
    }
   },
   "asset_baselines": 3,
-  "vault_bytes": 2233654,
+  "vault_bytes": 2220794,
   "vault_format": "v2-gzip",
   "rebuild_required": false
  },
@@ -359,7 +359,7 @@
   },
   "crawl": {
    "ok": true,
-   "ms": 14935,
+   "ms": 19361,
    "result": {
     "sites": 21,
     "pages": 2809
@@ -391,7 +391,7 @@
   },
   "requalify": {
    "ok": true,
-   "ms": 3,
+   "ms": 2,
    "result": {
     "checked": 0,
     "rejected": 0,
@@ -401,9 +401,9 @@
   },
   "second_look": {
    "ok": true,
-   "ms": 9332,
+   "ms": 8291,
    "result": {
-    "checked": 8,
+    "checked": 3,
     "found": 0,
     "unreachable": 0,
     "waiting": 0
@@ -411,27 +411,27 @@
   },
   "prospects": {
    "ok": true,
-   "ms": 33716,
+   "ms": 40288,
    "result": {
     "queries": 0,
     "paid_queries": 0,
     "paid_new_domains": 0,
     "mention_queries": 0,
     "serp_results": 0,
-    "candidates": 42,
-    "qualified": 3,
+    "candidates": 22,
+    "qualified": 2,
     "mentions": 0,
     "already_linked": 0,
-    "rejected": 39,
+    "rejected": 20,
     "with_email": 0,
-    "held_address": 0,
+    "held_address": 1,
     "contact_form": 0,
     "broken_links": 0,
     "rejections_expired": 0,
     "sources": {
      "neighbour": {
-      "candidates": 7,
-      "qualified": 1,
+      "candidates": 12,
+      "qualified": 0,
       "with_email": 0
      },
      "cited": {
@@ -440,18 +440,19 @@
       "with_email": 0
      },
      "deepdive": {
-      "publishers": 14,
-      "sitemaps": 26,
-      "pages_checked": 17,
-      "candidates": 9,
-      "qualified": 1,
+      "publishers": 11,
+      "sitemaps": 25,
+      "pages_checked": 19,
+      "candidates": 10,
+      "qualified": 2,
       "with_email": 0,
       "queued": 2,
-      "robots_unreachable": 1,
+      "robots_unreachable": 0,
       "robots_skipped": 0,
       "moved": 0,
-      "urls": 4358,
-      "fetches": 60
+      "urls": 14219,
+      "fetches": 59,
+      "starved": 1
      },
      "hn": {
       "queries": 0,
@@ -459,9 +460,9 @@
       "errors": 0,
       "timeouts": 0,
       "candidates": 0,
-      "qualified": 1,
+      "qualified": 0,
       "with_email": 0,
-      "sites_resting": 11
+      "sites_resting": 12
      },
      "search": {
       "candidates": 0,
@@ -474,21 +475,22 @@
       "with_email": 0
      }
     },
-    "from_queue": 26,
+    "from_queue": 0,
     "linkgap_calls": 0,
     "linkgap_candidates": 0,
     "cited_candidates": 0,
     "filtered": {
-     "already_evaluated": 29,
+     "already_evaluated": 27,
      "forum_or_ugc": 2,
-     "zero_relevance": 71,
-     "duplicate_this_run": 4,
-     "competitor": 2
+     "zero_relevance": 51,
+     "page_unresolvable_recently": 2
     },
     "neighbor_pages": 12,
-    "neighbor_candidates": 7,
-    "bylines": 1,
-    "deferred": 0
+    "neighbor_candidates": 12,
+    "deferred": 0,
+    "held_by_shape": {
+     "freemail": 1
+    }
    }
   },
   "bing_submit": {
@@ -505,19 +507,23 @@
   },
   "replies": {
    "ok": true,
-   "ms": 63866,
+   "ms": 1753,
    "result": {
-    "scanned": 2,
+    "scanned": 8,
     "replies": 0,
     "positive": 0,
     "negative": 0,
     "bounces": 0,
-    "delays": 0
+    "delays": 0,
+    "unmatched_optouts": 1,
+    "unmatched_optouts_by_tie": {
+     "our_address": 1
+    }
    }
   },
   "sent_check": {
    "ok": true,
-   "ms": 3834,
+   "ms": 1191,
    "result": {
     "restored": 0,
     "duplicates": 0
@@ -525,23 +531,20 @@
   },
   "screen": {
    "ok": true,
-   "ms": 2270,
+   "ms": 3,
    "result": {
-    "screened": 1,
+    "screened": 0,
     "kept": 0,
     "held": 0,
-    "retired": 1,
+    "retired": 0,
     "address_updated": 0,
-    "rescreened": 1,
-    "recovered": 0,
-    "retired_by": {
-     "only_non_editorial_inbox_published": 1
-    }
+    "rescreened": 0,
+    "recovered": 0
    }
   },
   "reply_drafts": {
    "ok": true,
-   "ms": 6,
+   "ms": 4,
    "result": {
     "drafted": 0,
     "sent": 0,
@@ -551,7 +554,7 @@
   },
   "forms": {
    "ok": true,
-   "ms": 4,
+   "ms": 3,
    "result": {
     "prepared": 0,
     "expired": 0,
@@ -562,41 +565,51 @@
   },
   "outreach": {
    "ok": true,
-   "ms": 88,
+   "ms": 542465,
    "result": {
     "followups": 0,
-    "sent": 0,
+    "sent": 12,
     "drafted": 0,
-    "skipped": 0,
-    "deferred": 54,
+    "skipped": 1,
+    "deferred": 0,
     "cap": 12,
-    "verification_held": 0,
-    "cooling": 2
+    "verification_held": 2,
+    "exchange_loose": 3,
+    "attempted": 12,
+    "exchange_offered": 12,
+    "repaired": 1,
+    "cooling": 5
    },
    "writer": {
     "claude": 0,
-    "free_ai": 0,
-    "template_fallbacks": 0
+    "free_ai": 9,
+    "template_fallbacks": 3,
+    "ai_provider": "cloudflare",
+    "ai_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "fallback_reasons": {
+     "exchange_extra_offer": 2,
+     "exchange_claims_placed": 1
+    }
    }
   },
   "preverify": {
    "ok": true,
-   "ms": 15,
+   "ms": 11,
    "result": {
     "checked": 0,
     "verified": 0,
     "held": 0,
-    "capacity_full": 11
+    "capacity_full": 9
    }
   },
   "link_checks": {
    "ok": true,
-   "ms": 3,
+   "ms": 5973,
    "result": {
-    "checked": 0,
+    "checked": 7,
     "won": 0,
     "lost": 0,
-    "unverifiable": 0
+    "unverifiable": 1
    }
   },
   "exchanges": {
@@ -645,12 +658,13 @@
  },
  "outreach": {
   "mode": "send",
-  "ready": 56,
-  "verified_ready": 12,
-  "pending_verification": 44,
+  "ready": 42,
+  "verified_ready": 0,
+  "pending_verification": 42,
   "holds": {
    "mailbox_recently_inconclusive": 21,
    "mailbox_unknown": 2,
+   "email_source_unreachable": 1,
    "mailbox_unknown_server": 7,
    "publisher_pages_unreachable": 3,
    "no_email_published": 1,
@@ -668,16 +682,16 @@
    "last_60d": 0,
    "by_tie": {}
   },
-  "sendable_now": 23,
+  "sendable_now": 9,
   "retry_later": 32,
   "held_permanent": 1,
   "held_owner": 0,
-  "to_verify": 11,
+  "to_verify": 9,
   "retired_by_reason": {
-   "only_non_editorial_inbox_published": 159,
+   "only_non_editorial_inbox_published": 160,
    "catch_all_domain": 45,
    "no_email_published": 97,
-   "mailbox_accept_all": 44,
+   "mailbox_accept_all": 45,
    "publisher_pages_unreachable": 1,
    "mailbox_unknown_repeated": 3,
    "publisher_mismatch": 6,
@@ -692,24 +706,24 @@
   },
   "by_writer": {
    "template": {
-    "sent": 149,
+    "sent": 152,
     "replied": 5,
     "positive": 1,
-    "reply_rate": 0.034,
+    "reply_rate": 0.033,
     "reply_ci95": [
      0.014,
-     0.076
+     0.075
     ],
     "exposure_days": 41
    },
    "cloudflare": {
-    "sent": 36,
+    "sent": 45,
     "replied": 3,
     "positive": 0,
-    "reply_rate": 0.083,
+    "reply_rate": 0.067,
     "reply_ci95": [
-     0.029,
-     0.218
+     0.023,
+     0.179
     ],
     "exposure_days": 4
    }
@@ -726,6 +740,17 @@
     ],
     "exposure_days": 41
    },
+   "ai:link_exchange": {
+    "sent": 23,
+    "replied": 0,
+    "positive": 0,
+    "reply_rate": 0,
+    "reply_ci95": [
+     0,
+     0.143
+    ],
+    "exposure_days": 4
+   },
    "ai:followup": {
     "sent": 16,
     "replied": 3,
@@ -737,25 +762,14 @@
     ],
     "exposure_days": 4
    },
-   "ai:link_exchange": {
-    "sent": 14,
-    "replied": 0,
-    "positive": 0,
-    "reply_rate": 0,
-    "reply_ci95": [
-     0,
-     0.215
-    ],
-    "exposure_days": 4
-   },
    "template:link_exchange": {
-    "sent": 10,
+    "sent": 13,
     "replied": 1,
     "positive": 0,
-    "reply_rate": 0.1,
+    "reply_rate": 0.077,
     "reply_ci95": [
-     0.018,
-     0.404
+     0.014,
+     0.333
     ],
     "exposure_days": 4
    },
@@ -814,7 +828,7 @@
      0,
      0.324
     ],
-    "exposure_days": 27
+    "exposure_days": 28
    },
    "2026-W46": {
     "sent": 20,
@@ -850,33 +864,33 @@
     "exposure_days": 9
    },
    "2026-W49": {
-    "sent": 33,
+    "sent": 45,
     "replied": 2,
     "positive": 0,
-    "reply_rate": 0.061,
+    "reply_rate": 0.044,
     "reply_ci95": [
-     0.017,
-     0.196
+     0.012,
+     0.148
     ],
     "exposure_days": 3
    }
   },
-  "sent_today": 0,
+  "sent_today": 12,
   "drafted_today": 0,
   "cap_today": 12,
-  "next_send_at": "2026-12-03T11:16:25.073Z",
+  "next_send_at": "2026-12-04T03:00:00.000Z",
   "sending_now": false,
   "reply_health": "ok"
  },
  "funnel": {
-  "prospects_evaluated": 8591,
-  "qualified": 1200,
-  "ready": 56,
+  "prospects_evaluated": 8603,
+  "qualified": 1202,
+  "ready": 42,
   "broken_link_ready": 2,
   "contact_form_only": 189,
   "contact_form_usable": 173,
-  "no_contact": 440,
-  "contacted": 132,
+  "no_contact": 441,
+  "contacted": 144,
   "replied": 8,
   "positive": 1,
   "won": 0,
@@ -887,8 +901,8 @@
   "fee_requests_countered": 3,
   "awaiting_reply": 2,
   "answers_due": 0,
-  "exchanges_offered": 42,
-  "exchanges_offered_email": 25,
+  "exchanges_offered": 54,
+  "exchanges_offered_email": 37,
   "exchanges_offered_form": 17,
   "exchanges_accepted": 0,
   "exchanges_owed": 0,
@@ -1742,14 +1756,14 @@
   },
   {
    "date": "2026-12-03",
-   "prospects_evaluated": 8591,
-   "qualified": 1200,
-   "ready": 56,
+   "prospects_evaluated": 8603,
+   "qualified": 1202,
+   "ready": 42,
    "broken_link_ready": 2,
    "contact_form_only": 189,
    "contact_form_usable": 173,
-   "no_contact": 440,
-   "contacted": 132,
+   "no_contact": 441,
+   "contacted": 144,
    "replied": 8,
    "positive": 1,
    "won": 0,
@@ -1760,26 +1774,26 @@
    "fee_requests_countered": 3,
    "awaiting_reply": 2,
    "answers_due": 0,
-   "exchanges_offered": 42,
-   "exchanges_offered_email": 25,
+   "exchanges_offered": 54,
+   "exchanges_offered_email": 37,
    "exchanges_offered_form": 17,
    "exchanges_accepted": 0,
    "exchanges_owed": 0,
    "exchanges_overdue": 0,
    "exchanges_fulfilled": 0,
    "spend_usd": 0,
-   "first_pitches": 0,
+   "first_pitches": 12,
    "followups": 0,
-   "sent": 0,
-   "verifier_used": 20,
+   "sent": 12,
+   "verifier_used": 23,
    "new_with_email": 13,
-   "ready_sendable": 23,
-   "cycles": 5,
-   "in_window_cycles": 5,
+   "ready_sendable": 9,
+   "cycles": 6,
+   "in_window_cycles": 6,
    "cap": 12,
    "sources": {
     "neighbour": {
-     "candidates": 61,
+     "candidates": 73,
      "qualified": 11,
      "with_email": 2
     },
@@ -1789,8 +1803,8 @@
      "with_email": 0
     },
     "deepdive": {
-     "candidates": 41,
-     "qualified": 3,
+     "candidates": 51,
+     "qualified": 5,
      "with_email": 0
     },
     "hn": {
@@ -1809,7 +1823,7 @@
      "with_email": 0
     },
     "second_look": {
-     "candidates": 93,
+     "candidates": 96,
      "qualified": 0,
      "with_email": 1
     }
@@ -1958,9 +1972,9 @@
    },
    {
     "footprint": "neighbor",
-    "queries": 739,
-    "ready": 17,
-    "rate": 0.024
+    "queries": 751,
+    "ready": 16,
+    "rate": 0.023
    }
   ],
   "assets": [
@@ -1970,7 +1984,7 @@
     "replied": 1,
     "positive": 1,
     "won": 0,
-    "rate": 0.17,
+    "rate": 0.164,
     "lift": 1
    },
    {
@@ -1979,7 +1993,7 @@
     "replied": 2,
     "positive": 0,
     "won": 0,
-    "rate": 0.122,
+    "rate": 0.117,
     "lift": 1
    },
    {
@@ -1988,7 +2002,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.106,
+    "rate": 0.099,
     "lift": 1
    },
    {
@@ -1997,7 +2011,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.106,
+    "rate": 0.099,
     "lift": 1
    },
    {
@@ -2006,7 +2020,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.106,
+    "rate": 0.099,
     "lift": 1
    },
    {
@@ -2015,7 +2029,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.106,
+    "rate": 0.099,
     "lift": 1
    },
    {
@@ -2024,16 +2038,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.099,
-    "lift": 1
-   },
-   {
-    "url": "https://gearuptofit.com/shoe-finder/methodology/",
-    "sent": 1,
-    "replied": 0,
-    "positive": 0,
-    "won": 0,
-    "rate": 0.073,
+    "rate": 0.093,
     "lift": 1
    },
    {
@@ -2042,7 +2047,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2051,7 +2056,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2060,7 +2065,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2069,7 +2074,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2078,7 +2083,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2087,16 +2092,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
-    "lift": 1
-   },
-   {
-    "url": "https://affiliatemarketingforsuccess.com/affiliate-marketing/",
-    "sent": 1,
-    "replied": 0,
-    "positive": 0,
-    "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2105,7 +2101,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2114,7 +2110,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2123,7 +2119,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2132,7 +2128,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2141,7 +2137,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2150,7 +2146,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2159,7 +2155,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2168,7 +2164,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2177,7 +2173,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2186,7 +2182,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2195,7 +2191,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2204,7 +2200,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2213,7 +2209,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2222,7 +2218,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2231,7 +2227,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2240,7 +2236,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2249,7 +2245,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2258,7 +2254,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2267,7 +2263,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2276,7 +2272,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2285,7 +2281,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2294,7 +2290,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2303,7 +2299,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2312,7 +2308,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2321,7 +2317,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2330,7 +2326,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2339,7 +2335,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2348,7 +2344,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2357,7 +2353,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2366,7 +2362,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2375,7 +2371,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2384,7 +2380,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2393,7 +2389,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2402,7 +2398,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2411,7 +2407,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2420,7 +2416,16 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
+    "lift": 1
+   },
+   {
+    "url": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
+    "sent": 1,
+    "replied": 0,
+    "positive": 0,
+    "won": 0,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2429,16 +2434,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
-    "lift": 1
-   },
-   {
-    "url": "https://fixorrefund.shop/",
-    "sent": 1,
-    "replied": 0,
-    "positive": 0,
-    "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2447,7 +2443,34 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.073,
+    "rate": 0.067,
+    "lift": 1
+   },
+   {
+    "url": "https://cabinvolt.shop/portable-charger-on-plane",
+    "sent": 1,
+    "replied": 0,
+    "positive": 0,
+    "won": 0,
+    "rate": 0.067,
+    "lift": 1
+   },
+   {
+    "url": "https://affiliatemarketingforsuccess.com/how-to-start/most-suitable-affiliate-program/",
+    "sent": 1,
+    "replied": 0,
+    "positive": 0,
+    "won": 0,
+    "rate": 0.067,
+    "lift": 1
+   },
+   {
+    "url": "https://affiliatemarketingforsuccess.com/ai/is-turnitin-free/",
+    "sent": 1,
+    "replied": 0,
+    "positive": 0,
+    "won": 0,
+    "rate": 0.067,
     "lift": 1
    },
    {
@@ -2456,7 +2479,16 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
+    "lift": 1
+   },
+   {
+    "url": "https://gearuptofit.com/shoe-finder/methodology/",
+    "sent": 2,
+    "replied": 0,
+    "positive": 0,
+    "won": 0,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2465,7 +2497,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2474,7 +2506,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2483,7 +2515,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2492,7 +2524,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2501,7 +2533,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2510,7 +2542,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2519,7 +2551,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2528,7 +2560,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2537,7 +2569,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2546,7 +2578,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2555,7 +2587,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2564,7 +2596,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2573,7 +2605,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2582,7 +2614,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2591,7 +2623,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2600,7 +2632,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2609,7 +2641,16 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.071,
+    "rate": 0.065,
+    "lift": 1
+   },
+   {
+    "url": "https://fixorrefund.shop/",
+    "sent": 2,
+    "replied": 0,
+    "positive": 0,
+    "won": 0,
+    "rate": 0.065,
     "lift": 1
    },
    {
@@ -2618,7 +2659,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.063,
     "lift": 1
    },
    {
@@ -2627,16 +2668,16 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.063,
     "lift": 1
    },
    {
-    "url": "https://imagealchemy.app/learn/compress-images-without-uploading",
+    "url": "https://affiliatemarketingforsuccess.com/affiliate-marketing/",
     "sent": 3,
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.063,
     "lift": 1
    },
    {
@@ -2645,7 +2686,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.063,
     "lift": 1
    },
    {
@@ -2654,7 +2695,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.063,
     "lift": 1
    },
    {
@@ -2663,7 +2704,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
+    "rate": 0.063,
     "lift": 1
    },
    {
@@ -2672,16 +2713,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.069,
-    "lift": 1
-   },
-   {
-    "url": "https://openclaw-skillshub.com/articles/openclaw-skills-security/",
-    "sent": 3,
-    "replied": 0,
-    "positive": 0,
-    "won": 0,
-    "rate": 0.069,
+    "rate": 0.063,
     "lift": 1
    },
    {
@@ -2690,16 +2722,16 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.067,
+    "rate": 0.061,
     "lift": 1
    },
    {
-    "url": "https://mysticaldigits.com/life-path-number-calculator/",
+    "url": "https://imagealchemy.app/learn/compress-images-without-uploading",
     "sent": 4,
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.067,
+    "rate": 0.061,
     "lift": 1
    },
    {
@@ -2708,12 +2740,30 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.067,
+    "rate": 0.061,
+    "lift": 1
+   },
+   {
+    "url": "https://openclaw-skillshub.com/articles/openclaw-skills-security/",
+    "sent": 4,
+    "replied": 0,
+    "positive": 0,
+    "won": 0,
+    "rate": 0.061,
+    "lift": 1
+   },
+   {
+    "url": "https://mysticaldigits.com/life-path-number-calculator/",
+    "sent": 6,
+    "replied": 0,
+    "positive": 0,
+    "won": 0,
+    "rate": 0.058,
     "lift": 1
    }
   ],
   "asset_prior": {
-   "pooled_rate": 0.0758,
+   "pooled_rate": 0.0694,
    "strength": 30,
    "min_sends": 10
   }
@@ -3191,7 +3241,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 20,
+   "prospects": 21,
    "internal_link_suggestions": 5,
    "promoting": false
   },
@@ -3381,7 +3431,7 @@
     "Recently updated"
    ],
    "pitchable": true,
-   "prospects": 9,
+   "prospects": 10,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -3730,7 +3780,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 9,
+   "prospects": 10,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -8114,7 +8164,7 @@
  "bing": null,
  "tuning": {
   "max_queries": 12,
-  "updated_at": "2026-12-03T11:15:14.046Z"
+  "updated_at": "2026-12-03T13:17:56.935Z"
  },
  "backlinks": {
   "won": 0,
@@ -8131,60 +8181,63 @@
   }
  },
  "log": [
-  "11:14:13 connection dataforseo: connected",
-  "11:14:13 connection gmail: connected",
-  "11:14:17 crawl gearuptogrow.com: 103/103 urls, fetched 3, 304 0, reused 100",
-  "11:14:17 crawl plantastichaven.com: 155/155 urls, fetched 1, 304 0, reused 154",
-  "11:14:21 crawl frenchyfab.com: 153/153 urls, fetched 3, 304 0, reused 150",
-  "11:14:22 crawl micegoneguide.com: 41/41 urls, fetched 0, 304 0, reused 41",
-  "11:14:23 crawl mysticaldigits.com: 300/468 urls, fetched 0, 304 0, reused 300",
-  "11:14:23 crawl openclaw-skillshub.com: 97/97 urls, fetched 0, 304 0, reused 97",
-  "11:14:25 crawl gearuptofit.com: 300/525 urls, fetched 0, 304 0, reused 300",
-  "11:14:25 crawl tenderatlas.shop: 300/6242 urls, fetched 0, 304 0, reused 300",
-  "11:14:26 crawl signalroom.store: 142/142 urls, fetched 0, 304 0, reused 142",
-  "11:14:26 crawl affiliatemarketingforsuccess.com: 113/113 urls, fetched 0, 304 0, reused 113",
-  "11:14:26 crawl stainsolver.shop: 67/67 urls, fetched 0, 304 0, reused 67",
-  "11:14:27 crawl checkthetag.shop: 125/125 urls, fetched 0, 304 0, reused 125",
-  "11:14:27 crawl borderwise.online: 300/574 urls, fetched 0, 304 0, reused 300",
-  "11:14:27 crawl solarpayback.shop: 44/44 urls, fetched 0, 304 0, reused 44",
-  "11:14:27 crawl stopthat.shop: 84/84 urls, fetched 0, 304 0, reused 84",
-  "11:14:27 crawl buyonce.site: 27/27 urls, fetched 0, 304 0, reused 27",
-  "11:14:28 crawl cabinvolt.shop: 48/48 urls, fetched 0, 304 0, reused 48",
-  "11:14:28 crawl bordercover.shop: 71/71 urls, fetched 0, 304 0, reused 71",
-  "11:14:28 crawl efficientgptprompts.com: 300/487 urls, fetched 10, 304 0, reused 290",
-  "11:14:28 crawl fixorrefund.shop: 11/11 urls, fetched 0, 304 0, reused 11",
-  "11:14:28 crawl imagealchemy.app: 28/28 urls, fetched 0, 304 0, reused 28",
-  "11:14:29 - index_monitor: skipped (Search Console not connected (GSC_SERVICE_ACCOUNT_JSON))",
-  "11:14:29 - search_performance: skipped (Search Console not connected)",
-  "11:14:30 pitch policy: 94 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
-  "11:14:30 indexation: 2 sitemap URLs cannot be indexed, 1 need a look, 104 are thin (107 in all)",
-  "11:14:39 second look: 8 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
-  "11:14:43 link neighbourhood (free): 12 qualified pages mined, 7 recommended sites to evaluate",
-  "11:15:14 publisher deep-dive (free): 14 publishers already evaluated, 26 sitemaps read, 4358 URLs scored, 9 pages to evaluate; 17 pages checked, 1 qualified, 0 with a usable email",
-  "11:15:14 hacker news (free): 0 searches, 0 stories, 0 candidates, 1 qualified, 0 with a usable email, 11 sites resting after 6 searches with no result",
-  "11:15:14 prospects: 26 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 0 from our own citations; 7 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 42 candidates, 3 qualified (0 unlinked mentions), 0 with a usable email, 0 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
-  "11:15:14 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
-  "11:15:14 self-tuning: next cycle runs up to 12 searches",
-  "11:15:14 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
-  "11:16:06 replies: mailbox connection stalled; retrying once on a fresh connection",
-  "11:16:18 replies: 2 scanned, 0 replies, 0 failures, 0 delays; ok",
-  "11:16:21 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
-  "11:16:24 queue screening (free, nothing sent): 1 checked, 0 sendable, 0 held for a second look, 1 retired, 0 switched to a better published address; 1 retired prospects re-screened under the improved address rules, 0 back in the queue",
-  "11:16:24 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
-  "11:16:24 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 20 waiting for you to paste, none prepared until you mark some sent or skipped",
-  "11:16:24 outreach: 0 sent, 0 follow-ups, 0 drafts, 0 held for verification",
-  "11:16:24 pre-verify (nothing sent): 0 inboxes visited, 0 verified, 0 held, 11 skipped (the day's sends are already covered)",
-  "11:16:25 link checks: 0 pages, 0 new links won, 0 lost",
-  "11:16:25 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined"
+  "13:16:46 connection dataforseo: connected",
+  "13:16:46 connection gmail: connected",
+  "13:16:48 crawl gearuptofit.com: 300/525 urls, fetched 0, 304 0, reused 300",
+  "13:16:49 crawl plantastichaven.com: 155/155 urls, fetched 1, 304 0, reused 154",
+  "13:16:51 crawl frenchyfab.com: 153/153 urls, fetched 0, 304 0, reused 153",
+  "13:16:53 crawl gearuptogrow.com: 103/103 urls, fetched 0, 304 0, reused 103",
+  "13:16:56 crawl affiliatemarketingforsuccess.com: 113/113 urls, fetched 0, 304 0, reused 113",
+  "13:16:56 crawl mysticaldigits.com: 300/468 urls, fetched 0, 304 0, reused 300",
+  "13:16:56 crawl openclaw-skillshub.com: 97/97 urls, fetched 0, 304 0, reused 97",
+  "13:16:57 crawl micegoneguide.com: 41/41 urls, fetched 0, 304 0, reused 41",
+  "13:16:57 crawl imagealchemy.app: 28/28 urls, fetched 0, 304 0, reused 28",
+  "13:16:57 crawl stainsolver.shop: 67/67 urls, fetched 0, 304 0, reused 67",
+  "13:16:58 crawl signalroom.store: 142/142 urls, fetched 0, 304 0, reused 142",
+  "13:16:58 crawl tenderatlas.shop: 300/6242 urls, fetched 0, 304 0, reused 300",
+  "13:16:58 crawl checkthetag.shop: 125/125 urls, fetched 0, 304 0, reused 125",
+  "13:16:58 crawl solarpayback.shop: 44/44 urls, fetched 0, 304 0, reused 44",
+  "13:16:59 crawl borderwise.online: 300/574 urls, fetched 0, 304 0, reused 300",
+  "13:16:59 crawl buyonce.site: 27/27 urls, fetched 0, 304 0, reused 27",
+  "13:16:59 crawl stopthat.shop: 84/84 urls, fetched 0, 304 0, reused 84",
+  "13:16:59 crawl cabinvolt.shop: 48/48 urls, fetched 0, 304 0, reused 48",
+  "13:16:59 crawl fixorrefund.shop: 11/11 urls, fetched 0, 304 0, reused 11",
+  "13:17:00 crawl bordercover.shop: 71/71 urls, fetched 0, 304 0, reused 71",
+  "13:17:06 crawl efficientgptprompts.com: 300/487 urls, fetched 18, 304 0, reused 282",
+  "13:17:06 - index_monitor: skipped (Search Console not connected (GSC_SERVICE_ACCOUNT_JSON))",
+  "13:17:06 - search_performance: skipped (Search Console not connected)",
+  "13:17:07 pitch policy: 94 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
+  "13:17:07 indexation: 2 sitemap URLs cannot be indexed, 1 need a look, 104 are thin (107 in all)",
+  "13:17:16 second look: 3 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
+  "13:17:20 link neighbourhood (free): 12 qualified pages mined, 12 recommended sites to evaluate",
+  "13:17:56 publisher deep-dive (free): 11 publishers already evaluated, 25 sitemaps read, 14219 URLs scored, 10 pages to evaluate; 19 pages checked, 2 qualified, 0 with a usable email",
+  "13:17:56 hacker news (free): 0 searches, 0 stories, 0 candidates, 0 qualified, 0 with a usable email, 12 sites resting after 6 searches with no result",
+  "13:17:56 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 0 from our own citations; 12 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 22 candidates, 2 qualified (0 unlinked mentions), 0 with a usable email, 1 with only an address the send rules hold (freemail x1), 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
+  "13:17:56 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
+  "13:17:56 self-tuning: next cycle runs up to 12 searches",
+  "13:17:56 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
+  "13:17:58 replies: 8 scanned, 0 replies, 0 failures, 0 delays; ok; 1 opt-outs not matched to a prospect (sender suppressed)",
+  "13:18:00 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
+  "13:18:00 queue screening (free, nothing sent): 0 checked, 0 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
+  "13:18:00 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
+  "13:18:00 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 20 waiting for you to paste, none prepared until you mark some sent or skipped",
+  "13:18:08 pitch writer: template used (exchange_extra_offer: cloudflare @cf/meta/llama-3.3-70b-instruct-fp8-fast)",
+  "13:23:43 pitch writer: template used (exchange_claims_placed: cloudflare @cf/meta/llama-3.3-70b-instruct-fp8-fast)",
+  "13:27:02 outreach: 12 sent, 0 follow-ups, 0 drafts, 2 held for verification, 12 with a return-link offer",
+  "13:27:02 pitch writer: 9 written by AI (cloudflare: @cf/meta/llama-3.3-70b-instruct-fp8-fast), 3 from the template (exchange_extra_offer x2, exchange_claims_placed x1)",
+  "13:27:02 pre-verify (nothing sent): 0 inboxes visited, 0 verified, 0 held, 9 skipped (the day's sends are already covered)",
+  "13:27:08 link checks: 7 pages, 0 new links won, 0 lost, 1 pages did not load (unverifiable this time)",
+  "13:27:08 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined",
+  "13:27:08 vault: 190 rejected prospects older than 7 days removed (their domains stay deduplicated)"
  ],
  "exchanges": {
-  "by_partner_site_count": 11,
+  "by_partner_site_count": 14,
   "paused": false
  },
  "paused_sites": [],
  "sources7d": {
   "neighbour": {
-   "candidates": 312,
+   "candidates": 324,
    "qualified": 40,
    "with_email": 7
   },
@@ -8194,8 +8247,8 @@
    "with_email": 0
   },
   "deepdive": {
-   "candidates": 217,
-   "qualified": 33,
+   "candidates": 227,
+   "qualified": 35,
    "with_email": 3
   },
   "hn": {
@@ -8214,7 +8267,7 @@
    "with_email": 0
   },
   "second_look": {
-   "candidates": 672,
+   "candidates": 675,
    "qualified": 0,
    "with_email": 7
   }
@@ -8229,7 +8282,7 @@
   {
    "level": "warn",
    "code": "prospect_inflow_low",
-   "message": "Only 11 queued inboxes are left to verify, under 2 days of verification credits (25 a day).",
+   "message": "Only 9 queued inboxes are left to verify, under 2 days of verification credits (25 a day).",
    "fix": "Free sources (the link neighbourhood and second-look checks) keep running by themselves. More inflow needs your decision on funding discovery: a Webclaw API key (or a higher WEBCLAW_MONTHLY_CREDITS within your Webclaw plan), a DataForSEO top-up within the existing caps, or a Brave Search key."
   },
   {
@@ -8247,7 +8300,7 @@
   {
    "level": "info",
    "code": "holds",
-   "message": "37 queued inboxes are held; most often (21) because mailbox recently inconclusive.",
+   "message": "38 queued inboxes are held; most often (21) because mailbox recently inconclusive.",
    "fix": "Handled automatically; held inboxes are re-checked after 3 days."
   },
   {
@@ -8260,6 +8313,6 @@
  "watchdog": {
   "quiet": false,
   "vault_open": true,
-  "send_attempted": false
+  "send_attempted": true
  }
 }
