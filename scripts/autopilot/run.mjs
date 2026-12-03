@@ -166,7 +166,7 @@ const verifierReady=cfg=>cfg.verifier.providers.length>0&&cfg.verifier.enabled&&
 export function senderSummary(cfg,{hold=false,configuredMode=null}={}){
   const o=cfg.outreach;
   return {sender_name:!!o.senderName,postal_address:!!o.postalAddress,per_site_names:Object.keys(o.senderNames||{}).length,reply_mode:o.replyMode,allow_dach:o.allowDach,
-    list_unsubscribe:o.listUnsubscribe,saturday:o.saturday,link_exchange:cfg.exchange.mode,exchange_scope:cfg.exchange.scope==='pitches'?'pitches':'replies',exchange_replies:cfg.exchange.replies,form_queue_daily:cfg.forms.daily,form_queue_backlog:cfg.forms.backlog,
+    list_unsubscribe:o.listUnsubscribe,saturday:o.saturday,link_exchange:cfg.exchange.mode,exchange_proactive:cfg.exchange.scope==='pitches',exchange_replies:cfg.exchange.replies,form_queue_daily:cfg.forms.daily,form_queue_backlog:cfg.forms.backlog,
     // The configured values next to the effective ones (R1UX-6), so Settings never saves what the engine only derived: the outreach
     // mode the owner chose (OUTREACH_HOLD forces the effective one, capabilities.outreach_mode, to off) and whether the backlog
     // was set or is twice the daily number.

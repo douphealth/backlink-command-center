@@ -229,15 +229,15 @@ test('ACQ-EX-1: proactive exchange offers are opt-in (LINK_EXCHANGE=abc_pitches)
   assert.equal(exchangeScope({exchange:at('abc_pitches')}),'pitches');assert.equal(exchangeScope({exchange:at('abc')}),'replies');
   assert.equal(at('off').mode,'off');assert.equal(at('off').scope,'replies');
   const s=senderSummary(load({LINKFORGE_SETTINGS:JSON.stringify({LINK_EXCHANGE:'abc_pitches'})},[]));
-  assert.equal(s.link_exchange,'abc','sender.link_exchange keeps its two values for old readers');assert.equal(s.exchange_scope,'pitches');
-  assert.equal(senderSummary(load({},[])).exchange_scope,'replies');
+  assert.equal(s.link_exchange,'abc','sender.link_exchange keeps its two values for old readers');assert.equal(s.exchange_proactive,true,'a flag: the summary carries no new mode string');
+  assert.equal(senderSummary(load({},[])).exchange_proactive,false);
 });
 test('ACQ-EX-1: a warning stays up while proactive offers are on; none by default or with the exchange off',async()=>{
   const {diagnose}=await import('../../scripts/autopilot/health.mjs');
   const base={capabilities:{verifier:{ready:true}},outreach:{mode:'send'},funnel:{ready:5}};
-  const on=diagnose({...base,sender:{link_exchange:'abc',exchange_scope:'pitches'}}).find(a=>a.code==='exchange_offers_proactive');
+  const on=diagnose({...base,sender:{link_exchange:'abc',exchange_proactive:true}}).find(a=>a.code==='exchange_offers_proactive');
   assert.equal(on?.level,'warn');assert.match(on.message,/link scheme/);assert.match(on.fix,/LINK_EXCHANGE/);
-  for(const sender of [null,{link_exchange:'abc',exchange_scope:'replies'},{link_exchange:'abc'},{link_exchange:'off',exchange_scope:'pitches'}])
+  for(const sender of [null,{link_exchange:'abc',exchange_proactive:false},{link_exchange:'abc'},{link_exchange:'off',exchange_proactive:true}])
     assert.equal(diagnose({...base,sender}).some(a=>a.code==='exchange_offers_proactive'),false,JSON.stringify(sender));
 });
 test('ACQ-EX-2: the daily history counts the first pitches that carried a 3-way offer (real sends only)',async()=>{
