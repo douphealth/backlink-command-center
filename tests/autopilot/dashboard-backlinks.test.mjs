@@ -114,3 +114,9 @@ test('BL-8 locked: Live and Lost (30 d) tiles from the counts when published (to
   assert.doesNotMatch(old,/data-bl="live"|data-bl="lost30"/,'no Live or Lost tiles invented from an old summary');
   assert.match(old,/data-bl="already"[^>]*>6</);
 });
+
+test('BL-8: the filter chips and the four locked tiles are styled (not bare browser buttons), with a focus ring',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const css=readFileSync(new URL('../../public/styles.css',import.meta.url),'utf8');
+  for(const sel of ['.bl-chips{','.bl-chip{','.bl-chip.active{','.bl-chip:focus-visible{','.bl-counts.bl-counts-wide{'])assert.ok(css.includes(sel),sel);
+});
