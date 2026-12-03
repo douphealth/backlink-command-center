@@ -274,3 +274,27 @@ test('BL-6: the re-check never runs with a locked vault, and an old vault withou
   assert.deepEqual(Object.keys(plain.summary.backlinks).sort(),['already_linking','by_site','lost','missing','monitored','won']);
   assert.equal(plain.vault.backlinks,undefined,'nothing is written to a vault with nothing to record');
 });
+
+// ---- W2-C: GA-4 link impact, AEO-6 / REV-1 per-site counts and revenue paths, robots access ----
+test('GA-4: link impact is measured on the shared Search Console client (and GA4 when connected); the summary gets counts only',async()=>{
+  const [A]=OWN,g=googleWeb({sites:OWN,ga:'ok'});
+  const prospects={w:{id:'w',site:A,domain:'impact-secret-pub.example',status:'won',page_url:'https://impact-secret-pub.example/post',found_at:ago(90),next_link_check:ago(-10),
+    won:{target:`https://${A}/tool/`,anchor:'impact secret anchor',rel:'follow',found_at:ago(60),checked_at:ago(1)},history:[{type:'initial',at:ago(90),mode:'send'},{type:'won',at:ago(60)}]}};
+  const {summary,vault,text,printed}=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:g.fetchImpl,state0:{prospects}});
+  const st=summary.stages.link_impact;assert.equal(st.ok,true,JSON.stringify(st));assert.equal(st.result.links,1);
+  assert.ok(['observed','pending','no_data'].includes(vault.prospects.w.link_impact?.kind),JSON.stringify(vault.prospects.w.link_impact));
+  const li=summary.link_impact;assert.equal(li.links,1);assert.equal(li.won,1);assert.equal(li.basis,'observed');assert.match(li.note,/not proof/);
+  assert.doesNotMatch(JSON.stringify(li),/https?:|impact-secret|anchor/);
+  assert.equal(g.calls.oauth[WM],1,'the same Search Console token');
+  assert.doesNotMatch(JSON.stringify(summary)+text+printed,/impact-secret/);assertNoSecrets(JSON.stringify(summary),text,printed);
+  const none=await cycle({state0:{prospects}});
+  assert.equal(none.summary.stages.link_impact.ok,true);assert.equal(none.vault.prospects.w.link_impact.reason,'search_console_not_connected');
+  const locked=await cycle({env:{LINKFORGE_DATA_KEY:'wrong-key-'.repeat(4)},previous:{generated_at:ago(1),link_impact:{links:3,basis:'observed'}}});
+  assert.equal(locked.summary.stages.link_impact.ok,null);assert.deepEqual(locked.summary.link_impact,{links:3,basis:'observed'},'an older summary\'s counts are kept with a locked vault');
+});
+test('AEO-6 / REV-1 / AEO-7: per-site readiness and monetization counts, demand basis and revenue paths are published; an old summary still loads',async()=>{
+  const {summary}=await cycle({previous:{generated_at:ago(1),revenue_paths:[{site:OWN[0],from:`https://${OWN[0]}/a`,to:`https://${OWN[0]}/b`}],stages:{rank:{result:{page_signals:[{site:OWN[0],pages:3}]}}}}});
+  const r=summary.stages.rank.result;assert.ok(r.demand_basis&&typeof r.demand_basis==='object');assert.ok(Array.isArray(r.page_signals));
+  assert.ok(Array.isArray(summary.revenue_paths));assert.ok(summary.revenue_paths.length<=100);
+  for(const p of summary.revenue_paths)for(const u of [p.from,p.to])assert.ok(OWN.includes(new URL(u).hostname.replace(/^www\./,'')),'revenue paths name our own pages only');
+});

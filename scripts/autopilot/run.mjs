@@ -18,7 +18,9 @@ import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SITES} from '../../functions/_lib/sites.js';
 import {crawlPortfolio,mergeCrawlCache,writeCacheAtomic,listedCache,CRAWL_BUDGET} from './crawl.mjs';
-import {rankPortfolio,internalLinkPlan} from './score.mjs';
+import {rankPortfolio,internalLinkPlan,revenuePathPlan,demandBasisCounts} from './score.mjs';
+import {pageSignals} from './citation.mjs';
+import {measureLinkImpact,linkImpactSummary} from './impact.mjs';
 import {DataForSEO,trackExternalSpend} from './dataforseo.mjs';
 import {BraveSearch,WebclawSearch,WEBCLAW_CREDITS_PER_SEARCH,NOT_A_WEBCLAW_KEY} from './search.mjs';
 import {unpublishedFlag} from './unpublished.mjs';
@@ -534,8 +536,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // pages and link domains stay in the vault; the summary gets counts per site (analyticsSummary). Skipped when Google already
   // refused the key this cycle.
   const gaKeyRefused=gscError==='oauth_rejected'||gscError==='invalid_key';
-  const gaUntil=Math.min(Date.now()+60e3,deadline);
-  await stage('analytics',vaultOk&&cfg.gsc&&!gaKeyRefused,()=>ga4Daily({session:analyticsSession(env,{fetchImpl}),state,sites:SITES,deadline:gaUntil-5e3,log}),
+  const gaUntil=Math.min(Date.now()+60e3,deadline),gaSession=vaultOk&&cfg.gsc&&!gaKeyRefused?analyticsSession(env,{fetchImpl}):null;
+  await stage('analytics',!!gaSession,()=>ga4Daily({session:gaSession,state,sites:SITES,deadline:gaUntil-5e3,log}),
     !vaultOk?privateWhy:!cfg.gsc?'Google Analytics key not set (GSC_SERVICE_ACCOUNT_JSON, the same service account)':`Google refused the key (${gscError})`,{until:gaUntil});
   // Pages Google ignores get named in the reasons and go first in the internal link plan (the fastest free fix).
   const label={unknown:'unknown to Google',discovered_not_indexed:'discovered, not indexed',crawled_not_indexed:'crawled, not indexed'};
@@ -563,6 +565,11 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const crawledSites=new Set(crawl.filter(s=>s.pages.some(p=>p.status===200)).map(s=>s.site));
   noPitchSites=SITES.filter(s=>crawledSites.has(s.domain)&&!(pitchBySite.get(s.domain)||[]).length).map(s=>s.domain);
   stages.rank.result.pitchable=linkable.length;
+  // W2-C: demand provenance (observed/estimate/imputed), per-site readiness and monetization counts (AEO-6, REV-1), and revenue-path
+  // suggestions (predictions; our own pages only).
+  const revenuePaths=crawl.length?revenuePathPlan(crawl,linkable):(previous.revenue_paths||[]);
+  Object.assign(stages.rank.result,{demand_basis:demandBasisCounts(ranked),revenue_paths:revenuePaths.length,
+    page_signals:crawl.length?pageSignals(crawl):(previous.stages?.rank?.result?.page_signals||[])});
   log(`pitch policy: ${linkable.length} of ${ranked.length} ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)${noPitchSites.length?`; no such page yet on ${noPitchSites.join(', ')}`:''}`);
   const indexation=crawl.length?indexationReport(crawl):previous.indexation||null;
   if(indexation){log(`indexation: ${indexation.blocking??indexation.sites.reduce((n,x)=>n+x.critical,0)} sitemap URLs cannot be indexed, ${indexation.review??0} need a look, ${indexation.thin??0} are thin (${indexation.total_issues} in all)`);
@@ -663,6 +670,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     const t=state.backlinks?await targetHealth(state.backlinks,crawl,{fetchImpl,ourDomains,deadline}):null;
     return {seeded:seed.added,fetched:r.fetched||0,...(r.pages_due!=null?{pages_due:r.pages_due,not_modified:r.not_modified,live:r.live,recovered:r.recovered,missing:r.missing,lost:r.lost,unverifiable:r.unverifiable,deferred:r.deferred}:{}),
       ...(t?{targets_fetched:t.fetched,target_issues:t.broken}:{})}},privateWhy,{until:deadline+30e3});
+  // GA-4: observed before/after per won link (read-only Search Console on the shared client; GA4 referrals when Analytics found the
+  // site's property). At most 20 links make queries a cycle, within the cycle deadline; the summary gets counts only.
+  const ga4Props=gaSession&&state.ga4?.properties?.map&&!state.ga4.error?state.ga4.properties.map:null;
+  await stage('link_impact',vaultOk,()=>measureLinkImpact({state,gsc,ga4:ga4Props?{session:gaSession,properties:ga4Props}:null,sites:SITES,deadline,log}),privateWhy,{until:deadline+60e3});
   // Every cycle, free: opt-outs close offers, stale offers lapse, and each return link owed is looked for on its partner page.
   await stage('exchanges',vaultOk,()=>trackExchanges({state,index:partnerIndex,cfg:cfg.exchange,fetchImpl,now:new Date(),deadline:deadline+120e3,log}),privateWhy,{until:deadline+150e3});
   // ---- Outputs ----
@@ -742,11 +753,11 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // The funnel and outreach numbers are republished from an earlier cycle when the vault cannot be opened.
     funnel:f,funnel_stale:!vaultOk,history,learning:vaultOk?learningSummary(state,SITES):previous.learning||null,
     // pitchable / pitch_url: from every page worth pitching (best_urls below is only the portfolio's top 80).
-    sites:crawl.map(s=>({domain:s.site,pages:s.pages.length,discovered:s.discovered,sitemaps:s.sitemaps.length,...(s.coverage?{coverage:s.coverage}:{}),...(s.sitemap_failed?{sitemap_failed:s.sitemap_failed}:{}),
+    sites:crawl.map(s=>({domain:s.site,pages:s.pages.length,discovered:s.discovered,sitemaps:s.sitemaps.length,...(s.coverage?{coverage:s.coverage}:{}),...(s.sitemap_failed?{sitemap_failed:s.sitemap_failed}:{}),...(s.robots_access?{robots:s.robots_access}:{}),
       eligible:ranked.filter(a=>a.site===s.site).length,top:ranked.find(a=>a.site===s.site)?.url||null,
       pitchable:(pitchBySite.get(s.site)||[]).length,pitch_url:(pitchBySite.get(s.site)||[])[0]?.url||null})),
     best_urls:ranked.slice(0,80).map(({terms,...a})=>({...a,prospects:prospectsByAsset.get(a.url)||0,internal_link_suggestions:internalByAsset.get(a.url)||0,promoting:chosen.some(c=>c.url===a.url)})),
-    internal_links:internal.slice(0,200),indexation,search_performance:search,gsc_sitemaps:sitemaps,
+    internal_links:internal.slice(0,200),revenue_paths:revenuePaths.slice(0,100),indexation,search_performance:search,gsc_sitemaps:sitemaps,
     // GA-3: per own site, counts only (no revenue, pages, link domains or property ids); null before the first read.
     analytics:vaultOk?analyticsSummary(state.ga4,SITES):previous.analytics??null,
     google_index:vaultOk&&state.index_status?indexReport(state,SITES,ranked):previous.google_index||null,
@@ -754,6 +765,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // Backlinks in public are counts only (SEC-1): which publisher, page, title, anchor and target stay in the vault, where the
     // unlocked dashboard lists each link. Republished from an earlier cycle when the vault cannot be opened.
     backlinks:vaultOk?backlinkCounts(state,SITES):previous.backlinks||null,
+    link_impact:vaultOk?linkImpactSummary(state):previous.link_impact||null, // GA-4: counts only (W2-C impact.mjs)
     log:logs.slice(-80),
   };
   // Exchanges in public: how many of our sites are partners (a count) and whether new offers are paused; details stay in the vault.

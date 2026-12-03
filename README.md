@@ -43,7 +43,7 @@ crawl every owned page ─► measure real demand ─► rank the best URLs ─�
 | `forms` | Prepares ready-to-paste messages for publishers that publish only a contact form. Nothing is ever submitted. |
 | `outreach` | Follow-ups first, then first pitches: each inbox gets a fresh mailbox proof, then the email is sent (or saved as a draft). |
 | `preverify` | Spends the day's leftover free verification credits on the best inboxes whose send window opens within 20 hours. |
-| `link_checks`, `backlink_recheck`, `exchanges` | Looks for won links on the live pages; keeps every backlink in the vault's ledger and re-reads the due ones (at most 30 pages a cycle, not those just read; links lost only after two misses), checks the pages of ours they point to (at most 20 a cycle); and tracks 3-way exchange obligations. |
+| `link_checks`, `backlink_recheck`, `link_impact`, `exchanges` | Looks for won links on the live pages; keeps every backlink in the vault's ledger and re-reads the due ones (at most 30 pages a cycle, not those just read; links lost only after two misses), checks the pages of ours they point to (at most 20 a cycle); measures the observed Search Console change around each won link against its site (at most 20 links a cycle; an observation, not proof the link caused it); and tracks 3-way exchange obligations. |
 
 ## Schedule, as it really runs
 
@@ -266,7 +266,7 @@ python3 -m unittest discover -s tests/gsc -p 'test_*.py'   # the standalone Pyth
 The engine is `scripts/autopilot/`:
 
 - Orchestration: `run` (the cycle and the public summary), `waker` (when the next cycle starts), `setup` (terminal setup), `notify` (alert issues).
-- Pages and ranking: `crawl`, `score`, `assets`, `indexation`, `demand`, `searchconsole`, `bing`, `google` (one Google API session per cycle), `analytics` (Google Analytics 4, read only), `backlinks` (the persistent backlink ledger), `html-blocks`, `article`, `util`.
+- Pages and ranking: `crawl`, `score`, `assets`, `indexation`, `demand`, `searchconsole`, `bing`, `google` (one Google API session per cycle), `analytics` (Google Analytics 4, read only), `backlinks` (the persistent backlink ledger), `citation` (citation-readiness and monetization signals read from crawled pages), `impact` (observed before/after for each won link; not proof of cause), `html-blocks`, `article`, `util`.
 - Discovery: `prospect`, `deepdive`, `hn`, `search`, `dataforseo`, `serp-unwrap`, `broken`, `learn`.
 - Recipients and mail: `recipient-policy`, `outreach`, `mail`, `pitch`, `replies`, `forms`, `exchange`, `rebuild`.
 - State and control: `vault`, `owner-actions`, `unpublished` (live cycles that never published), `health`.

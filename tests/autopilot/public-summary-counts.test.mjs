@@ -66,6 +66,8 @@ test('a whole cycle publishes backlink counts only: no publisher, page, title, a
     assert.deepEqual(summary.backlinks,{won:1,already_linking:2,by_site:{[A]:{won:1,already_linking:0,live:1,lost:0},[B]:{won:0,already_linking:2,live:2,lost:0}},lost:0,missing:0,monitored:0,
       live:3,live_follow:1,live_nofollow:2,referring_domains_live:3,lost_30d:0,recovered_30d:0,degraded:0,unverifiable:0,verified_14d:0,broken_targets:3});
     assert.equal(summary.funnel.won,1);
+    // GA-4 (W2-C): link impact is counts only, with no publisher host, page or target.
+    assert.equal(summary.link_impact.links,3);assert.doesNotMatch(JSON.stringify(summary.link_impact),/https?:|secret|\.example|\.org|\.net/);
     const text=await readFile(paths.summary,'utf8');
     for(const t of [JSON.stringify(summary),text]){
       assert.doesNotMatch(t,/secret|sitelike/i,'no publisher, page, title or anchor');
