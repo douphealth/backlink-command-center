@@ -62,3 +62,22 @@ test('W2S-1: Genesis layout (#content-sidebar-wrap around the post, no main/arti
   assert.doesNotMatch(contentHtml(plain),/gearuptofit/);assert.match(contentHtml(plain),/Plain article text/);
 });
 
+// ---- W2S-2 / F1: the pre-send re-read uses the brand names qualification used ----
+test('W2S-2 / F1: a mention qualified on the crawled brand name is not rejected by the pre-send re-read as "no longer mentioned"',async()=>{
+  const site=SITES.find(s=>s.domain==='plantastichaven.com'),pub='https://plantblog-secret.example/best-houseplant-care-guides';
+  const body=`<html><head><title>Best houseplant care guides</title></head><body><main><article><h1>Best houseplant care guides</h1>
+<p>${'Houseplant care is about light, water and soil for every houseplant. '.repeat(20)}</p><p>We like the watering guide from Plantastic Haven for houseplant care beginners.</p>
+<p>${'More houseplant care tips about light and water. '.repeat(20)}</p></article></main></body></html>`;
+  const names=['Plantastic Haven'],state0={brand_names:{[site.domain]:names}};
+  assert.equal(typeof prospect.namesFor,'function','namesFor is shared with the pre-send check');
+  assert.ok(prospect.namesFor(site,state0).includes('Plantastic Haven'));assert.equal(prospect.mentionsUs(body,site,{names:prospect.namesFor(site,state0)}),true);
+  const p={id:'m',kind:'mention',site:site.domain,domain:'plantblog-secret.example',status:'ready',email:'editor@plantblog-secret.example',email_source:'https://plantblog-secret.example/contact/',
+    page_url:pub,title:'Best houseplant care guides',qv:99,score:80,found_at:ago(3),asset_url:`https://${site.domain}/`,history:[]};
+  const {summary,vault,text,printed}=await cycle({env:{OUTREACH_MODE:'draft'},fetchImpl:async u=>String(u).startsWith(pub)?html(body):html('',404),
+    mailer:{...quietMailer(),draft:async()=>{}},state0:{prospects:{m:p},...state0}});
+  const r=summary.stages.outreach?.result||{};
+  assert.equal(r.page_reads,1,'the page was read again before sending');assert.equal(r.mention_gone,undefined,JSON.stringify(r));
+  assert.notEqual(vault.prospects.m.status,'rejected',vault.prospects.m.reason);
+  assertNoSecrets(JSON.stringify(summary),text,printed);
+});
+

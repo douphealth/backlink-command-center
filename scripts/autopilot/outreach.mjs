@@ -4,7 +4,7 @@ import {buildMessage,newMessageId,lfKind,smtpSend,Imap,classifyReply,replyCondit
 import {readSent,publisherDomain} from './rebuild.mjs';
 import {followupPitch,reSubject,usableSection,isListPage} from './pitch.mjs';
 import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent,stripTags} from './util.mjs';
-import {QUALIFY_VERSION,mentionsUs} from './prospect.mjs';
+import {QUALIFY_VERSION,mentionsUs,namesFor} from './prospect.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
 import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate,recheckPassRate} from './recipient-policy.mjs';
 import {checkDead,contentHtml} from './broken.mjs';
@@ -1182,7 +1182,8 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
    bump('now_linking');return 'linked'}
   if(check.status!=='ok'){bump('page_unread');return 'ok'}
   if(check.truncated)return 'ok'; // the rest of the page was not read: nothing is concluded from what is missing
-  if(p.kind==='mention'&&!mentionsUs(res.body,site)){p.status='rejected';p.reason='Brand no longer mentioned';p.rejected_at=NOW();bump('mention_gone');return 'gone'}
+  // The brand names qualification read the mention with (W2S-2): the site's brand and the crawled ones in state.brand_names.
+  if(p.kind==='mention'&&!mentionsUs(res.body,site,{names:namesFor(site,state)})){p.status='rejected';p.reason='Brand no longer mentioned';p.rejected_at=NOW();bump('mention_gone');return 'gone'}
   const norm=h=>String(h||'').replace(/\s+/g,' ').trim().toLowerCase();
   if(usableSection(p.fit_section)&&!blocks(contentHtml(res.body),{names:['h2','h3'],pair:false}).some(b=>norm(stripTags(b.inner))===norm(p.fit_section))){
    p.fit_section_dropped={section:p.fit_section,at:NOW()};delete p.fit_section;delete p.fit_excerpt;bump('section_dropped')}

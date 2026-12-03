@@ -147,7 +147,9 @@ export function cacheBrandNames(state,sites,crawl){
     if(names.length)state.brand_names[s.domain]=names.slice(0,3);else delete state.brand_names[s.domain];
   }
 }
-const namesFor=(site,state)=>[...new Set([...(site?.brand?[site.brand]:[]),...[].concat(state?.brand_names?.[site?.domain]||[]).filter(x=>typeof x==='string')])];
+/** The brand names a mention of `site` is read with: its configured brand and those crawled into state.brand_names (shared by
+ * qualification and the pre-send re-read, outreach.mjs freshPage). */
+export const namesFor=(site,state)=>[...new Set([...(site?.brand?[site.brand]:[]),...[].concat(state?.brand_names?.[site?.domain]||[]).filter(x=>typeof x==='string')])];
 /** The search market a site's readers are in (DataForSEO location/language). Defaults to the US. */
 export const marketOf=site=>({location:Number(site?.market?.location)||2840,language:site?.market?.language||'en'});
 /**
