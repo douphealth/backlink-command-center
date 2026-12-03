@@ -35,6 +35,8 @@ const {createKeystore,deriveKeys,fingerprint,idbBackend,LEGACY_KEY}=await import
 const {seal,sealJson,open}=await import('../../scripts/autopilot/vault.mjs');
 const {ownerActionToken}=await import('../../scripts/autopilot/owner-actions.mjs');
 const {blake2b,toB64}=await import('../../public/sealed-box.js');
+const {openVault}=await import('../../public/vault-open.js');
+const vaultWorker=await import('../../public/vault-worker.js');
 
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const h={escapeHTML,n:x=>Number(x||0).toLocaleString('en-US'),external:(url,label)=>`<a href="${escapeHTML(url)}">${escapeHTML(label||url)}</a>`,niceTime:t=>t?String(t).slice(0,16):'Not recorded',
@@ -91,12 +93,12 @@ test('the vault opens from the stored base key exactly as from the text (v1 and 
   const PASS='vault-from-cryptokey-0123456789',value={prospects:{a:{email:'ed@pub.example',status:'ready'}},owner_skipped:{x:1},note:'ünïcødé'};
   const keys=await deriveKeys(PASS);
   const v2=await seal(value,PASS),v1=await sealJson(JSON.stringify(value),PASS,{version:1});
-  assert.deepEqual(await view.openVault(v2,keys),await open(v2,PASS));
-  assert.deepEqual(await view.openVault(v1,keys),await open(v1,PASS));
-  assert.deepEqual(await view.openVault(v2,PASS),value,'the text still works');
+  assert.deepEqual(await openVault(v2,keys),await open(v2,PASS));
+  assert.deepEqual(await openVault(v1,keys),await open(v1,PASS));
+  assert.deepEqual(await openVault(v2,PASS),value,'the text still works');
   // A box sealed with other iterations (as an older engine might): the count is read from the box.
-  const fewer={...v2,iterations:100000};await assert.rejects(view.openVault(fewer,keys),'the AES key depends on the box iterations');
-  await assert.rejects(view.openVault(v2,await deriveKeys('wrong-key-0123456789abcdef')));
+  const fewer={...v2,iterations:100000};await assert.rejects(openVault(fewer,keys),'the AES key depends on the box iterations');
+  await assert.rejects(openVault(v2,await deriveKeys('wrong-key-0123456789abcdef')));
 });
 
 test('owner-action tokens from the HMAC key equal those from the text (owner-actions.mjs contract)',async()=>{
@@ -167,4 +169,22 @@ test('the page: an unlock link, the unlock form, a new vault key and Lock never 
   assert.equal(mem.has(LEGACY_KEY),false);assert.equal(await fingerprint(stored()),await fingerprint(made));
   for(const [k,v] of mem)assert.ok(![LINK_KEY,FORM_KEY,made].some(x=>v.includes(x)),`localStorage['${k}'] holds a vault key`);
   control.token.set('');
+});
+
+test('with module workers, the vault is opened in /vault-worker.js; it gets the PBKDF2 CryptoKey by postMessage, never the text',async()=>{
+  const made=[],KEYTEXT='worker-key-0123456789abcdef-xyz';
+  globalThis.Worker=class{constructor(url,opts){this.url=url;this.opts=opts;this.msgs=[];this.ended=false;made.push(this)}
+    postMessage(m){this.msgs.push(m);vaultWorker.handle(m).then(r=>this.onmessage({data:r}))}terminate(){this.ended=true}};
+  try{
+    files['/data/autopilot.json']=summary();files['/data/vault.json']=await vaultOf(KEYTEXT,'workerpub.example');
+    await submitUnlock(KEYTEXT);
+    const html=await view.renderAutopilot(h);assert.match(html,/workerpub\.example/);
+    assert.ok(made.length>=1);const w=made.at(-1);
+    assert.equal(w.url,'/vault-worker.js');assert.deepEqual(w.opts,{type:'module'});assert.ok(w.ended,'terminated after the open');
+    const m=w.msgs[0];assert.deepEqual(Object.keys(m.key),['base']);assert.equal(m.key.base.extractable,false);assert.equal(m.key.base.algorithm.name,'PBKDF2');
+    assert.ok(!inspect(w.msgs,{depth:6}).includes(KEYTEXT),'the text never goes to the worker');
+    // A worker that fails to start: the page opens the vault itself.
+    globalThis.Worker=class{constructor(){throw Error('module workers unsupported')}};
+    await submitUnlock(KEYTEXT);assert.match(await view.renderAutopilot(h),/workerpub\.example/);
+  }finally{delete globalThis.Worker}
 });

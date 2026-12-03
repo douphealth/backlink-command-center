@@ -62,13 +62,9 @@ test('a realistic state seals at least 3x smaller as v2 than v1',async()=>{
 });
 
 // The dashboard decrypts in the browser with WebCrypto; Node 22 has the same globals (crypto.subtle, atob,
-// DecompressionStream, Blob, Response), so its reader is run here against vaults the engine sealed.
-function dashboardReader(){
-  const src=readFileSync(new URL('../../public/autopilot-view.js',import.meta.url),'utf8');
-  const b64=src.match(/^const b64=.*$/m)[0],start=src.indexOf('async function openVault(');
-  let depth=0,end=src.indexOf('{',start);for(;end<src.length;end++){if(src[end]==='{')depth++;else if(src[end]==='}'&&--depth===0)break}
-  return new Function(`${b64}\n${src.slice(start,end+1)}\nreturn openVault;`)();
-}
+// DecompressionStream, Blob, Response), so its reader (public/vault-open.js, DASH-P5) is run here against vaults the engine sealed.
+const reader=await import('../../public/vault-open.js');
+const dashboardReader=()=>reader.openVault;
 test('the dashboard reader opens both v1 and v2 vaults sealed by the engine',async()=>{
   const openVault=dashboardReader(),value={prospects:{a:{email:'ed@pub.com',status:'ready'}},note:'ünïcødé'};
   assert.deepEqual(await openVault(await seal(value,KEY),KEY),value);
@@ -80,9 +76,8 @@ test('the dashboard reader opens both v1 and v2 vaults sealed by the engine',asy
 
 // DASH-P1: the base64 decode is a plain loop (or the native Uint8Array.fromBase64), never a callback per byte on the main thread.
 test('the dashboard base64 decode equals Buffer for every length and padding, native and fallback',()=>{
-  const line=readFileSync(new URL('../../public/autopilot-view.js',import.meta.url),'utf8').match(/^const b64=.*$/m)[0];
-  assert.doesNotMatch(line,/Uint8Array\.from\(atob/,'no per-byte callback');
-  const b64=new Function(`${line}\nreturn b64;`)();
+  assert.doesNotMatch(readFileSync(new URL('../../public/vault-open.js',import.meta.url),'utf8'),/Uint8Array\.from\(atob/,'no per-byte callback');
+  const {b64}=reader;
   const had=Object.getOwnPropertyDescriptor(Uint8Array,'fromBase64');let calls=0;
   const check=()=>{for(let i=0;i<500;i++){const len=i<8?i:Math.floor(Math.random()*4097),u=new Uint8Array(len);for(let j=0;j<len;j++)u[j]=Math.random()*256;
     const s=Buffer.from(u).toString('base64'),out=b64(s);assert.ok(out instanceof Uint8Array);assert.deepEqual(out,new Uint8Array(Buffer.from(s,'base64')),`length ${len}`)}};
@@ -97,6 +92,36 @@ test('a 2 MB vault sealed by the engine opens in the dashboard reader',async()=>
     assert.deepEqual(await openVault(box,KEY),await open(box,KEY));
   }
   assert.ok((await seal(state,KEY,{version:1})).ct.length>2e6,'a 2 MB ciphertext');
+});
+
+// DASH-P5: the vault is opened in a module worker, which fetches it itself, gets the key only by postMessage (a CryptoKey),
+// keeps nothing, and sends back only what the page reads.
+const worker=await import('../../public/vault-worker.js');
+const boxFetch=box=>{const calls=[];const f=async(url,init)=>{calls.push([url,init?.cache]);return box?new Response(JSON.stringify(box),{headers:{'content-type':'application/json'}}):new Response('',{status:404})};f.calls=calls;return f};
+test('the vault worker opens the published vault and returns only the prospects and owner_skipped',async()=>{
+  const state={...syntheticState(300),owner_skipped:{'pub.example':{at:iso(1)}},suppression:{'x@y.example':1}},box=await seal(state,KEY);
+  const {base}=await import('../../public/keystore.js').then(k=>k.deriveKeys(KEY)),f=boxFetch(box);
+  const r=await worker.handle({key:{base}},{fetchImpl:f});
+  const full=await open(box,KEY);
+  assert.deepEqual(Object.keys(r).sort(),['box','ok','owner_skipped','prospects','sealed_at']);
+  assert.equal(r.ok,true);assert.equal(r.sealed_at,box.sealed_at);
+  assert.deepEqual(r.prospects,Object.values(full.prospects));assert.deepEqual(r.owner_skipped,full.owner_skipped);
+  assert.deepEqual(f.calls.map(c=>c[0]),['/data/vault.json']);
+  // The same sealed file as on screen: not decrypted again.
+  assert.deepEqual(await worker.handle({key:{base},skipSealed:box.sealed_at},{fetchImpl:f}),{box:true,same:true,sealed_at:box.sealed_at});
+  // A wrong key: {ok:false}, never an error carrying anything; no file: {box:false}.
+  const wrong=await worker.handle({key:{base:(await import('../../public/keystore.js').then(k=>k.deriveKeys('z'.repeat(24)))).base}},{fetchImpl:f});
+  assert.deepEqual(wrong,{box:true,ok:false,sealed_at:box.sealed_at});
+  assert.deepEqual(await worker.handle({key:{base}},{fetchImpl:boxFetch(null)}),{box:false});
+  assert.deepEqual(await worker.handle({key:null},{fetchImpl:f}),{box:true,ok:false,sealed_at:box.sealed_at});
+  assert.deepEqual(await worker.handle({key:{base}},{fetchImpl:boxFetch({...box,v:3})}),{box:true,ok:false,sealed_at:box.sealed_at});
+});
+test('the vault reader and worker never write to browser storage, and the page reads only prospects and owner_skipped',()=>{
+  const src=f=>readFileSync(new URL('../../public/'+f,import.meta.url),'utf8');
+  for(const f of ['vault-open.js','vault-worker.js'])assert.doesNotMatch(src(f),/localStorage|sessionStorage|indexedDB|caches\.|document\.cookie|importScripts/,f);
+  const read=new Set([...src('autopilot-view.js').matchAll(/ui\.vault\??\.(\w+)/g)].map(m=>m[1]));
+  assert.deepEqual([...read].sort(),['owner_skipped','prospects']);
+  assert.match(src('autopilot-view.js'),/new Worker\('\/vault-worker\.js',\{type:'module'\}\)/);
 });
 
 test('prune deletes rejected records after 7 days, keeps their dedup keys and anything that ever emailed',()=>{

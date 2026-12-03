@@ -5,24 +5,25 @@
  */
 import * as control from './github-control.js';
 import {createKeystore} from './keystore.js';
+import {loadVault} from './vault-open.js';
 const REPO='https://github.com/'+control.REPO;
 // The vault key as non-extractable keys, never as text in browser storage (DASH-P6, keystore.js).
 const vaultKey=createKeystore();
 // One-click unlock link: https://…pages.dev/#key=YOUR_KEY (hash is never sent to the server); kept like an unlock.
 if(location.hash.startsWith('#key=')){vaultKey.unlock(decodeURIComponent(location.hash.slice(5))).catch(()=>{});history.replaceState(null,'',location.pathname+'#autopilot')}
 
-// One line (tests/autopilot/vault-format.test.mjs reads it): native decode, else a plain loop, never a callback per byte (DASH-P1).
-const b64=s=>{if(typeof Uint8Array.fromBase64==='function')return Uint8Array.fromBase64(s);const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u};
-// v1: AES-GCM over the JSON text; v2: the JSON was gzipped before encryption ({z:'gzip'}), see scripts/autopilot/vault.mjs.
-// `pass`: the key text, or the keystore's keys ({base}: the non-extractable PBKDF2 key made from the same text).
-export async function openVault(box,pass){
-  if(!box||![1,2].includes(box.v)||!box.ct||(box.v===2&&box.z!=='gzip'))throw Error('Unrecognized vault format');
-  const base=typeof pass==='string'?await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']):pass.base;
-  const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b64(box.salt),iterations:box.iterations},base,{name:'AES-GCM',length:256},false,['decrypt']);
-  let plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(box.iv)},key,b64(box.ct));
-  if(box.v===2){if(typeof DecompressionStream!=='function')throw Error('This browser cannot unpack the vault; update it');
-    plain=await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}
-  return JSON.parse(new TextDecoder().decode(plain));
+/**
+ * Fetch and open the vault off the main thread (DASH-P5): a module worker gets the key's PBKDF2 CryptoKey by postMessage (never
+ * the text), keeps nothing, and answers with only what the page reads (vault-open.js loadVault). Without module workers, or if
+ * one fails to start, the same reader runs here. The worker is terminated after each open.
+ */
+function readVault(keys,skipSealed=''){
+  const here=()=>loadVault({key:keys,skipSealed});
+  if(typeof Worker!=='function')return here();
+  return new Promise(res=>{let w;try{w=new Worker('/vault-worker.js',{type:'module'})}catch{return res(here())}
+    w.onmessage=e=>{w.terminate();res(e.data&&typeof e.data==='object'?e.data:{box:false})};
+    w.onerror=e=>{e?.preventDefault?.();w.terminate();res(here())};
+    w.postMessage({key:{base:keys.base},skipSealed})});
 }
 // One retry on network failure, then a clear error the view can explain (instead of a raw "Failed to fetch").
 const fetchJson=async url=>{
@@ -180,13 +181,14 @@ export async function renderAutopilot(h){
     const stale=!!ui.vault&&ui.vaultAt!==s.generated_at;
     // A freshly created key keeps retrying until the run that re-seals the vault has deployed.
     if(stale||(!ui.vault&&(!ui.error||ui.pendingVault))){
-      const box=await fetchJson('/data/vault.json').catch(()=>null);if(box)ui.boxSealed=box.sealed_at||'';
+      // Only the prospects and owner_skipped come back (DASH-P5); the same sealed file as on screen is not decrypted again.
+      const r=await readVault(key,stale?ui.vaultSealed||'':''),box=r.box;if(box)ui.boxSealed=r.sealed_at||'';
       // `vaultAt`: the published data the vault on screen belongs to ("Mark handled" says so). It moves on only once that data
       // is here: opened again, or the same sealed file (nothing in it changed); a failed read leaves it, and is retried.
-      let here=!!box&&stale&&!!box.sealed_at&&box.sealed_at===ui.vaultSealed;
+      let here=!!box&&stale&&!!r.sealed_at&&!!r.same;
       if(box&&!here){
-        try{ui.vault=await openVault(box,key);ui.vaultSealed=box.sealed_at||'';ui.pendingVault=false;ui.error='';here=true}
-        catch{if(!stale){ui.pendingVault=vaultResetAt.get()>(box.sealed_at||'');if(ui.pendingVault)ui.settleUntil=Math.max(ui.settleUntil,Date.now()+60000);ui.error=ui.pendingVault?'New vault key saved. It unlocks automatically once the next Autopilot run finishes.':'That key does not unlock this vault. Check you pasted the vault key (not the GitHub token), or create a new vault key.'}}
+        if(r.ok){ui.vault={prospects:r.prospects,owner_skipped:r.owner_skipped};ui.vaultSealed=r.sealed_at||'';ui.pendingVault=false;ui.error='';here=true}
+        else{if(!stale){ui.pendingVault=vaultResetAt.get()>(r.sealed_at||'');if(ui.pendingVault)ui.settleUntil=Math.max(ui.settleUntil,Date.now()+60000);ui.error=ui.pendingVault?'New vault key saved. It unlocks automatically once the next Autopilot run finishes.':'That key does not unlock this vault. Check you pasted the vault key (not the GitHub token), or create a new vault key.'}}
       }
       if(ui.vault&&here)ui.vaultAt=s.generated_at;
     }
