@@ -628,6 +628,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
       daily_send_cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit,
       verifier:{ready:verifierReady(cfg),providers:cfg.verifier.providers,key:cfg.verifier.providers.length>0,enabled:cfg.verifier.enabled,daily_limit:cfg.verifier.dailyLimit,
         used_today:state.email_verifier_usage?.[NOW().slice(0,10)]||0,balance:state.verifier_balance||null,catch_all_domains_skipped:Object.keys(state.catch_all_domains||{}).length,
+        // Catch-all domains verify() skips without a credit: those seen in the last 90 days (verifyLedger forgets older ones; CV-6).
+        catch_all_domains_known:vaultOk?Object.values(state.catch_all_domains||{}).filter(t=>Date.now()-Date.parse(t)<90*864e5).length:previous.capabilities?.verifier?.catch_all_domains_known??null,
         hunter_daily_limit:cfg.verifier.hunterDailyLimit,hunter_used_today:state.hunter_usage?.[NOW().slice(0,10)]||0,ledger:vLedger.ledger,credits_per_email:vLedger.credits_per_email,
         // Learned outcomes by mail-host class (counts only; the classes are fixed names such as google or microsoft).
         by_mx_class:vaultOk?mxClassStats(state):previous.capabilities?.verifier?.by_mx_class||{}},

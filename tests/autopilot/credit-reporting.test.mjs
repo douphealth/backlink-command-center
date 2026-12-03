@@ -79,3 +79,45 @@ test('VC-4: the Sending card shows the server-level unknowns and the credits tha
   for(const head of ['Unknown','Server unknown','No answer'])assert.ok(html.includes(`<th>${head}</th>`),head);
   assert.match(html,/<td>16<\/td><td>14<\/td><td>2<\/td>/);assert.match(html,/a second unknown from the same inbox retires it/);
 });
+
+// ---- v8 CV-6: proof utilisation and credits saved, counts only ----
+const NOW6=Date.parse('2026-11-25T09:00:00Z'),iso6=ms=>new Date(ms).toISOString(),H=36e5;
+const proof=(email,checkedMs)=>({publisher_domain:email.split('@')[1],evidence:{source:`https://${email.split('@')[1]}/contact/`,email},
+  verification:{status:'valid',email,smtp_check:true,accept_all:false,block:false,disposable:false,checked_at:iso6(checkedMs),expires_at:iso6(checkedMs+24*H)}});
+
+test('CV-6: an expired proof that backed no email is counted once on its expiry day and removed; one followed by a send is not counted',()=>{
+  assert.ok(['proofs_unused','catch_all_skipped','server_skipped'].every(k=>LEDGER_KEYS.includes(k)));
+  const unusedAt=NOW6-30*H,usedAt=NOW6-40*H,freshAt=NOW6-2*H;
+  const state={prospects:{
+    unused:mk('unused',{recipient_proof:proof('editor@unused.co.uk',unusedAt)}),
+    used:mk('used',{status:'sent',recipient_proof:proof('editor@used.co.uk',usedAt),history:[{type:'initial',at:iso6(usedAt+H),to:'editor@used.co.uk',mode:'send'}]}),
+    drafted:mk('drafted',{recipient_proof:proof('editor@drafted.co.uk',unusedAt),history:[{type:'initial',at:iso6(unusedAt+H),to:'editor@drafted.co.uk',mode:'draft'}]}),
+    fresh:mk('fresh',{recipient_proof:proof('editor@fresh.co.uk',freshAt)})}};
+  const out=verifyLedger(state,{now:NOW6});
+  const day=iso6(unusedAt+24*H).slice(0,10),row=out.ledger.find(x=>x.date===day);
+  assert.equal(row.proofs_unused,2,'the unused proof and the one that only backed a draft');
+  assert.equal(out.ledger.reduce((n,x)=>n+x.proofs_unused,0),2,'the proof followed by a real send is not counted');
+  for(const id of ['unused','used','drafted'])assert.equal(state.prospects[id].recipient_proof,undefined,`${id}: the expired proof is removed`);
+  assert.ok(state.prospects.fresh.recipient_proof,'an unexpired proof is kept');
+  const again=verifyLedger(state,{now:NOW6});
+  assert.equal(again.ledger.reduce((n,x)=>n+x.proofs_unused,0),2,'counted once: a second pass adds nothing');
+  assert.doesNotMatch(JSON.stringify(again),/@|co\.uk/,'the published ledger holds no address or domain');
+});
+
+test('CV-6: catch-all domains are forgotten after 90 days; a skip for a known catch-all domain or a server that did not answer is tallied',async()=>{
+  const t=NOW6,state={catch_all_domains:{'old.example':iso6(t-91*864e5),'recent.example':iso6(t-10*864e5)}};
+  verifyLedger(state,{now:t});
+  assert.deepEqual(Object.keys(state.catch_all_domains),['recent.example']);
+  // verify(): a candidate on a known catch-all domain costs no credit and is tallied as catch_all_skipped.
+  const page=email=>`<h1>Editorial inquiries</h1><p><a href="mailto:${email}">Write to our editors</a></p>`;
+  const mkV=(st,email)=>new RecipientVerifier({state:st,env,now:()=>t,resolveMx:async()=>[{exchange:'mx.pub.example'}],
+    fetchPage:async u=>({status:200,url:u,body:page(email)}),fetchImpl:async(u,o={})=>{if(u.endsWith('/credits/balance'))return json(200,{freeCredits:25});throw Error('no credit may be spent: '+(o.method||'GET'))}});
+  const ca={catch_all_domains:{'recent.example':iso6(t-864e5)}};
+  const r=await mkV(ca,'editor@recent.example').verify({id:'c',domain:'recent.example',page_url:'https://recent.example/a',email:'editor@recent.example',email_source:'https://recent.example/contact/',status:'ready',history:[]});
+  assert.equal(r.detail,'catch_all_domain');assert.equal(ca.verify_ledger[0].catch_all_skipped,1);assert.equal(ca.verify_ledger[0].credits,0);
+  const sd={};const v=mkV(sd,'editor@down.example');v.serverDown.add('down.example');
+  const s=await v.verify({id:'d',domain:'down.example',page_url:'https://down.example/a',email:'editor@down.example',email_source:'https://down.example/contact/',status:'ready',history:[]});
+  assert.equal(s.detail,'mailbox_unknown_server');assert.equal(sd.verify_ledger[0].server_skipped,1);
+  // Rows written before these keys read 0 once published.
+  assert.equal(verifyLedger({verify_ledger:[{date:'2026-11-25',checks:1}]},{now:t}).ledger[0].proofs_unused,0);
+});
