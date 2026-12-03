@@ -105,6 +105,29 @@ test('bing status: sites whose quota read fails are missing; all failing means t
   assert.doesNotMatch(JSON.stringify(bingStatus({state,env,sites})),/k-123/);
 });
 
+// T6-C2: a Bing outage (5xx, 429, network failure) says nothing about the key or the sites: it is 'unreachable', and the
+// sites verified before stay verified. Only a definite answer (4xx with an error, 200 without data) marks a site missing.
+test('bing status: an outage or network failure is unreachable, not a rejected key or missing sites',async()=>{
+  const env={BING_WEBMASTER_API_KEY:'k-123'},two=[{domain:'a.com'},{domain:'b.com'}],c2=two.map(s=>({site:s.domain,pages:[page(`https://${s.domain}/x`)]}));
+  const state={},ok=async u=>Response.json(String(u).includes('Quota')?{d:{DailyQuota:10}}:{d:null});
+  await submitToBing({state,env,sites:two,crawl:c2,fetchImpl:ok});
+  assert.deepEqual(bingStatus({state,env,sites:two}),{key:true,status:'connected',sites_ok:2,missing:[]});
+  for(const down of [async()=>new Response('Service Unavailable',{status:503}),async()=>new Response('{}',{status:429}),async()=>{throw new TypeError('fetch failed k-123')}]){
+    state.bing.days={};const r=await submitToBing({state,env,sites:two,crawl:c2,fetchImpl:down});
+    assert.deepEqual(r.missing,[]);assert.deepEqual(r.unreachable,['a.com','b.com']);
+    assert.deepEqual(Object.keys(state.bing.verified).sort(),['a.com','b.com'],'verified sites are not forgotten during an outage');
+    assert.deepEqual(bingStatus({state,env,sites:two}),{key:true,status:'unreachable',sites_ok:0,missing:[],unreachable:['a.com','b.com']});
+    assert.equal(state.bing.days['a.com'],undefined,'retried next cycle');
+  }
+  assert.doesNotMatch(JSON.stringify(state.bing),/k-123/);
+  // One site answers, the other is down: connected, with the down one listed as unreachable.
+  state.bing.days={};await submitToBing({state,env,sites:two,crawl:c2,fetchImpl:async u=>String(u).includes('a.com')?ok(u):new Response('',{status:502})});
+  assert.deepEqual(bingStatus({state,env,sites:two}),{key:true,status:'connected',sites_ok:1,missing:[],unreachable:['b.com']});
+  // A definite answer still marks the site missing; 200 without data too.
+  state.bing.days={};await submitToBing({state,env,sites:two,crawl:c2,fetchImpl:async u=>String(u).includes('a.com')?ok(u):Response.json({d:null})});
+  assert.deepEqual(bingStatus({state,env,sites:two}),{key:true,status:'partial',sites_ok:1,missing:['b.com']});
+});
+
 // CC-9: read-only check that the sitemaps we find are the ones Google has, and what Google says about them.
 function gscSitemapsFake(){
   const n={oauth:0,sitemaps:0},urls=[];

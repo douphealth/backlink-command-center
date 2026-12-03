@@ -40,18 +40,22 @@ export function bingCandidates({site,crawl,submitted={},indexStatus={},ranked=[]
 export async function submitToBing({state,env,sites,crawl,ranked=[],fetchImpl=fetch,perSiteMax=100,deadline=Infinity,log=()=>{}}){
   const key=env.BING_WEBMASTER_API_KEY;if(!key)return {skipped:'BING_WEBMASTER_API_KEY not set'};
   state.bing??={submitted:{},days:{},errors:{}};state.bing.verified??={};
-  const today=NOW().slice(0,10),stats={sites:0,submitted:0,quota_left:{},errors:{},missing:[]};
+  const today=NOW().slice(0,10),stats={sites:0,submitted:0,quota_left:{},errors:{},missing:[],unreachable:[]};
   for(const s of sites){
     if(Date.now()>deadline)break;
     if(state.bing.days[s.domain]===today)continue; // once a day per site
     // Bing registers sites by the URL they were added with; try the common forms.
-    let siteUrl=null,quota=null,lastErr='';
+    // A site is missing only when Bing answers definitely (4xx, or 200 without data) for every form; a 5xx, 429, timeout or
+    // network failure is an outage that says nothing about the key or the site ('unreachable': verified state is kept).
+    let siteUrl=null,quota=null,lastErr='',down=false;
     for(const cand of [`https://${s.domain}/`,`https://www.${s.domain}/`]){
       try{const q=await bingCall('GetUrlSubmissionQuota',{key,fetchImpl,query:{siteUrl:cand}});
         if(q.status===200&&q.data?.d){siteUrl=cand;quota=Number(q.data.d.DailyQuota)||0;break}
-        lastErr=`HTTP ${q.status} ${scrub(q.data?.Message||q.data?.ErrorCode,key)}`;
-      }catch(e){lastErr=scrub(e.message,key)}
+        if(q.status>=500||q.status===429||q.status===408)down=true;
+        lastErr=`HTTP ${q.status} ${scrub(q.data?.Message||q.data?.ErrorCode,key)}`.trim();
+      }catch(e){down=true;lastErr='network '+scrub(e.name==='TimeoutError'?'timeout':'failure',key)}
     }
+    if(!siteUrl&&down){state.bing.errors[s.domain]={error:lastErr,at:NOW(),stage:'unreachable'};stats.errors[s.domain]=lastErr;stats.unreachable.push(s.domain);continue}
     if(!siteUrl){state.bing.errors[s.domain]={error:lastErr||'site not found in Bing Webmaster Tools',at:NOW(),stage:'quota'};delete state.bing.verified[s.domain];stats.errors[s.domain]=state.bing.errors[s.domain].error;stats.missing.push(s.domain);continue}
     stats.quota_left[s.domain]=quota;delete state.bing.errors[s.domain];state.bing.verified[s.domain]=today;
     const picks=bingCandidates({site:s.domain,crawl,submitted:state.bing.submitted,indexStatus:state.index_status||{},ranked}).slice(0,Math.min(quota,perSiteMax,500));
@@ -70,14 +74,17 @@ export async function submitToBing({state,env,sites,crawl,ranked=[],fetchImpl=fe
 }
 
 /**
- * Bing connection status from the quota reads (no extra API call): {key, status, sites_ok, missing:[own domains]}.
+ * Bing connection status from the quota reads (no extra API call): {key, status, sites_ok, missing:[own domains], unreachable?}.
  * status: 'missing' (no key), 'unchecked' (no quota read yet), 'connected', 'partial' (some sites unknown to Bing),
- * 'rejected' (every quota read failed: the key is wrong or no site is verified). Codes and own domains only.
+ * 'rejected' (every quota read was refused: the key is wrong or no site is verified), 'unreachable' (Bing was down for every
+ * site not otherwise known: an outage, not a verdict). `unreachable` lists own domains whose last read hit an outage, when any.
  */
 export function bingStatus({state,env,sites}){
   const key=!!env?.BING_WEBMASTER_API_KEY,b=state?.bing||{},own=new Set(sites.map(s=>s.domain));
   if(!key)return {key,status:'missing',sites_ok:0,missing:[]};
-  const missing=Object.entries(b.errors||{}).filter(([d,x])=>own.has(d)&&x?.stage==='quota').map(([d])=>d).sort();
-  const sites_ok=Object.keys(b.verified||{}).filter(d=>own.has(d)&&!missing.includes(d)).length;
-  return {key,status:!sites_ok&&!missing.length?'unchecked':!sites_ok?'rejected':missing.length?'partial':'connected',sites_ok,missing};
+  const stage=st=>Object.entries(b.errors||{}).filter(([d,x])=>own.has(d)&&x?.stage===st).map(([d])=>d).sort();
+  const missing=stage('quota'),unreachable=stage('unreachable');
+  const sites_ok=Object.keys(b.verified||{}).filter(d=>own.has(d)&&!missing.includes(d)&&!unreachable.includes(d)).length;
+  const status=!sites_ok&&!missing.length&&!unreachable.length?'unchecked':!sites_ok&&unreachable.length?'unreachable':!sites_ok?'rejected':missing.length?'partial':'connected';
+  return {key,status,sites_ok,missing,...(unreachable.length?{unreachable}:{})};
 }
