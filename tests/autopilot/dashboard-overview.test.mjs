@@ -315,3 +315,21 @@ test('DASH-M2: the hero carries the tab shown, a tab change updates it, and on a
   assert.ok(block.includes(`${OFF}~.ap-pointer`),'the pointer is hidden off Today');
   assert.doesNotMatch(block,/\.ap-stop[^{]*\{[^}]*display:\s*none|\.ap-run[^{]*\{[^}]*display:\s*none|\.hero-buttons[^{]*\{[^}]*display:\s*none/,'Run and Stop stay');
 });
+
+test('ACQ-EX-2 hand-off: what\'s working also compares first pitches by situation, with how many carried a return-link offer',()=>{
+  const by_situation={broken_link:{sent:12,replied:1,positive:1,reply_rate:0.083,reply_ci95:[0.015,0.354],exposure_days:6,with_offer:0},
+    link_exchange:{sent:36,replied:1,positive:0,reply_rate:0.028,reply_ci95:[0.005,0.142],exposure_days:6,with_offer:36},'<img src=x>':{sent:1,replied:0,positive:0,reply_rate:0}};
+  const html=view.workingPanel(summary({outreach:{...summary().outreach,by_situation}}),h);
+  assert.match(html,/<th>Situation \(first pitches\)<\/th>/);
+  assert.match(html,/<strong>broken link<\/strong>/);assert.match(html,/36 with a return-link offer/);assert.doesNotMatch(html,/0 with a return-link offer/);
+  assert.doesNotMatch(html,/<img src=x>/);
+  assert.doesNotMatch(view.workingPanel(summary(),h),/Situation/,'an older summary has no situation table');
+});
+
+test('wave-1 hand-off: a stage\'s HTTP counts show under it in the engine room; a stage without them is unchanged',()=>{
+  const s=summary({stages:{...summary().stages,crawl:{ok:true,result:{pages:10},http:{requests:420,ok:400,redirect:12,client_error:5,server_error:2,failed:1}}}});
+  const html=view.engineRoom(s,h,{open:true});
+  assert.match(html,/HTTP: 420 requests · 400 ok · 12 redirects · 5 client errors \(4xx\) · 2 server errors \(5xx\) · 1 failed/);
+  assert.equal((html.match(/HTTP: /g)||[]).length,1,'only the stage that carries counts');
+  assert.doesNotMatch(view.engineRoom(summary(),h,{open:true}),/HTTP: /);
+});
