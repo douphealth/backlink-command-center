@@ -237,9 +237,12 @@ export async function recheckLedger({state,fetchImpl=fetch,ourDomains=[],max=REC
 const targetIssue=({status,redirected,noindex,canonicalElsewhere,blocked})=>
   status===404||status===410?'not_found':!status?'unreachable':status>=500?'server_error':blocked||status!==200?'unverifiable':redirected?'redirect':noindex?'noindex':canonicalElsewhere?'canonical_elsewhere':null;
 const BROKEN=new Set(['not_found','server_error','redirect','noindex','canonical_elsewhere']);
+/** The page of ours a live link points to now: current_target when the publisher moved it (target_changed). */
+const liveTarget=e=>e?.current_target||e?.target_url||'';
 /**
  * The page of ours each live link points to: from this cycle's crawl (crawl.mjs pages, as sites [{pages}], a page list or the
- * url-keyed cache) when it was crawled, else one GET (at most `max`, our own hosts only, oldest check first). Stores
+ * url-keyed cache) when it was crawled, else one GET (at most `max`, our own hosts only, oldest check first). A link the publisher
+ * moved to another page of ours (target_changed) is checked at its current_target. Stores
  * target_status, target_final_url (only when it ends elsewhere), target_checked_at and target_issue (null when the target answers 200, unredirected,
  * indexable and canonical). Returns counts only.
  */
@@ -249,7 +252,7 @@ export async function targetHealth(ledger,crawlPages,{fetchImpl=fetch,ourDomains
   const stats={live:0,from_crawl:0,fetched:0,not_ours:0,broken:0,issues:{}},queue=new Map();
   const put=(e,v)=>{Object.assign(e,v);if(v.target_issue&&BROKEN.has(v.target_issue)){stats.broken++;stats.issues[v.target_issue]=(stats.issues[v.target_issue]||0)+1}};
   for(const e of Object.values(ledger||{})){if(e?.state!=='live')continue;stats.live++;
-    const t=normUrl(e.target_url||'');
+    const t=normUrl(liveTarget(e));
     if(!t||!ourSite(t,ours)||!safePublicUrl(t)){stats.not_ours++;continue}
     const c=crawl.get(same(t));
     if(c){stats.from_crawl++;const fin=normUrl(c.final_url||c.url),ts=String(c.technical_status||'');
@@ -271,7 +274,7 @@ export async function targetHealth(ledger,crawlPages,{fetchImpl=fetch,ourDomains
 }
 /** The owner's list (vault only): live links whose page of ours is broken, redirected, noindex or canonical elsewhere. */
 export const brokenTargets=ledger=>Object.values(ledger||{}).filter(e=>e?.state==='live'&&BROKEN.has(e.target_issue))
-  .map(e=>({source_url:e.source_url,target_url:e.target_url,site:e.site,target_status:e.target_status,target_final_url:e.target_final_url,target_issue:e.target_issue,target_checked_at:e.target_checked_at}));
+  .map(e=>({source_url:e.source_url,target_url:liveTarget(e),site:e.site,target_status:e.target_status,target_final_url:e.target_final_url,target_issue:e.target_issue,target_checked_at:e.target_checked_at}));
 
 // ---------- counts (safe for the public summary) and retention ----------
 /** Counts only: no URL, anchor, publisher or origin (which links belong to an exchange is never published). */

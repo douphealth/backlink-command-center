@@ -389,3 +389,15 @@ test('W1T4-C5: a whole streamed body whose last chunk reaches maxBytes is not fl
   const cut=await fetchPage(SRC,{maxBytes:900,fetchImpl:mk([doc.slice(0,500),doc.slice(500),'<p>more</p>'])});
   assert.equal(cut.truncated,true,'a chunk left unread is still a cut');
 });
+test('W1T4-C4: targetHealth checks the page a moved link now points to, not the old target',async()=>{
+  const L={},old='https://gearuptofit.com/old-guide',nu='https://gearuptofit.com/new-guide';
+  const e=put(L,entry(SRC,old,{flags:['target_changed'],current_target:nu}));
+  const crawl=[{site:'gearuptofit.com',pages:[{url:old,status:404,technical_status:'unreachable_from_probe',fetched_at:iso(T0)},{url:nu,status:200,technical_status:'technically_eligible',fetched_at:iso(T0)}]}];
+  await targetHealth(L,crawl,{ourDomains:OURS,now:T0,fetchImpl:async()=>{throw Error('no fetch')}});
+  assert.equal(e.target_status,200);assert.equal(e.target_issue,null);
+  assert.deepEqual(brokenTargets(L),[]);assert.equal(ledgerCounts(L,{now:T0}).broken_targets,0);
+  // Not crawled: the GET goes to the current target, and the broken list names the URL that was checked.
+  const M={},f=put(M,entry(SRC,old,{flags:['target_changed'],current_target:nu})),calls=[];
+  await targetHealth(M,{},{ourDomains:OURS,now:T0,fetchImpl:async u=>{calls.push(String(u));return html('',{status:404})}});
+  assert.deepEqual(calls,[nu]);assert.equal(f.target_issue,'not_found');assert.equal(brokenTargets(M)[0].target_url,nu);
+});
