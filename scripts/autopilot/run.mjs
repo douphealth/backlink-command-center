@@ -676,7 +676,9 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
       ...(t?{targets_fetched:t.fetched,target_issues:t.broken}:{})}},privateWhy,{until:deadline+30e3});
   // GA-4: observed before/after per won link (read-only Search Console on the shared client; GA4 referrals when Analytics found the
   // site's property). At most 20 links make queries a cycle, within the cycle deadline; the summary gets counts only.
-  const ga4Props=gaSession&&state.ga4?.properties?.map&&!state.ga4.error?state.ga4.properties.map:null;
+  // F5: the property ga4Daily read the site's data from (by_site, tracking), else the first candidate of the discovery map.
+  const ga4Seen=Object.fromEntries(Object.entries(state.ga4?.by_site||{}).filter(([,x])=>x?.tracking&&x.property).map(([d,x])=>[d,x.property]));
+  const ga4Props=gaSession&&(state.ga4?.properties?.map||Object.keys(ga4Seen).length)&&!state.ga4.error?{...(state.ga4.properties?.map||{}),...ga4Seen}:null;
   await stage('link_impact',vaultOk,()=>measureLinkImpact({state,gsc,ga4:ga4Props?{session:gaSession,properties:ga4Props}:null,sites:SITES,deadline,log}),privateWhy,{until:deadline+60e3});
   // Every cycle, free: opt-outs close offers, stale offers lapse, and each return link owed is looked for on its partner page.
   await stage('exchanges',vaultOk,()=>trackExchanges({state,index:partnerIndex,cfg:cfg.exchange,fetchImpl,now:new Date(),deadline:deadline+120e3,log}),privateWhy,{until:deadline+150e3});

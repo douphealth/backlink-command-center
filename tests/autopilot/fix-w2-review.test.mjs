@@ -168,3 +168,26 @@ test('F4: the Search Console API switched off is an error, not a rejected login:
   assertNoSecrets(JSON.stringify(summary),text,printed);
 });
 
+// ---- F5: link impact reads the GA4 property that has the site's data ----
+test('F5: link impact asks the GA4 property ga4Daily found with data, not the first candidate',async()=>{
+  const A=OWN[0],OLD='properties/111',LIVE='properties/222',referralCalls=[];
+  const base=googleWeb({sites:OWN}).fetchImpl;
+  const f=async(u,o)=>{const url=new URL(String(u));
+    if(/^analytics(admin|data)\.googleapis\.com$/.test(url.hostname)){
+      if(url.pathname.endsWith('/accountSummaries'))return json({accountSummaries:[{propertySummaries:[{property:OLD},{property:LIVE}]}]});
+      if(url.pathname.endsWith('/dataStreams'))return json({dataStreams:[{webStreamData:{defaultUri:`https://${A}`}}]});
+      if(url.pathname.endsWith(':runReport')){const prop=url.pathname.match(/properties\/\d+/)[0],b=JSON.parse(o.body),dims=b.dimensions.map(d=>d.name),mets=b.metrics.map(m=>m.name);
+        if(b.dimensionFilter&&JSON.stringify(b.dimensionFilter).includes('referral')){referralCalls.push(prop);
+          return json(prop===LIVE?{dimensionHeaders:[{name:'sessionSource'}],metricHeaders:mets.map(name=>({name})),rows:[{dimensionValues:[{value:'pub-secret.example'}],metricValues:[{value:'9'},{value:'1'}]}]}:{rows:[]})}
+        if(prop===OLD||dims[0]!=='landingPage')return json({rows:[]});
+        return json({dimensionHeaders:dims.map(name=>({name})),metricHeaders:mets.map(name=>({name})),rowCount:1,rows:[{dimensionValues:[{value:'/tool/'},{value:'Organic Search'}],metricValues:mets.map(()=>({value:'10'}))}]})}
+      return json({},404)}
+    return base(u,o)};
+  const prospects={w:{id:'w',site:A,domain:'pub-secret.example',status:'won',page_url:'https://pub-secret.example/post',found_at:ago(90),next_link_check:ago(-10),
+    won:{target:`https://${A}/tool/`,anchor:'x',rel:'follow',found_at:ago(60),checked_at:ago(1)},history:[{type:'initial',at:ago(90),mode:'send'},{type:'won',at:ago(60)}]}};
+  const {summary,vault,text,printed}=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:f,state0:{prospects}});
+  assert.equal(vault.ga4.by_site[A].property,LIVE);assert.equal(vault.ga4.by_site[A].tracking,true);
+  assert.deepEqual([...new Set(referralCalls)],[LIVE]);
+  assert.equal(vault.prospects.w.link_impact?.referral?.sessions,9);assert.equal(summary.link_impact.referral_sessions,9);
+  assert.doesNotMatch(JSON.stringify(summary)+text+printed,/properties\/|pub-secret/);
+});
