@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {preverify,creditValue,gmailTransport,applyProof,setSendPolicy} from '../../scripts/autopilot/outreach.mjs';
+import {preverify,creditValue,gmailTransport,applyProof,setSendPolicy,runOutreach} from '../../scripts/autopilot/outreach.mjs';
+import {PitchWriter} from '../../scripts/autopilot/pitch.mjs';
+import {QUALIFY_VERSION} from '../../scripts/autopilot/prospect.mjs';
 import {RecipientVerifier,verifaliaVerdict,usableVerification} from '../../scripts/autopilot/recipient-policy.mjs';
 
 const iso=ms=>new Date(ms).toISOString();
@@ -141,4 +143,54 @@ test('existing catch-all holds leave the ready queue at once',async()=>{
     c:mk('c',{contact_quality:{status:'held',detail:'mailbox_unknown',checked_at:t}})}};
   const {mailer}=recorder();const r=await preverify({state,mailer,max:0,now:()=>new Date('2026-11-25T05:00:00Z')});
   assert.equal(r.catch_all_retired,2);assert.deepEqual(Object.values(state.prospects).map(p=>p.status),['contact_unverifiable','contact_unverifiable','ready']);
+});
+
+// v8 CV-1: one send proof per publisher family (the domain, its parent or a subdomain). Only one of them could ever be
+// emailed within 90 days, so a second proof would waste a credit or a day's sending slot.
+const AT=Date.parse('2026-11-25T05:00:00Z'); // Wednesday
+const fam=(id,domain,extra={})=>mk(id,{domain,email:`editor@${domain}`,page_url:`https://${domain}/${id}`,...extra});
+test('CV-1: a publisher reached through two of our sites gets one proof; the next publisher gets the other slot',async()=>{
+  const state={prospects:{a:fam('a','pub.com',{site:'site-a.com',score:99}),b:fam('b','pub.com',{site:'site-b.com',score:95,email:'news@pub.com'}),c:fam('c','other.com',{score:80})}};
+  const {asked,mailer}=recorder(),r=await preverify({state,mailer,max:10,cap:2,now:()=>new Date(AT)});
+  assert.deepEqual(asked,['a','c']);assert.equal(r.same_publisher,1);assert.equal(r.capacity_full,undefined);
+  assert.equal(state.prospects.b.status,'ready','the sibling stays queued (not retired, not marked duplicate)');assert.equal(state.prospects.b.recipient_proof,undefined);
+  // the same address on both prospects: still one check
+  const same={prospects:{a:fam('a','pub.com',{score:99}),b:fam('b','pub.com',{score:95,site:'site-b.com'}),c:fam('c','other.com',{score:80})}},s=recorder();
+  await preverify({state:same,mailer:s.mailer,max:10,cap:2,now:()=>new Date(AT)});assert.deepEqual(s.asked,['a','c']);
+});
+test('CV-1: blog.pub.com and pub.com are one family; sibling subdomains on a shared host are not',async()=>{
+  const state={prospects:{a:fam('a','blog.pub.com',{score:99}),b:fam('b','pub.com',{score:95}),c:fam('c','other.com',{score:80})}};
+  const one=recorder();const r=await preverify({state,mailer:one.mailer,max:10,cap:5,now:()=>new Date(AT)});
+  assert.deepEqual(one.asked,['a','c']);assert.equal(r.same_publisher,1);
+  const sub={prospects:{j:fam('j','jane.substack.com',{score:99}),k:fam('k','bob.substack.com',{score:95})}},two=recorder();
+  const q=await preverify({state:sub,mailer:two.mailer,max:10,cap:5,now:()=>new Date(AT)});
+  assert.deepEqual(two.asked,['j','k']);assert.equal(q.same_publisher,undefined);
+});
+test('CV-1: a sibling already holding a usable proof means no check for the other; a held top sibling leaves the next its turn',async()=>{
+  const held=fam('a','pub.com',{score:99});held.recipient_proof=proofFor(held);
+  const state={prospects:{a:held,b:fam('b','pub.com',{score:95,email:'news@pub.com'}),c:fam('c','other.com',{score:80})}};
+  const {asked,mailer}=recorder(),r=await preverify({state,mailer,max:10,cap:5,now:()=>new Date(AT)});
+  assert.deepEqual(asked,['c']);assert.equal(r.same_publisher,1);
+  // the first sibling's check fails: the publisher has no proof, so its other address may be checked in the same pass
+  const s2={prospects:{a:fam('a','pub.com',{score:99}),b:fam('b','pub.com',{score:95,email:'news@pub.com'})}};
+  const h=recorder({answer:p=>p.id==='a'?{ok:false,reason:'no_verified_mailbox',detail:'mailbox_invalid'}:proofFor(p)});
+  const q=await preverify({state:s2,mailer:h.mailer,max:10,cap:5,now:()=>new Date(AT)});
+  assert.deepEqual(h.asked,['a','b']);assert.equal(q.same_publisher,undefined);assert.equal(q.verified,1);
+});
+test('CV-1 runOutreach: while a verified sibling waits (its page has its emails for today), the other buys no proof and stays queued',async()=>{
+  const now=new Date().toISOString(),site={domain:'gearuptofit.com',topic:'running shoes'};
+  const A={url:'https://gearuptofit.com/a/',title:'Shoe Finder',type:'interactive_tool',interactive:true,words:1500,description:'Find running shoes by gait.'};
+  const B={url:'https://gearuptofit.com/b/',title:'Trail Shoe Guide',type:'practical_guide',words:1500,description:'Pick trail running shoes.'};
+  const pr=(id,domain,asset,x={})=>({id,domain,site:site.domain,page_url:`https://${domain}/${id}`,title:'Running shoes',email:`editor@${domain}`,email_source:`https://${domain}/contact/`,
+    qv:QUALIFY_VERSION,status:'ready',history:[],asset_url:asset.url,...x});
+  const v=pr('v','pub.com',A,{score:90}),w=pr('w','blog.pub.com',B,{score:95,email:'news@blog.pub.com',email_source:'https://blog.pub.com/contact/'});v.recipient_proof=proofFor(v);
+  // the page of the verified sibling already has its PER_ASSET_DAILY first emails today
+  const done=id=>({id,domain:`${id}.org`,status:'sent',asset_url:A.url,history:[{type:'initial',at:now,mode:'send',to:`x@${id}.org`,message_id:`<${id}@x>`}]});
+  const state={prospects:{v,w,d1:done('d1'),d2:done('d2')},reply_health:{status:'ok',checked_at:now},suppression:{},contacted:{}};
+  const asked=[],sent=[];
+  const r=await runOutreach({state,assets:[A,B],sites:[site],writer:new PitchWriter({senderName:'Alex'}),log:()=>{},
+    mailer:{authorizeRecipient:async q=>{asked.push(q.id);return q.id==='v'?q.recipient_proof&&{ok:true,...q.recipient_proof}:proofFor(q)},send:async m=>sent.push(m),draft:async()=>{}},
+    config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false}});
+  assert.deepEqual(asked,[],'no credit for the sibling');assert.equal(sent.length,0);assert.equal(r.same_publisher_deferred,1);
+  assert.equal(w.status,'ready','not marked skipped_duplicate: the verified sibling may still be held');assert.equal(w.recipient_proof,undefined);
 });

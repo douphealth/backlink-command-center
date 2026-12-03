@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,lfKind,smtpSend,Imap,classifyReply,replyCondition,replyText,isQuestion,optOutSubject,lfIds,baseSubject,decodeWords} from './mail.mjs';
 import {readSent,publisherDomain} from './rebuild.mjs';
 import {followupPitch,reSubject} from './pitch.mjs';
-import {fetchPage,links,hostOf,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent} from './util.mjs';
+import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent} from './util.mjs';
 import {QUALIFY_VERSION} from './prospect.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
 import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate} from './recipient-policy.mjs';
@@ -15,6 +15,8 @@ import {formQueue} from './forms.mjs';
 import {publisherFootprint} from './exchange.mjs';
 import {ownerHold,syncOwnerSkippedEmails} from './owner-actions.mjs';
 export const PER_ASSET_DAILY=2;
+/** One publisher: the domain, its parent or a subdomain of it (blog.pub.com and pub.com); sibling subdomains are not (util.mjs). */
+const publisherFamily=(a,b)=>{const x=rootDomain(a),y=rootDomain(b);return !!x&&!!y&&(sameSite(x,y)||sameSite(y,x))};
 /**
  * Where a 3-way exchange may be offered (v8 ACQ-EX-1, Google's link-spam policy on excessive link exchanges): 'pitches' only
  * when the owner explicitly turns proactive offers on (cfg.exchange.scope, or the flat exchangeScope a stage config carries);
@@ -875,8 +877,12 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
   // Credits are the scarce resource: follow-ups first, then where (chance to verify) x (chance of a link) is highest.
   const due=fus.filter(x=>inH(x)&&!proofUntil(x.p)&&!waiting(x.p)).sort((a,b)=>a.w-b.w);
   const queue=[...due.map(x=>({...x,followup:true})),...await ranked(fresh.filter(x=>inH(x)&&!proofUntil(x.p)&&!waiting(x.p)))];
+  // One proof per publisher (v8 CV-1): only one of its ready prospects can be emailed within 90 days, so none is checked while
+  // another already holds a usable proof or got one earlier in this pass. A sibling whose check fails leaves the next its turn.
+  const covered=fresh.filter(x=>proofUntil(x.p)).map(x=>x.p.domain);
   for(const x of queue){
    if(full()){cut=true;break}
+   if(!x.followup&&covered.some(d=>publisherFamily(d,x.p.domain))){extra.same_publisher=(extra.same_publisher||0)+1;continue}
    const w=slot(x);if(!w){extra.capacity_full++;continue} // the sends it could go out with are already covered
    if(!x.followup&&aLeft(utcDay(w),x.p.asset_url)<=0){extra.asset_full=(extra.asset_full||0)+1;continue} // its page already has its first emails for that day
    const before=await credits(false); // the cached balance: no network request after the first
@@ -888,7 +894,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
    // Out of credits for today: stop, and leave the remaining inboxes untouched instead of marking each one "held".
    if(!proof?.ok&&NO_CREDITS.test(`${proof?.reason||''} ${proof?.detail||''}`)){stats.checked--;if(x.followup)extra.followups_checked--;stats.out_of_credits=true;break}
    count(before,await credits(false));
-   if(applyProof(state,x.p,proof,{followup:!!x.followup})){stats.verified++;if(x.followup)extra.followups_verified++;take(utcDay(w));if(!x.followup)aTake(utcDay(w),x.p.asset_url)}
+   if(applyProof(state,x.p,proof,{followup:!!x.followup})){stats.verified++;if(x.followup)extra.followups_verified++;take(utcDay(w));if(!x.followup){aTake(utcDay(w),x.p.asset_url);covered.push(x.p.domain)}}
    else{stats.held++;const k=String(x.p.contact_quality?.detail||x.p.contact_quality?.reason||'unrecorded').replace(/[^a-z0-9:_-]/gi,'_').slice(0,60);heldBy[k]=(heldBy[k]||0)+1;
     // The send loop's rule, here too: an answer no wait can change ends the follow-up now (it would otherwise come back first at every retry).
     if(x.followup&&retireFollowup(x.p,x.p.contact_quality?.detail)){extra.followups_retired++;const d=x.p.no_followup_detail;fuRetiredBy[d]=(fuRetiredBy[d]||0)+1}}
@@ -904,7 +910,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  const why=Object.entries(heldBy).sort((a,b)=>b[1]-a[1]).map(([k,c])=>`${k.replaceAll('_',' ')} ${c}`).join(', ');
  log(`pre-verify (nothing sent): ${stats.checked} inboxes visited${measured?`, ${spent} credits spent`:''}${extra.followups_checked?` (${extra.followups_checked} due follow-ups first)`:''}, ${stats.verified} verified, ${stats.held} held${why?` (${why})`:''}`+
   `${extra.followups_retired?`, ${extra.followups_retired} follow-ups retired (address can no longer pass)`:''}${extra.followups_expired?`, ${extra.followups_expired} follow-ups past their window`:''}`+
-  `${reserved?`, ${reserved} credits kept for follow-ups due later today`:''}${extra.capacity_full?`, ${extra.capacity_full} skipped (the day's sends are already covered)`:''}${extra.asset_full?`, ${extra.asset_full} skipped (their page already has its first emails for that day)`:''}${extra.catch_all_retired?`, ${extra.catch_all_retired} catch-all holds retired`:''}`+
+  `${reserved?`, ${reserved} credits kept for follow-ups due later today`:''}${extra.capacity_full?`, ${extra.capacity_full} skipped (the day's sends are already covered)`:''}${extra.asset_full?`, ${extra.asset_full} skipped (their page already has its first emails for that day)`:''}${extra.same_publisher?`, ${extra.same_publisher} skipped (their publisher already has a proof)`:''}${extra.catch_all_retired?`, ${extra.catch_all_retired} catch-all holds retired`:''}`+
   `${extra.screened?`; ${extra.screened} inboxes screened with free credits no send could use before they reset (${extra.prescreen_valid} deliverable, ${extra.prescreen_retired} retired; a screen is never a send proof)`:''}`);
  return stats;
 }
@@ -1097,6 +1103,10 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   // No slot for a cached answer, nor for a publisher-side hold under 3 days old: the same pages give the same answer, and a
   // second check minutes after the free screen would count as the second strike and retire the prospect the same cycle.
   if(requiresProof&&(coolingDown(p)||heldByPublisher(p))&&!usableVerification(p.recipient_proof?.verification,p.email)){stats.cooling=(stats.cooling||0)+1;continue}
+  // Another ready prospect of this publisher holds a usable proof but waits (its page's emails for today, its window...): only one
+  // of them can be emailed, so no credit here. Not a duplicate yet: that one may still be held (v8 CV-1).
+  if(requiresProof&&!usableVerification(p.recipient_proof?.verification,p.email)&&ready.some(q=>q!==p&&q.status==='ready'&&publisherFamily(q.domain,p.domain)&&usableVerification(q.recipient_proof?.verification,q.email))){
+   stats.same_publisher_deferred=(stats.same_publisher_deferred||0)+1;continue}
   if(!await prepare(p,false))continue;
   {const t=emailedWithin(emailed,p.email);if(t){sameAddress(p,t);delete p.recipient_proof;continue}}
   // Pitch only a page an editor would link to: a prospect paired with a thin, templated or review page is
