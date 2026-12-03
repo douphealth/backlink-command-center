@@ -1777,8 +1777,8 @@ export function bindAutopilot(reload){
     // checklist after a re-check, the result line (announced too) after a copy.
     if(a==='forget'){control.token.set('');ui.configured=null;ui.diag=null;await reload();focusEl('ap-token');return}
     if(a==='recheck'){ui.msg='';ui.err='';ui.showConnect=true;ui.forceDiag=true;ui.probeActions=true;await reload();focusEl('ap-token-title');return}
-    // The key text is kept in this tab's memory only, from an unlock in this session (DASH-P6).
-    if(a==='copykey'){const pass=vaultKey.passphrase();if(!pass)ui.err=REENTER;else try{await navigator.clipboard.writeText(pass);ui.msg='Vault key copied. Paste it on your other devices to unlock there.'}catch{ui.err='Clipboard blocked by the browser.'}
+    // The key text is kept in this tab's memory only, from an unlock in this session (DASH-P6), while the store still holds it.
+    if(a==='copykey'){await vaultKey.keys();const pass=vaultKey.passphrase();if(!pass)ui.err=REENTER;else try{await navigator.clipboard.writeText(pass);ui.msg='Vault key copied. Paste it on your other devices to unlock there.'}catch{ui.err='Clipboard blocked by the browser.'}
       await reload();announce(ui.err||ui.msg);focusOutcome('copykey');return}
     if(a==='newvault'){
       const stopped=isStopped();
@@ -1805,7 +1805,8 @@ export function bindAutopilot(reload){
     if(a==='savekey'){
       if(!ui.vault||(ui.vaultSealed||'')!==(ui.boxSealed||''))return;
       // The text, from an unlock in this session; after a reload it is asked for again and checked against the stored key.
-      let key=vaultKey.passphrase();
+      // Read the store first: the text is dropped once another tab locked or changed the key (T7-C1).
+      await vaultKey.keys();let key=vaultKey.passphrase();
       if(!key){const v=typeof prompt==='function'?String(prompt('Paste the vault key (LINKFORGE_DATA_KEY) to save it to GitHub. This browser keeps it only in a form that cannot be read back.')||'').trim():'';
         if(!v)return;if(!await vaultKey.matches(v)){ui.err='That is not the vault key this device unlocked with. Nothing was saved.';await reload();announce(ui.err);focusOutcome('savekey');return}key=v}
       const stopped=isStopped();

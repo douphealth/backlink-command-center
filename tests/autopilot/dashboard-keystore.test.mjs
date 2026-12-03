@@ -188,3 +188,49 @@ test('with module workers, the vault is opened in /vault-worker.js; it gets the 
     await submitUnlock(KEYTEXT);assert.match(await view.renderAutopilot(h),/workerpub\.example/);
   }finally{delete globalThis.Worker}
 });
+
+// T7-C1 / W1-T7-SAFE-1: every tab of one browser profile shares one IndexedDB record. A Lock, an unlock or a new vault key in
+// one tab reaches the others at their next render, flush or action, as the old per-use localStorage read did.
+test('several tabs on one store: Lock, a new vault key and an unlock in one tab reach the others',async()=>{
+  const b=mapBackend(),tab=()=>createKeystore({backend:b,legacy:legacyOf()});
+  const A=tab(),B=tab(),K1='tab-key-one-0123456789abcdef',K2='tab-key-two-9876543210fedcba';
+  await A.unlock(K1);
+  assert.equal(await fingerprint(await B.keys()),await fingerprint(K1));
+  // A new vault key in tab A: tab B signs owner-action tokens with it, and no longer offers the old text.
+  await B.unlock(K1);assert.equal(B.passphrase(),K1);
+  await A.unlock(K2);
+  const bk=await B.keys();assert.equal(await fingerprint(bk),await fingerprint(K2));
+  assert.equal(await control.ownerToken(bk.hmac,'p1'),ownerActionToken(K2,'p1'));
+  assert.equal(B.passphrase(),'','the old key text is not offered once another tab changed the key');
+  assert.equal(await B.matches(K2),true);assert.equal(await B.matches(K1),false);
+  assert.equal(A.passphrase(),K2,'the tab that made the key keeps its text');
+  // Lock in tab A: tab B is locked at its next read.
+  await A.lock();
+  assert.equal(await B.keys(),null);assert.equal(B.passphrase(),'');assert.equal(await B.matches(K2),false);
+  // A tab that loaded while locked sees a later unlock in another tab.
+  const C=tab();assert.equal(await C.keys(),null);
+  await A.unlock(K2);assert.equal(await fingerprint(await C.keys()),await fingerprint(K2));
+});
+test('a store that cannot be written keeps this tab unlocked from memory; a store read that fails reads as locked',async()=>{
+  const m=new Map(),PASS='mem-only-key-0123456789abcdef';
+  const noPut=createKeystore({backend:{get:async()=>m.get('vault'),put:async()=>{throw Error('quota')},delete:async()=>{m.delete('vault')}},legacy:legacyOf()});
+  await noPut.unlock(PASS);assert.equal(await fingerprint(await noPut.keys()),await fingerprint(PASS));
+  const b=mapBackend(),ks=createKeystore({backend:b,legacy:legacyOf()});await ks.unlock(PASS);
+  const get=b.get;b.get=async()=>{throw Error('IndexedDB failed')};
+  try{assert.equal(await ks.keys(),null)}finally{b.get=get}
+  assert.equal(await fingerprint(await ks.keys()),await fingerprint(PASS));
+});
+test('the page follows another tab: its new key is used, the old text is not copied, its Lock closes the vault here',async()=>{
+  const MINE='this-tab-key-0123456789abcdef',THEIRS='other-tab-key-9876543210fedcba';
+  files['/data/autopilot.json']=summary();files['/data/vault.json']=await vaultOf(MINE,'minepub.example');
+  await submitUnlock(MINE);assert.match(await view.renderAutopilot(h),/minepub\.example/);
+  const other=createKeystore({backend:idbBackend(idb),legacy:legacyOf()});
+  await other.unlock(THEIRS);
+  copied=null;await click('copykey');
+  assert.equal(copied,null,'the key text of this tab is not copied once another tab changed the key');
+  files['/data/autopilot.json']=summary();files['/data/vault.json']=await vaultOf(THEIRS,'theirspub.example');
+  assert.match(await view.renderAutopilot(h),/theirspub\.example/,'the next render opens the vault with the other tab\'s key');
+  await other.lock();
+  files['/data/autopilot.json']=summary();
+  assert.doesNotMatch(await view.renderAutopilot(h),/theirspub\.example/,'Lock in another tab closes the vault here');
+});

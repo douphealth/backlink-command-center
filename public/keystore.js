@@ -40,31 +40,46 @@ const usable=r=>!!r&&typeof r==='object'&&!!r.base&&!!r.hmac;
 
 /**
  * `backend`: {get, put, delete} (IndexedDB by default; null: this tab's memory only). `legacy`: {get, remove} of the old item.
- * Every call runs after the ones before it, so a render never sees half an unlock or a Lock.
+ * Every call runs after the ones before it, so a render never sees half an unlock or a Lock. The store is shared by every tab
+ * of the browser and is read on each use (T7-C1): a Lock, an unlock or a new vault key in one tab reaches the others at their
+ * next render, flush or action, as the old per-use localStorage read did. A store that cannot be read counts as locked; this
+ * tab's memory is used only when the store could not be written (or there is none).
  */
 export function createKeystore({backend=idbBackend(),legacy=legacyStorage()}={}){
-  let mem=null,pass='',loaded=false,memo=null,chain=Promise.resolve();
+  // `mem`: the keys when the store could not keep them (or there is none). `pass`/`passFp`: the text from an unlock in this
+  // tab and its fingerprint, offered only while the store still holds that key.
+  let mem=null,pass='',passFp='',memo=null,chain=Promise.resolve();
   const queue=fn=>{const p=chain.then(fn);chain=p.catch(()=>{});return p};
-  const load=async()=>{if(loaded||!backend)return;loaded=true;try{const r=await backend.get();if(!mem&&usable(r))mem={base:r.base,hmac:r.hmac}}catch{}};
+  const forget=()=>{pass='';passFp=''};
+  const keep=async(k,p)=>{pass=String(p);passFp=await fingerprint(k)};
   const persist=async k=>{if(!backend)return false;try{await backend.put({base:k.base,hmac:k.hmac,at:new Date().toISOString()});return true}catch{return false}};
+  const read=async()=>{
+    if(!backend||mem)return mem;
+    let r=null;try{r=await backend.get()}catch{forget();return null}
+    if(!usable(r)){forget();return null}
+    if(pass&&passFp!==await fingerprint(r.hmac))forget();
+    return {base:r.base,hmac:r.hmac};
+  };
   // The old item, while it is still there: moved into the store (then removed), or, with no store, read as the key it is.
   const fromLegacy=async()=>{
     const old=legacy.get();if(!old)return null;
     const k=memo?.pass===old?memo.keys:(memo={pass:old,keys:await deriveKeys(old)}).keys;
-    if(await persist(k)){legacy.remove();mem=k;pass=old;memo=null;loaded=true;return mem}
+    if(await persist(k)){legacy.remove();mem=null;memo=null;await keep(k,old);return k}
     return k;
   };
+  const keys=async()=>(await fromLegacy())||await read();
   return {
     /** {base, hmac} of the key this device unlocked with, or null (locked). */
-    keys:()=>queue(async()=>(await fromLegacy())||(await load(),mem)),
+    keys:()=>queue(keys),
     /** Keep the key: in the store (or memory), never as text; the text stays in this tab's memory only. */
-    unlock:p=>queue(async()=>{const k=await deriveKeys(p);legacy.remove();memo=null;mem=k;pass=String(p);loaded=true;await persist(k);return k}),
-    /** Lock: forget the key everywhere (the store, this tab, the old item). */
-    lock:()=>queue(async()=>{mem=null;pass='';memo=null;loaded=true;legacy.remove();if(backend)try{await backend.delete()}catch{}}),
-    /** The key text from an unlock in this tab (or the old item while it is still read as before), else ''. */
+    unlock:p=>queue(async()=>{const k=await deriveKeys(p);legacy.remove();memo=null;mem=(await persist(k))?null:k;await keep(k,p);return k}),
+    /** Lock: forget the key everywhere (the store every tab reads, this tab, the old item). */
+    lock:()=>queue(async()=>{mem=null;forget();memo=null;legacy.remove();if(backend)try{await backend.delete()}catch{}}),
+    /** The key text from an unlock in this tab (or the old item while it is still read as before), else ''. Read keys() first:
+     *  the text is dropped there once another tab locked or changed the key. */
     passphrase:()=>pass||legacy.get(),
     /** Is `p` the key this device holds? Compared by HMAC, never by keeping the text. */
-    matches:async p=>{const x=String(p||'').trim();if(x.length<8)return false;const k=await queue(async()=>(await fromLegacy())||(await load(),mem));
+    matches:async p=>{const x=String(p||'').trim();if(x.length<8)return false;const k=await queue(keys);
       return !!k&&await fingerprint(k)===await fingerprint(x)},
     persistent:!!backend,
   };
