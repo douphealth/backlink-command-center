@@ -90,8 +90,8 @@ test('sites with no sends are seeded from the pages our own articles cite; the p
     if(u.hostname==='heldblog.net'&&u.pathname==='/about')return html('<p>Me: sam@heldblog.net</p>');
     return nf()};
   const stats=await discoverProspects({assets:[],pairPool:[general,snake,mouse],sites:[site,mice],state,dfs:noFunds,fetchImpl:f,perAsset:0,linkGapCalls:0,neighborPages:0,crawl});
-  assert.equal(stats.cited_candidates,4,'platforms and our own sites are dropped; the site that already sends is not seeded');
-  assert.ok(!Object.values(state.prospects).some(p=>p.domain==='mousesite.org'));
+  assert.equal(stats.cited_candidates,5,'platforms and our own sites are dropped; a site that already sends is seeded too (v8 ACQ-CI-1)');
+  assert.equal(Object.values(state.prospects).find(p=>p.domain==='mousesite.org')?.kind,'cited');
   const p=Object.values(state.prospects).find(x=>x.domain==='snakeplantblog.net');
   assert.equal(p.status,'ready');assert.equal(p.kind,'cited');assert.equal(p.footprint,'cited_by_us');assert.equal(footprintOf(p.query,site),'cited_by_us');
   assert.deepEqual(p.cited_by_us,{our_url:'https://plantastichaven.com/plant-care-plan/'});
@@ -102,7 +102,7 @@ test('sites with no sends are seeded from the pages our own articles cite; the p
   assert.deepEqual(state.domain_rejections[`${site.domain}|thinpage.net`],{at:state.domain_rejections[`${site.domain}|thinpage.net`].at,kind:'page',code:'thin'});
   assert.equal(state.domain_rejections[`${site.domain}|downsite.net`].kind,'transient');
   // Nothing is seeded twice: every cited publisher is now evaluated.
-  assert.equal(citedCandidates(state,[site],crawl,{pitchList:()=>[general]}).length,0,'a site with a ready prospect is no longer seeded');
+  assert.deepEqual(citedCandidates(state,[site],crawl,{pitchList:()=>[general]}).map(c=>c.domain).sort(),['micegoneguide.com','youtube.com'],'an admitted cited publisher is not offered again for 90 days (platforms and our own sites are dropped by admission each time)');
 });
 
 test('a recommended homepage leads to the site\'s own resource page (at most two extra fetches)',async()=>{
