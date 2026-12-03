@@ -113,9 +113,13 @@ export function ownerActionList(list){
   return out;
 }
 const hex=buf=>[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
-/** The keyed token for a prospect id: HMAC-SHA256(vault key, 'linkforge-owner-action|'+id), first 16 hex (owner-actions.mjs). */
+/**
+ * The keyed token for a prospect id: HMAC-SHA256(vault key, 'linkforge-owner-action|'+id), first 16 hex (owner-actions.mjs).
+ * `key`: the vault key's text, or the HMAC CryptoKey made from it (keystore.js; the same token, the text never needed).
+ */
+const isCryptoKey=k=>typeof k==='object'&&!!k&&k.type==='secret'&&k.algorithm?.name==='HMAC';
 export async function ownerToken(key,id){
-  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(String(key)),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const k=isCryptoKey(key)?key:await crypto.subtle.importKey('raw',new TextEncoder().encode(String(key)),{name:'HMAC',hash:'SHA-256'},false,['sign']);
   return hex(await crypto.subtle.sign('HMAC',k,new TextEncoder().encode('linkforge-owner-action|'+String(id)))).slice(0,16);
 }
 /** The digest a run publishes for the input it applied (owner-actions.mjs ownerInputDigest). */

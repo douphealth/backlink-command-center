@@ -4,17 +4,19 @@
  * /data/vault.json entirely in this browser. The key never leaves the device.
  */
 import * as control from './github-control.js';
-const KEY='linkforge-autopilot-key';
+import {createKeystore} from './keystore.js';
 const REPO='https://github.com/'+control.REPO;
-const store={get:()=>{try{return localStorage.getItem(KEY)||''}catch{return ''}},set:v=>{try{v?localStorage.setItem(KEY,v):localStorage.removeItem(KEY)}catch{}}};
-// One-click unlock link: https://…pages.dev/#key=YOUR_KEY (hash is never sent to the server).
-if(location.hash.startsWith('#key=')){store.set(decodeURIComponent(location.hash.slice(5)));history.replaceState(null,'',location.pathname+'#autopilot')}
+// The vault key as non-extractable keys, never as text in browser storage (DASH-P6, keystore.js).
+const vaultKey=createKeystore();
+// One-click unlock link: https://…pages.dev/#key=YOUR_KEY (hash is never sent to the server); kept like an unlock.
+if(location.hash.startsWith('#key=')){vaultKey.unlock(decodeURIComponent(location.hash.slice(5))).catch(()=>{});history.replaceState(null,'',location.pathname+'#autopilot')}
 
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 // v1: AES-GCM over the JSON text; v2: the JSON was gzipped before encryption ({z:'gzip'}), see scripts/autopilot/vault.mjs.
-async function openVault(box,pass){
+// `pass`: the key text, or the keystore's keys ({base}: the non-extractable PBKDF2 key made from the same text).
+export async function openVault(box,pass){
   if(!box||![1,2].includes(box.v)||!box.ct||(box.v===2&&box.z!=='gzip'))throw Error('Unrecognized vault format');
-  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+  const base=typeof pass==='string'?await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']):pass.base;
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b64(box.salt),iterations:box.iterations},base,{name:'AES-GCM',length:256},false,['decrypt']);
   let plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(box.iv)},key,b64(box.ct));
   if(box.v===2){if(typeof DecompressionStream!=='function')throw Error('This browser cannot unpack the vault; update it');
@@ -98,6 +100,15 @@ export function secretProblem(f,v,{vaultKey='',token=''}={}){
   if(own.some(k=>k===x||k===bare))return `That is your ${String(vaultKey||'').trim()===x||String(vaultKey||'').trim()===bare?'vault key':'GitHub control token'}, not a ${f.label}. Nothing was saved.`;
   return apiKeyProblem(f.name,v);
 }
+/**
+ * Which of these values is this device's vault key ('' when none): compared by HMAC with the stored key (DASH-P6), the value
+ * as pasted and without a "Bearer " prefix, so secretProblem can refuse it by name.
+ */
+export async function ownVaultKey(values){
+  for(const v of values){const x=String(v||'').trim();for(const c of [x,x.replace(/^bearer\s+/i,'').trim()])if(await vaultKey.matches(c))return c}
+  return '';
+}
+const REENTER='This browser keeps the vault key only in a form that cannot be read back. Press Lock, then unlock with the key once: Copy vault key works again until the page is reloaded.';
 // Settings travel as one encrypted secret (no Variables permission needed); this browser remembers them for display.
 const local=(k,fallback)=>({get:()=>{try{return JSON.parse(localStorage.getItem(k))??fallback}catch{return fallback}},set:v=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}});
 const savedSettings=local('linkforge-settings',{});
@@ -161,7 +172,7 @@ export async function renderAutopilot(h){
   lastSummary=s;
   if(!s){schedulePoll();return h.intro('autopilot')+`<div class="focus-bar"><div><strong>Autopilot has not published its first run yet.</strong><p>It runs in GitHub Actions several times a day and redeploys this dashboard automatically. Start it now from GitHub.</p></div><a class="primary" target="_blank" rel="noopener" href="${REPO}/actions/workflows/autopilot.yml">Run Autopilot ↗</a></div>`}
   await refreshControl();
-  const key=store.get();
+  const key=await vaultKey.keys();
   // The vault is read again whenever a newer cycle is published, so what the owner's actions changed shows up by itself.
   if(!key)ui.vault=null;
   else{
@@ -1576,7 +1587,8 @@ async function flushOwnerActions(){
   // actions are carried, as ▶ Run does, so a Pause never waits on a prospect action still on its way (R7C-2). A prospect action
   // not sent yet is left visibly waiting for Send now once the vault is unlocked; when nothing this device can send is left,
   // the page says why and nothing is dispatched.
-  const key=store.get(),all=carryMarks(PENDING.get(),lastSummary),list=key?all:all.filter(m=>m.x.site),left=all.filter(m=>!m.sent&&!list.includes(m));
+  const key=(await vaultKey.keys())?.hmac||'';if(sending){clearTimeout(flushTimer);flushTimer=setTimeout(flushOwnerActions,800);return}
+  const all=carryMarks(PENDING.get(),lastSummary),list=key?all:all.filter(m=>m.x.site),left=all.filter(m=>!m.sent&&!list.includes(m));
   const LOCKED='unlock the vault on this device to send a prospect action';
   // Every flush also makes this device's slot on GitHub hold all of it (DOA-1), whatever happens to the dispatch.
   const slot=syncSlot({verify:true});
@@ -1614,7 +1626,7 @@ function keepCancelled(){
 let slotChain=Promise.resolve();
 function syncSlot({verify=false}={}){
   slotChain=slotChain.then(async()=>{
-    const list=carryMarks(PENDING.get(),lastSummary),key=store.get();
+    const key=(await vaultKey.keys())?.hmac||'',list=carryMarks(PENDING.get(),lastSummary);
     const tokens=new Map(list.filter(m=>m.x.id&&/^[0-9a-f]{16}$/.test(String(m.t||''))).map(m=>[m.x.id,m.t]));
     // The digests the published data acknowledged: an unconfirmed write of this device whose content was applied is no longer
     // proven this device's by GitHub's time alone (R2RC-1).
@@ -1711,7 +1723,8 @@ export function bindAutopilot(reload){
     // checklist after a re-check, the result line (announced too) after a copy.
     if(a==='forget'){control.token.set('');ui.configured=null;ui.diag=null;await reload();focusEl('ap-token');return}
     if(a==='recheck'){ui.msg='';ui.err='';ui.showConnect=true;ui.forceDiag=true;ui.probeActions=true;await reload();focusEl('ap-token-title');return}
-    if(a==='copykey'){try{await navigator.clipboard.writeText(store.get());ui.msg='Vault key copied. Paste it on your other devices to unlock there.'}catch{ui.err='Clipboard blocked by the browser.'}
+    // The key text is kept in this tab's memory only, from an unlock in this session (DASH-P6).
+    if(a==='copykey'){const pass=vaultKey.passphrase();if(!pass)ui.err=REENTER;else try{await navigator.clipboard.writeText(pass);ui.msg='Vault key copied. Paste it on your other devices to unlock there.'}catch{ui.err='Clipboard blocked by the browser.'}
       await reload();announce(ui.err||ui.msg);focusOutcome('copykey');return}
     if(a==='newvault'){
       const stopped=isStopped();
@@ -1723,7 +1736,7 @@ export function bindAutopilot(reload){
         await control.setSecret('LINKFORGE_DATA_KEY',key);
         const at=new Date().toISOString();
         await control.setSecret('LINKFORGE_VAULT_RESET_AT',at);
-        store.set(key);vaultResetAt.set(at);ui.vault=null;ui.error='';
+        await vaultKey.unlock(key);vaultResetAt.set(at);ui.vault=null;ui.error='';
         if(stopped)return;
         try{await control.run();ui.settleUntil=Date.now()+600000}
         catch(err){if(!err?.stopped&&!err?.unknown)throw err;return `New vault key saved in this browser and on GitHub. ${err.message} The next run creates the new vault.`}
@@ -1736,7 +1749,11 @@ export function bindAutopilot(reload){
     if(a==='resend'){clearTimeout(flushTimer);return flushOwnerActions()}
     // A locked engine vault (vault_locked) while this device's key opens the published vault: save that key as the secret.
     if(a==='savekey'){
-      const key=store.get();if(!key||!ui.vault||(ui.vaultSealed||'')!==(ui.boxSealed||''))return;
+      if(!ui.vault||(ui.vaultSealed||'')!==(ui.boxSealed||''))return;
+      // The text, from an unlock in this session; after a reload it is asked for again and checked against the stored key.
+      let key=vaultKey.passphrase();
+      if(!key){const v=typeof prompt==='function'?String(prompt('Paste the vault key (LINKFORGE_DATA_KEY) to save it to GitHub. This browser keeps it only in a form that cannot be read back.')||'').trim():'';
+        if(!v)return;if(!await vaultKey.matches(v)){ui.err='That is not the vault key this device unlocked with. Nothing was saved.';await reload();announce(ui.err);focusOutcome('savekey');return}key=v}
       const stopped=isStopped();
       if(!confirm('Save this device\'s vault key to GitHub?\n\nThe last run could not open the vault with the key saved on GitHub. The key on this device opens the published vault, so the next run can open it again with this key.'))return;
       return act('savekey',async()=>{await control.setSecret('LINKFORGE_DATA_KEY',key);ui.forceDiag=true;if(stopped)return;
@@ -1752,7 +1769,7 @@ export function bindAutopilot(reload){
     }
     // Run takes along the actions this device kept (while stopped, or not sent yet), so the run applies them first.
     if(a==='run')return act('run',async()=>{const list=carryMarks(PENDING.get(),lastSummary);
-      const r=await control.run({pending:list.map(m=>m.x),key:store.get(),enable:true});
+      const r=await control.run({pending:list.map(m=>m.x),key:(await vaultKey.keys())?.hmac||'',enable:true});
       if(r.count)settleMarks(list.filter(m=>r.sent.some(x=>pendingKey(x)===pendingKey(m.x))),{digest:r.digest});
       ui.settleUntil=Date.now()+600000},'Autopilot started. This page refreshes on its own while it runs.');
     if(a==='stop'){if(!confirm('Stop Autopilot? Automatic runs pause until you press Run.'))return;
@@ -1783,7 +1800,8 @@ export function bindAutopilot(reload){
     };
     if(gscJson){try{const j=JSON.parse(gscJson[1]);if(j.type!=='service_account'||!j.private_key||!j.client_email)throw 0}catch{return showErr('The Search Console field must be the complete service-account JSON key file (type "service_account"). Nothing was saved.','GSC_SERVICE_ACCOUNT_JSON')}}
     if(bad)return showErr(bad[0].name==='GMAIL_APP_PASSWORD'?'A Gmail app password is exactly 16 letters. Nothing was saved.':`${bad[0].label} doesn't look like an email address. Nothing was saved.`,bad[0].name);
-    const keyBad=values.map(([f,v])=>[f,secretProblem(f,v,{vaultKey:store.get(),token:control.token.get()})]).find(([,m])=>m);
+    const own=await ownVaultKey(values.filter(([f])=>f.kind==='secret').map(([,v])=>v));
+    const keyBad=values.map(([f,v])=>[f,secretProblem(f,v,{vaultKey:own,token:control.token.get()})]).find(([,m])=>m);
     if(keyBad)return showErr(keyBad[1],keyBad[0].name);
     // What the owner changed: every field shows the value saved here or the live one, so only a difference is an edit.
     const changed=new Set(FIELDS.filter(f=>f.kind==='setting').filter(f=>{const el=ev.target.elements?.namedItem?.(f.name);if(!el)return false;
@@ -1815,7 +1833,7 @@ export function bindAutopilot(reload){
     if(!ev.target.matches?.('form[data-unlock]'))return;ev.preventDefault();
     const fromTodo=!!ev.target.closest('.td-panel'),v=String(ev.target.querySelector('input')?.value||'').trim();
     if(/^(github_pat_|ghp_|gho_)/.test(v)){ui.error='That is your GitHub token, not the vault key. Put the token in Settings (step 1). If you don\'t have the vault key, use "Create a new vault key" under Prospects.';return reload()}
-    store.set(v);ui.vault=null;ui.error='';await reload();
+    await vaultKey.unlock(v);ui.vault=null;ui.error='';await reload();
     // Focus lands on what the unlock opened (R1UX-5): the to-do list's first action, or the Prospects search; after a refusal, the field again.
     if(ui.jump&&ui.vault)jumpTo(ui.jump);
     else if(fromTodo&&ui.vault){document.getElementById('td-title')?.scrollIntoView({behavior:'smooth',block:'start'});(document.querySelector('.td-list .td-btn')||document.getElementById('td-title'))?.focus({preventScroll:true})}
@@ -1825,5 +1843,5 @@ export function bindAutopilot(reload){
   document.addEventListener('change',async ev=>{if(ev.target.id==='ap-filter'){ui.filter=ev.target.value;await reload()}});
   // The Prospects search re-renders after a short pause; the in-place refresh keeps the field, its caret and the focus.
   let searchT=null;document.addEventListener('input',ev=>{if(ev.target.id!=='ap-search')return;clearTimeout(searchT);const v=ev.target.value;searchT=setTimeout(()=>{ui.q=v;reload()},250)});
-  document.addEventListener('click',async ev=>{if(ev.target.id==='ap-lock'){store.set('');ui.vault=null;ui.error='';await reload();focusEl('ap-key')}});
+  document.addEventListener('click',async ev=>{if(ev.target.id==='ap-lock'){await vaultKey.lock();ui.vault=null;ui.error='';await reload();focusEl('ap-key')}});
 }
