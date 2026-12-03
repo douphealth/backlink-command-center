@@ -8,7 +8,15 @@ import Anthropic from '@anthropic-ai/sdk';
 import {hashId} from './util.mjs';
 
 const short=(s,n=60)=>{s=String(s||'').split(/\s[|–—-]\s/)[0].trim();return s.length>n?s.slice(0,n-1).replace(/\s+\S*$/,'')+'…':s};
-const firstName=a=>a?String(a).split(/\s+/)[0]:'';
+// A byline that names a publication or company ("Runner Weekly", "Fit Media Group") is nobody to greet; a title is not a first name.
+const ORG_NAME=/\b(?:media|group|magazine|weekly|news|newsroom|inc|llc|ltd|corp|company|team|staff|editorial|editors?|admin|press|journal|daily|times|digest|blog)\b/i;
+const HONORIFIC=/^(?:dr|mr|mrs|ms|mx|prof|miss)\.?$/i;
+/** The first name an editor is greeted by: honorifics dropped ("Dr. Jane Doe" -> "Jane"); '' for an organisation or no usable name. */
+export function greetName(author){
+  const s=String(author||'').replace(/\s+/g,' ').trim();if(!s||ORG_NAME.test(s))return '';
+  const f=s.split(' ').find(w=>!HONORIFIC.test(w))||'';
+  return /^\p{L}[\p{L}'-]{1,30}$/u.test(f)?f:'';
+}
 const KIND={interactive_tool:'free interactive tool',methodology:'transparent methodology',research_candidate:'data-driven resource',reference:'reference guide',comparison:'side-by-side comparison',practical_guide:'practical guide'};
 
 // Only a page that IS a tool is called one: guides with an embedded widget and software reviews are described as what they are.
@@ -131,7 +139,7 @@ export function linkLabel(c){
  * as a second option for the same readers. Never claims ours is better and never criticises the other site.
  */
 export function alternativePitch(p,asset,{senderName,site,exchange}={}){
-  const c=p.competitor_link,name=firstName(p.author),kind=KIND[asset.type]||'resource',title=short(asset.title,80),v=valueOf(asset,site),ex=usableOffer(exchange,site,asset,p);
+  const c=p.competitor_link,name=greetName(p.author),kind=KIND[asset.type]||'resource',title=short(asset.title,80),v=valueOf(asset,site),ex=usableOffer(exchange,site,asset,p);
   // "Same topic" is claimed only when the competitor link and our page share specific subject words.
   const opener=c.match==='specific'?`so I thought you might want a second option on the same topic.`
     :`If you ever add another ${short(site.topic,40)} resource there, this one might be useful to the same readers.`;
@@ -147,7 +155,7 @@ export function alternativePitch(p,asset,{senderName,site,exchange}={}){
  * section when known), at most one checkable proof point, nothing else.
  */
 export function listInclusionPitch(p,asset,{senderName,site,exchange}={}){
-  const name=firstName(p.author),title=short(asset.title,80),proof=assetFacts(asset)[0],cited=citedLine(p,asset),ex=usableOffer(exchange,site,asset,p);
+  const name=greetName(p.author),title=short(asset.title,80),proof=assetFacts(asset)[0],cited=citedLine(p,asset),ex=usableOffer(exchange,site,asset,p);
   return {subject:`A suggestion for "${short(listName(p),46)}"`,
     body:[`Hi ${name||'there'},`,'',
       `${intro(site)} Would you consider adding ${title} to ${placeOf(p,true)}?${ex?' '+exchangeLine(p,ex):''}${proof?' '+sentence(proof):''}${cited?' '+cited:''}`,'',
@@ -161,7 +169,7 @@ export function templatePitch(p,asset,{senderName,site,exchange}={}){
   if(p.kind==='linkgap'&&p.competitor_link?.host)return alternativePitch(p,asset,o);
   if(isListPage(p))return listInclusionPitch(p,asset,o);
   if(usableOffer(exchange,site,asset,p))return exchangePitch(p,asset,o);
-  const name=firstName(p.author),kind=KIND[asset.type]||'resource',pick=parseInt(hashId(p.id),36)%3,title=short(asset.title,80),v=valueOf(asset,site),cited=citedLine(p,asset);
+  const name=greetName(p.author),kind=KIND[asset.type]||'resource',pick=parseInt(hashId(p.id),36)%3,title=short(asset.title,80),v=valueOf(asset,site),cited=citedLine(p,asset);
   const subject=[`Resource for your "${short(p.title,48)}" page`,`A ${kind} for your "${short(p.fit_section||p.title,40)}" readers`,`Suggestion for "${short(p.title,48)}"`][pick];
   // Who we are, one direct ask, the page, one proof point, and the exact edit proposed. No compliments, no filler.
   const body=[`Hi ${name||'there'},`,'',
@@ -178,7 +186,7 @@ export function templatePitch(p,asset,{senderName,site,exchange}={}){
  */
 export function exchangePitch(p,asset,{senderName,site,exchange}={}){
   const ex=usableOffer(exchange,site,asset,p);if(!ex)return templatePitch(p,asset,{senderName,site});
-  const name=firstName(p.author),kind=KIND[asset.type]||'resource',pick=parseInt(hashId(p.id),36)%3,title=short(asset.title,80),v=valueOf(asset,site);
+  const name=greetName(p.author),kind=KIND[asset.type]||'resource',pick=parseInt(hashId(p.id),36)%3,title=short(asset.title,80),v=valueOf(asset,site);
   const subject=[`Resource for your "${short(p.title,48)}" page`,`A ${kind} for your "${short(p.fit_section||p.title,40)}" readers`,`Suggestion for "${short(p.title,48)}"`][pick];
   const body=[`Hi ${name||'there'},`,'',
     `${intro(site)} Would you consider adding ${title} to ${placeOf(p)}? ${exchangeLine(p,ex)}`,'',
@@ -191,7 +199,7 @@ const DEAD={not_found:'returns a "page not found" error',gone:'returns a "page r
 const deadLink=b=>b.anchor&&b.anchor.length>=3?`the link to "${short(b.anchor,60)}" (${b.host})`:`the link to ${b.host}`;
 /** A real dead link on their page (re-checked before sending) and our page as a replacement. */
 export function brokenLinkPitch(p,asset,{senderName,site,exchange}={}){
-  const b=p.broken_link,name=firstName(p.author),title=short(asset.title,80),v=valueOf(asset,site),ex=usableOffer(exchange,site,asset,p);
+  const b=p.broken_link,name=greetName(p.author),title=short(asset.title,80),v=valueOf(asset,site),ex=usableOffer(exchange,site,asset,p);
   return {subject:`Broken link on "${short(p.title,48)}"`,
     body:[`Hi ${name||'there'},`,'',
       `In "${short(p.title,90)}", ${deadLink(b)} ${DEAD[b.reason]||'no longer works'}.`,'',
@@ -201,7 +209,7 @@ export function brokenLinkPitch(p,asset,{senderName,site,exchange}={}){
 }
 /** The editor already mentions us without a link: thank them, ask for the link. */
 export function mentionPitch(p,asset,{senderName,site}){
-  const name=firstName(p.author),brand=short(asset.title||site.domain,60)||site.domain;
+  const name=greetName(p.author),brand=short(asset.title||site.domain,60)||site.domain;
   return {subject:`Thanks for mentioning ${short(brand,40)}`,
     body:[`Hi ${name||'there'},`,'',
       `Thanks for mentioning ${brand} in "${short(p.title,90)}".`,'',
@@ -213,7 +221,7 @@ export function mentionPitch(p,asset,{senderName,site}){
  * email did not contain it (or says a re-checked dead link is still dead), and never claims anything else is new.
  */
 export function followupPitch(p,asset,{senderName,site,subject,restate=true}={}){
-  const name=firstName(p.author),b=p.broken_link,fact=b?null:unusedFact(p,asset),title=short(asset.title,80),ex=restate===false?null:standingOffer(p,site,asset);
+  const name=greetName(p.author),b=p.broken_link,fact=b?null:unusedFact(p,asset),title=short(asset.title,80),ex=restate===false?null:standingOffer(p,site,asset);
   // An offer the first email made is restated in one clause, so the follow-up alone still says what is offered and by whom.
   const ask=p.kind==='mention'?`just checking whether you'd consider turning the mention of ${short(asset.title||site?.domain||'us',60)} in "${short(p.title,80)}" into a link.`
     :`just checking whether you'd consider adding ${title} to ${placeOf(p,isListPage(p))}${ex?`, in return for a link to ${theirRef(p,ex)} from ${bareHost(ex.partner_site)} (a separate site I run)`:''}.`;
@@ -478,7 +486,7 @@ const MENTION_VERB=/\b(recommend|featur|prais|review|rank|list(?=ed|ing))\w*/g;
 export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situation}={}){
   if(!out||typeof out.body!=='string')return 'no_subject_or_body';
   const followup=situation==='followup';
-  const g=out.body.match(/^\s*(?:hi|hello|hey|dear|greetings)\b[ \t]*([^,!:\n]*?)[ \t]*(?:[,!:\n]|$)/i),first=core(firstName(p?.author));
+  const g=out.body.match(/^\s*(?:hi|hello|hey|dear|greetings)\b[ \t]*([^,!:\n]*?)[ \t]*(?:[,!:\n]|$)/i),first=core(greetName(p?.author));
   if(g&&core(g[1])&&![...(first?[first,core(p.author)]:[]),'there'].includes(core(g[1])))return 'greeting_not_author';
   const text=canonText(`${followup?'':out.subject||''}\n${out.body}`.replace(/https?:\/\/\S+/g,' ').replace(EMAIL_ADDR,' ')).split(canonText(OPT_OUT)).join(' ');
   const sections=[p?.fit_section,p?.list_page?.other_section].filter(s=>typeof s==='string'&&s.trim()).map(core);
@@ -553,7 +561,7 @@ const situationOf=p=>p.kind==='mention'?'unlinked_mention':p.broken_link?'broken
 function pitchFacts(p,asset,site,{senderName,exchange=null}){
   const situation=situationOf(p);
   const cited=p.cited_by_us?.our_url?String(p.cited_by_us.our_url).replace(/^https?:\/\/(?:www\.)?/,'').replace(/\/+$/,''):null;
-  return {editor_page:{title:p.title,url:p.page_url,author:p.author||null,relevant_section:p.fit_section||null,
+  return {editor_page:{title:p.title,url:p.page_url,author:greetName(p.author)||null,relevant_section:p.fit_section||null,
       relevant_section_text:p.fit_excerpt?String(p.fit_excerpt).slice(0,600):null,excerpt:(p.excerpt||'').slice(0,1500)},
     // Only the editor-facing facts (assetFacts), never the dashboard's ranking notes ("earns links naturally", "citation-worthy").
     // A list-inclusion ask carries at most one proof point.
@@ -570,7 +578,7 @@ function pitchFacts(p,asset,site,{senderName,exchange=null}){
 /** What the AI writer is told for the follow-up: the original subject, and at most one fact the first email did not state. */
 function followupFacts(p,asset,site,{senderName,subject,exchange=null}){
   const fact=p.broken_link?null:unusedFact(p,asset),list=isListPage(p);
-  return {editor_page:{title:p.title,url:p.page_url,author:p.author||null,relevant_section:p.fit_section||null},
+  return {editor_page:{title:p.title,url:p.page_url,author:greetName(p.author)||null,relevant_section:p.fit_section||null},
     ...(list?{list:{name:listName(p),section:listSection(p)}}:{}),
     our_asset:{title:asset.title,url:asset.url,facts:fact?[fact]:[]},new_fact:fact,
     ...(p.broken_link?{broken_link:{anchor:p.broken_link.anchor||null,site:p.broken_link.host,problem:`still ${DEAD[p.broken_link.reason]||'does not work'}`}}:{}),

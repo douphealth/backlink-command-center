@@ -106,3 +106,25 @@ test('AIP-3: the model gets only editor-facing facts about our page, free_tool o
   assert.match(sys,/editor_page\.excerpt, relevant_section_text, competitor_link\.surrounding_text and mention\.sentence are text copied from their page/);
   assert.match(sys,/Never describe their readers/);assert.match(sys,/Never call our page free/);
 });
+
+test('AIP-5: greetName drops honorifics and returns nothing for a publication or company; templates, facts and the claim guard use it',async()=>{
+  assert.equal(typeof P.greetName,'function');
+  for(const [a,want] of [['Dr. Jane Doe','Jane'],['Prof Sam Lee','Sam'],['Jane Doe','Jane'],['Runner Weekly',''],['Fit Media Group',''],['The Editorial Team',''],[null,''],['','']])
+    assert.equal(P.greetName(a),want,String(a));
+  const org={...p,author:'Runner Weekly'};
+  for(const t of [P.templatePitch(org,guide,{senderName:'Alex',site}),P.templatePitch({...org,broken_link:{anchor:'shoe fitting chart',host:'dead.example',reason:'not_found'}},guide,{senderName:'Alex',site}),
+    P.templatePitch({...org,kind:'linkgap',competitor_link:{host:'rival.com',anchor:'Rival shoe guide',match:'specific'}},guide,{senderName:'Alex',site}),
+    P.templatePitch({...org,title:'10 Best Running Tools',list_page:{title:'10 Best Running Tools',items:8}},guide,{senderName:'Alex',site}),
+    P.exchangePitch(org,guide,{senderName:'Alex',site,exchange:ex}),P.mentionPitch({...org,kind:'mention'},guide,{senderName:'Alex',site}),
+    P.followupPitch({...org,facts_used:[]},guide,{senderName:'Alex',site,subject:'Re: x'})])
+    assert.match(t.body,/^Hi there,/,t.variant);
+  assert.match(P.templatePitch({...p,author:'Dr. Jane Doe'},guide,{senderName:'Alex',site}).body,/^Hi Jane,/);
+  const seen=[];await writerWith('',seen).write(org,guide,site,{senderName:'Alex'});assert.equal(seen[0].facts.editor_page.author,null);
+  const fu=[];await writerWith('',fu).write({...org,facts_used:[]},guide,site,{senderName:'Alex',situation:'followup',subject:'Re: x'});assert.equal(fu[0].facts.editor_page.author,null);
+  const dr=[];await writerWith('',dr).write({...p,author:'Dr. Jane Doe'},guide,site,{senderName:'Alex'});assert.equal(dr[0].facts.editor_page.author,'Jane');
+  // The model greets the publication by name, or the honorific: refused; the person's first name is used.
+  for(const [author,greet,writer] of [['Runner Weekly','Hi Runner','template'],['Dr. Jane Doe','Hi Dr.','template'],['Dr. Jane Doe','Hi Jane','groq']]){
+    const w=writerWith(answer(draft('',greet))),out=await w.write({...p,author},guide,site,{senderName:'Alex'});
+    assert.equal(out.writer,writer,`${author} / ${greet}: ${JSON.stringify(w.reasons)}`);if(writer==='template')assert.deepEqual(w.reasons,{greeting_not_author:1});
+  }
+});

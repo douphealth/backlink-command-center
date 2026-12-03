@@ -11,7 +11,7 @@ import {findBrokenLink,assetTerms,outboundCandidates,contentHtml} from './broken
 import {extractEditorialCandidates,pageKind,isSuppressed,PARSER_VERSION,GENERIC_INBOX} from './recipient-policy.mjs';
 import {bestPitchAsset} from './assets.mjs';
 import {resolveWrapped} from './serp-unwrap.mjs';
-import {readArticle} from './article.mjs';
+import {readArticle,cleanByline} from './article.mjs';
 import {deepDive,queueDeepDive,reopenable,deepdiveAllow,DEEPDIVE} from './deepdive.mjs';
 import {hnCandidates,hnSettle,HN_LIMITS} from './hn.mjs';
 import {ownerSkippedDomain} from './owner-actions.mjs';
@@ -200,6 +200,23 @@ export function fitExcerpt(html,heading,want=[]){
   return best<0?null:clip(parts.slice(best).join(' '),600);
 }
 
+/** Names that are the site itself, not a person: og:site_name and the JSON-LD publisher. */
+const siteNames=(html,ld)=>[metaContent(html,'og:site_name'),...ld.flatMap(x=>[].concat(x.publisher||[])).map(x=>typeof x==='string'?x:x?.name)]
+  .map(n=>String(n||'').trim().toLowerCase()).filter(Boolean);
+/**
+ * The article's author when it is a person, or null: a JSON-LD author typed Person (or untyped), read like a byline (cleanByline),
+ * and not the site's own name. An Organization author ("Runner Weekly") is never greeted as "Hi Runner".
+ */
+export function pageAuthor(html,ld=jsonLd(html)){
+  const own=siteNames(html,ld);
+  for(const x of ld)for(const a of [].concat(x.author||[])){
+    const types=a&&typeof a==='object'?[].concat(a['@type']||[]).map(String):[];
+    if(types.length&&!types.some(t=>/^(?:https?:\/\/schema\.org\/)?Person$/i.test(t)))continue;
+    const name=cleanByline(typeof a==='string'?a:a?.name);
+    if(name&&!own.includes(name.toLowerCase()))return name;
+  }
+  return null;
+}
 export function qualifyPage(url,html,{asset,site,ourDomains,provenLinker=false}){
   const title=tagText(html,'title')[0]||'',h1=tagText(html,'h1')[0]||'',h2=tagText(html,'h2').slice(0,30);
   const text=mainText(html);
@@ -216,8 +233,6 @@ export function qualifyPage(url,html,{asset,site,ourDomains,provenLinker=false})
   const ecommerce=ld.some(x=>/^(Product|Offer|AggregateOffer)$/.test(String(x['@type'])))||/add to cart|add-to-cart|woocommerce-cart/i.test(html.slice(0,200000));
   const words=text.split(/\s+/).length;
   const fitSection=h2.map(h=>({h,n:tokens(h).filter(w=>want.includes(w)).length})).sort((a,b)=>b.n-a.n)[0];
-  const authorRaw=ld.map(x=>x.author).find(Boolean);
-  const author=String((Array.isArray(authorRaw)?authorRaw[0]:authorRaw)?.name||authorRaw||'').trim();
   const year=Math.max(0,...[...text.matchAll(/\b(20[12]\d)\b/g)].map(m=>Number(m[1])).filter(y=>y<=new Date().getUTCFullYear()));
   const shape=listShape(html,url,`${title} ${h1}`),list=shape.list&&!shape.ownOnly&&shape.items>=4;
   const compromised=outs.filter(l=>SPAM_ANCHOR.test(l.anchor)).length>=2;
@@ -235,7 +250,7 @@ export function qualifyPage(url,html,{asset,site,ourDomains,provenLinker=false})
     score,qualified:score>=45&&relevance>=.34&&ext.size>=3&&!ecommerce&&!compromised&&!shape.ownOnly,linksToUs,fit_section:fitSection?.n?fitSection.h:null,
     fit_excerpt:fitExcerpt(html,fitSection?.n?fitSection.h:null,want),
     list_page:list?{items:shape.items,title:(h1||title).slice(0,180),...(shape.other_section?{other_section:shape.other_section}:{})}:null,
-    author:/^[A-Za-z][A-Za-z .'-]{1,40}$/.test(author)&&!/admin|staff|team|editor/i.test(author)?author:null,
+    author:pageAuthor(html,ld),
     excerpt:text.slice(0,1800),reasons,last_year_mentioned:year||null};
 }
 
@@ -815,7 +830,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       const expected=marketOf(site).language==='en'?'eng':null;
       if(expected&&art.lang!=='und'&&art.lang!==expected&&art.text.length>=600)return {...rec,qv:QUALIFY_VERSION,status:'rejected',reason:`Page is not in English (${art.lang})`};
       if(art.text.length>=400)rec.excerpt=art.text.slice(0,1800);
-      if(!rec.author&&art.byline){rec.author=art.byline;stats.bylines=(stats.bylines||0)+1}
+      if(!rec.author&&art.byline&&!siteNames(res.body,jsonLd(res.body)).includes(art.byline.toLowerCase())){rec.author=art.byline;stats.bylines=(stats.bylines||0)+1}
     }
     const contact=await findContact(rec.page_url,res.body,{fetchImpl,author:rec.author});
     // Vendors that mention us may still link; for cold pitches they're competitors.
