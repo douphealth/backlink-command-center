@@ -17,7 +17,19 @@ export function decodeTitle(input){
     return symbols[e]||match;
   }).replace(/\s+/g,' ').trim().slice(0,175);
 }
-export function classifyAsset(url,title=''){
+const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+// The SALES test only: the site's own topic words (4+ letters) and its domain or brand are what the site is about, not
+// sales intent (an affiliate-marketing course site, "| StainSolver.shop"). "review" in the study sense is not either.
+// With no topic and no domain the text is unchanged, so callers without site context keep the old labels.
+function salesText(combined,topic,domain){
+  if(!topic&&!domain)return combined;
+  let t=combined.replace(/\breview (?=(?:schedule|session|interval|cycle)s?\b)/g,' ');
+  const d=tokenized(domain).replace(/^www\./,''),brand=d.split('.')[0];
+  for(const w of [d,brand.length>=4&&brand,...tokenized(topic).split(' ').filter(w=>w.length>=4)].filter(Boolean))
+    t=t.replace(new RegExp(`(?<!\\w)${escRe(w)}(?!\\w)`,'g'),' ');
+  return t;
+}
+export function classifyAsset(url,title='',{topic='',domain=''}={}){
   let u;try{u=new URL(url)}catch{return {type:'invalid',base:0,reason:'Invalid URL',sensitive:false};}
   const path=decodeURIComponent(u.pathname).toLowerCase();
   const combined=tokenized(path+' '+decodeTitle(title));
@@ -34,7 +46,7 @@ export function classifyAsset(url,title=''){
     return {type:'reference',base:81,reason:'Reference-style material for a specific specialist audience',sensitive};
   if(has(combined,/\b(?:versus| vs |comparison|compare|difference between|alternatives)\b/))
     return {type:'comparison',base:78,reason:'Direct comparison that could support an evidence-backed citation',sensitive};
-  if(has(combined,SALES))
+  if(has(salesText(combined,topic,domain),SALES))
     return {type:'commercial',base:42,reason:'Commercial intent; editorial links require particularly strong independent utility',sensitive};
   if(has(combined,/\b(?:guide|tutorial|how to|how-to|steps|instructions|care|learning|spaced repetition|training)\b/))
     return {type:'practical_guide',base:69,reason:'Practical guide; independent utility and distinctiveness need checking',sensitive};
