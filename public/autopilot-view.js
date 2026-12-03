@@ -11,7 +11,8 @@ const vaultKey=createKeystore();
 // One-click unlock link: https://…pages.dev/#key=YOUR_KEY (hash is never sent to the server); kept like an unlock.
 if(location.hash.startsWith('#key=')){vaultKey.unlock(decodeURIComponent(location.hash.slice(5))).catch(()=>{});history.replaceState(null,'',location.pathname+'#autopilot')}
 
-const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+// One line (tests/autopilot/vault-format.test.mjs reads it): native decode, else a plain loop, never a callback per byte (DASH-P1).
+const b64=s=>{if(typeof Uint8Array.fromBase64==='function')return Uint8Array.fromBase64(s);const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u};
 // v1: AES-GCM over the JSON text; v2: the JSON was gzipped before encryption ({z:'gzip'}), see scripts/autopilot/vault.mjs.
 // `pass`: the key text, or the keystore's keys ({base}: the non-extractable PBKDF2 key made from the same text).
 export async function openVault(box,pass){

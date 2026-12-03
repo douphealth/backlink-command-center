@@ -78,6 +78,27 @@ test('the dashboard reader opens both v1 and v2 vaults sealed by the engine',asy
   const big=syntheticState(400);assert.deepEqual(await openVault(await seal(big,KEY),KEY),JSON.parse(JSON.stringify(big)));
 });
 
+// DASH-P1: the base64 decode is a plain loop (or the native Uint8Array.fromBase64), never a callback per byte on the main thread.
+test('the dashboard base64 decode equals Buffer for every length and padding, native and fallback',()=>{
+  const line=readFileSync(new URL('../../public/autopilot-view.js',import.meta.url),'utf8').match(/^const b64=.*$/m)[0];
+  assert.doesNotMatch(line,/Uint8Array\.from\(atob/,'no per-byte callback');
+  const b64=new Function(`${line}\nreturn b64;`)();
+  const had=Object.getOwnPropertyDescriptor(Uint8Array,'fromBase64');let calls=0;
+  const check=()=>{for(let i=0;i<500;i++){const len=i<8?i:Math.floor(Math.random()*4097),u=new Uint8Array(len);for(let j=0;j<len;j++)u[j]=Math.random()*256;
+    const s=Buffer.from(u).toString('base64'),out=b64(s);assert.ok(out instanceof Uint8Array);assert.deepEqual(out,new Uint8Array(Buffer.from(s,'base64')),`length ${len}`)}};
+  try{
+    Uint8Array.fromBase64=s=>{calls++;return new Uint8Array(Buffer.from(s,'base64'))};check();assert.equal(calls,500,'the native decoder is used when the browser has it');
+    delete Uint8Array.fromBase64;check();
+  }finally{if(had)Object.defineProperty(Uint8Array,'fromBase64',had);else delete Uint8Array.fromBase64}
+});
+test('a 2 MB vault sealed by the engine opens in the dashboard reader',async()=>{
+  const openVault=dashboardReader(),state=syntheticState(3200);
+  for(const box of [await seal(state,KEY,{version:1}),await seal(syntheticState(1500),KEY)]){
+    assert.deepEqual(await openVault(box,KEY),await open(box,KEY));
+  }
+  assert.ok((await seal(state,KEY,{version:1})).ct.length>2e6,'a 2 MB ciphertext');
+});
+
 test('prune deletes rejected records after 7 days, keeps their dedup keys and anything that ever emailed',()=>{
   assert.equal(REJECTED_KEEP_DAYS,7);
   const state={prospects:{
