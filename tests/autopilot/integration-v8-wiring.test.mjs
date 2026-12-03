@@ -97,3 +97,86 @@ test('AEO-2: the forms stage gets this cycle\'s failing sites: no contact-form m
   assert.equal(summary.stages.forms.result.skipped_by?.asset_site_failing,1,JSON.stringify(summary.stages.forms.result));
   assert.equal(summary.stages.forms.result.prepared,0);
 });
+
+// ---- GA-1, CC-6, CC-5 / GA-2: one Search Console client per cycle; the summary says whether it works ----
+const json=(b,status=200)=>new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}});
+const scopeOf=o=>{try{return JSON.parse(Buffer.from(new URLSearchParams(String(o?.body)).get('assertion').split('.')[1],'base64url')).scope}catch{return ''}};
+/** Google, mocked: OAuth (ok, refused or an API switched off), the /sites listing, Search Analytics, URL Inspection, sitemaps. */
+export const googleWeb=({token='ok',sites=OWN.slice(0,-1),inspect=200,disabled=false,web=noWeb}={})=>{
+  const calls={oauth:{},sites:0,query:0,inspect:0,sitemaps:0,analytics:0};
+  const f=async(u,o)=>{u=String(u);const url=new URL(u);
+    if(u.startsWith('https://oauth2.googleapis.com/token')){const s=scopeOf(o);calls.oauth[s]=(calls.oauth[s]||0)+1;
+      return token==='ok'?json({access_token:TOKEN,expires_in:3600}):json({error:'invalid_grant',error_description:`Invalid JWT Signature for ${CLIENT_EMAIL}`},400)}
+    if(url.hostname==='searchconsole.googleapis.com'){
+      if(disabled)return json({error:{code:403,status:'PERMISSION_DENIED',message:`API disabled for ${CLIENT_EMAIL}`,details:[{reason:'SERVICE_DISABLED'}]}},403);
+      if(url.pathname==='/webmasters/v3/sites'){calls.sites++;return json({siteEntry:sites.map(d=>({siteUrl:'sc-domain:'+d,permissionLevel:'siteRestrictedUser'}))})}
+      if(url.pathname.endsWith('/searchAnalytics/query')){calls.query++;const b=JSON.parse(o.body);
+        return json({rows:b.dimensions?[{keys:[`https://${decodeURIComponent(url.pathname.split('/')[4]).replace('sc-domain:','')}/`],clicks:3,impressions:40,ctr:.075,position:8}]:[{clicks:3,impressions:40,ctr:.075,position:8}]})}
+      if(url.pathname.endsWith('/sitemaps')){calls.sitemaps++;return json({sitemap:[]})}
+      if(url.pathname==='/v1/urlInspection/index:inspect'){calls.inspect++;
+        return inspect===403?json({error:{code:403,status:'PERMISSION_DENIED',message:`User ${CLIENT_EMAIL} does not own this site`}},403):json({inspectionResult:{indexStatusResult:{verdict:'PASS',coverageState:'Submitted and indexed'}}})}
+    }
+    if(/^analytics(admin|data)\.googleapis\.com$/.test(url.hostname)){calls.analytics++;return json({error:{code:403,status:'PERMISSION_DENIED',details:[{reason:'SERVICE_DISABLED'}]}},403)}
+    return web(u,o)};
+  return {calls,fetchImpl:f};
+};
+const WM='https://www.googleapis.com/auth/webmasters.readonly';
+const row=(s,key)=>s.setup.find(r=>r.key===key);
+
+test('GA-1 + CC-5: one token and one /sites listing serve demand, the index monitor and search performance; sites without access are named',async()=>{
+  const g=googleWeb();
+  const {summary,text,printed}=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:g.fetchImpl});
+  assert.equal(g.calls.oauth[WM],1,JSON.stringify(g.calls));assert.equal(g.calls.sites,1);
+  assert.ok(summary.stages.demand.result.gsc_pages>0,'demand read Search Console through the shared client');
+  assert.equal(summary.stages.index_monitor.ok,true);assert.equal(summary.stages.search_performance.ok,true);
+  assert.deepEqual(summary.capabilities.search_console,{key:true,connected:true,properties:OWN.length-1,sites_without_access:[OWN.at(-1)],error:null});
+  assert.equal(summary.capabilities.gsc,true,'the old key flag stays');
+  assert.equal(summary.capabilities.connections.search_console.status,'connected');
+  assert.equal(row(summary,'GSC_SERVICE_ACCOUNT_JSON').done,true);assert.match(row(summary,'GSC_SERVICE_ACCOUNT_JSON').unlocks,new RegExp(`${OWN.length-1} of ${OWN.length} properties`));
+  assert.ok(summary.attention.some(a=>a.code==='gsc_no_access'&&a.message.includes(OWN.at(-1))));
+  assertNoSecrets(JSON.stringify(summary),text,printed);
+});
+test('CC-5 / GA-2: a refused key is reported as refused (setup not done, stages say why, an action alert), and nothing else asks Google',async()=>{
+  const g=googleWeb({token:'refused'});
+  const {summary,text,printed}=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:g.fetchImpl});
+  assert.equal(g.calls.oauth[WM],1,'a refused key is not tried again in the same cycle');assert.equal(g.calls.sites+g.calls.query+g.calls.inspect,0);
+  assert.deepEqual(summary.capabilities.search_console,{key:true,connected:false,properties:0,sites_without_access:[],error:'oauth_rejected'});
+  assert.equal(summary.capabilities.connections.search_console.status,'rejected');assert.equal(summary.stages.connections.ok,true,'an optional key does not fail the connections stage');
+  assert.equal(row(summary,'GSC_SERVICE_ACCOUNT_JSON').done,false);assert.match(row(summary,'GSC_SERVICE_ACCOUNT_JSON').unlocks,/oauth_rejected/);
+  assert.match(summary.stages.index_monitor.skipped,/refused the key \(oauth_rejected\)/);assert.match(summary.stages.search_performance.skipped,/oauth_rejected/);
+  assert.equal(summary.stages.demand.result.gsc_pages,0);
+  assert.deepEqual(summary.attention.filter(a=>a.code.startsWith('gsc_')).map(a=>a.code),['gsc_rejected']);
+  assertNoSecrets(JSON.stringify(summary),text,printed);
+});
+test('CC-5 / GA-2: the API switched off in the key\'s project and URL Inspection refused are told apart; no key is "not set"',async()=>{
+  const off=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:googleWeb({disabled:true}).fetchImpl});
+  assert.equal(off.summary.capabilities.search_console.error,'api_disabled');assert.ok(off.summary.attention.some(a=>a.code==='gsc_api_disabled'));
+  assert.match(off.summary.stages.index_monitor.skipped,/API is not enabled/);
+  const denied=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:googleWeb({sites:OWN,inspect:403}).fetchImpl});
+  const s=denied.summary.capabilities.search_console;assert.equal(s.connected,true);assert.deepEqual(s.sites_without_access,[]);assert.ok(s.denied>0,JSON.stringify(s));
+  assert.match(denied.summary.attention.find(a=>a.code==='gsc_no_access').fix,/Full/);
+  assertNoSecrets(JSON.stringify(denied.summary),denied.text,denied.printed);
+  const none=await cycle({});
+  assert.deepEqual(none.summary.capabilities.search_console,{key:false,connected:false,properties:0,sites_without_access:[],error:null});
+  assert.equal(none.summary.capabilities.connections.search_console.status,'missing');
+  assert.match(none.summary.stages.index_monitor.skipped,/not set \(GSC_SERVICE_ACCOUNT_JSON\)/);
+  assert.ok(!none.summary.attention.some(a=>/^gsc_|^bing_/.test(a.code)),'optional and not set: no alert');
+});
+test('CC-5: Bing status comes from the quota reads: sites Bing does not know are named; connected only when it is',async()=>{
+  const today=new Date().toISOString().slice(0,10),[A,B]=OWN;
+  const bing={submitted:{},days:Object.fromEntries(OWN.map(d=>[d,today])),verified:Object.fromEntries(OWN.filter(d=>d!==B).map(d=>[d,today])),errors:{[B]:{error:'HTTP 400 InvalidApiKey',at:ago(0),stage:'quota'}}};
+  const {summary,text,printed}=await cycle({env:{BING_WEBMASTER_API_KEY:'bing-key-secret-1'},state0:{bing}});
+  assert.deepEqual(summary.capabilities.bing,{key:true,status:'partial',sites_ok:OWN.length-1,missing:[B]});
+  assert.equal(summary.capabilities.connections.bing.status,'partial');
+  assert.equal(row(summary,'BING_WEBMASTER_API_KEY').done,true);assert.match(row(summary,'BING_WEBMASTER_API_KEY').unlocks,new RegExp(`${OWN.length-1} of ${OWN.length} sites`));
+  assert.ok(summary.attention.some(a=>a.code==='bing_site_missing'&&a.level==='warn'&&a.message.includes(B)));
+  assert.doesNotMatch(text+printed,/bing-key-secret-1/);assertNoSecrets(JSON.stringify(summary));
+  // A fresh key that Bing answers with 404 for every site (here: everything is 404) is refused, not connected.
+  const fresh=await cycle({env:{BING_WEBMASTER_API_KEY:'bing-key-secret-1'}});
+  assert.equal(fresh.summary.capabilities.bing.status,'rejected');assert.equal(row(fresh.summary,'BING_WEBMASTER_API_KEY').done,false);
+  assert.equal(fresh.summary.attention.find(a=>a.code==='bing_site_missing')?.level,'action');
+  assert.doesNotMatch(fresh.text+fresh.printed,/bing-key-secret-1/);
+  // A vault this cycle cannot open holds no quota reads: the key is only 'unchecked'.
+  const locked=await cycle({env:{BING_WEBMASTER_API_KEY:'k',LINKFORGE_DATA_KEY:'wrong-key-'.repeat(4)},state0:{bing}});
+  assert.equal(locked.summary.capabilities.vault,false);assert.equal(locked.summary.capabilities.bing.status,'unchecked');assert.equal(row(locked.summary,'BING_WEBMASTER_API_KEY').done,false);
+});

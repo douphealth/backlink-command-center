@@ -28,7 +28,7 @@ import {discoverProspects,requalify,recontact,enrichBrokenLinks,freshQueryCount,
 import {indexationReport} from './indexation.mjs';
 import {autotune,diagnose,TUNING,dailyEntry,recordDiscovery,paidDiscoveryBreaker,replySignals,inSendWindow,watchdogStatus,cycleSources,sourcesWindow} from './health.mjs';
 import {gscClient,monitorIndex,indexReport,searchPerformance} from './searchconsole.mjs';
-import {submitToBing} from './bing.mjs';
+import {submitToBing,bingStatus} from './bing.mjs';
 import {PitchWriter,aiProviders} from './pitch.mjs';
 import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,gmailTransport,dailyCap,outreachStatus} from './outreach.mjs';
 import {assetStats,learningSummary} from './learn.mjs';
@@ -196,7 +196,18 @@ export function backlinkCounts(state,sites=SITES){
   return {won,already_linking:already,by_site};
 }
 
-export function setupChecklist(cfg){
+// Search Console errors that are a verdict on the key or its project; any other code is an outage the next cycle retries.
+const GSC_REFUSED=new Set(['oauth_rejected','invalid_key','api_disabled','no_permission']);
+/**
+ * The setup rows. `searchConsole` and `bing` are this cycle's capabilities (CC-5 / GA-2): a row is done only when the service
+ * works, not when a key is saved, and its text says how far it reaches. Without them (old callers) a saved key counts.
+ */
+export function setupChecklist(cfg,{searchConsole=null,bing=null}={}){
+  const sc=searchConsole,scOf=sc?.connected?sc.properties+(sc.sites_without_access?.length||0):0;
+  const scNote=!sc||!sc.key?'':sc.connected?` · connected: ${sc.properties} of ${scOf} properties`:` · not connected (${sc.error||'unchecked'})`;
+  const bOf=bing?(bing.sites_ok||0)+(bing.missing?.length||0)+(bing.unreachable?.length||0):0;
+  const bNote=!bing||!bing.key?'':{connected:` · connected: ${bing.sites_ok} of ${bOf} sites`,partial:` · connected: ${bing.sites_ok} of ${bOf} sites`,
+    unchecked:' · not checked yet (the next quota read checks it)',rejected:' · refused for every site (key wrong or no site verified)',unreachable:' · Bing unreachable this cycle'}[bing.status]||'';
   const items=[
     {key:'LINKFORGE_DATA_KEY',label:'Private vault key',done:!!cfg.dataKey,unlocks:'Stores prospects, contacts and outreach history encrypted in the repo',required:true},
     {key:'DATAFORSEO_LOGIN + DATAFORSEO_PASSWORD',label:'DataForSEO API',done:!!(cfg.dfs.login&&cfg.dfs.password),unlocks:'Finds link prospects in Google and estimates page traffic',required:true},
@@ -207,11 +218,11 @@ export function setupChecklist(cfg){
     {key:'OUTREACH_MODE = send',label:'Hands-free sending',done:cfg.outreach.mode==='send',unlocks:'Sends pitches and one follow-up automatically (warm-up ramp, daily cap)',required:false},
     {key:'ANTHROPIC_API_KEY',label:'Claude pitch writer',done:!!cfg.claude.apiKey,unlocks:'Writes a unique, page-specific email for every prospect',required:false},
     {key:'Cloudflare Workers AI (built in), or GROQ_API_KEY / GEMINI_API_KEY',label:'Free AI pitch writer',done:cfg.claude.providers.length>0,unlocks:'Writes a page-specific email for every prospect at no cost when no Anthropic key is set (templates otherwise)',required:false},
-    {key:'GSC_SERVICE_ACCOUNT_JSON',label:'Search Console',done:cfg.gsc,unlocks:'Real index status of every important page, clicks/impressions tracking, striking-distance targeting',required:false},
+    {key:'GSC_SERVICE_ACCOUNT_JSON',label:'Search Console',done:sc?!!(sc.key&&sc.connected):cfg.gsc,unlocks:'Real index status of every important page, clicks/impressions tracking, striking-distance targeting'+scNote,required:false},
     {key:'WEBCLAW_API_KEY',label:'Webclaw search (preferred)',done:!!cfg.webclaw.apiKey,unlocks:'Runs prospect searches first from your Webclaw plan\'s monthly credits, with real result links (DataForSEO and Brave only when it has no credit left), within WEBCLAW_MONTHLY_CREDITS a month (default 4,000, counted at 10 a search), paced per day',required:false},
     // Brave is the last fallback: its row is hidden once a Webclaw key is saved, unless a Brave key is saved too.
     ...(!cfg.webclaw.apiKey||cfg.brave.apiKey?[{key:'BRAVE_SEARCH_API_KEY',label:'Brave Search (fallback search)',done:!!cfg.brave.apiKey,unlocks:'Last fallback search when neither Webclaw nor DataForSEO can run one (monthly request cap, default 900)',required:false}]:[]),
-    {key:'BING_WEBMASTER_API_KEY',label:'Bing Webmaster API',done:cfg.bing,unlocks:'Daily submission of new, changed and non-indexed pages to Bing (also feeds Copilot, DuckDuckGo and ChatGPT search)',required:false},
+    {key:'BING_WEBMASTER_API_KEY',label:'Bing Webmaster API',done:bing?['connected','partial'].includes(bing.status):cfg.bing,unlocks:'Daily submission of new, changed and non-indexed pages to Bing (also feeds Copilot, DuckDuckGo and ChatGPT search)'+bNote,required:false},
   ];
   return items;
 }
@@ -433,6 +444,11 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const connections={
     dataforseo:cfg.dfs.login&&cfg.dfs.password?await dfs.verify():{status:'missing'},
     gmail:!mailer?{status:'missing'}:mailer.check?await mailer.check():{status:'connected'}};
+  // Search Console (optional; GA-1 / CC-6): one session and one /sites listing serve demand, the index monitor, search performance
+  // and the sitemap check, with the daily Search Analytics cache next to the crawl cache. Only a fixed code is kept on failure.
+  let gsc=null,gscError=null;
+  if(cfg.gsc){try{gsc=await gscClient(env,{fetchImpl,cacheDir:dirname(P.cache),cacheWrite:write&&!cfg.dryRun})}catch(e){gscError=/^[a-z0-9_]{1,30}$/.test(e?.code||'')?e.code:'unreachable'}}
+  connections.search_console=!cfg.gsc?{status:'missing'}:gsc?{status:'connected'}:{status:GSC_REFUSED.has(gscError)?'rejected':'unreachable',error:gscError};
   for(const [k,v] of Object.entries(connections)){
     if(v.error)v.error=String(v.error).replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi,'[email]'); // published in the public summary
     log(`connection ${k}: ${v.status}${v.error?' — '+v.error:''}`);
@@ -440,7 +456,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Spending outside Autopilot's own ledger (another tool on the same DataForSEO account) is measured, not guessed.
   const externalSpend=vaultOk&&connections.dataforseo.status==='connected'?trackExternalSpend(state,connections.dataforseo.balance_usd):null;
   if(externalSpend?.since_last_cycle_usd)log(`dataforseo: balance fell ${externalSpend.since_last_cycle_usd.toFixed(2)} USD more than Autopilot spent since the last cycle (another tool is using this account)`);
-  stages.connections={ok:!Object.values(connections).some(c=>c.status==='rejected'),result:Object.fromEntries(Object.entries(connections).map(([k,v])=>[k,v.status]))};
+  stages.connections={ok:![connections.dataforseo,connections.gmail].some(c=>c.status==='rejected'), // the optional keys never fail the stage
+    result:Object.fromEntries(Object.entries(connections).map(([k,v])=>[k,v.status]))};
   const gmailOk=!!mailer&&connections.gmail.status!=='rejected';
   // ---- 0b. Fresh vault: restore who was emailed and who opted out from Gmail before anything is sent ----
   // No `until` race: the rebuild stops between mailbox pages at its own deadline, so it never shares the connection
@@ -463,7 +480,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // ---- 2. Demand ----
   let demand={};
   await stage('demand',true,async()=>{
-    const g=await gscDemand(SITES,env,log);
+    const g=await gscDemand(SITES,env,log,{client:gsc}); // null: not connected, so no second token is asked for
     const covered=new Set(Object.keys(g).map(u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch{return ''}}));
     const d=vaultOk&&dfs.enabled?await dfsDemand(SITES,dfs,state,{covered,log}):{};
     demand={...d,...g};return {gsc_pages:Object.keys(g).length,dataforseo_pages:Object.keys(d).length};
@@ -471,13 +488,14 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // ---- 3. Rank + internal links ----
   const ranked=crawl.length?rankPortfolio(crawl,{demand}):(previous.best_urls||[]);
   // ---- 3b. Google index monitor + search performance (Search Console, read-only) ----
-  let gsc=null,search=previous.search_performance||null;
-  if(cfg.gsc){try{gsc=await gscClient(env,{fetchImpl})}catch(e){log('gsc: '+String(e.message).slice(0,120))}}
+  let search=previous.search_performance||null;
+  const gscWhy=!cfg.gsc?'Search Console key not set (GSC_SERVICE_ACCOUNT_JSON)':gscError==='api_disabled'?'Search Console API is not enabled in the key\'s Google Cloud project (api_disabled)'
+    :GSC_REFUSED.has(gscError)?`Google refused the key (${gscError})`:`Search Console not reachable this cycle (${gscError||'unreachable'})`;
   const priority=new Map(SITES.map(s=>[s.domain,[...(s.assets||[]),...ranked.filter(a=>a.site===s.domain).slice(0,25).map(a=>a.url)]]));
   await stage('index_monitor',vaultOk&&!!gsc,()=>monitorIndex({state,client:gsc,sites:SITES,priority,crawl,deadline:started+cfg.minutes*0.55*60e3,log}),
-    !vaultOk?privateWhy:'Search Console not connected (GSC_SERVICE_ACCOUNT_JSON)',{until:started+cfg.minutes*0.6*60e3});
+    !vaultOk?privateWhy:gscWhy,{until:started+cfg.minutes*0.6*60e3});
   await stage('search_performance',!!gsc,async()=>{search=await searchPerformance({client:gsc,sites:SITES,log});return {sites:search.length,clicks_7d:search.reduce((n,x)=>n+x.clicks,0),impressions_7d:search.reduce((n,x)=>n+x.impressions,0)}},
-    'Search Console not connected',{until:started+cfg.minutes*0.65*60e3});
+    gscWhy,{until:started+cfg.minutes*0.65*60e3});
   // Pages Google ignores get named in the reasons and go first in the internal link plan (the fastest free fix).
   const label={unknown:'unknown to Google',discovered_not_indexed:'discovered, not indexed',crawled_not_indexed:'crawled, not indexed'};
   for(const a of ranked){const x=state.index_status?.[normUrl(a.url)];if(!x)continue;a.google_index=x.class;
@@ -630,10 +648,17 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   for(const [name,c] of Object.entries(http.by))if(stages[name])stages[name].http={...c};
   const httpTotal=Object.values(http.by).reduce((t,c)=>{for(const k in c)t[k]=(t[k]||0)+c[k];return t},{requests:0,ok:0,redirect:0,client_error:0,server_error:0,failed:0});
   httpTotal.outside_stages=http.by.other?.requests||0;
+  // CC-5 / GA-2: whether Search Console and Bing work, not whether a key is saved. Codes, counts and our own domains only.
+  const gscDenied=Number(gsc?.session?.stats?.errors?.no_permission)||0;
+  const searchConsole={key:cfg.gsc,connected:!!gsc,properties:gsc?SITES.filter(s=>gsc.property(s.domain)).length:0,sites_without_access:gsc?SITES.filter(s=>!gsc.property(s.domain)).map(s=>s.domain):[],
+    error:gscError,...(gscDenied?{denied:gscDenied}:{})};
+  // Bing: from the quota reads in the vault; a locked vault shows only whether a key is saved ('unchecked'), never 'connected'.
+  const bingCap=bingStatus({state:vaultOk?state:{},env,sites:SITES});
+  connections.bing={status:bingCap.status};
   const summary={
     schema:'linkforge-autopilot/1',generated_at:NOW(),duration_s:Math.round((Date.now()-started)/1000),dry_run:cfg.dryRun,
     schedule:scheduleText(),
-    capabilities:{ai_writer:aiWriter,vault:vaultOk,dataforseo:dfs.enabled,gmail:cfg.outreach.gmail&&gmailOk,connections,outreach_mode:cfg.outreach.mode,claude:!!cfg.claude.apiKey,gsc:cfg.gsc,
+    capabilities:{ai_writer:aiWriter,vault:vaultOk,dataforseo:dfs.enabled,gmail:cfg.outreach.gmail&&gmailOk,connections,outreach_mode:cfg.outreach.mode,claude:!!cfg.claude.apiKey,gsc:cfg.gsc,search_console:searchConsole,bing:bingCap,
       daily_send_cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit,
       verifier:{ready:verifierReady(cfg),providers:cfg.verifier.providers,key:cfg.verifier.providers.length>0,enabled:cfg.verifier.enabled,daily_limit:cfg.verifier.dailyLimit,
         used_today:state.email_verifier_usage?.[NOW().slice(0,10)]||0,balance:state.verifier_balance||null,catch_all_domains_skipped:Object.keys(state.catch_all_domains||{}).length,
@@ -645,7 +670,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
       // Pages whose search demand was recorded when their first email went out (the "before" for traffic around won links).
       asset_baselines:vaultOk?Object.keys(state.asset_baseline||{}).length:previous.capabilities?.asset_baselines??0},
     sender:senderSummary(cfg,{hold:rawEnv.OUTREACH_HOLD==='YES',configuredMode:configuredOutreachMode(rawEnv)}),
-    setup:setupChecklist(cfg),stages,http_total:httpTotal,
+    setup:setupChecklist(cfg,{searchConsole,bing:bingCap}),stages,http_total:httpTotal,
     // pages_crawled: sitemap URLs with a crawl record from the last 14 days; crawl_fetched: page requests this cycle (CC-1).
     totals:{sites:SITES.length,pages_crawled:cov('fresh_14d'),crawl_fetched:cov('fetched_now'),urls_discovered:crawl.reduce((n,s)=>n+(s.discovered||0),0),
       promotable:ranked.length,internal_suggestions:internal.length,promoting_now:chosen.length},

@@ -228,6 +228,23 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     add('action',`${k}_rejected`,k==='dataforseo'?(wcOn?'DataForSEO rejected the saved login, so DataForSEO searches and link-gap discovery are stopped; Webclaw searches and the free sources (link neighbourhood, pages we cite, second looks) keep running.'
       :'DataForSEO rejected the saved login, so paid searches and link-gap discovery are stopped; the free sources (link neighbourhood, pages we cite, second looks) keep running.')
       :`${label} rejected the saved login, so that part of the pipeline is stopped.`,`Re-enter the ${label} credentials under ⚙ Settings.`);
+  // v8 CC-5 / GA-2: Search Console and Bing are optional, so only a saved key that does not work is raised, with the exact fix.
+  // Codes and our own domains only: never the service account's client_email or Google's answer.
+  const sc=capabilities.search_console,bi=capabilities.bing,names=(l,max=5)=>l.slice(0,max).join(', ')+(l.length>max?` and ${l.length-max} more`:'');
+  if(sc?.key&&!sc.connected&&(sc.error==='oauth_rejected'||sc.error==='invalid_key'))add('action','gsc_rejected',sc.error==='invalid_key'?'The saved Search Console key is not a usable service-account JSON key, so index status, clicks and impressions are not read.':'Google refused the saved Search Console key (the key was deleted or disabled, or its service account was removed), so index status, clicks and impressions are not read.',
+    'Create a new JSON key for the same service account (Google Cloud console → IAM & Admin → Service accounts → Keys → Add key → JSON) and paste the whole file in ⚙ Settings → Search Console. See OPERATIONS.md, Connect Search Console, Bing and Google Analytics.');
+  else if(sc?.key&&!sc.connected&&sc.error==='api_disabled')add('action','gsc_api_disabled','The Google Search Console API is not enabled in the Google Cloud project of the saved key, so index status, clicks and impressions are not read.',
+    'Google Cloud console → the key\'s project → APIs & Services → Library → enable Google Search Console API. The next cycle connects by itself.');
+  else if(sc?.key&&(sc.error==='no_permission'||sc.connected&&(sc.sites_without_access?.length||Number(sc.denied)>0))){
+    const miss=Array.isArray(sc.sites_without_access)?sc.sites_without_access:[],denied=Number(sc.denied)||0;
+    add('warn','gsc_no_access',[miss.length?`The Search Console service account cannot read ${plural(miss.length,'of our sites','of our sites')}: ${names(miss)}.`:'',
+      denied?`Google refused ${plural(denied,'request','requests')} for lack of permission this cycle.`:'',!miss.length&&!denied?'The Search Console service account may not read any property.':''].filter(Boolean).join(' ')+' Those sites have no Google index status, clicks or impressions.',
+      'Search Console → each property named (the Domain property if you have one) → Settings → Users and permissions → Add user → the service account\'s address from the key, permission Restricted. If a property still refuses requests (URL Inspection), raise it to Full.');
+  }
+  if(bi?.key&&bi.status==='rejected')add('action','bing_site_missing','Bing Webmaster Tools refused the saved API key for every site (the key is wrong, or no site of ours is verified in that account), so nothing is submitted to Bing.',
+    'Bing Webmaster Tools → Settings → API access → API key → Generate, paste it in ⚙ Settings → Bing; add the sites first (Add site → Import from Google Search Console verifies them all).');
+  else if(bi?.key&&bi.status==='partial'&&bi.missing?.length)add('warn','bing_site_missing',`Bing Webmaster Tools does not know ${plural(bi.missing.length,'of our sites','of our sites')}: ${names(bi.missing)}. Their new and changed pages are not submitted to Bing.`,
+    'Bing Webmaster Tools → Add site → Import from Google Search Console (verifies all of them at once), or add each https:// address. The next day\'s cycle submits them by itself.');
   // Webclaw is not a connection (a rejected key must not fail the connections stage): its own code, from spend.webclaw.blocked.
   const wcb=wc?.blocked;
   if(wcb==='rejected'||wcb==='not_allowed'||wcb==='not_a_key')add('action','webclaw_rejected',wcb==='rejected'?'Webclaw rejected the saved API key (HTTP 401), so Webclaw searches are stopped; DataForSEO within its caps, Brave if a key is saved, and the free sources keep running.'
