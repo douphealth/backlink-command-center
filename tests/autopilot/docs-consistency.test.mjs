@@ -310,3 +310,21 @@ test('SPEND-1/SPEND-2: SECURITY.md and OPERATIONS.md say what a dry run sends to
     assert.doesNotMatch(d,/at most 2 real searches|dry run never calls Webclaw/i,`${name} has no stale dry-run wording`);
   }
 });
+
+// ---- v8 CC-7 / GA-9, CC-1: the connection steps and the progressive crawl, as the engine does them ----
+test('docs: Search Console, Bing and Analytics connection steps, what stays private, and the progressive crawl, with the engine\'s numbers',async()=>{
+  const ops=section(doc['OPERATIONS.md'],'Connect Search Console, Bing and Google Analytics'),readme=read('README.md'),sec=doc['SECURITY.md'];
+  for(const s of ['Google Search Console API','Google Analytics Data API','Google Analytics Admin API','no project roles','Add key → JSON','Users and permissions','Restricted','Viewer','No Revenue Metrics','Outbound clicks','Import','API access → API key → Generate'])
+    assert.ok(ops.includes(s),`OPERATIONS connection steps name "${s}"`);
+  for(const c of ['gsc_rejected','gsc_api_disabled','gsc_no_access','bing_site_missing'])assert.ok(ops.includes('`'+c+'`'),c);
+  const {GOOGLE_SCOPES}=await import('../../scripts/autopilot/google.mjs');
+  assert.ok(Object.values(GOOGLE_SCOPES).every(s=>/\.readonly$/.test(s)),'the docs promise read-only scopes; the engine asks for read-only scopes only');
+  const row=r=>section(readme,'Configuration reference').split('\n').find(l=>l.startsWith(`| \`${r}\``))||'';
+  assert.match(row('GSC_SERVICE_ACCOUNT_JSON'),/Users and permissions/);assert.match(row('GSC_SERVICE_ACCOUNT_JSON'),/done only once Google accepts the key/);
+  assert.match(row('BING_WEBMASTER_API_KEY'),/Import from Google Search Console/);
+  assert.match(sec,/`client_email`, its key and the OAuth token are never published or logged/);assert.match(sec,/revenue[^.]*stay in the vault/i);
+  const {CRAWL_BUDGET}=await import('../../scripts/autopilot/crawl.mjs');
+  const crawl=readme.split('\n').find(l=>l.startsWith('| `crawl` |'));
+  assert.ok(crawl.includes(`${CRAWL_BUDGET.min} to ${CRAWL_BUDGET.max} pages per site`)&&crawl.includes(`at most ${CRAWL_BUDGET.cycleCap.toLocaleString('en-US')} in all`),crawl);
+  assert.match(crawl,/every 14 days \(7 when its sitemap gives no lastmod\)/);assert.doesNotMatch(readme,/up to 300 pages each/);
+});

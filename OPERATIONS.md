@@ -94,6 +94,25 @@ The key that seals `public/data/vault.json`, where every prospect, address and c
 - **Webclaw**: before the first key is saved, read the Acceptable Use and Prohibited Conduct sections of Webclaw's Terms (webclaw.io/terms) and confirm nothing bars automated web searches for link prospecting; if they do, do not save a key. Create the API key in the Webclaw dashboard (webclaw.io/dashboard) and save it under ⚙ Settings → Webclaw API key, never anywhere else; a pasted `Bearer ` prefix is removed, and the field refuses the vault key or a GitHub token pasted by mistake (the engine never sends either to Webclaw). If a key is ever exposed, replace it in Webclaw. Check there that the plan includes search and that no automatic top-up or overage is on; with fewer than 4,000 credits a month, set the repository variable `WEBCLAW_MONTHLY_CREDITS` to at most the plan's figure. The cap holds over any 31 days in a row as well as each calendar month, so it also holds over each billing month, whatever day the plan renews, and the daily pacing never goes above the steady rate (the cap over the days in the month), so days without Webclaw are given up rather than spent at the month's end. A value under 10 (0 included) turns Webclaw off without deleting the key.
 - **Everything else** (Hunter, Brave, Search Console, Bing, Groq, Gemini, Anthropic): save the new value under ⚙ Settings; an empty field keeps the saved one. Secrets cannot be read back, from GitHub or the dashboard.
 
+## Connect Search Console, Bing and Google Analytics
+
+All three are optional and free. Autopilot only reads from Google (the read-only Search Console and Analytics scopes) and only submits URLs to Bing. Settings marks each one done only once it really works, and the alerts `gsc_rejected`, `gsc_api_disabled`, `gsc_no_access` and `bing_site_missing` name what is missing.
+
+**Search Console and Google Analytics** (one service account serves both):
+
+1. Google Cloud console (console.cloud.google.com) → create or select a project → APIs & Services → Library → enable **Google Search Console API**; for Analytics also **Google Analytics Data API** and **Google Analytics Admin API**.
+2. IAM & Admin → Service accounts → Create. Grant it no project roles.
+3. Open the account → Keys → Add key → JSON, and download the file.
+4. Search Console → each of the 21 properties (the Domain property if you have one) → Settings → **Users and permissions** → Add user → the service account's address from the key file, permission **Restricted**. If `gsc_no_access` later says Google refused requests for a property, raise that one to Full.
+5. Google Analytics → Admin → Property access management → + Add users → the same address, role **Viewer**; leave **No Revenue Metrics** unchecked if you want revenue counted in the vault (it is never published). For click-outs, keep Enhanced measurement → Outbound clicks on in each web stream.
+6. Dashboard → ⚙ Settings → paste the whole JSON file into the Search Console field → Save & run now. The next cycle reports how many of the 21 properties it can read (`capabilities.search_console`) and how many sites Analytics tracks (`capabilities.analytics`).
+
+**Bing Webmaster Tools**:
+
+1. bing.com/webmasters → Add site → **Import** from Google Search Console (verifies every site at once), or add each `https://` address.
+2. Settings → API access → API key → Generate.
+3. Paste it into ⚙ Settings → Save & run now. The next day's cycle reads each site's quota; sites Bing does not know are named in `bing_site_missing`.
+
 ## Alerts
 
 Every cycle's self-diagnosis (`diagnose()` in `scripts/autopilot/health.mjs`) publishes its alerts in the public summary, counts only. Today shows the `action` and `warn` ones as to-do cards: replies, decisions, return links and form messages as their own cards, the DataForSEO funding alerts as one card, and `discovery_saturated`, `no_qualified` and `dataforseo_errors` only under Engine room, with the `info` notes. The `alert` job (`scripts/autopilot/notify.mjs`) opens one GitHub issue per code that needs you, titled "LinkForge: <code>" and labelled `linkforge-alert`: every `action`, plus the warnings `vault_size`, `prospect_inflow_low`, `replies_waiting`, `replies_unmatched`, `sender_identity_incomplete`, `exchange_owed`, `repo_size` and `backlinks_lost`. An issue is rewritten when its message changes, gets one comment when it escalates, and closes itself after 2 cycles without the problem (a rule the cycle could not evaluate, on a weekend or during a hold, does not count as a clear).

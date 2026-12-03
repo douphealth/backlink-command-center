@@ -28,9 +28,10 @@ crawl every owned page ─► measure real demand ─► rank the best URLs ─�
 | Stage | What it does |
 | --- | --- |
 | `rebuild` | Only after a new vault: reads Gmail's Sent folder and All Mail back to restore who was contacted, bounces and opt-outs. Sending waits until it has finished. |
-| `crawl` | Reads every sitemap of the 21 sites (up to 300 pages each, incremental), with full on-page features. |
+| `crawl` | Reads every sitemap of the 21 sites in full and crawls them progressively: each cycle fetches 60 to 250 pages per site (about a thirtieth of its sitemap) and at most 1,500 in all, configured assets and changed pages first, then pages never fetched, then the oldest; every page is re-read about every 14 days (7 when its sitemap gives no lastmod). Records of pages not fetched this cycle are kept, with full on-page features. |
 | `demand` | Search Console impressions and positions, or DataForSEO traffic estimates (refreshed at most weekly per site). |
-| `index_monitor`, `search_performance` | Google's URL Inspection status of the important pages, and 7-day clicks and impressions per site (Search Console). |
+| `index_monitor`, `search_performance`, `gsc_sitemaps` | Google's URL Inspection status of the important pages, 7-day clicks and impressions per site, and whether each site's sitemaps are submitted, read and free of errors (Search Console, read-only; one token and one property listing per cycle, answers cached for the day). |
+| `analytics` | Google Analytics 4, once a day per site, with the same service account (read-only): sessions, organic sessions and key events for the last 28 days. Revenue and landing pages stay in the vault; the summary gets counts per site. |
 | `requalify`, `second_look` | Re-checks prospects found under older qualification rules before anyone is emailed, and fetches qualified pages that had no address again (when contact discovery has improved, else every 60 days). |
 | `prospects` | Finds new publishers from every source below and qualifies each page (topic, page type, language, contact). |
 | `bing_submit` | Submits new, changed and Google-ignored pages to Bing, once a day per site. |
@@ -42,7 +43,7 @@ crawl every owned page ─► measure real demand ─► rank the best URLs ─�
 | `forms` | Prepares ready-to-paste messages for publishers that publish only a contact form. Nothing is ever submitted. |
 | `outreach` | Follow-ups first, then first pitches: each inbox gets a fresh mailbox proof, then the email is sent (or saved as a draft). |
 | `preverify` | Spends the day's leftover free verification credits on the best inboxes whose send window opens within 20 hours. |
-| `link_checks`, `exchanges` | Looks for won links on the live pages, and tracks 3-way exchange obligations. |
+| `link_checks`, `backlink_recheck`, `exchanges` | Looks for won links on the live pages; keeps every backlink in the vault's ledger and re-reads the due ones (at most 30 pages a cycle, not those just read; links lost only after two misses), checks the pages of ours they point to (at most 20 a cycle); and tracks 3-way exchange obligations. |
 
 ## Schedule, as it really runs
 
@@ -109,7 +110,7 @@ Each action carries the time it was tapped, so one replayed from a device that w
 | Brave Search, only when neither Webclaw nor DataForSEO can run a search | Paid plan with an included monthly credit | `BRAVE_SEARCH_API_KEY` | `BRAVE_MONTHLY_REQUESTS` a month (default 900), paced per day |
 | Competitor link gap: pages that link to a competitor from their content | Paid | DataForSEO Backlinks API | 2 calls a cycle (fixed), up to 200 rows each, within the DataForSEO caps |
 | Page demand: DataForSEO traffic estimates | Paid | DataForSEO | refreshed at most weekly per site, only for sites without Search Console |
-| Search Console demand, URL Inspection and performance | Free | `GSC_SERVICE_ACCOUNT_JSON` | 60 inspections per site per day |
+| Search Console demand, URL Inspection, performance and sitemaps; Google Analytics | Free | `GSC_SERVICE_ACCOUNT_JSON` | 60 inspections per site per day; Analytics once a day per site |
 | Bing URL submission | Free | `BING_WEBMASTER_API_KEY` | once a day per site, within the site's quota |
 | Mailbox verification: Verifalia | Free credits only by default | `VERIFALIA_USERNAME` / `VERIFALIA_PASSWORD` | 25 Standard checks a day (the free plan's daily credits); paid packs only with `VERIFALIA_ALLOW_PAID=YES` |
 | Mailbox verification: Hunter (second opinion and fallback) | Hunter plan | `HUNTER_API_KEY` | `HUNTER_DAILY_LIMIT` a day, default 0 = never called |
@@ -165,8 +166,8 @@ Secrets and variables live under **GitHub → Settings → Secrets and variables
 | `HUNTER_API_KEY` | Secret · saved by the dashboard | none | a real key (Hunter's public test key is ignored) | Second-opinion and fallback verifier, only within `HUNTER_DAILY_LIMIT`. |
 | `ANTHROPIC_API_KEY` | Secret · saved by the dashboard | none | | Claude writes each pitch (paid; takes precedence over the free writers). |
 | `GROQ_API_KEY`, `GEMINI_API_KEY` | Secret · saved by the dashboard | none | | Free AI pitch writers (Groq first when both are saved). |
-| `GSC_SERVICE_ACCOUNT_JSON` | Secret · saved by the dashboard | none | the whole service-account JSON key | Search Console demand, URL Inspection and performance. Add its `client_email` as a user on each property. |
-| `BING_WEBMASTER_API_KEY` | Secret · saved by the dashboard | none | | Daily Bing URL submission. |
+| `GSC_SERVICE_ACCOUNT_JSON` | Secret · saved by the dashboard | none | the whole service-account JSON key | Search Console demand, URL Inspection, performance and sitemaps, and Google Analytics 4 (read-only scopes). Setup: in a Google Cloud project enable the Google Search Console API (and the Google Analytics Data API and Admin API for Analytics), create a service account with no project roles and a JSON key, then add the key's service account in Search Console → each property → Settings → Users and permissions (Restricted), and in Google Analytics → Admin → Property access management (Viewer). Steps: OPERATIONS.md, Connect Search Console, Bing and Google Analytics. Settings shows it done only once Google accepts the key; the summary says how many properties it can read and the alerts name the rest. |
+| `BING_WEBMASTER_API_KEY` | Secret · saved by the dashboard | none | | Daily Bing URL submission. Setup: Bing Webmaster Tools → Add site → Import from Google Search Console (verifies every site at once), then Settings → API access → API key → Generate. Settings shows it done only once Bing's quota reads accept it; sites Bing does not know are named (`bing_site_missing`). |
 | `WEBCLAW_API_KEY` | Secret · saved by the dashboard | none | | Preferred search provider; only our own search keywords are sent. |
 | `BRAVE_SEARCH_API_KEY` | Secret · saved by the dashboard | none | | Last fallback search, when neither Webclaw nor DataForSEO can run one. |
 | `LINKFORGE_AI_KEY` | Secret · by hand | none | | With `LINKFORGE_AI_BASE_URL` and `LINKFORGE_AI_MODEL`: any other OpenAI-compatible writer. All three are needed. |
