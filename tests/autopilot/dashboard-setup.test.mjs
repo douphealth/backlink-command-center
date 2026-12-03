@@ -122,3 +122,48 @@ test('W1INT-1 + W1API-2: the engine room names why Webclaw cannot search and say
   assert.match(er({balance_read:false}),/plan balance not readable: purchased packs are not excluded/);
   assert.match(er({blocked:'not_a_key'}),/stopped this cycle: the saved value is not a Webclaw key/);
 });
+
+// ---- v8 CC-5 = GA-2: whether Search Console and Bing actually work, not only whether a key is saved ----
+const at='2026-12-03T13:27:00Z',sc=x=>({generated_at:at,setup:live.setup,capabilities:{gsc:true,connections:{},search_console:{key:true,connected:false,properties:0,sites_without_access:[],error:null,...x}}});
+test('CC-5: a Search Console key Google rejected, and a Bing key refused for every site, are listed as rejected logins',()=>{
+  for(const error of ['oauth_rejected','invalid_key']){const r=view.rejectedLogins(sc({error}),{});
+    assert.ok(r.fields.has('GSC_SERVICE_ACCOUNT_JSON'),error);assert.match(r.items.map(x=>x.join(' ')).join(' '),/Search Console/)}
+  // The engine's connection row (CC-5 shape) counts too.
+  assert.ok(view.rejectedLogins({generated_at:at,capabilities:{connections:{search_console:{status:'rejected',error:'GSC OAuth HTTP 400'}}}},{}).fields.has('GSC_SERVICE_ACCOUNT_JSON'));
+  // A disabled API, a quota or a network error is not a wrong key; a key saved again after that run waits for the next one.
+  for(const error of ['api_disabled','quota','unreachable',null])assert.ok(!view.rejectedLogins(sc({error}),{}).fields.has('GSC_SERVICE_ACCOUNT_JSON'),String(error));
+  assert.ok(!view.rejectedLogins(sc({error:'oauth_rejected'}),{GSC_SERVICE_ACCOUNT_JSON:'2026-12-03T14:00:00Z'}).fields.has('GSC_SERVICE_ACCOUNT_JSON'));
+  const bing=view.rejectedLogins({generated_at:at,capabilities:{connections:{},bing:{key:true,status:'rejected',sites_ok:0,missing:['a.com']}}},{});
+  assert.ok(bing.fields.has('BING_WEBMASTER_API_KEY'));assert.match(bing.items.map(x=>x.join(' ')).join(' '),/Bing/);
+  for(const status of ['partial','connected','unchecked','unreachable','missing'])assert.ok(!view.rejectedLogins({generated_at:at,capabilities:{bing:{key:true,status,missing:[]}}},{}).fields.has('BING_WEBMASTER_API_KEY'),status);
+  // An older summary without either: only the old services.
+  assert.equal(view.rejectedLogins({generated_at:at,capabilities:{gsc:false,connections:{}}},{}).fields.size,0);
+});
+
+test('GA-2: Indexation says "Connected, no access to N sites" and names them; a disabled API or a rejected key says what to do',()=>{
+  const ix=view.indexSetupLine(sc({connected:true,properties:18,sites_without_access:['cabinvolt.shop','bordercover.shop','fixorrefund.shop']}),h);
+  assert.match(ix,/Search Console: connected, no access to 3 sites/);assert.match(ix,/cabinvolt\.shop, bordercover\.shop, fixorrefund\.shop/);
+  assert.match(ix,/Users and permissions/);assert.doesNotMatch(ix,/Not connected: <b>Search Console<\/b>/,'the key is saved: not "not connected"');
+  assert.match(view.indexSetupLine(sc({error:'api_disabled'}),h),/Google Search Console API/);
+  assert.match(view.indexSetupLine(sc({error:'oauth_rejected'}),h),/rejected the key[\s\S]*data-field="GSC_SERVICE_ACCOUNT_JSON"/);
+  assert.doesNotMatch(view.indexSetupLine(sc({connected:true,properties:21}),h),/Search Console/,'fully connected: nothing to say about it');
+  // Only our own domains are named, escaped; anything else is dropped.
+  const odd=view.indexSetupLine(sc({connected:true,sites_without_access:['<img src=x>','ok.example']}),h);
+  assert.doesNotMatch(odd,/<img/);assert.match(odd,/no access to 1 site\b/);
+  // Bing: sites that are not verified are named, with where to fix it.
+  const b=view.indexSetupLine({generated_at:at,setup:live.setup,capabilities:{bing:{key:true,status:'partial',sites_ok:19,missing:['a.com','b.com']}}},h);
+  assert.match(b,/Bing: 2 sites not verified: a\.com, b\.com/);assert.match(b,/Import from Google Search Console/);
+  assert.doesNotMatch(b,/Not connected: <b>Bing Webmaster API<\/b>/);
+  // The old summary still reads as before.
+  assert.match(view.indexSetupLine(live,h),/Not connected: <b>Search Console<\/b>/);
+});
+
+// ---- v8 CC-7 = GA-9: the setup steps in the Settings help ----
+test('CC-7/GA-9: the Search Console help names the API to enable, Users and permissions and the GA4 Viewer role; Bing names Import',()=>{
+  const f=n=>view.FIELDS.find(x=>x.name===n);
+  const gsc=f('GSC_SERVICE_ACCOUNT_JSON').help;
+  for(const t of [/Search Console API/,/Users and permissions/,/client_email/,/Viewer/,/Google Analytics Data API/,/JSON/])assert.match(gsc,t);
+  const bing=f('BING_WEBMASTER_API_KEY').help;
+  assert.match(bing,/Import/);assert.match(bing,/API access/);assert.match(bing,/verif/i);
+  assert.match(view.settingsField(f('GSC_SERVICE_ACCOUNT_JSON'),{},h),/Search Console API/);
+});

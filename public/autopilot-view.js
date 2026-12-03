@@ -75,8 +75,8 @@ export const FIELDS=[
   {name:'VERIFALIA_USERNAME',label:'Verifalia username (needed to send)',type:'text',kind:'secret',help:'Free plan: 25 credits every day, so 25 inbox checks a day (a Standard check costs 1 credit). Create a dedicated user in the Verifalia client area',link:'https://verifalia.com/sign-up'},
   {name:'VERIFALIA_PASSWORD',label:'Verifalia password',type:'password',kind:'secret',help:'Only free daily credits are used, so verification never costs money'},
   {name:'EMAIL_VERIFY_DAILY_LIMIT',label:'Mailbox checks per day',type:'number',kind:'setting',min:0,max:100,placeholder:'25 (default)',help:'Leave blank for 25 a day (Verifalia\'s free daily credits, Standard checks, free credits only). 0 turns verification, and so sending, off'},
-  {name:'GSC_SERVICE_ACCOUNT_JSON',label:'Google Search Console service-account JSON',type:'textarea',kind:'secret',help:'Paste the whole JSON key file. Add its client_email as a user on each Search Console property. Unlocks the Google index monitor and clicks tracking'},
-  {name:'BING_WEBMASTER_API_KEY',label:'Bing Webmaster Tools API key',type:'password',kind:'secret',help:'Bing Webmaster Tools → Settings → API access. New and changed pages are submitted to Bing daily',link:'https://www.bing.com/webmasters'},
+  {name:'GSC_SERVICE_ACCOUNT_JSON',label:'Google Search Console service-account JSON',type:'textarea',kind:'secret',help:'1) Google Cloud console → APIs & Services → Library: enable Google Search Console API (and, for GA4, Google Analytics Data API and Google Analytics Admin API). 2) IAM & Admin → Service accounts → Create (no project roles) → Keys → Add key → JSON. 3) Search Console, each property (the Domain property if you have one) → Settings → Users and permissions → Add user: the key\'s client_email, Restricted (Full if the index monitor reports no access). 4) GA4 → Admin → Property access management → Add users: the client_email, role Viewer, data restrictions unchecked. 5) Paste the whole JSON key file here. Unlocks the Google index monitor, clicks tracking and observed Google Analytics data'},
+  {name:'BING_WEBMASTER_API_KEY',label:'Bing Webmaster Tools API key',type:'password',kind:'secret',help:'Bing Webmaster Tools → Add site → Import from Google Search Console (verifies all your sites at once), or add and verify each https://domain/. Then Settings → API access → API key → Generate, and paste it here. New and changed pages are submitted to Bing daily',link:'https://www.bing.com/webmasters'},
   {name:'WEBCLAW_API_KEY',label:'Webclaw API key (search, preferred)',type:'password',kind:'secret',help:'Runs prospect searches first, within WEBCLAW_MONTHLY_CREDITS a month (default 4,000 credits, counted at 10 a search). Only our own search keywords are sent',link:'https://webclaw.io/dashboard'},
   {name:'BRAVE_SEARCH_API_KEY',label:'Brave Search API key (optional fallback search)',type:'password',kind:'secret',help:'Used only when neither Webclaw nor DataForSEO can run a search. Capped at 900 requests a month',link:'https://brave.com/search/api/'},
   {name:'HUNTER_API_KEY',label:'Hunter API key (optional second opinion)',type:'password',kind:'secret',help:'Used within its own daily budget below: as a second opinion when Verifalia cannot decide (unknown, not catch-all), and as the fallback when Verifalia\'s free credits for the day are used up (most weekdays). Size the budget for both. hunter.io → API keys',link:'https://hunter.io/api-keys'},
@@ -1103,10 +1103,17 @@ export function sitesPanel(rows,h,{vaultOpen=false,token=false,s=null,keptAt='st
  */
 export function rejectedLogins(s,updated={}){
   const fields=new Set(),items=[],conn=s?.capabilities?.connections||{},after=keys=>keys.some(x=>updated?.[x]&&updated[x]>s?.generated_at);
-  const SERVICES={dataforseo:['DataForSEO',['DATAFORSEO_LOGIN','DATAFORSEO_PASSWORD']],gmail:['Gmail',['GMAIL_ADDRESS','GMAIL_APP_PASSWORD']]};
+  const SERVICES={dataforseo:['DataForSEO',['DATAFORSEO_LOGIN','DATAFORSEO_PASSWORD']],gmail:['Gmail',['GMAIL_ADDRESS','GMAIL_APP_PASSWORD']],
+    search_console:['Search Console',['GSC_SERVICE_ACCOUNT_JSON']],bing:['Bing Webmaster Tools',['BING_WEBMASTER_API_KEY']]};
+  // Search Console and Bing (v8 CC-5): the engine's connection row, else its status objects. Only a key Google or Bing refused
+  // counts; a disabled API, a quota or a network error is not a wrong key (indexSetupLine says what to do about those).
+  const gsc=s?.capabilities?.search_console,bing=s?.capabilities?.bing;
+  const why=k=>conn[k]?.status==='rejected'?String(conn[k].error||'login rejected')
+    :k==='search_console'&&gsc?.key===true&&!gsc.connected&&['oauth_rejected','invalid_key'].includes(gsc.error)?`Google rejected the key (${gsc.error})`
+    :k==='bing'&&bing?.key===true&&bing.status==='rejected'?'the key was refused for every site (a wrong key, or no site verified in Bing Webmaster Tools)':'';
   for(const [k,[label,keys]] of Object.entries(SERVICES)){
-    if(conn[k]?.status!=='rejected'||after(keys))continue;
-    keys.forEach(x=>fields.add(x));items.push([label,String(conn[k].error||'login rejected')]);
+    const w=why(k);if(!w||after(keys))continue;
+    keys.forEach(x=>fields.add(x));items.push([label,w]);
   }
   const wcb=s?.spend?.webclaw?.blocked,wcWhy={rejected:'API key rejected (HTTP 401)',not_allowed:'the key may not run searches (HTTP 403)',not_a_key:'the saved value is not a Webclaw key (the vault key, a GitHub token, or a character no API key has)'}[wcb];
   if(wcWhy&&!after(['WEBCLAW_API_KEY'])){fields.add('WEBCLAW_API_KEY');items.push(['Webclaw',wcWhy])}
@@ -1524,10 +1531,31 @@ export function setupPanel(s,{escapeHTML:e}){
     <span class="ap-setup-end"><span class="tag ${r.done?'green':r.required?'red':'blue'}">${r.done?'Done':r.required?'Needed':'Optional'}</span>${r.done?'':go(r)}</span></li>`;
   return `<section class="ap-step-card ap-setup" aria-labelledby="ap-setup-title"><h3 id="ap-setup-title">Setup <small>${done} of ${rows.length} done${needed?` · ${needed} needed`:''}${optional?` · ${optional} optional left`:''}</small></h3><ul class="ap-setup-list">${rows.map(li).join('')}</ul></section>`;
 }
-/** Indexation: what connecting Search Console or Bing would add, while either is not set up (from summary.setup). */
+const GSC_WHY={oauth_rejected:'Google rejected the key. Create a new JSON key for the same service account and paste it in ⚙ Settings.',invalid_key:'Google rejected the key. Create a new JSON key for the same service account and paste it in ⚙ Settings.',
+  api_disabled:'the Google Search Console API is disabled in the key\'s Google Cloud project: enable it under APIs & Services → Library.',
+  no_permission:'the service account has no access to any property: add its client_email in Search Console → Settings → Users and permissions.',
+  quota:'Google\'s quota was used up; it is tried again next cycle.',unreachable:'Google could not be reached; it is tried again next cycle.'};
+const ownDomains=list=>(Array.isArray(list)?list:[]).map(x=>String(x||'')).filter(d=>DOMAIN.test(d));
+/**
+ * Indexation: what connecting Search Console or Bing would add, while either is not set up (from summary.setup), and once a key is
+ * saved whether it works (v8 GA-2: capabilities.search_console {key, connected, properties, sites_without_access, error} and
+ * capabilities.bing {key, status, sites_ok, missing}): a rejected key, a disabled API, or which of our sites lack access.
+ */
 export function indexSetupLine(s,{escapeHTML:e}){
-  const miss=setupRows(s).filter(r=>!r.done&&['GSC_SERVICE_ACCOUNT_JSON','BING_WEBMASTER_API_KEY'].includes(r.field));if(!miss.length)return '';
-  return `<div class="ap-gap ap-setup-hint">${miss.map(r=>`<p class="ap-note">Not connected: <b>${e(r.label)}</b> (unlocks: ${e(r.unlocks.charAt(0).toLowerCase()+r.unlocks.slice(1))}). <button type="button" class="linklike" id="ap-index-go-${e(r.field)}" data-ap="open-connect" data-field="${e(r.field)}">Set up →</button></p>`).join('')}</div>`;
+  const c=s?.capabilities||{},gsc=c.search_console&&typeof c.search_console==='object'?c.search_console:null,bing=c.bing&&typeof c.bing==='object'?c.bing:null;
+  const go=f=>`<button type="button" class="linklike" id="ap-index-go-${f}" data-ap="open-connect" data-field="${f}">Set up →</button>`;
+  const keyed={GSC_SERVICE_ACCOUNT_JSON:gsc?.key===true,BING_WEBMASTER_API_KEY:bing?.key===true};
+  const lines=setupRows(s).filter(r=>!r.done&&r.field in keyed&&!keyed[r.field]).map(r=>`Not connected: <b>${e(r.label)}</b> (unlocks: ${e(r.unlocks.charAt(0).toLowerCase()+r.unlocks.slice(1))}). ${go(r.field)}`);
+  if(gsc?.key===true){const no=ownDomains(gsc.sites_without_access);
+    if(!gsc.connected)lines.push(`Search Console: ${e(GSC_WHY[gsc.error]||(gsc.error?`not working (${String(gsc.error).replaceAll('_',' ')}).`:'key saved; the first check runs next cycle.'))} ${go('GSC_SERVICE_ACCOUNT_JSON')}`);
+    else if(no.length)lines.push(`Search Console: connected, no access to ${plural(no.length,'site')}: ${e(no.join(', '))}. In Search Console, open each property → Settings → Users and permissions → Add user: the service account's client_email (in its JSON key).`);
+  }
+  if(bing?.key===true){const m=ownDomains(bing.missing);
+    if(bing.status==='rejected')lines.push(`Bing: the key was refused for every site (a wrong key, or no site verified in Bing Webmaster Tools). ${go('BING_WEBMASTER_API_KEY')}`);
+    else if(m.length)lines.push(`Bing: ${plural(m.length,'site')} not verified: ${e(m.join(', '))}. In Bing Webmaster Tools, Add site → Import from Google Search Console, or add and verify each one.`);
+    else if(bing.status==='unreachable')lines.push('Bing: Bing Webmaster Tools could not be reached last cycle; it is tried again next cycle.');
+  }
+  return lines.length?`<div class="ap-gap ap-setup-hint">${lines.map(l=>`<p class="ap-note">${l}</p>`).join('')}</div>`:'';
 }
 function connectPanel(h,s=null){
   const {escapeHTML:e,panel}=h,ready=control.diagnosisOk(ui.diag);
