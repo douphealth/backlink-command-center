@@ -109,3 +109,22 @@ test('F6: the degraded link keeps a 3-way exchange open (only a link that is gon
   const p=state.prospects.w;assert.equal(p.status,'won');assert.equal(p.won.placement,'boilerplate');assert.equal(p.exchange.status,'their_link_live');
 });
 
+// ---- F7: a lost link found again (on another page of that publisher) is recovered, never a new win ----
+test('F7: a lost link of an engaged publisher found again on another of their pages is counted as recovered, not won',async()=>{
+  const A='gearuptofit.com',T=`https://${A}/tool/`,old='https://pub.example/old-post',moved='https://pub.example/new-post';
+  const art=(link,mod)=>html(`<html><head><title>P</title><meta property="article:modified_time" content="${mod}"></head><body><main><article><h1>P</h1><p>${'Words. '.repeat(80)}${link?`<a href="${T}">tool</a>`:''}</p></article></main></body></html>`);
+  const fetchImpl=async u=>{u=String(u);
+    if(u.endsWith('/robots.txt'))return new Response('User-agent: *\nAllow: /\n',{status:200,headers:{'content-type':'text/plain'}});
+    if(u.includes('/wp-json/wp/v2/search'))return json([{url:moved}]);
+    if(u.startsWith(old))return art(false,ago(30));if(u.startsWith(moved))return art(true,ago(2));return html('',404)};
+  const state={prospects:{w:{id:'w',site:A,domain:'pub.example',status:'lost',page_url:old,found_at:ago(120),
+    won:{target:T,anchor:'tool',rel:'follow',found_at:ago(80),checked_at:ago(10),lost_at:ago(10),lost_reason:'link_removed'},
+    history:[{type:'initial',at:ago(100),mode:'send'},{type:'reply',at:ago(95),sentiment:'positive'},{type:'won',at:ago(80)},{type:'lost',at:ago(10),reason:'link_removed'}]}}};
+  const s=await checkLinks({state,ourDomains:[A],fetchImpl,read:new Set()});
+  const p=state.prospects.w;
+  assert.equal(s.won,0,'not a new win');assert.equal(s.recovered,1);assert.equal(s.won_elsewhere,undefined);
+  assert.equal(p.status,'won');assert.equal(p.won.kind,'won_elsewhere');assert.equal(p.won.page_url,moved);assert.ok(p.won.recovered_at);
+  assert.ok(Date.parse(p.won.found_at)<Date.now()-79*DAY,'the first win date is kept');
+  assert.deepEqual(p.history.map(x=>x.type),['initial','reply','won','lost','recovered']);assert.equal(p.history.at(-1).page_url,moved);
+});
+

@@ -1434,9 +1434,13 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
   let away=null;
   if(!hit&&!elsewhere&&!existing&&p.site&&p.domain&&wide<siteWide&&engaged(p)&&Date.now()<deadline){wide++;
    const since=firstAt(p);away=Number.isFinite(since)?await lookElsewhere(p,{state,fetchImpl,since,deadline,stats}).catch(()=>null):null;
-   if(away?.hit){if(p.status!=='won')stats.won++;stats.won_elsewhere=(stats.won_elsewhere||0)+1;const at=NOW();
-    (p.history??=[]).push({type:'won',at,url:away.hit.url,page_url:away.page,kind:'won_elsewhere'});p.status='won';
-    p.won={page_url:away.page,kind:'won_elsewhere',target:away.hit.url,anchor:away.hit.anchor,rel:away.hit.rel||'follow',rel_flags:relFlags(away.hit.rel),placement:'content',found_at:at,checked_at:at,last_seen_at:at};delete p.existing_elsewhere}
+   // F7: a lost link found again on another of their pages is recovered there (as on its own page), never a new win.
+   if(away?.hit){const at=NOW(),was=p.status,w=p.won||{};
+    if(was==='lost'){bump('recovered');(p.history??=[]).push({type:'recovered',at,url:away.hit.url,page_url:away.page,kind:'won_elsewhere'})}
+    else{if(was!=='won')stats.won++;stats.won_elsewhere=(stats.won_elsewhere||0)+1;(p.history??=[]).push({type:'won',at,url:away.hit.url,page_url:away.page,kind:'won_elsewhere'})}
+    p.status='won';
+    p.won={page_url:away.page,kind:'won_elsewhere',target:away.hit.url,anchor:away.hit.anchor,rel:away.hit.rel||'follow',rel_flags:relFlags(away.hit.rel),placement:'content',
+     found_at:was==='lost'&&w.found_at||at,checked_at:at,last_seen_at:at,...(was==='lost'?{recovered_at:at}:{})};delete p.existing_elsewhere}
    else if(away?.existing){p.existing_elsewhere=away.existing;stats.existing_elsewhere=(stats.existing_elsewhere||0)+1}
   }
   // Only a link to A itself counts for an exchange (a link to C would make it a direct swap); anywhere on the page, as before.
