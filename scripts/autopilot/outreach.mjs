@@ -2,7 +2,7 @@
 import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,lfKind,smtpSend,Imap,classifyReply,replyCondition,replyText,isQuestion,optOutSubject,lfIds,baseSubject,decodeWords} from './mail.mjs';
 import {readSent,publisherDomain} from './rebuild.mjs';
-import {followupPitch,reSubject} from './pitch.mjs';
+import {followupPitch,reSubject,usableSection,isListPage} from './pitch.mjs';
 import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent} from './util.mjs';
 import {QUALIFY_VERSION} from './prospect.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
@@ -104,6 +104,22 @@ export function isoWeek(t){
  d.setUTCHours(0,0,0,0);d.setUTCDate(d.getUTCDate()+3-(d.getUTCDay()+6)%7); // the Thursday of that week decides the year
  const y=d.getUTCFullYear();return `${y}-W${String(1+Math.floor((d-Date.UTC(y,0,1))/(7*DAY))).padStart(2,'0')}`;
 }
+/** The verified-context labels a first pitch can record (code names only: they reach the public summary as keys). */
+const CONTEXTS=new Set(['broken_link','mention','competitor_link','list_section','section','cited_by_us','title_only']);
+/**
+ * Which verified piece of the editor's page a first pitch could build on (v8 AIP-7), from the fields the writers use, in the order
+ * pitch.mjs picks its situation: an unlinked mention, a dead link (re-checked before writing), a competitor's link, a list's
+ * section, a matched content section (usableSection: never a sidebar heading), our own page citing theirs, else the title only.
+ */
+export function contextOf(p){
+ if(!p||typeof p!=='object')return 'title_only';
+ if(p.kind==='mention')return 'mention';
+ if(p.broken_link)return 'broken_link';
+ if(p.kind==='linkgap'&&p.competitor_link?.host)return 'competitor_link';
+ if(isListPage(p)){if(usableSection(p.list_page?.other_section)||usableSection(p.fit_section))return 'list_section'}
+ else if(usableSection(p.fit_section))return 'section';
+ return p.cited_by_us?.our_url?'cited_by_us':'title_only';
+}
 /**
  * Results per writer, per message variant and per send week (counts only, keys are code names or ISO weeks). Every
  * real send counts once; a publisher's first reply is credited to the message it answered (reply.in_reply_to), else to
@@ -114,26 +130,30 @@ export function isoWeek(t){
  * by_situation (v8 ACQ-EX-2): first pitches only, by the value they led with (base_variant, else variant, without the
  * ai:/template: prefix, so an exchange pitch counts under its broken-link, list or mention situation); with_offer = those
  * that also offered a 3-way exchange (variant *link_exchange); a publisher's reply is credited to the situation of its first pitch.
+ * by_context (v8 AIP-7): first pitches only, by the verified context they had (history context, see contextOf; older sends
+ * 'unrecorded'); a publisher's reply is credited to the context of its first pitch.
  */
 export function sendStats(state,now=Date.now()){
- const DIMS=['writer','variant','week'],by={writer:{},variant:{},week:{},situation:{}},key=s=>String(s).replace(/[^a-z0-9:_.-]/gi,'_').slice(0,60);
+ const DIMS=['writer','variant','week'],by={writer:{},variant:{},week:{},situation:{},context:{}},key=s=>String(s).replace(/[^a-z0-9:_.-]/gi,'_').slice(0,60);
  const keyOf=h=>({writer:key(h.variant||h.type==='initial'?h.writer||'template':'template'),variant:key(h.variant||'unrecorded'),week:isoWeek(h.at)||'unknown'});
  const sit=h=>{const v=h.base_variant||h.variant;return v?key(String(v).replace(/^(?:ai|template):/,'')):'unrecorded'};
+ const ctx=h=>CONTEXTS.has(h.context)?h.context:'unrecorded';
  const row=(dim,k)=>by[dim][k]??={sent:0,replied:0,positive:0,first_at:null,...(dim==='situation'?{with_offer:0}:{})};
  for(const p of Object.values(state.prospects||{})){
   const sends=(p.history||[]).filter(h=>(h.type==='initial'||h.type==='followup')&&h.mode!=='draft');if(!sends.length)continue;
   for(const h of sends){const k=keyOf(h);for(const dim of DIMS){const r=row(dim,k[dim]);r.sent++;if(h.at&&(!r.first_at||h.at<r.first_at))r.first_at=h.at}
-   if(h.type==='initial'){const r=row('situation',sit(h));r.sent++;if(/link_exchange/.test(String(h.variant||'')))r.with_offer++;if(h.at&&(!r.first_at||h.at<r.first_at))r.first_at=h.at}}
+   if(h.type==='initial'){const r=row('situation',sit(h));r.sent++;if(/link_exchange/.test(String(h.variant||'')))r.with_offer++;if(h.at&&(!r.first_at||h.at<r.first_at))r.first_at=h.at;
+    const c=row('context',ctx(h));c.sent++;if(h.at&&(!c.first_at||h.at<c.first_at))c.first_at=h.at}}
   const replies=(p.history||[]).filter(h=>h.type==='reply');if(!replies.length&&!p.replied_at)continue;
   const first=replies[0],initial=sends.find(h=>h.type==='initial'),answered=(first?.in_reply_to&&sends.find(h=>h.message_id===first.in_reply_to))||initial||sends[0];
   const k=keyOf(answered),positive=replies.some(h=>h.sentiment==='positive')||['positive','won'].includes(p.status);
   for(const dim of DIMS){const r=row(dim,k[dim]);r.replied++;if(positive)r.positive++}
-  if(initial){const r=row('situation',sit(initial));r.replied++;if(positive)r.positive++}
+  if(initial){const r=row('situation',sit(initial));r.replied++;if(positive)r.positive++;const c=row('context',ctx(initial));c.replied++;if(positive)c.positive++}
  }
  const fmt=([k,r])=>[k,{sent:r.sent,replied:r.replied,positive:r.positive,reply_rate:Number((r.replied/r.sent).toFixed(3)),reply_ci95:wilson(r.replied,r.sent),
   exposure_days:r.first_at?Math.max(0,Math.floor((now-Date.parse(r.first_at))/DAY)):null,...(r.with_offer!==undefined?{with_offer:r.with_offer}:{})}];
  const top=m=>Object.fromEntries(Object.entries(m).sort((a,b)=>b[1].sent-a[1].sent).slice(0,20).map(fmt));
- return {by_writer:top(by.writer),by_variant:top(by.variant),by_week:Object.fromEntries(Object.entries(by.week).sort((a,b)=>a[0].localeCompare(b[0])).slice(-12).map(fmt)),by_situation:top(by.situation)};
+ return {by_writer:top(by.writer),by_variant:top(by.variant),by_week:Object.fromEntries(Object.entries(by.week).sort((a,b)=>a[0].localeCompare(b[0])).slice(-12).map(fmt)),by_situation:top(by.situation),by_context:top(by.context)};
 }
 /**
  * Holds no wait can fix: the publisher's mail server accepts everything, the inbox is gone, answered "unknown" twice, or has
@@ -1001,7 +1021,8 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(config.mode==='send'){stats.attempted=(stats.attempted||0)+1;await mailer.send({to:p.email,raw,recipientProof:p.recipient_proof})}else await mailer.draft(raw);
   p.history??=[];p.history.push({type,at:NOW(),message_id:messageId,subject,to:p.email,mode:config.mode,writer:by,
    variant:pitch.variant||`${by==='template'?'template':'ai'}:${type==='followup'?'followup':'pitch'}`,rev,verified,
-   facts_used:Array.isArray(pitch.facts_used)?pitch.facts_used:[],sender_name:senderName||null,...(pitch.base_variant?{base_variant:pitch.base_variant}:{})});
+   facts_used:Array.isArray(pitch.facts_used)?pitch.facts_used:[],sender_name:senderName||null,...(pitch.base_variant?{base_variant:pitch.base_variant}:{}),
+   ...(type==='initial'?{context:CONTEXTS.has(pitch.context)?pitch.context:contextOf(p)}:{})});
   p.last_subject=subject;
  };
  /** Book a failed send. Returns true when nothing more may be sent this cycle. */
