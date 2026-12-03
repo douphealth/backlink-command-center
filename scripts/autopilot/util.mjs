@@ -57,7 +57,8 @@ const UA='Mozilla/5.0 (compatible; LinkForgeAutopilot/7.0; +https://backlink-com
  * GET with timeout, byte cap, redirect following (bounded) and conditional-request support. `allow(url)`: checked before every
  * request, redirect targets included (robots.txt for the deep-dive); a URL it refuses is never fetched ({status:0, error:
  * 'robots_disallowed'}). The timeout covers the body too: a body that stalls or breaks off ends as {status:0, error:'timeout'
- * or 'network'}, never as a thrown error.
+ * or 'network'}, never as a thrown error. A 200 body cut at `maxBytes` adds `truncated:true` (no such key otherwise): a link
+ * looked for past the cap was not read, so its absence proves nothing.
  */
 export async function fetchPage(url,{timeout=12000,maxBytes=400000,etag,lastModified,accept='text/html,application/xhtml+xml',fetchImpl=fetch,redirects=4,allow=null}={}){
   let current=url;
@@ -76,16 +77,18 @@ export async function fetchPage(url,{timeout=12000,maxBytes=400000,etag,lastModi
       current=new URL(loc,current).href;continue;
     }
     const type=res.headers.get('content-type')||'';
-    let body='';
+    let body='',whole=false;
     if(res.status===200&&/html|xml|json|text\/plain/i.test(type)){
       try{
         if(res.body?.getReader){const reader=res.body.getReader(),dec=new TextDecoder();
-          try{while(body.length<maxBytes){const n=await reader.read();if(n.done)break;body+=dec.decode(n.value,{stream:true})}}
+          try{while(body.length<maxBytes){const n=await reader.read();if(n.done){whole=true;break}body+=dec.decode(n.value,{stream:true})}
+            // The cap reached by the last chunk: one more read tells a whole body from a cut one.
+            if(!whole){const n=await reader.read();whole=n.done}}
           finally{await reader.cancel().catch(()=>{})}
-        }else body=(await res.text()).slice(0,maxBytes);
+        }else{const t=await res.text();whole=t.length<=maxBytes;body=t.slice(0,maxBytes)}
       }catch(e){return {url:current,requested:url,status:0,error:e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':'network'}}
     }else{try{await res.body?.cancel()}catch{}}
-    return {url:current,requested:url,redirected:normUrl(current)!==normUrl(url),status:res.status,type,body,headers:res.headers,
+    return {url:current,requested:url,redirected:normUrl(current)!==normUrl(url),status:res.status,type,body,...(res.status===200&&body&&!whole?{truncated:true}:{}),headers:res.headers,
       etag:res.headers.get('etag')||'',lastModified:res.headers.get('last-modified')||''};
   }
   return {url:current,status:0,error:'too_many_redirects'};
