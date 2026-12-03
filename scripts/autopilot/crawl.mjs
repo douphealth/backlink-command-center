@@ -6,6 +6,9 @@
 import {fetchPage,pool,normUrl,sameSite,rootDomain,mainText,tagText,metaContent,links,jsonLd,topTerms,ageDays,NOW,attr,sleep,sitemapEntries} from './util.mjs';
 import {evaluatePublicPage} from '../refresh-public-intelligence.mjs';
 import {outboundCandidates,contentHtml} from './broken.mjs';
+import {pageIssue,BLOCKING} from './indexation.mjs';
+import {writeFile,rename,unlink,mkdir} from 'node:fs/promises';
+import {dirname} from 'node:path';
 
 const SKIP_PATH=/(?:^|\/)(?:wp-admin|wp-json|wp-content|wp-includes|tag|tags|author|category|categories|feed|page\/\d+|privacy(?:-policy)?|terms(?:-of-(?:service|use)|-and-conditions|-conditions)?|cookie(?:-policy)?|disclaimer|disclosure|affiliate-disclosure|editorial-policy|contact(?:-us)?|about(?:-us|-me)?|cart|checkout|my-account|login|register|search|sitemap|html-sitemap|thank-you|thanks)(?:\/|$)|\.(?:xml|json|jpe?g|png|gif|webp|svg|pdf|zip|mp4|mp3|css|js)$/i;
 const AUTHORITY=/(?:\.gov|\.edu|\.ac\.[a-z]{2}|\.nhs\.uk|who\.int|nih\.gov|ncbi\.nlm|pubmed|doi\.org|sciencedirect|springer|nature\.com|wiley\.com|jamanetwork|bmj\.com|thelancet|cdc\.gov|wikipedia\.org|arxiv\.org|acm\.org|ieee\.org|extension\.)/i;
@@ -22,37 +25,67 @@ export function crawlable(url,domain){
 }
 /** Sitemap entries, with the shared linear parser (a lazy regex over an unclosed <loc> backtracks for minutes, beyond any deadline). */
 const locs=xml=>sitemapEntries(xml)?.locs||[];
-/** Discover up to `limit` content URLs with lastmod, newest first. */
-export async function discoverSite(site,{fetchImpl,limit=300,maxSitemaps=30,retryMs=1500}={}){
-  const domain=site.domain,queue=[],seenMaps=new Set(),urls=new Map(),sources=[],failed=[];
+/**
+ * A sitemap lastmod as epoch ms (CC-3): compared as a date, never as a string, so UTC offsets are read right. A date-only
+ * value is 00:00Z that day; a date-time without an offset is read as UTC (never as the runner's local time). NaN = unknown.
+ */
+export function lastmodMs(s){
+  const v=String(s??'').trim(),m=v.match(/^(\d{4}-\d\d-\d\d)(T\d\d:\d\d(?::\d\d(?:\.\d+)?)?)?(Z|[+-]\d\d:?\d\d)?$/i);
+  const day=m&&Date.parse(m[1]+'T00:00:00Z');
+  if(!m||!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==m[1])return NaN; // also 2026-02-30
+  return m[2]?Date.parse(m[1]+m[2]+(m[3]?m[3].replace(/^([+-]\d\d)(\d\d)$/,'$1:$2').toUpperCase():'Z')):day;
+}
+/** Read failures worth keeping a site's known URLs for (ACT-1); a 404 or 410 is an answer, not a failure. */
+const mapFailure=res=>res.status===0?(res.error==='timeout'?'timeout':'network'):res.status===401||res.status===403?'forbidden':res.status>=500||res.status===429?'server':res.status===200?'not_xml':res.status===404||res.status===410?null:'http';
+/**
+ * Every content URL a site's sitemaps list (up to `maxUrls`), with lastmod; configured assets first, then newest lastmod, then
+ * sitemap order. The guessed sitemap URLs are asked for only when robots.txt names no sitemap, or the ones it names yield no
+ * URL (CC-4): on WordPress they redirect to, or duplicate, the index robots.txt already names. A sitemap whose final URL
+ * (after redirects) was already read is not parsed again (ACT-5). Every failed read is in `sitemap_errors` with a reason
+ * (timeout, network, forbidden, server, not_xml, http), except a guessed URL that is simply not there (ACT-1).
+ */
+export async function discoverSite(site,{fetchImpl,maxSitemaps=30,maxUrls=50000,retryMs=1500}={}){
+  const domain=site.domain,queue=[],seenMaps=new Set(),urls=new Map(),sources=[],failed=[],guesses=new Set();
   const robots=await fetchPage(`https://${domain}/robots.txt`,{accept:'text/plain',fetchImpl,timeout:8000});
   if(robots.status===200)for(const m of robots.body.matchAll(/^\s*sitemap:\s*(\S+)/gim))queue.push(m[1].trim());
-  queue.push(`https://${domain}/sitemap_index.xml`,`https://${domain}/sitemap.xml`,`https://${domain}/wp-sitemap.xml`);
-  while(queue.length&&seenMaps.size<maxSitemaps){
-    const map=queue.shift();if(seenMaps.has(map))continue;seenMaps.add(map);
-    const get=()=>fetchPage(map,{accept:'application/xml,text/xml',fetchImpl,timeout:10000,maxBytes:3_000_000});
-    let res=await get();
-    // A 5xx or 429 on a sitemap is often momentary (cold cache, busy origin): one retry before giving up on it.
-    if(res.status>=500||res.status===429){await sleep(retryMs);res=await get()}
-    if(res.status!==200||!/<(urlset|sitemapindex)\b/i.test(res.body)){if(res.status>=500||res.status===429)failed.push({url:map,status:res.status});continue}
-    sources.push(map);
-    const isIndex=/<sitemapindex\b/i.test(res.body);
-    for(const x of locs(res.body)){
-      if(isIndex||/\.xml(\.gz)?$/i.test(new URL(x.loc,map).pathname)){
-        // Skip taxonomy/author/media sitemaps: they never contain linkable assets.
-        if(!/(tag|category|author|attachment|media|image|video|product_cat|post_tag)[-_]?sitemap|sitemap[-_]?(tag|category|author|image)/i.test(x.loc))queue.push(x.loc);
+  let truncated=false;
+  for(;;){
+    while(queue.length&&seenMaps.size<maxSitemaps&&!truncated){
+      const map=queue.shift();if(seenMaps.has(map))continue;seenMaps.add(map);
+      const get=()=>fetchPage(map,{accept:'application/xml,text/xml',fetchImpl,timeout:10000,maxBytes:3_000_000});
+      let res=await get();
+      if(res.url&&res.url!==map&&seenMaps.has(res.url))continue; // redirects to a sitemap already read (or already failed)
+      // A 5xx or 429 on a sitemap is often momentary (cold cache, busy origin): one retry before giving up on it.
+      if(res.status>=500||res.status===429){await sleep(retryMs);res=await get()}
+      if(res.url)seenMaps.add(res.url);
+      if(res.status!==200||!/<(urlset|sitemapindex)\b/i.test(res.body)){
+        const reason=mapFailure(res);
+        // A guessed URL that is not there (or answers with a page) says nothing about the site's sitemaps.
+        if(reason&&!(guesses.has(map)&&['not_xml','http'].includes(reason)))failed.push({url:map,status:res.status,reason});
         continue;
       }
-      const url=normUrl(x.loc);if(url&&crawlable(url,domain)&&!urls.has(url))urls.set(url,{lastmod:x.lastmod,fetch:x.loc});
+      sources.push(map);
+      const isIndex=/<sitemapindex\b/i.test(res.body);
+      for(const x of locs(res.body)){
+        if(isIndex||/\.xml(\.gz)?$/i.test(new URL(x.loc,map).pathname)){
+          // Skip taxonomy/author/media sitemaps: they never contain linkable assets.
+          if(!/(tag|category|author|attachment|media|image|video|product_cat|post_tag)[-_]?sitemap|sitemap[-_]?(tag|category|author|image)/i.test(x.loc))queue.push(x.loc);
+          continue;
+        }
+        const url=normUrl(x.loc);if(url&&crawlable(url,domain)&&!urls.has(url))urls.set(url,{lastmod:x.lastmod,fetch:x.loc});
+        if(urls.size>=maxUrls){truncated=true;break}
+      }
     }
-    if(urls.size>=limit*3)break;
+    if(guesses.size||urls.size||truncated||seenMaps.size>=maxSitemaps)break;
+    for(const g of ['sitemap_index.xml','sitemap.xml','wp-sitemap.xml'])guesses.add(`https://${domain}/${g}`);
+    queue.push(...guesses);
   }
   for(const a of site.assets||[]){const url=normUrl(a);if(url)urls.set(url,urls.get(url)||{lastmod:null,fetch:a})}
   const configured=new Set((site.assets||[]).map(a=>normUrl(a)));
+  const lm=x=>{const t=lastmodMs(x.lastmod);return Number.isFinite(t)?t:-Infinity};
   const list=[...urls].map(([url,x])=>({url,fetch:x.fetch,lastmod:x.lastmod,configured:configured.has(url)}))
-    .sort((a,b)=>(b.configured-a.configured)||String(b.lastmod||'').localeCompare(String(a.lastmod||'')))
-    .slice(0,limit);
-  return {site:domain,urls:list,sitemaps:sources,discovered:urls.size,sitemap_errors:failed};
+    .sort((a,b)=>(b.configured-a.configured)||lm(b)-lm(a)||0);
+  return {site:domain,urls:list,sitemaps:sources,discovered:urls.size,sitemap_errors:failed,...(truncated?{truncated:true}:{})};
 }
 
 export function extractFeatures(url,html,domain){
@@ -87,28 +120,72 @@ export function extractFeatures(url,html,domain){
 }
 
 /**
- * Crawl every site incrementally. `cache` maps url -> previous record; pages
- * fetched within `refetchDays` (and not changed per sitemap lastmod) are reused.
+ * Crawl budget (CC-1): each site gets ceil(URLs/cycles) page fetches a cycle, within [min,max], and a cycle makes at most
+ * `cycleCap` page fetches in all. At about 10 cycles a day, every sitemap URL is checked within a few days, and then about
+ * every 14 days (7 without a lastmod), while the load on any one site stays at most `max` requests a cycle.
  */
-export async function crawlPortfolio(sites,{cache={},fetchImpl=fetch,limitPerSite=300,perHost=4,refetchDays=3,deadline=Infinity,retryMs=1500,log=()=>{}}={}){
+export const CRAWL_BUDGET={cycles:30,min:60,max:250,cycleCap:1500};
+export const siteBudget=(n,b=CRAWL_BUDGET)=>Math.max(b.min,Math.min(b.max,Math.ceil((Number(n)||0)/b.cycles)));
+/** Days after which a page is checked again: 14 while its lastmod is unchanged, 7 when the sitemap gives none. */
+const RECHECK={lastmod:14,none:7};
+const DAY=864e5;
+/**
+ * Which listed URLs to fetch this cycle (`due`, at most `budget`) and which cached records to reuse. Order: configured assets
+ * not checked for a day; pages that failed or cannot be indexed, not checked for a day; pages whose lastmod moved after the
+ * last fetch (at most `changedShare` of the budget, so a busy site cannot starve the rest); pages never fetched (newest lastmod
+ * first, then sitemap order); then the longest-unchecked pages past their recheck interval. Pure: no clock but `now`.
+ */
+export function planCrawl(list,cache={},{now=Date.now(),budget=Infinity,changedShare=0.5}={}){
+  const tiers=[[],[],[],[],[]],reuse=[];
+  list.forEach((item,i)=>{
+    const prev=cache[item.url],lm=lastmodMs(item.lastmod),at=Date.parse(prev?.fetched_at),age=Number.isFinite(at)?(now-at)/DAY:Infinity;
+    const tier=!prev?(item.configured?0:3)
+      :item.configured&&age>=1?0
+      :(prev.status!==200||BLOCKING.includes(pageIssue(prev)))&&age>=1?1
+      :Number.isFinite(lm)&&!(lm<=at)?2
+      :age>=(Number.isFinite(lm)?RECHECK.lastmod:RECHECK.none)?4:-1;
+    if(tier<0)reuse.push(item);else tiers[tier].push({item,i,lm:Number.isFinite(lm)?lm:-Infinity,age});
+  });
+  const oldest=(a,b)=>b.age-a.age||a.i-b.i,newest=(a,b)=>(b.lm-a.lm||0)||a.i-b.i;
+  const changed=tiers[2].sort(newest),cap=Math.floor(budget*changedShare);
+  const order=[...tiers[0].sort(oldest),...tiers[1].sort(oldest),...changed.slice(0,cap),...tiers[3].sort(newest),...tiers[4].sort(oldest)];
+  const due=order.slice(0,Math.max(0,budget)).map(x=>x.item),picked=new Set(due);
+  for(const x of [...changed.slice(cap),...order.slice(due.length)])if(!picked.has(x.item)&&cache[x.item.url])reuse.push(x.item);
+  return {due,reuse};
+}
+
+/**
+ * Crawl every site progressively (CC-1). Each cycle fetches the URLs planCrawl picks within the site's budget and the cycle's
+ * cap, and returns a record for every listed URL that has one (fetched now, or reused from `cache`), each keeping its
+ * fetched_at; `coverage` says how much of the sitemap is known and how fresh it is (counts only). A record gets last_listed
+ * whenever a sitemap lists its URL (configured assets count as listed). When any sitemap read fails, the URLs known from
+ * earlier cycles that a sitemap listed within the last 7 days are kept in the cycle (ACT-1), so a timeout or a 403 never
+ * shrinks the site. The deadline and the outage brake stop fetching; what is known is still returned.
+ */
+export async function crawlPortfolio(sites,{cache={},fetchImpl=fetch,perHost=4,deadline=Infinity,retryMs=1500,budget=CRAWL_BUDGET,perSite=null,log=()=>{}}={}){
+  let left=budget.cycleCap??Infinity; // page fetches left this cycle, shared by all sites
   const results=await pool(sites,4,async site=>{
-    let found=await discoverSite(site,{fetchImpl,limit:limitPerSite,retryMs});
-    // The sitemap did not answer: check the URLs known from earlier cycles instead of treating the site as a handful of pages.
-    if(!found.sitemaps.length&&found.sitemap_errors.length){
+    let found=await discoverSite(site,{fetchImpl,retryMs});
+    // A sitemap did not answer: keep the URLs known from earlier cycles instead of treating the site as a handful of pages.
+    if(found.sitemap_errors.length){
       const have=new Set(found.urls.map(u=>u.url));
-      const known=Object.values(cache).filter(r=>r?.site===site.domain&&r.url&&!have.has(r.url)).slice(0,Math.max(0,limitPerSite-found.urls.length));
-      if(known.length)found={...found,urls:[...found.urls,...known.map(r=>({url:r.url,fetch:r.url,lastmod:r.lastmod||null,configured:false}))],discovered:found.urls.length+known.length,reused_known:known.length};
-      log(`crawl ${site.domain}: sitemap answered HTTP ${found.sitemap_errors[0].status}; ${known.length} URLs known from earlier cycles are checked instead`);
+      const known=Object.values(cache).filter(r=>r?.site===site.domain&&r.url&&!have.has(r.url)&&!(r.last_listed&&ageDays(r.last_listed)>7)); // no last_listed: a record from the previous cycle's crawl
+      if(known.length)found={...found,urls:[...found.urls,...known.map(r=>({url:r.url,fetch:r.url,lastmod:r.lastmod||null,configured:false,known:true}))],discovered:found.urls.length+known.length,reused_known:known.length};
+      const e=found.sitemap_errors[0];
+      log(`crawl ${site.domain}: sitemap ${e.status?`answered HTTP ${e.status}`:`read failed (${e.reason})`}; ${known.length} URLs known from earlier cycles are checked instead`);
     }
+    const now=Date.now(),listedAt=new Date(now).toISOString();
+    const {due,reuse}=planCrawl(found.urls,cache,{now,budget:Math.min(perSite??siteBudget(found.urls.length,budget),Math.max(0,left))});
+    left-=due.length;
+    const keep=(prev,item)=>({...prev,lastmod:item.lastmod,configured:item.configured,...(item.known?{}:{last_listed:listedAt})});
     let fetched=0,reused=0,notModified=0,failing=0,skipped=0,outage=null;
-    const pages=await pool(found.urls,perHost,async item=>{
+    const fresh=await pool(due,perHost,async item=>{
       const prev=cache[item.url];
-      const fresh=prev&&prev.status===200&&ageDays(prev.fetched_at)<refetchDays&&!(item.lastmod&&prev.fetched_at<item.lastmod);
-      if(fresh||Date.now()>deadline){reused++;return prev?{...prev,lastmod:item.lastmod,configured:item.configured}:null}
+      if(Date.now()>deadline){reused++;return prev?keep(prev,item):null}
       // The site is failing most requests: stop asking for this cycle (more requests only add load) and keep what is known.
-      if(outage?.stopped){skipped++;return prev?{...prev,lastmod:item.lastmod,configured:item.configured}:null}
+      if(outage?.stopped){skipped++;return prev?keep(prev,item):null}
       const res=await fetchPage(item.fetch||item.url,{fetchImpl,etag:prev?.etag,lastModified:prev?.last_modified,maxBytes:PAGE_BYTES});
-      if(res.status===304&&prev){notModified++;return {...prev,fetched_at:NOW(),lastmod:item.lastmod,configured:item.configured}}
+      if(res.status===304&&prev){notModified++;return {...keep(prev,item),fetched_at:NOW()}}
       fetched++;
       if(res.status>=500||res.status===429){
         failing++;outage??={status:res.status,hint:serverHint(res),failed:0};outage.failed=failing;
@@ -116,17 +193,51 @@ export async function crawlPortfolio(sites,{cache={},fetchImpl=fetch,limitPerSit
       }
       const tech=evaluatePublicPage(res.url,{status:res.status,contentType:res.type||'',headers:res.headers||{},body:res.body||''});
       const rec={site:site.domain,url:item.url,final_url:res.url,status:res.status,technical_status:res.redirected&&res.status===200?'redirect_requires_review':tech.technical_status,
-        canonical:tech.canonical,noindex:tech.noindex,lastmod:item.lastmod,configured:item.configured,fetched_at:NOW(),etag:res.etag||'',last_modified:res.lastModified||''};
+        canonical:tech.canonical,noindex:tech.noindex,lastmod:item.lastmod,configured:item.configured,fetched_at:NOW(),etag:res.etag||'',last_modified:res.lastModified||'',
+        ...(item.known?(prev?.last_listed?{last_listed:prev.last_listed}:{}):{last_listed:listedAt})};
       if(res.status>=500||res.status===429){const hint=serverHint(res),after=res.headers?.get?.('retry-after');if(hint)rec.server_hint=hint;if(after)rec.retry_after=String(after).slice(0,40)}
       if(res.status===200&&res.body){Object.assign(rec,extractFeatures(res.url,res.body,site.domain));if(res.body.length>=PAGE_BYTES)rec.truncated=true}
       return rec;
     });
+    reused+=reuse.length;
+    const byUrl=new Map();for(const item of reuse)byUrl.set(item.url,keep(cache[item.url],item));
+    due.forEach((item,i)=>{if(fresh[i]&&!fresh[i].error)byUrl.set(item.url,fresh[i])});
+    const pages=found.urls.map(u=>byUrl.get(u.url)).filter(Boolean);
     // A handful of failures among hundreds of good answers is not an outage.
     if(outage&&!outage.stopped&&failing<10)outage=null;
-    log(`crawl ${site.domain}: ${found.urls.length}/${found.discovered} urls, fetched ${fetched}, 304 ${notModified}, reused ${reused}`+
+    const ages=pages.map(p=>ageDays(p.fetched_at)).filter(Number.isFinite);
+    const coverage={discovered:found.urls.length,known:pages.length,fresh_14d:ages.filter(a=>a<=14).length,never:found.urls.length-pages.length,
+      fetched_now:fetched+notModified,oldest_days:ages.length?Math.round(Math.max(0,...ages)*10)/10:null};
+    log(`crawl ${site.domain}: ${pages.length}/${found.urls.length} urls known, ${coverage.fresh_14d} checked within 14 days; fetched ${fetched}, 304 ${notModified}, reused ${reused}`+
       (outage?`; ${failing} answered HTTP ${outage.status}${outage.hint?` (${outage.hint})`:''}${outage.stopped?`, crawl stopped early (${skipped} not requested)`:''}`:''));
-    return {site:site.domain,sitemaps:found.sitemaps,discovered:found.discovered,pages:pages.filter(p=>p&&!p.error),
-      ...(found.sitemap_errors.length?{sitemap_errors:found.sitemap_errors}:{}),...(found.reused_known?{reused_known:found.reused_known}:{}),...(outage?{outage}:{})};
+    return {site:site.domain,sitemaps:found.sitemaps,discovered:found.discovered,pages,coverage,
+      ...(found.sitemap_errors.length?{sitemap_errors:found.sitemap_errors,sitemap_failed:found.sitemap_errors.length}:{}),...(found.reused_known?{reused_known:found.reused_known}:{}),...(outage?{outage}:{})};
   });
   return results.filter(r=>r&&!r.error);
+}
+
+/**
+ * The next crawl cache (CC-1): the previous cache with this cycle's records over it, so URLs not fetched this cycle keep their
+ * record. A record whose URL no sitemap listed for `dropDays` is dropped, except on a site whose crawl returned nothing this
+ * cycle (its records wait for the site to answer). A record from before last_listed existed was in the previous cycle's crawl,
+ * so its 30 days start now. Pure: the previous cache is not modified.
+ */
+export function mergeCrawlCache(prev={},crawl=[],{now=Date.now(),dropDays=30}={}){
+  const next={},stamp=new Date(now).toISOString(),answered=new Set(crawl.filter(s=>s.pages?.length).map(s=>s.site));
+  for(const [url,r] of Object.entries(prev||{}))if(r&&typeof r==='object')next[url]=r;
+  for(const s of crawl)for(const p of s.pages||[])next[p.url]=p;
+  for(const [url,r] of Object.entries(next)){
+    const listed=Date.parse(r.last_listed);
+    if(!Number.isFinite(listed))next[url]={...r,last_listed:stamp};
+    else if(answered.has(r.site)&&(now-listed)/DAY>dropDays)delete next[url];
+  }
+  return next;
+}
+
+/** Writes the crawl cache to a temporary file and renames it over the old one (CC-10): an interrupted write never leaves half a file. */
+export async function writeCacheAtomic(file,data,{rename:mv=rename}={}){
+  const tmp=`${file}.tmp`;
+  await mkdir(dirname(file),{recursive:true});
+  try{await writeFile(tmp,JSON.stringify(data));await mv(tmp,file)}
+  catch(e){await unlink(tmp).catch(()=>{});throw e}
 }
