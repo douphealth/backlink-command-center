@@ -15,10 +15,10 @@ export async function openVault(box,pass){
     plain=await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}
   return JSON.parse(new TextDecoder().decode(plain));
 }
-/** The published vault file, or null (missing, not JSON, or the network down after one retry). */
+/** The published vault file (revalidated: unchanged, it is a 304, DASH-P7), or null (missing, not JSON, or the network down after one retry). */
 export async function fetchBox(fetchImpl=globalThis.fetch){
   for(let attempt=0;;attempt++){
-    try{const r=await fetchImpl('/data/vault.json',{cache:'no-store'});if(!r.ok||!(r.headers.get('content-type')||'').includes('json'))return null;return await r.json()}
+    try{const r=await fetchImpl('/data/vault.json',{cache:'no-cache'});if(!r.ok||!(r.headers.get('content-type')||'').includes('json'))return null;return await r.json()}
     catch{if(attempt>=1)return null;await new Promise(r=>setTimeout(r,1200))}
   }
 }

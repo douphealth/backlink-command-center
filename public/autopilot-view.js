@@ -25,10 +25,10 @@ function readVault(keys,skipSealed=''){
     w.onerror=e=>{e?.preventDefault?.();w.terminate();res(here())};
     w.postMessage({key:{base:keys.base},skipSealed})});
 }
-// One retry on network failure, then a clear error the view can explain (instead of a raw "Failed to fetch").
+// Revalidated, not re-downloaded (DASH-P7): an unchanged file is a 304. One retry on network failure, then a clear error the view can explain (instead of a raw "Failed to fetch").
 const fetchJson=async url=>{
   for(let attempt=0;;attempt++){
-    try{const r=await fetch(url,{cache:'no-store'});if(!r.ok||!(r.headers.get('content-type')||'').includes('json'))return null;return await r.json()}
+    try{const r=await fetch(url,{cache:'no-cache'});if(!r.ok||!(r.headers.get('content-type')||'').includes('json'))return null;return await r.json()}
     catch(err){if(attempt>=1){const e=Error('offline');e.offline=true;throw e}await new Promise(r=>setTimeout(r,1200))}
   }
 };
