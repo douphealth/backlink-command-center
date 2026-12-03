@@ -1140,19 +1140,20 @@ export function analyticsPanel(s,h,{revenue=null}={}){
 
 // ---- Sitemaps in Search Console (W2-D1 gsc_sitemaps, CC-9): what Google has of each site's sitemaps, counts and own URLs only ----
 const SM_WHY={no_property:'no Search Console property for this site',no_permission:'no access to the property',quota:'Google\'s quota was used up; retried next cycle',unreachable:'Google could not be reached; retried next cycle'};
-export function sitemapsPanel(s,{escapeHTML:e,n,panel,table,empty}){
+export function sitemapsPanel(s,h){
+  const {escapeHTML:e,n,panel,empty}=h;
   if(!s||!('gsc_sitemaps' in s))return '';
   const rows=(Array.isArray(s.gsc_sitemaps)?s.gsc_sitemaps:[]).filter(x=>x&&typeof x==='object'&&DOMAIN.test(String(x.site||'')));
   const title='Sitemaps in Search Console',sub='Which of each site\'s sitemaps Google has, read from Search Console every day (observed)';
   if(!Array.isArray(s.gsc_sitemaps))return panel(title,sub,empty('Not connected','Unlocks the daily sitemap check: save the Search Console service-account JSON in ⚙ Settings and add its client_email to each property.'));
   if(!rows.length)return panel(title,sub,empty('No sitemap data yet','The first check runs in the next cycle.'));
   const body=rows.map(x=>{
-    if(x.skipped||x.error)return `<tr><td><strong>${e(x.site)}</strong></td><td colspan="3"><small>${e(own(SM_WHY,x.skipped||x.error)||String(x.skipped||x.error).replaceAll('_',' '))}</small></td></tr>`;
+    if(x.skipped||x.error)return `<tr><td><strong>${e(x.site)}</strong></td><td>—</td><td><small>${e(own(SM_WHY,x.skipped||x.error)||String(x.skipped||x.error).replaceAll('_',' '))}</small></td><td>—</td></tr>`;
     const miss=(Array.isArray(x.not_submitted)?x.not_submitted:[]).map(u=>String(u)).filter(u=>httpUrl(u)).slice(0,5);
     return `<tr><td><strong>${e(x.site)}</strong>${Number.isFinite(x.oldest_download_days)?`<small>read ${n(toInt(x.oldest_download_days))} day${toInt(x.oldest_download_days)===1?'':'s'} ago at the oldest</small>`:''}</td><td>${n(toInt(x.submitted))}</td>`
       +`<td>${toInt(x.not_submitted?.length)?`<strong>${n(toInt(x.not_submitted.length))} not submitted</strong>${miss.map(u=>`<small>${e(u)}</small>`).join('')}`:'All submitted'}</td>`
       +`<td>${[toInt(x.errors)&&plural(toInt(x.errors),'error'),toInt(x.warnings)&&plural(toInt(x.warnings),'warning'),toInt(x.pending)&&`${n(toInt(x.pending))} pending`].filter(Boolean).map(t=>e(String(t))).join(' · ')||'None'}</td></tr>`});
-  return panel(title,sub,`<div class="table-wrap">${table(['Site','Submitted','Found on the site','Errors and warnings'],body)}</div>`);
+  return panel(title,sub,stacked(h,['Site','Submitted','Found on the site','Errors and warnings'],body));
 }
 
 // ---- Sites: our sites, one row each, with Pause / Resume ----

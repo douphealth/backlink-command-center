@@ -199,4 +199,6 @@ test('W2-D1: sitemaps in Search Console per site (submitted, not submitted, erro
   assert.match(row('a.com'),/1 not submitted[\s\S]*post-sitemap\.xml/);assert.match(row('a.com'),/1 error/);assert.match(row('a.com'),/read 9 days ago/);
   assert.match(row('b.com'),/no Search Console property/i);assert.match(row('c.com'),/quota/);
   assert.doesNotMatch(html,/<img/);
+  assert.match(html,/class="ap-stack"/,'cards on a phone, like the other Indexation tables');assert.doesNotMatch(html,/colspan/);
+  assert.match(row('b.com'),/data-th="Submitted">—/);
 });
