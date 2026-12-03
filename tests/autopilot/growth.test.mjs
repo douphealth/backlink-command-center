@@ -241,11 +241,10 @@ test('ACQ-EX-1: a warning stays up while proactive offers are on; none by defaul
     assert.equal(diagnose({...base,sender}).some(a=>a.code==='exchange_offers_proactive'),false,JSON.stringify(sender));
 });
 test('ACQ-EX-2: the daily history counts the first pitches that carried a 3-way offer (real sends only)',async()=>{
-  const {dailyEntry}=await import('../../scripts/autopilot/health.mjs');
+  const {offersOn}=await import('../../scripts/autopilot/health.mjs');
   const day='2026-12-01',h=(variant,extra={})=>({type:'initial',at:day+'T10:00:00Z',variant,...extra});
   const state={prospects:{a:{history:[h('ai:broken_link_exchange',{base_variant:'ai:broken_link'})]},b:{history:[h('template:list')]},
     c:{history:[h('template:list_link_exchange',{mode:'draft'})]},d:{history:[{...h('ai:mention_link_exchange'),at:'2026-11-30T10:00:00Z'}]}}};
-  const e=dailyEntry(null,{date:day},{state});
-  assert.equal(e.first_pitches,2);assert.equal(e.first_pitches_with_offer,1);
-  assert.equal(dailyEntry(null,{date:'2026-11-29'},{state}).first_pitches_with_offer,0);
+  assert.equal(offersOn(state,day),1,'one of the two first pitches sent that day carried an offer; a draft does not count');
+  assert.equal(offersOn(state,'2026-11-29'),0);assert.equal(offersOn({},day),0);
 });

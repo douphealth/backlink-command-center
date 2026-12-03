@@ -102,7 +102,7 @@ test('AEO-2: the forms stage gets this cycle\'s failing sites: no contact-form m
 const json=(b,status=200)=>new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}});
 const scopeOf=o=>{try{return JSON.parse(Buffer.from(new URLSearchParams(String(o?.body)).get('assertion').split('.')[1],'base64url')).scope}catch{return ''}};
 /** Google, mocked: OAuth (ok, refused or an API switched off), the /sites listing, Search Analytics, URL Inspection, sitemaps. */
-export const googleWeb=({token='ok',sites=OWN.slice(0,-1),inspect=200,disabled=false,web=noWeb}={})=>{
+export const googleWeb=({token='ok',sites=OWN.slice(0,-1),inspect=200,disabled=false,ga='disabled',sitemaps=null,web=noWeb}={})=>{
   const calls={oauth:{},sites:0,query:0,inspect:0,sitemaps:0,analytics:0};
   const f=async(u,o)=>{u=String(u);const url=new URL(u);
     if(u.startsWith('https://oauth2.googleapis.com/token')){const s=scopeOf(o);calls.oauth[s]=(calls.oauth[s]||0)+1;
@@ -112,11 +112,20 @@ export const googleWeb=({token='ok',sites=OWN.slice(0,-1),inspect=200,disabled=f
       if(url.pathname==='/webmasters/v3/sites'){calls.sites++;return json({siteEntry:sites.map(d=>({siteUrl:'sc-domain:'+d,permissionLevel:'siteRestrictedUser'}))})}
       if(url.pathname.endsWith('/searchAnalytics/query')){calls.query++;const b=JSON.parse(o.body);
         return json({rows:b.dimensions?[{keys:[`https://${decodeURIComponent(url.pathname.split('/')[4]).replace('sc-domain:','')}/`],clicks:3,impressions:40,ctr:.075,position:8}]:[{clicks:3,impressions:40,ctr:.075,position:8}]})}
-      if(url.pathname.endsWith('/sitemaps')){calls.sitemaps++;return json({sitemap:[]})}
+      if(url.pathname.endsWith('/sitemaps')){calls.sitemaps++;return json({sitemap:sitemaps?sitemaps(decodeURIComponent(url.pathname.split('/')[4]).replace('sc-domain:','')):[]})}
       if(url.pathname==='/v1/urlInspection/index:inspect'){calls.inspect++;
         return inspect===403?json({error:{code:403,status:'PERMISSION_DENIED',message:`User ${CLIENT_EMAIL} does not own this site`}},403):json({inspectionResult:{indexStatusResult:{verdict:'PASS',coverageState:'Submitted and indexed'}}})}
     }
-    if(/^analytics(admin|data)\.googleapis\.com$/.test(url.hostname)){calls.analytics++;return json({error:{code:403,status:'PERMISSION_DENIED',details:[{reason:'SERVICE_DISABLED'}]}},403)}
+    if(/^analytics(admin|data)\.googleapis\.com$/.test(url.hostname)){calls.analytics++;
+      if(ga!=='ok')return json({error:{code:403,status:'PERMISSION_DENIED',details:[{reason:'SERVICE_DISABLED'}]}},403);
+      if(url.pathname.endsWith('/accountSummaries'))return json({accountSummaries:[{propertySummaries:[{property:'properties/987654321'}]}]});
+      if(url.pathname.endsWith('/dataStreams'))return json({dataStreams:[{webStreamData:{defaultUri:`https://www.${OWN[0]}`}},{androidAppStreamData:{}}]});
+      if(url.pathname.endsWith(':runReport')){const b=JSON.parse(o.body),dims=b.dimensions.map(d=>d.name),mets=b.metrics.map(m=>m.name);
+        if(dims[0]!=='landingPage')return json({rows:[]});
+        const r=[['/tool/','Organic Search',[120,80,6,4321.5]],['/guide/','Referral',[30,20,1,99]]];
+        return json({dimensionHeaders:dims.map(name=>({name})),metricHeaders:mets.map(name=>({name})),rowCount:2,
+          rows:r.map(([p,c,m])=>({dimensionValues:[{value:p},{value:c}],metricValues:mets.map((_,i)=>({value:String(m[i])}))}))})}
+      return json({},404)}
     return web(u,o)};
   return {calls,fetchImpl:f};
 };
@@ -179,4 +188,43 @@ test('CC-5: Bing status comes from the quota reads: sites Bing does not know are
   // A vault this cycle cannot open holds no quota reads: the key is only 'unchecked'.
   const locked=await cycle({env:{BING_WEBMASTER_API_KEY:'k',LINKFORGE_DATA_KEY:'wrong-key-'.repeat(4)},state0:{bing}});
   assert.equal(locked.summary.capabilities.vault,false);assert.equal(locked.summary.capabilities.bing.status,'unchecked');assert.equal(row(locked.summary,'BING_WEBMASTER_API_KEY').done,false);
+});
+
+test('CC-9: the sitemap check runs on the shared client and publishes counts and our own sitemap URLs only',async()=>{
+  const A=OWN[0],g=googleWeb({sites:OWN,sitemaps:d=>d===A?[{path:`https://${d}/sitemap.xml`,errors:'2',warnings:'1',isPending:false,lastDownloaded:ago(3)}]:[]});
+  const {summary,text,printed}=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:g.fetchImpl});
+  assert.equal(summary.stages.gsc_sitemaps.ok,true,JSON.stringify(summary.stages.gsc_sitemaps));
+  const sm=summary.gsc_sitemaps;assert.equal(sm.day,new Date().toISOString().slice(0,10));assert.equal(sm.sites.length,OWN.length);
+  const a=sm.sites.find(x=>x.site===A);assert.equal(a.submitted,1);assert.equal(a.errors,2);assert.equal(a.warnings,1);assert.equal(a.oldest_download_days,3);
+  assert.equal(a.sitemaps,undefined,'the per-sitemap list stays out of the summary');
+  for(const x of sm.sites)for(const u of x.not_submitted||[])assert.equal(new URL(u).hostname.replace(/^www\./,''),x.site,'only our own sitemap URLs');
+  assert.equal(summary.stages.gsc_sitemaps.result.sites,OWN.length);
+  assert.equal(g.calls.oauth[WM],1,'the same token');assert.equal(g.calls.sites,1);
+  assertNoSecrets(JSON.stringify(summary),text,printed);
+  const none=await cycle({});assert.match(none.summary.stages.gsc_sitemaps.skipped,/not set/);assert.equal(none.summary.gsc_sitemaps,null);
+});
+test('GA-3: Google Analytics is read once a day into the vault; the summary gets counts per site, never revenue or the property id',async()=>{
+  const g=googleWeb({sites:OWN,ga:'ok'});
+  const {summary,vault,text,printed}=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:g.fetchImpl});
+  assert.equal(summary.stages.analytics.ok,true,JSON.stringify(summary.stages.analytics));
+  assert.equal(vault.ga4.by_site[OWN[0]].revenue_28d,4420.5,'revenue is kept in the vault');
+  const a=summary.analytics.find(x=>x.site===OWN[0]);assert.equal(a.tracking,true);assert.equal(a.sessions_28d,150);assert.equal(a.organic_sessions_28d,120);
+  assert.equal(summary.analytics.find(x=>x.site===OWN[1]).tracking,false);
+  assert.deepEqual(summary.capabilities.analytics,{key:true,connected:true,sites_tracking:1,sites_with_property:1,error:null});
+  assert.match(row(summary,'GSC_SERVICE_ACCOUNT_JSON').unlocks,/Google Analytics: 1 site tracked/);
+  const day=summary.history.at(-1);assert.equal(day.ga4_sessions_28d,150);assert.equal(day.ga4_key_events_28d,7);assert.equal(day.first_pitches_with_offer,0,'ACQ-EX-2 in the daily history');
+  const pub=JSON.stringify(summary)+text+printed;
+  assert.doesNotMatch(pub,/revenue_28d|4420|4321|987654321|properties\//,'no revenue and no property id in public outputs');
+  assert.ok(g.calls.oauth['https://www.googleapis.com/auth/analytics.readonly']===1,'its own token, once');
+  assertNoSecrets(JSON.stringify(summary),text,printed);
+  // The Analytics APIs switched off: a code, the stage does not fail, Search Console is unaffected and nothing reads "connected".
+  const off=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:googleWeb({sites:OWN}).fetchImpl});
+  assert.equal(off.summary.stages.analytics.ok,true);assert.equal(off.summary.capabilities.analytics.connected,false);assert.equal(off.summary.capabilities.analytics.error,'api_disabled');
+  assert.equal(off.summary.capabilities.search_console.connected,true);
+  assert.match(row(off.summary,'GSC_SERVICE_ACCOUNT_JSON').unlocks,/Google Analytics not connected \(api_disabled\)/);
+  // No key, a refused key or a locked vault: the stage is skipped and asks Google nothing.
+  const refused=googleWeb({token:'refused',ga:'ok'});const r=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:refused.fetchImpl});
+  assert.match(r.summary.stages.analytics.skipped,/oauth_rejected/);assert.equal(refused.calls.analytics,0);assert.equal(r.summary.capabilities.analytics.connected,false);
+  const none=await cycle({});assert.match(none.summary.stages.analytics.skipped,/not set/);assert.equal(none.summary.analytics,null);
+  assert.deepEqual(none.summary.capabilities.analytics,{key:false,connected:false,sites_tracking:0,sites_with_property:0,error:null});
 });

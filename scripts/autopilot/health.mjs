@@ -59,7 +59,7 @@ export function sendsOn(state,date){
   return {first_pitches:first,followups:fu,sent:first+fu};
 }
 /** First pitches sent that day that also offered a 3-way exchange (v8 ACQ-EX-2; variant *link_exchange). Target: 0 by default. */
-const offersOn=(state,date)=>{let n=0;
+export const offersOn=(state,date)=>{let n=0;
   for(const p of Object.values(state.prospects||{}))for(const h of p.history||[])
     if(h.type==='initial'&&h.mode!=='draft'&&String(h.at||'').startsWith(date)&&/link_exchange/.test(String(h.variant||'')))n++;
   return n};
@@ -76,7 +76,7 @@ export function dailyEntry(prev,base,{state,newWithEmail=0,readySendable=null,in
   const p=prev?.date===base.date?prev:{},s=sendsOn(state||{},base.date);
   // Per prospect source (counts only), added up over the day's cycles: what each source found, qualified and gave an address.
   const bySource=p.sources||sources?addSources(p.sources,sources):null;
-  return {...base,first_pitches:s.first_pitches,first_pitches_with_offer:offersOn(state||{},base.date),followups:s.followups,sent:s.sent,verifier_used:Number(verifierUsed)||0,
+  return {...base,first_pitches:s.first_pitches,followups:s.followups,sent:s.sent,verifier_used:Number(verifierUsed)||0,
     new_with_email:(Number(p.new_with_email)||0)+(Number(newWithEmail)||0),ready_sendable:readySendable,
     cycles:(Number(p.cycles)||0)+1,in_window_cycles:(Number(p.in_window_cycles)||0)+(inWindow?1:0),...(Number.isFinite(cap)?{cap}:{}),...(bySource?{sources:bySource}:{})};
 }

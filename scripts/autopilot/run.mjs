@@ -26,8 +26,9 @@ import {pitchable,pitchableAssets,bestPitchAsset} from './assets.mjs';
 import {gscDemand,dfsDemand} from './demand.mjs';
 import {discoverProspects,requalify,recontact,enrichBrokenLinks,freshQueryCount,noteRejection,QUALIFY_VERSION} from './prospect.mjs';
 import {indexationReport} from './indexation.mjs';
-import {autotune,diagnose,TUNING,dailyEntry,recordDiscovery,paidDiscoveryBreaker,replySignals,inSendWindow,watchdogStatus,cycleSources,sourcesWindow} from './health.mjs';
-import {gscClient,monitorIndex,indexReport,searchPerformance} from './searchconsole.mjs';
+import {autotune,diagnose,TUNING,dailyEntry,offersOn,recordDiscovery,paidDiscoveryBreaker,replySignals,inSendWindow,watchdogStatus,cycleSources,sourcesWindow} from './health.mjs';
+import {gscClient,monitorIndex,indexReport,searchPerformance,sitemapReport} from './searchconsole.mjs';
+import {analyticsSession,ga4Daily,analyticsSummary,analyticsTotals} from './analytics.mjs';
 import {submitToBing,bingStatus} from './bing.mjs';
 import {PitchWriter,aiProviders} from './pitch.mjs';
 import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,gmailTransport,dailyCap,outreachStatus} from './outreach.mjs';
@@ -202,9 +203,10 @@ const GSC_REFUSED=new Set(['oauth_rejected','invalid_key','api_disabled','no_per
  * The setup rows. `searchConsole` and `bing` are this cycle's capabilities (CC-5 / GA-2): a row is done only when the service
  * works, not when a key is saved, and its text says how far it reaches. Without them (old callers) a saved key counts.
  */
-export function setupChecklist(cfg,{searchConsole=null,bing=null}={}){
+export function setupChecklist(cfg,{searchConsole=null,bing=null,analytics=null}={}){
   const sc=searchConsole,scOf=sc?.connected?sc.properties+(sc.sites_without_access?.length||0):0;
-  const scNote=!sc||!sc.key?'':sc.connected?` · connected: ${sc.properties} of ${scOf} properties`:` · not connected (${sc.error||'unchecked'})`;
+  const gaNote=!analytics?.key?'':analytics.connected?` · Google Analytics: ${analytics.sites_tracking} site${analytics.sites_tracking===1?'':'s'} tracked`:analytics.error?` · Google Analytics not connected (${analytics.error})`:'';
+  const scNote=(!sc||!sc.key?'':sc.connected?` · connected: ${sc.properties} of ${scOf} properties`:` · not connected (${sc.error||'unchecked'})`)+gaNote;
   const bOf=bing?(bing.sites_ok||0)+(bing.missing?.length||0)+(bing.unreachable?.length||0):0;
   const bNote=!bing||!bing.key?'':{connected:` · connected: ${bing.sites_ok} of ${bOf} sites`,partial:` · connected: ${bing.sites_ok} of ${bOf} sites`,
     unchecked:' · not checked yet (the next quota read checks it)',rejected:' · refused for every site (key wrong or no site verified)',unreachable:' · Bing unreachable this cycle'}[bing.status]||'';
@@ -496,6 +498,20 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     !vaultOk?privateWhy:gscWhy,{until:started+cfg.minutes*0.6*60e3});
   await stage('search_performance',!!gsc,async()=>{search=await searchPerformance({client:gsc,sites:SITES,log});return {sites:search.length,clicks_7d:search.reduce((n,x)=>n+x.clicks,0),impressions_7d:search.reduce((n,x)=>n+x.impressions,0)}},
     gscWhy,{until:started+cfg.minutes*0.65*60e3});
+  // CC-9: are our sitemaps submitted, read and error-free? Read-only, on the same client; its daily cache makes later cycles of
+  // the day free. Published: counts and our own sitemap URLs (never the per-sitemap list).
+  let sitemaps=previous.gsc_sitemaps||null;
+  await stage('gsc_sitemaps',!!gsc,async()=>{const rows=await sitemapReport({client:gsc,sites:SITES,crawl,log});
+    sitemaps={day:NOW().slice(0,10),sites:rows.map(({sitemaps:_,not_submitted,...x})=>({...x,...(not_submitted?{not_submitted:not_submitted.slice(0,10)}:{})}))};
+    return {sites:rows.length,not_submitted:rows.reduce((n,x)=>n+(x.not_submitted?.length||0),0),errors:rows.reduce((n,x)=>n+(Number(x.errors)||0),0)}},
+    gscWhy,{until:Math.min(started+cfg.minutes*0.68*60e3,deadline)});
+  // GA-3: Google Analytics, observed, once a UTC day per site, with its own read-only token (the same service account). Revenue,
+  // pages and link domains stay in the vault; the summary gets counts per site (analyticsSummary). Skipped when Google already
+  // refused the key this cycle.
+  const gaKeyRefused=gscError==='oauth_rejected'||gscError==='invalid_key';
+  const gaUntil=Math.min(Date.now()+60e3,deadline);
+  await stage('analytics',vaultOk&&cfg.gsc&&!gaKeyRefused,()=>ga4Daily({session:analyticsSession(env,{fetchImpl}),state,sites:SITES,deadline:gaUntil-5e3,log}),
+    !vaultOk?privateWhy:!cfg.gsc?'Google Analytics key not set (GSC_SERVICE_ACCOUNT_JSON, the same service account)':`Google refused the key (${gscError})`,{until:gaUntil});
   // Pages Google ignores get named in the reasons and go first in the internal link plan (the fastest free fix).
   const label={unknown:'unknown to Google',discovered_not_indexed:'discovered, not indexed',crawled_not_indexed:'crawled, not indexed'};
   for(const a of ranked){const x=state.index_status?.[normUrl(a.url)];if(!x)continue;a.google_index=x.class;
@@ -634,6 +650,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const dayBase=f&&{date:today,...f,spend_usd:Number(dfs.spend('day').toFixed(4)),
     ...(search?.length?{search_clicks_7d:search.reduce((n,x)=>n+x.clicks,0),search_impressions_7d:search.reduce((n,x)=>n+x.impressions,0),striking_distance_pages:search.reduce((n,x)=>n+x.striking_distance,0)}:{}),
     ...(cov('discovered')?{crawl_coverage_pct:Math.round(1000*cov('fresh_14d')/cov('discovered'))/10}:{}),
+    ...(vaultOk?{first_pitches_with_offer:offersOn(state,today),...analyticsTotals(state.ga4)}:{}), // ACQ-EX-2 (target 0 by default), GA-3
     ...(state.index_status?{google_indexed:Object.values(state.index_status).filter(x=>x.class==='indexed').length,google_not_indexed:Object.values(state.index_status).filter(x=>x.class!=='indexed').length}:{})};
   // One entry per UTC day, overwritten by each cycle. A cycle that cannot open the vault keeps the day's last real entry.
   if(f&&vaultOk)history.push(dailyEntry(prevToday,dayBase,{state,newWithEmail:found?.with_email||0,readySendable:outreach?.sendable_now??null,cap:sendCap,
@@ -655,10 +672,14 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Bing: from the quota reads in the vault; a locked vault shows only whether a key is saved ('unchecked'), never 'connected'.
   const bingCap=bingStatus({state:vaultOk?state:{},env,sites:SITES});
   connections.bing={status:bingCap.status};
+  // GA-3: connected only when this cycle's vault shows a readable property and no account-level error.
+  const ga=vaultOk?state.ga4:null,gaSites=Object.values(ga?.by_site||{});
+  const analyticsCap={key:cfg.gsc,connected:!!ga&&!ga.error&&gaSites.some(x=>x?.property||x?.tracking),sites_tracking:gaSites.filter(x=>x?.tracking).length,
+    sites_with_property:gaSites.filter(x=>x?.property||x?.tracking).length,error:cfg.gsc&&ga?.error?String(ga.error).slice(0,30):null};
   const summary={
     schema:'linkforge-autopilot/1',generated_at:NOW(),duration_s:Math.round((Date.now()-started)/1000),dry_run:cfg.dryRun,
     schedule:scheduleText(),
-    capabilities:{ai_writer:aiWriter,vault:vaultOk,dataforseo:dfs.enabled,gmail:cfg.outreach.gmail&&gmailOk,connections,outreach_mode:cfg.outreach.mode,claude:!!cfg.claude.apiKey,gsc:cfg.gsc,search_console:searchConsole,bing:bingCap,
+    capabilities:{ai_writer:aiWriter,vault:vaultOk,dataforseo:dfs.enabled,gmail:cfg.outreach.gmail&&gmailOk,connections,outreach_mode:cfg.outreach.mode,claude:!!cfg.claude.apiKey,gsc:cfg.gsc,search_console:searchConsole,bing:bingCap,analytics:analyticsCap,
       daily_send_cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit,
       verifier:{ready:verifierReady(cfg),providers:cfg.verifier.providers,key:cfg.verifier.providers.length>0,enabled:cfg.verifier.enabled,daily_limit:cfg.verifier.dailyLimit,
         used_today:state.email_verifier_usage?.[NOW().slice(0,10)]||0,balance:state.verifier_balance||null,catch_all_domains_skipped:Object.keys(state.catch_all_domains||{}).length,
@@ -670,7 +691,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
       // Pages whose search demand was recorded when their first email went out (the "before" for traffic around won links).
       asset_baselines:vaultOk?Object.keys(state.asset_baseline||{}).length:previous.capabilities?.asset_baselines??0},
     sender:senderSummary(cfg,{hold:rawEnv.OUTREACH_HOLD==='YES',configuredMode:configuredOutreachMode(rawEnv)}),
-    setup:setupChecklist(cfg,{searchConsole,bing:bingCap}),stages,http_total:httpTotal,
+    setup:setupChecklist(cfg,{searchConsole,bing:bingCap,analytics:analyticsCap}),stages,http_total:httpTotal,
     // pages_crawled: sitemap URLs with a crawl record from the last 14 days; crawl_fetched: page requests this cycle (CC-1).
     totals:{sites:SITES.length,pages_crawled:cov('fresh_14d'),crawl_fetched:cov('fetched_now'),urls_discovered:crawl.reduce((n,s)=>n+(s.discovered||0),0),
       promotable:ranked.length,internal_suggestions:internal.length,promoting_now:chosen.length},
@@ -691,7 +712,9 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
       eligible:ranked.filter(a=>a.site===s.site).length,top:ranked.find(a=>a.site===s.site)?.url||null,
       pitchable:(pitchBySite.get(s.site)||[]).length,pitch_url:(pitchBySite.get(s.site)||[])[0]?.url||null})),
     best_urls:ranked.slice(0,80).map(({terms,...a})=>({...a,prospects:prospectsByAsset.get(a.url)||0,internal_link_suggestions:internalByAsset.get(a.url)||0,promoting:chosen.some(c=>c.url===a.url)})),
-    internal_links:internal.slice(0,200),indexation,search_performance:search,
+    internal_links:internal.slice(0,200),indexation,search_performance:search,gsc_sitemaps:sitemaps,
+    // GA-3: per own site, counts only (no revenue, pages, link domains or property ids); null before the first read.
+    analytics:vaultOk?analyticsSummary(state.ga4,SITES):previous.analytics??null,
     google_index:vaultOk&&state.index_status?indexReport(state,SITES,ranked):previous.google_index||null,
     bing:vaultOk&&state.bing?{submitted_total:Object.keys(state.bing.submitted||{}).length,last_run:stages.bing_submit?.result||null,errors:state.bing.errors||{}}:previous.bing||null,tuning:vaultOk?state.tuning||null:previous.tuning||null,
     // Backlinks in public are counts only (SEC-1): which publisher, page, title, anchor and target stay in the vault, where the
