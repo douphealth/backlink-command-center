@@ -105,3 +105,35 @@ test('showApTab scrolls the active tab into the tab strip',()=>{
     const before=bar.scrollLeft;view.showApTab('pages');assert.equal(bar.scrollLeft,before,'a tab already in view: the strip stays');
   }finally{Object.assign(globalThis.document,saved)}
 });
+
+// DASH-M3: on a phone every Autopilot table becomes cards (.ap-stack, styles.css) instead of scrolling sideways: each table is
+// wrapped, and every cell carries its column name.
+test('Best pages, Indexation, Learning and the locked Backlinks tables stack on a phone, every cell labelled',async()=>{
+  const now=new Date().toISOString(),day=now.slice(0,10);
+  const s={generated_at:now,capabilities:{outreach_mode:'send'},outreach:{mode:'send'},funnel:{},sites:[{domain:'mysite.example'}],totals:{promotable:2},
+    best_urls:[{url:'https://mysite.example/a',title:'A',site:'mysite.example',type:'guide',reasons:['r1'],promotion:80,linkability:70,demand:5,internal_inlinks:3,internal_link_suggestions:2,prospects:4}],
+    internal_links:[{from:'https://mysite.example/b',from_title:'B',site:'mysite.example',anchor:'a guide',to:'https://mysite.example/a',to_title:'A'}],
+    indexation:{total_issues:2,blocking:1,thin:0,sites:[{site:'mysite.example',checked:20,problems:2,critical:1,not_found:1,review:1,thin:0,healthy:18}],
+      issues:[{url:'https://mysite.example/x',site:'mysite.example',label:'404',fix:'Restore or redirect'}]},
+    search_performance:[{site:'mysite.example',to:day,clicks:5,impressions:100,position:12.5,pages_with_impressions:4,striking_distance:2}],
+    google_index:{sites:[{site:'mysite.example',checked:10,indexed:7,not_indexed:3,unknown:1,discovered_not_indexed:1,crawled_not_indexed:1}],
+      pages:[{url:'https://mysite.example/y',title:'Y',site:'mysite.example',class:'crawled_not_indexed',coverage:'Crawled - currently not indexed',fix:'Improve it'}]},
+    learning:{footprints:[{footprint:'intent',queries:5,ready:2,rate:.4}],assets:[{url:'https://mysite.example/a',sent:3,replied:1,positive:1,won:0}]},
+    backlinks:{won:1,already_linking:2,by_site:{'mysite.example':{won:1,already_linking:2}}}};
+  globalThis.fetch=async url=>{const json=b=>new Response(JSON.stringify(b),{headers:{'content-type':'application/json'}});
+    if(url==='/data/autopilot.json')return json(s);if(String(url).startsWith('https://api.github.com/'))return json(String(url).includes('/runs')?{workflow_runs:[]}:{state:'active'});return new Response('',{status:404})};
+  const e=h.escapeHTML,H={...h,n:x=>String(x??0),external:(u,l)=>`<a href="${e(u)}">${e(l||u)}</a>`,niceTime:t=>String(t),panel:(t,sub,b)=>`<section class="panel"><h2>${e(t)}</h2>${b}</section>`,
+    table:(hd,r)=>`<div class="table-wrap"><table><thead><tr>${hd.map(x=>`<th>${e(x)}</th>`).join('')}</tr></thead><tbody>${r.join('')}</tbody></table></div>`,empty:t=>`<div class="empty">${e(t)}</div>`,intro:()=>''};
+  mem.delete('linkforge-autopilot-key');
+  const html=await view.renderAutopilot(H);
+  const pane=k=>{const i=html.indexOf(`data-ap-pane="${k}"`),j=html.indexOf('data-ap-pane=',i+20);return html.slice(i,j>0?j:html.length)};
+  const backlinks=html.slice(html.indexOf('id="ap-backlinks"'),html.indexOf('data-ap-pane="sites"'));
+  const expected={pages:2,index:5,learning:2,backlinks:1};
+  for(const [k,part] of Object.entries({pages:pane('pages'),index:pane('index'),learning:pane('learning'),backlinks})){
+    const tables=part.match(/<div class="table-wrap">/g)||[],stacked=part.match(/<div class="ap-stack"><div class="table-wrap">/g)||[];
+    assert.equal(tables.length,expected[k],`${k}: tables rendered`);assert.equal(stacked.length,tables.length,`${k}: every table stacks on a phone`);
+    const cells=part.match(/<td(?=[\s>])[^>]*>/g)||[];assert.ok(cells.length);
+    for(const c of cells)assert.match(c,/data-th="[^"]+"/,`${k}: ${c}`);
+  }
+  assert.match(pane('pages'),/<td data-th="URL &amp; why">/);assert.match(pane('index'),/<td data-th="Striking distance \(4–20\)">/);
+});
