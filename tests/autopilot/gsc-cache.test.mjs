@@ -17,16 +17,16 @@ const realNow=Date.now;
 const at=iso=>{const t=Date.parse(iso);Date.now=()=>t};
 test.afterEach(()=>{Date.now=realNow});
 
-function google({rowsFor=()=>2,delay=0,failQueries=false}={}){
+function google({rowsFor=()=>2,delay=0,failQueries=false,failWhen=()=>false,clicks=5}={}){
   const n={oauth:0,sites:0,query:0},bodies=[];let inflight=0,peak=0;
   const fetchImpl=async(u,o={})=>{u=String(u);
     if(u.includes('oauth2')){n.oauth++;return Response.json({access_token:'tok'})}
     if(u.endsWith('/sites')){n.sites++;return Response.json({siteEntry:GRANTED.map(d=>({siteUrl:'sc-domain:'+d,permissionLevel:'siteOwner'}))})}
     if(u.includes('searchAnalytics')){n.query++;const b=JSON.parse(o.body);bodies.push(b);
       inflight++;peak=Math.max(peak,inflight);if(delay)await new Promise(r=>setTimeout(r,delay));inflight--;
-      if(failQueries)return Response.json({error:{status:'UNAVAILABLE'}},{status:503});
+      if(failQueries||failWhen(b))return Response.json({error:{status:'UNAVAILABLE'}},{status:503});
       const site=decodeURIComponent(u.split('/sites/')[1].split('/')[0]).slice(10);
-      if(!b.dimensions)return Response.json({rows:[{clicks:5,impressions:100,ctr:.05,position:9}]});
+      if(!b.dimensions)return Response.json({rows:[{clicks,impressions:100,ctr:.05,position:9}]});
       const total=rowsFor(site),from=b.startRow||0,count=Math.max(0,Math.min(b.rowLimit,total-from));
       return Response.json({rows:Array.from({length:count},(_,i)=>({keys:[`https://${site}/p${from+i}`],clicks:1,impressions:20,ctr:.05,position:8}))});
     }
@@ -116,4 +116,40 @@ test('sites run 4 at a time: never more than 4 queries in flight, and more than 
 test('the cache key is the endDate three days back',()=>{
   assert.equal(gscEndDate(Date.parse('2026-12-03T00:00:01Z')),'2026-11-30');
   assert.equal(gscEndDate(Date.parse('2026-12-03T23:59:59Z')),'2026-11-30');
+});
+
+// T6-C3 / W1-T6-S1: a row's numbers and its from/to come from one window. When one of the two queries falls back to the
+// previous day, the other is read from the previous day too; when it cannot be, the site is left out for the cycle.
+test('search performance never mixes a live query with a stale one: both stale, or the site is dropped',async()=>{
+  const dir=await tmp(),sites=[{domain:'s0.com'}],perf=async(g,logs=[])=>searchPerformance({client:await gscClient(env,{fetchImpl:g.fetchImpl,cacheDir:dir}),sites,log:m=>logs.push(m)});
+  at('2026-12-03T08:00:00Z');await perf(google());
+  at('2026-12-04T08:00:00Z');
+  const logs=[],pagesFail=await perf(google({clicks:999,rowsFor:()=>7,failWhen:b=>!!b.dimensions}),logs);
+  assert.deepEqual(pagesFail.map(r=>[r.clicks,r.impressions,r.pages_with_impressions,r.from,r.to]),[[5,100,2,'2026-11-24','2026-11-30']],'live totals are not labelled with the stale dates');
+  assert.ok(logs.some(l=>/using the answer for 2026-11-24 to 2026-11-30/.test(l)));
+  const later=await perf(google({clicks:999,rowsFor:()=>7}));
+  assert.deepEqual(later.map(r=>[r.clicks,r.pages_with_impressions,r.from,r.to]),[[999,7,'2026-11-25','2026-12-01']],'a later cycle that answers live is all live');
+  await rm(dir,{recursive:true});
+  const dir1=await tmp(),perf1=async g=>searchPerformance({client:await gscClient(env,{fetchImpl:g.fetchImpl,cacheDir:dir1}),sites});
+  at('2026-12-03T08:00:00Z');await perf1(google());
+  at('2026-12-04T08:00:00Z');
+  const totalsFail=await perf1(google({clicks:999,rowsFor:()=>7,failWhen:b=>!b.dimensions}));
+  assert.deepEqual(totalsFail.map(r=>[r.clicks,r.pages_with_impressions,r.from,r.to]),[[5,2,'2026-11-24','2026-11-30']],'live pages are not labelled with the stale dates');
+  await rm(dir1,{recursive:true});
+  // No previous-day totals to pair with the stale pages: the site is left out rather than mixed.
+  const dir2=await tmp(),perf2=async g=>searchPerformance({client:await gscClient(env,{fetchImpl:g.fetchImpl,cacheDir:dir2}),sites});
+  at('2026-12-03T08:00:00Z');assert.deepEqual(await perf2(google({failWhen:b=>!b.dimensions})),[]);
+  at('2026-12-04T08:00:00Z');assert.deepEqual(await perf2(google({clicks:999,failWhen:b=>!!b.dimensions})),[]);
+  await rm(dir2,{recursive:true});
+});
+test('a paged query is all live or all from the previous day, never some pages of each',async()=>{
+  const dir=await tmp(),body={startDate:'2026-09-02',endDate:'2026-11-30',dimensions:['page'],type:'web'};
+  at('2026-12-03T08:00:00Z');
+  let c=await gscClient(env,{fetchImpl:google({rowsFor:()=>12000}).fetchImpl,cacheDir:dir});
+  assert.equal((await queryAll(c,'sc-domain:s0.com',body,{pageSize:5000})).length,12000);await c.flush();
+  at('2026-12-04T08:00:00Z');
+  c=await gscClient(env,{fetchImpl:google({rowsFor:()=>13000,failWhen:b=>b.startRow===5000}).fetchImpl,cacheDir:dir});
+  const rows=await queryAll(c,'sc-domain:s0.com',{...body,startDate:'2026-09-03',endDate:'2026-12-01'},{pageSize:5000});
+  assert.equal(rows.length,12000,'every page from the previous day');assert.deepEqual(rows.stale,{from:'2026-09-02',to:'2026-11-30',error:'http_503'});
+  await rm(dir,{recursive:true});
 });

@@ -7,7 +7,7 @@
  */
 import {readFile,writeFile,readdir,mkdir,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
-import {googleSession} from './google.mjs';
+import {googleSession,GoogleError} from './google.mjs';
 import {pool,normUrl,ageDays,NOW,sameSite,hostOf} from './util.mjs';
 /**
  * The exact URL the site publishes (its canonical when it is on the same site). Google and Bing treat
@@ -69,17 +69,22 @@ export async function gscClient(env,{fetchImpl=fetch,session,cacheDir=null,cache
   const entries=((await call('/webmasters/v3/sites')).siteEntry||[]).filter(p=>p&&p.permissionLevel!=='siteUnverifiedUser');
   const cache=cacheDir?gscCache(cacheDir,{write:cacheWrite,now}):null,stats={queries:0,cached:0,stale:0,sitemaps:0};
   // A query is cached only when it ends on today's endDate; the stale key drops the dates but keeps the span.
-  const cached=async(kind,prop,body,live)=>{
-    const daily=cache&&(kind!=='query'||body?.endDate===cache.end);if(!daily)return live();
+  // `staleOnly` (with the failed query's error code): skip the live call and read the previous day's answer, so a result made of
+  // several queries can come from one window; throws when there is none.
+  const cached=async(kind,prop,body,live,staleOnly=null)=>{
+    const daily=cache&&(kind!=='query'||body?.endDate===cache.end);
+    if(!daily){if(staleOnly)throw new GoogleError(staleOnly,0,'Search Console');return live()}
     const {startDate,endDate,...rest}=body||{},key=JSON.stringify([kind,prop,body||null]);
     const staleKey=JSON.stringify([kind,prop,rest,startDate&&endDate?dayDiff(startDate,endDate):null]);
+    const fallback=async e=>{const old=await cache.stale(staleKey);if(!old)throw e;stats.stale++;return {...old.d,stale:{from:old.from,to:old.to,error:e.code||'unreachable'}}};
+    if(staleOnly)return fallback(new GoogleError(staleOnly,0,'Search Console'));
     const hit=await cache.get(key);if(hit!==undefined){stats.cached++;return hit}
     try{const d=await live();await cache.set(key,staleKey,d,startDate?{from:startDate,to:endDate}:null);return d}
-    catch(e){const old=await cache.stale(staleKey);if(!old)throw e;stats.stale++;return {...old.d,stale:{from:old.from,to:old.to,error:e.code||'unreachable'}}}
+    catch(e){return fallback(e)}
   };
   return {
     property(domain){return ['sc-domain:'+domain,`https://${domain}/`,`https://www.${domain}/`].find(x=>entries.some(p=>p.siteUrl===x))||null},
-    query:(prop,body)=>cached('query',prop,body,()=>{stats.queries++;return call(`/webmasters/v3/sites/${encodeURIComponent(prop)}/searchAnalytics/query`,body)}),
+    query:(prop,body,{staleOnly=null}={})=>cached('query',prop,body,()=>{stats.queries++;return call(`/webmasters/v3/sites/${encodeURIComponent(prop)}/searchAnalytics/query`,body)},staleOnly),
     inspect:(prop,url)=>call('/v1/urlInspection/index:inspect',{inspectionUrl:url,siteUrl:prop}),
     sitemaps:(prop,{sitemapIndex}={})=>cached('sitemaps',prop,sitemapIndex?{sitemapIndex}:null,()=>{stats.sitemaps++;return call(`/webmasters/v3/sites/${encodeURIComponent(prop)}/sitemaps`+(sitemapIndex?'?sitemapIndex='+encodeURIComponent(sitemapIndex):''))}),
     flush:async()=>cache?cache.flush().catch(()=>false):false,
@@ -89,12 +94,16 @@ export async function gscClient(env,{fetchImpl=fetch,session,cacheDir=null,cache
 
 /**
  * Every row of a Search Analytics query, paged with startRow up to `maxRows` (the API returns at most 25,000 rows a request).
- * Works with any client that has query(prop,body). A cached-stale answer passes its {from,to} label on as rows.stale.
+ * Works with any client that has query(prop,body). A cached-stale answer passes its {from,to} label on as rows.stale; once one page
+ * falls back, every page is read from the previous day (never some live and some stale). `staleOnly` (an error code) reads only
+ * the previous day's answer.
  */
-export async function queryAll(client,prop,body,{maxRows=25000,pageSize=25000}={}){
+export async function queryAll(client,prop,body,{maxRows=25000,pageSize=25000,staleOnly=null}={}){
   const all=[];let stale=null;
   for(let startRow=0;startRow<maxRows;startRow+=pageSize){
-    const limit=Math.min(pageSize,maxRows-startRow),res=await client.query(prop,{...body,rowLimit:limit,...(startRow?{startRow}:{})});
+    const limit=Math.min(pageSize,maxRows-startRow),page={...body,rowLimit:limit,...(startRow?{startRow}:{})};
+    const res=await (staleOnly||stale?client.query(prop,page,{staleOnly:staleOnly||stale.error}):client.query(prop,page));
+    if(res?.stale&&!stale&&!staleOnly&&startRow)return queryAll(client,prop,body,{maxRows,pageSize,staleOnly:res.stale.error});
     const rows=Array.isArray(res?.rows)?res.rows:[];all.push(...rows);stale??=res?.stale||null;
     if(rows.length<limit)break;
   }
@@ -184,10 +193,13 @@ export async function searchPerformance({client,sites,log=()=>{}}){
   const res=await pool(sites,4,async s=>{
     const prop=client.property(s.domain);if(!prop)return null;
     try{
-      const totals=await client.query(prop,range),tot=totals?.rows?.[0]||{};
-      const pages=await queryAll(client,prop,{...range,dimensions:['page']});
-      // A failed live query falls back to the previous day's answer, labelled with that answer's own dates.
-      const lab=totals?.stale||pages.stale||null;
+      let totals=await client.query(prop,range),pages=await queryAll(client,prop,{...range,dimensions:['page']});
+      // A failed live query falls back to the previous day's answer, labelled with that answer's own dates. Totals and pages
+      // always come from one window: when one fell back, the other is read from the previous day too (or the site is skipped).
+      if(totals?.stale&&!pages.stale)pages=await queryAll(client,prop,{...range,dimensions:['page']},{staleOnly:totals.stale.error});
+      else if(pages.stale&&!totals?.stale)totals=await client.query(prop,range,{staleOnly:pages.stale.error});
+      const lab=totals?.stale||pages.stale||null,tot=totals?.rows?.[0]||{};
+      if(lab&&(totals?.stale?.from!==pages.stale?.from||totals?.stale?.to!==pages.stale?.to))throw new GoogleError(lab.error,0,'Search Console');
       if(lab)log(`gsc performance ${s.domain}: live query failed (${lab.error}); using the answer for ${lab.from} to ${lab.to}`);
       return {site:s.domain,clicks:tot.clicks||0,impressions:tot.impressions||0,ctr:Number((tot.ctr||0).toFixed(4)),position:Number((tot.position||0).toFixed(1)),
         pages_with_impressions:pages.length,striking_distance:pages.filter(r=>r.position>=4&&r.position<=20&&r.impressions>=10).length,from:lab?.from||range.startDate,to:lab?.to||range.endDate};
