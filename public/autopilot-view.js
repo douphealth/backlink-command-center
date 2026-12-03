@@ -5,7 +5,7 @@
  */
 import * as control from './github-control.js';
 import {createKeystore} from './keystore.js';
-import {loadVault} from './vault-open.js';
+import {fetchBox} from './vault-open.js';
 const REPO='https://github.com/'+control.REPO;
 // The vault key as non-extractable keys, never as text in browser storage (DASH-P6, keystore.js).
 const vaultKey=createKeystore();
@@ -14,11 +14,12 @@ if(location.hash.startsWith('#key=')){vaultKey.unlock(decodeURIComponent(locatio
 
 /**
  * Fetch and open the vault off the main thread (DASH-P5): a module worker gets the key's PBKDF2 CryptoKey by postMessage (never
- * the text), keeps nothing, and answers with only what the page reads (vault-open.js loadVault). Without module workers, or if
+ * the text), keeps nothing, and answers with only what the page reads (vault-worker.js loadView). Without module workers, or if
  * one fails to start, the same reader runs here. The worker is terminated after each open.
  */
 function readVault(keys,skipSealed=''){
-  const here=()=>loadVault({key:keys,skipSealed});
+  // The page's own fallback fetches the file while the worker module (its projection, vault-worker.js) loads: never preloaded.
+  const here=()=>Promise.all([fetchBox(),import('./vault-worker.js')]).then(([box,w])=>w.openView(box,keys,skipSealed)).catch(()=>({box:false}));
   if(typeof Worker!=='function')return here();
   return new Promise(res=>{let w;try{w=new Worker('/vault-worker.js',{type:'module'})}catch{return res(here())}
     w.onmessage=e=>{w.terminate();res(e.data&&typeof e.data==='object'?e.data:{box:false})};
@@ -45,7 +46,7 @@ const ago=t=>{if(!t)return 'never';const m=Math.round((Date.now()-Date.parse(t))
 
 // Every status the engine sets (outreach.mjs, owner-actions.mjs, forms.mjs), live conversations first; retired ones last (DASH-6).
 export const STATUS_ORDER=['positive','won','lost','replied','followed_up','sent','delivery_uncertain','drafted','ready','form_ready','form_submitted','contact_form','no_contact','contact_unverifiable','already_linked','form_expired','declined','bounced','skipped_duplicate','form_skipped','owner_skipped','stale_asset','rejected'];
-const ui={filter:'active',q:'',vault:null,error:'',control:null,configured:null,tokenError:'',showConnect:false,msg:'',err:'',busy:'',settleUntil:0,open:{}};
+const ui={filter:'active',blFilter:'all',q:'',vault:null,error:'',control:null,configured:null,tokenError:'',showConnect:false,msg:'',err:'',busy:'',settleUntil:0,open:{}};
 let reloadView=null,pollTimer=null;
 /** GitHub says the workflow is disabled (■ Stop): nothing may switch it back on but ▶ Run. */
 const isStopped=()=>!!ui.control&&!ui.control.error&&ui.control.enabled===false;
@@ -60,8 +61,9 @@ export const FIELDS=[
   {name:'OUTREACH_MODE',label:'Outreach mode',type:'select',kind:'setting',default:'draft',options:[['send','Hands-free: send pitches + 1 follow-up automatically'],['draft','Safe: write pitches into Gmail Drafts'],['off','Research only']]},
   {name:'OUTREACH_DAILY_LIMIT',label:'Max new pitches per day',type:'number',kind:'setting',help:'Starts at 5/day and ramps up by 2/day to this limit'},
   {name:'REPLY_MODE',label:'When a publisher replies',type:'select',kind:'setting',default:'draft',options:[['draft','Write an answer into Gmail Drafts for me (recommended)'],['send','Answer a plain yes automatically; drafts for everything else'],['off','Only alert me']]},
-  {name:'LINK_EXCHANGE',label:'Offer a 3-way link exchange',type:'select',kind:'setting',default:'abc',options:[['abc','Yes: in return, one of my OTHER related sites links to them (never the site they link to)'],['off','No: ask for the link only']]},
-  {name:'EXCHANGE_REPLIES',label:'When a publisher asks for money (or a link back)',type:'select',kind:'setting',default:'send',options:[['send','Answer by itself: no fee, a 3-way exchange from a related site of mine instead (and confirm a plain yes)'],['draft','Save that answer as a Gmail draft for me to send'],['off','Do nothing: show me the fee requests']]},
+  {name:'LINK_EXCHANGE',label:'Offer a 3-way link exchange',type:'select',kind:'setting',default:'abc',options:[['abc','Only when a publisher asks for something in return: one of my OTHER related sites links to them (never the site they link to), as a Gmail draft for me'],
+    ['abc_pitches','Also offer it in first pitches and contact-form messages (Google\'s spam policy counts excessive link exchanges as a link scheme)'],['off','No: ask for the link only, and no exchange answer either']]},
+  {name:'EXCHANGE_REPLIES',label:'When a publisher asks for money (or a link back)',type:'select',kind:'setting',default:'send',options:[['send','Answer: no fee, a 3-way exchange from a related site of mine instead (and confirm a plain yes); a draft unless offers in first pitches are on, then it goes out by itself'],['draft','Save that answer as a Gmail draft for me to send'],['off','Do nothing: show me the fee requests']]},
   {name:'EXCHANGE_PER_SITE_MONTH',label:'Exchange links per partner site per month',type:'number',kind:'setting',min:0,max:20,placeholder:'6 (default)',help:'Caps how many return links any one of your sites gives out, so no site looks like a link farm'},
   {name:'SATURDAY_SENDS',label:'Saturday morning sending',type:'select',kind:'setting',default:'YES',options:[['YES','Yes: also send Saturday mornings (recipient\'s time)'],['NO','Weekdays only']]},
   {name:'LIST_UNSUBSCRIBE_HEADER',label:'Bulk-mail unsubscribe header',type:'select',kind:'setting',default:'off',options:[['off','Off: plain 1-to-1 email (each email still says one reply stops all email)'],['on','On: add the List-Unsubscribe header']]},
@@ -74,8 +76,8 @@ export const FIELDS=[
   {name:'VERIFALIA_USERNAME',label:'Verifalia username (needed to send)',type:'text',kind:'secret',help:'Free plan: 25 credits every day, so 25 inbox checks a day (a Standard check costs 1 credit). Create a dedicated user in the Verifalia client area',link:'https://verifalia.com/sign-up'},
   {name:'VERIFALIA_PASSWORD',label:'Verifalia password',type:'password',kind:'secret',help:'Only free daily credits are used, so verification never costs money'},
   {name:'EMAIL_VERIFY_DAILY_LIMIT',label:'Mailbox checks per day',type:'number',kind:'setting',min:0,max:100,placeholder:'25 (default)',help:'Leave blank for 25 a day (Verifalia\'s free daily credits, Standard checks, free credits only). 0 turns verification, and so sending, off'},
-  {name:'GSC_SERVICE_ACCOUNT_JSON',label:'Google Search Console service-account JSON',type:'textarea',kind:'secret',help:'Paste the whole JSON key file. Add its client_email as a user on each Search Console property. Unlocks the Google index monitor and clicks tracking'},
-  {name:'BING_WEBMASTER_API_KEY',label:'Bing Webmaster Tools API key',type:'password',kind:'secret',help:'Bing Webmaster Tools → Settings → API access. New and changed pages are submitted to Bing daily',link:'https://www.bing.com/webmasters'},
+  {name:'GSC_SERVICE_ACCOUNT_JSON',label:'Google Search Console service-account JSON',type:'textarea',kind:'secret',help:'1) Google Cloud console → APIs & Services → Library: enable Google Search Console API (and, for GA4, Google Analytics Data API and Google Analytics Admin API). 2) IAM & Admin → Service accounts → Create (no project roles) → Keys → Add key → JSON. 3) Search Console, each property (the Domain property if you have one) → Settings → Users and permissions → Add user: the key\'s client_email, Restricted (Full if the index monitor reports no access). 4) GA4 → Admin → Property access management → Add users: the client_email, role Viewer, data restrictions unchecked. 5) Paste the whole JSON key file here. Unlocks the Google index monitor, clicks tracking and observed Google Analytics data'},
+  {name:'BING_WEBMASTER_API_KEY',label:'Bing Webmaster Tools API key',type:'password',kind:'secret',help:'Bing Webmaster Tools → Add site → Import from Google Search Console (verifies all your sites at once), or add and verify each https://domain/. Then Settings → API access → API key → Generate, and paste it here. New and changed pages are submitted to Bing daily',link:'https://www.bing.com/webmasters'},
   {name:'WEBCLAW_API_KEY',label:'Webclaw API key (search, preferred)',type:'password',kind:'secret',help:'Runs prospect searches first, within WEBCLAW_MONTHLY_CREDITS a month (default 4,000 credits, counted at 10 a search). Only our own search keywords are sent',link:'https://webclaw.io/dashboard'},
   {name:'BRAVE_SEARCH_API_KEY',label:'Brave Search API key (optional fallback search)',type:'password',kind:'secret',help:'Used only when neither Webclaw nor DataForSEO can run a search. Capped at 900 requests a month',link:'https://brave.com/search/api/'},
   {name:'HUNTER_API_KEY',label:'Hunter API key (optional second opinion)',type:'password',kind:'secret',help:'Used within its own daily budget below: as a second opinion when Verifalia cannot decide (unknown, not catch-all), and as the fallback when Verifalia\'s free credits for the day are used up (most weekdays). Size the budget for both. hunter.io → API keys',link:'https://hunter.io/api-keys'},
@@ -126,6 +128,7 @@ export function showApTab(k){
   if(!AP_TABS.includes(k))return;TAB.set(k);
   document.querySelectorAll('[data-ap-tab]').forEach(x=>{const on=x.dataset.apTab===k;x.classList.toggle('active',on);x.setAttribute('aria-selected',String(on))});
   document.querySelectorAll('[data-ap-pane]').forEach(x=>x.classList.toggle('hidden',x.dataset.apPane!==k));
+  document.querySelectorAll('.hero[data-tab]').forEach(x=>{x.dataset.tab=k});
   document.querySelectorAll('.nav-link[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===k&&!!document.querySelector('[data-ap-pane]')));
   revealTab();
   // The quotes on Today can be measured only once their pane shows (a render while another tab was open could not: R6UI-1).
@@ -220,6 +223,44 @@ export async function renderAutopilot(h,{soft=false}={}){
   await ctlRead;
   return renderSummary(h,s);
 }
+/** A table's own entry for an engine code, never an inherited Object property (constructor, toString, __proto__). */
+const own=(t,k)=>typeof k==='string'&&Object.hasOwn(t,k)?t[k]:undefined;
+/**
+ * Where a best URL's demand number comes from (v8 AEO-7/GA-5): demand_basis observed_gsc|estimate_dataforseo|imputed_prior with
+ * demand_used and demand_as_of (or the GA-5 spelling demand_source gsc|dataforseo|assumed with assumed_demand). An older summary
+ * has only metrics.source, and a null demand there means the ranking used the assumed prior. Plain text; the caller escapes it.
+ */
+export function demandLabel(a){
+  const int=x=>Number.isFinite(Number(x))&&x!==null&&x!==''?Math.max(0,Math.round(Number(x))):0;
+  const src=a?.demand_basis??a?.demand_source,old=a?.metrics?.source;
+  const basis=['observed_gsc','gsc'].includes(src)?'gsc':['estimate_dataforseo','dataforseo'].includes(src)?'dfs':['imputed_prior','assumed'].includes(src)?'assumed'
+    :src==null&&a?.demand!=null?(old==='gsc'?'gsc':old==='dataforseo'?'dfs':'unknown'):'assumed';
+  if(basis==='assumed'){const v=a?.demand_basis==='imputed_prior'?a?.demand_used:a?.assumed_demand??a?.demand_used;return 'no demand data · assumed'+(v!=null&&Number.isFinite(Number(v))?' '+int(v):'')}
+  const d='demand '+int(a?.demand??a?.demand_used),asOf=String(a?.demand_as_of??a?.as_of??'').slice(0,10);
+  return basis==='gsc'?d+' · Search Console (observed)':basis==='dfs'?`${d} · DataForSEO estimate, ${ISO_DAY.test(asOf)?'as of '+asOf:'date unknown'}`:d+' · source not recorded';
+}
+/** Affiliate and sponsored links seen on the page (W2-C monetization, basis observed); '' when not measured or none recorded. */
+export function monetizationLabel(a){
+  const m=a?.monetization;if(!m||typeof m!=='object')return '';
+  const aff=toInt(m.affiliate_links),sp=toInt(m.sponsored),net=(Array.isArray(m.networks)?m.networks:[]).map(String).filter(Boolean).slice(0,4);
+  if(!aff&&!sp)return 'no affiliate or sponsored links (observed on the page)';
+  return [aff&&`${aff} affiliate link${aff===1?'':'s'}`,sp&&`${sp} sponsored`,net.length&&net.join(', ')].filter(Boolean).join(' · ')+' (observed on the page)';
+}
+/** The readiness features' first fix (v8 AEO-6, citation.mjs RULES order); the summary carries only the feature keys. */
+const CITE_FIX={answer_first:'Open with a 15-90 word direct answer before the first H2',question_headings:'Phrase 2+ section headings as the questions readers ask',
+  structured:'Add a table, steps or a list where the content is a comparison or procedure',statistics:'Give concrete numbers (amounts, timings, percentages) with their source',
+  cites_sources:'Cite primary or authoritative sources in the body',author:'Show a named author (byline and schema author)',dated:'Show published and updated dates (visible and in schema)'};
+/** "Citation readiness N/100 (heuristic) · first fix: …": readiness only, never a claim of AI citations; '' when the summary has no field. */
+export function citationLabel(a){
+  if(!a||!('citation' in a))return '';
+  const c=a.citation;if(c==null)return 'Citation readiness: not measured yet (the page is measured when it is next fetched)';
+  if(typeof c!=='object')return '';
+  const sc=Number(c.score),fix=(Array.isArray(c.missing)?c.missing:[]).map(k=>own(CITE_FIX,k)).find(Boolean);
+  return `Citation readiness ${Number.isFinite(sc)?Math.max(0,Math.min(100,Math.round(sc))):0}/100 (heuristic)${fix?' · first fix: '+fix:''}`;
+}
+/** AEO-3 (W2-C indexation): AI-search and Bing crawlers that robots.txt keeps out, per site; for information, nothing is excluded for it. */
+const crawlerNote=x=>{const ai=toInt(x?.ai_search_blocked),bb=toInt(x?.bingbot_blocked);if(!ai&&!bb)return '';
+  return 'robots.txt blocks '+[ai&&`AI-search crawlers on ${plural(ai,'page')}`,bb&&`Bingbot on ${plural(bb,'page')}`].filter(Boolean).join(' and ')+'.'};
 async function renderSummary(h,s){
   const {escapeHTML:e,external,n,niceTime,panel,table,empty}=h;
   const key=await vaultKey.keys();
@@ -229,13 +270,14 @@ async function renderSummary(h,s){
     const stale=!!ui.vault&&ui.vaultAt!==s.generated_at;
     // A freshly created key keeps retrying until the run that re-seals the vault has deployed.
     if(stale||(!ui.vault&&(!ui.error||ui.pendingVault))){
-      // Only the prospects and owner_skipped come back (DASH-P5); the same sealed file as on screen is not decrypted again.
+      // Only the prospects, owner_skipped, the backlink ledger and GA4 revenue come back (DASH-P5, vault-worker.js); the same sealed
+      // file as on screen is not decrypted again.
       const r=await readVault(key,stale?ui.vaultSealed||'':''),box=r.box;if(box)ui.boxSealed=r.sealed_at||'';
       // `vaultAt`: the published data the vault on screen belongs to ("Mark handled" says so). It moves on only once that data
       // is here: opened again, or the same sealed file (nothing in it changed); a failed read leaves it, and is retried.
       let here=!!box&&stale&&!!r.sealed_at&&!!r.same;
       if(box&&!here){
-        if(r.ok){ui.vault={prospects:r.prospects,owner_skipped:r.owner_skipped};ui.vaultSealed=r.sealed_at||'';ui.pendingVault=false;ui.error='';here=true}
+        if(r.ok){ui.vault={prospects:r.prospects,owner_skipped:r.owner_skipped,backlinks:Array.isArray(r.backlinks)?r.backlinks:null,ga4:r.ga4&&typeof r.ga4==='object'?r.ga4:null};ui.vaultSealed=r.sealed_at||'';ui.pendingVault=false;ui.error='';here=true}
         else{if(!stale){ui.pendingVault=vaultResetAt.get()>(r.sealed_at||'');if(ui.pendingVault)ui.settleUntil=Math.max(ui.settleUntil,Date.now()+60000);ui.error=ui.pendingVault?'New vault key saved. It unlocks automatically once the next Autopilot run finishes.':'That key does not unlock this vault. Check you pasted the vault key (not the GitHub token), or create a new vault key.'}}
       }
       if(ui.vault&&here)ui.vaultAt=s.generated_at;
@@ -264,7 +306,7 @@ async function renderSummary(h,s){
   const keyOpens=!!ui.vault&&(ui.vaultSealed||'')===(ui.boxSealed||'');
   const todo=todoItems(s,{prospects:vp,pending:marks,pasted,now,tokenProblem,held,searchKey:(s.setup||[]).some(x=>/WEBCLAW|BRAVE/.test(x.key)&&x.done),runUrl:httpUrl(ui.control?.run?.url),keyOpens});
   const ny=ownerTasks(s,vp?{forms:formsLeft(vp,{...pasted,...queuedForms(marks)},held)}:{});
-  const hero=heroPanel(s,h,{control:ui.control,now,todo:todo.count,busy:ui.busy,token,next:todo.items.find(x=>!x.queued&&x.count>0&&x.kind!=='form')||todo.items.find(x=>!x.queued&&x.count>0)});
+  const hero=heroPanel(s,h,{control:ui.control,now,todo:todo.count,busy:ui.busy,token,tab:currentApTab(),next:todo.items.find(x=>!x.queued&&x.count>0&&x.kind!=='form')||todo.items.find(x=>!x.queued&&x.count>0)});
   autoResend(marks,{token,stopped,ctl});
   // The slot on GitHub follows the marks (a tap acknowledged, or one that is not in it yet), never while GitHub limits us.
   if(token&&!ctl.error&&now>=(ui.ghWaitUntil||0)&&ui.diag?.valid&&!ui.diag.unknown&&ui.diag.secrets===true){syncSlot();reclaimSlots(s)}
@@ -286,9 +328,9 @@ async function renderSummary(h,s){
   const ix=s.indexation;
   const ixSum=k=>(ix?.sites||[]).reduce((a,x)=>a+(x[k]||0),0);
   const ixBlocking=ix?.blocking??ixSum('critical'),ixThin=ix?.thin??ixSum('thin'),ixReview=ix?.review??Math.max(0,(ix?.total_issues||0)-ixBlocking-ixThin);
-  const best=(s.best_urls||[]).slice(0,40).map((a,i)=>`<tr><td><strong>${String(i+1).padStart(2,'0')}</strong></td><td>${external(a.url,a.title)}<small>${e(a.site)} · ${e(String(a.type||'').replaceAll('_',' '))}${a.promoting?' · promoting now':''}</small><small class="ap-why">${e((a.reasons||[]).join(' · '))}</small></td><td><strong>${n(a.promotion)}</strong><small>link ${n(a.linkability)}${a.demand!=null?' · demand '+n(a.demand):''}</small></td><td>${n(a.internal_inlinks)}<small>${n(a.internal_link_suggestions)} to add</small></td><td>${n(a.prospects)}</td></tr>`);
-  const internal=(s.internal_links||[]).slice(0,60).map(x=>`<tr><td>${external(x.from,x.from_title||x.from)}<small>${e(x.site)}</small></td><td><strong>“${e(x.anchor)}”</strong></td><td>${external(x.to,x.to_title||x.to)}</td></tr>`);
-  const ixSites=(ix?.sites||[]).filter(x=>x.problems||x.alert).sort((a,b)=>b.critical-a.critical||b.problems-a.problems).map(x=>`<tr><td><strong>${e(x.site)}</strong><small>${n(x.checked)} sitemap URLs checked</small>${x.alert?`<small class="ap-why">${e(x.alert)}</small>`:''}</td><td><strong>${n(x.critical)}</strong>${x.critical?`<small>${e([[x.not_found,'404'],[x.server_error,'server error'],[x.noindex,'noindex'],[x.canonical_mismatch,'wrong canonical']].filter(y=>y[0]).map(y=>y[0]+' '+y[1]).join(' · '))}</small>`:''}</td><td>${n(x.review??(x.problems-x.critical-(x.thin||0)))}</td><td>${n(x.thin||0)}</td><td>${n(x.healthy)}</td></tr>`);
+  const best=(s.best_urls||[]).slice(0,40).map((a,i)=>`<tr><td><strong>${String(i+1).padStart(2,'0')}</strong></td><td>${external(a.url,a.title)}<small>${e(a.site)} · ${e(String(a.type||'').replaceAll('_',' '))}${a.promoting?' · promoting now':''}</small><small class="ap-why">${e((a.reasons||[]).join(' · '))}</small></td><td><strong>${n(a.promotion)}</strong><small>link ${n(a.linkability)} · ${e(demandLabel(a))}</small>${(m=>m?`<small>${e(m)}</small>`:'')(monetizationLabel(a))}${(c=>c?`<small class="ap-why">${e(c)}</small>`:'')(citationLabel(a))}</td><td>${n(a.internal_inlinks)}<small>${n(a.internal_link_suggestions)} to add</small></td><td>${n(a.prospects)}</td></tr>`);
+  const internal=(s.internal_links||[]).slice(0,60).map(x=>`<tr><td>${external(x.from,x.from_title||x.from)}<small>${e(x.site)}</small></td><td><strong>“${e(x.anchor)}”</strong></td><td>${external(x.to,x.to_title||x.to)}${typeof x.revenue_note==='string'&&x.revenue_note?`<small>${e(x.revenue_note.slice(0,160))}</small>`:''}</td></tr>`);
+  const ixSites=(ix?.sites||[]).filter(x=>x.problems||x.alert||crawlerNote(x)).sort((a,b)=>b.critical-a.critical||b.problems-a.problems).map(x=>`<tr><td><strong>${e(x.site)}</strong><small>${n(x.checked)} sitemap URLs checked</small>${x.alert?`<small class="ap-why">${e(x.alert)}</small>`:''}${crawlerNote(x)?`<small>${e(crawlerNote(x))}</small>`:''}</td><td><strong>${n(x.critical)}</strong>${x.critical?`<small>${e([[x.not_found,'404'],[x.server_error,'server error'],[x.noindex,'noindex'],[x.canonical_mismatch,'wrong canonical'],[x.robots_blocked,'blocked by robots.txt']].filter(y=>toInt(y[0])).map(y=>toInt(y[0])+' '+y[1]).join(' · '))}</small>`:''}</td><td>${n(x.review??(x.problems-x.critical-(x.thin||0)))}</td><td>${n(x.thin||0)}</td><td>${n(x.healthy)}</td></tr>`);
   const ixRows=(ix?.issues||[]).slice(0,60).map(x=>`<tr><td>${httpUrl(x.url)?external(x.url,new URL(x.url).pathname):e(x.url)}<small>${e(x.site)}</small></td><td><strong>${e(x.label)}</strong>${x.final_url?`<small>→ ${e(x.final_url)}</small>`:''}${x.canonical?`<small>canonical: ${e(x.canonical)}</small>`:''}${x.words?`<small>${n(x.words)} words</small>`:''}${x.detail?`<small>${e(x.detail)}</small>`:''}</td><td><small>${e(x.fix)}</small></td></tr>`);
   const sp=s.search_performance||[],gi=s.google_index,bg=s.bing,hs=s.history||[];
   const trend=k=>{const v=hs.filter(x=>x[k]!=null);if(v.length<2)return '';const d=v.at(-1)[k]-v[0][k];return `<small class="ap-delta ${d>0?'up':d<0?'down':''}">${d>0?'+':''}${n(d)} since ${e(v[0].date)}</small>`};
@@ -308,17 +350,22 @@ async function renderSummary(h,s){
   const tabBar=`<div class="ap-tabs" role="tablist" aria-label="Autopilot sections">${TABS.map(([k,label,count,tone])=>`<button type="button" role="tab" id="ap-tab-${k}" aria-controls="ap-pane-${k}" class="ap-tab${k===tab?' active':''}" data-ap-tab="${k}" aria-selected="${k===tab}" tabindex="${k===tab?0:-1}">${label}${count?`<span class="${tone}">${n(count)}</span>`:''}</button>`).join('')}</div>`;
   const pane=(k,html)=>`<section class="ap-pane${k===tab?'':' hidden'}" id="ap-pane-${k}" data-ap-pane="${k}" role="tabpanel" aria-labelledby="ap-tab-${k}" tabindex="-1">${html}</section>`;
   const attention=todo.count?`<button type="button" class="ap-pointer" data-ap="goto-overview"><span class="ap-needs-dot" aria-hidden="true"></span><span><b>Needs you:</b> ${n(todo.count)} thing${todo.count===1?'':'s'} on your to-do list</span><span>Open Today →</span></button>`:'';
-  const bestPanel=`<div class="ap-gap">${panel('Best URLs to promote','Linkability × real search demand; templated duplicates and thin pages are demoted',best.length?stacked(h,['#','URL & why','Score','Internal links','Prospects'],best):empty('No promotable URLs yet','The next crawl will rank your pages.'))}</div>`;
+  const bestPanel=`<div class="ap-gap">${panel('Best URLs to promote','Linkability × search demand (each row says whether its demand was observed, estimated or assumed); templated duplicates and thin pages are demoted',best.length?stacked(h,['#','URL & why','Score','Internal links','Prospects'],best):empty('No promotable URLs yet','The next crawl will rank your pages.'))}</div>`;
+  // REV-1 (W2-C revenuePathPlan): link-earning pages that could pass readers to a monetized page; a prediction, never revenue.
+  const rp=Array.isArray(s.revenue_paths)?s.revenue_paths.filter(x=>x&&typeof x==='object'&&httpUrl(x.from)&&httpUrl(x.to)).slice(0,40):null;
+  const revenuePanel=rp?`<div class="ap-gap">${panel('Revenue paths (prediction)','Links to add from pages that earn links to pages of the same site with affiliate links: predicted to pass readers on, not observed revenue',
+    rp.length?stacked(h,['On this page','Add anchor','Linking to'],rp.map(x=>`<tr><td>${external(x.from,x.from_title||x.from)}<small>${e(x.site)}</small></td><td><strong>“${e(x.anchor)}”</strong></td><td>${external(x.to,x.to_title||x.to)}<small>${n(toInt(x.affiliate_links))} affiliate link${toInt(x.affiliate_links)===1?'':'s'} on it (observed)</small></td></tr>`))
+      :empty('No revenue paths yet','They appear once pages with affiliate or sponsored links are found next to pages that earn links (each page is read again within a few days).'))}</div>`:'';
   const internalPanel=`<div class="ap-gap">${panel('Internal link plan','Add these links on your own pages: highest-ROI, zero-cost ranking boost',internal.length?stacked(h,['On this page','Add anchor','Linking to'],internal):empty('No internal gaps found','Your best URLs are already well linked.'))}</div>`;
-  const winsPanel=`<div class="ap-gap ap-anchor" id="ap-backlinks">${headed(backlinksPanel(s,h,{prospects:vp}),'ap-backlinks-title')}</div>`;
+  const winsPanel=`<div class="ap-gap ap-anchor" id="ap-backlinks">${headed(backlinksPanel(s,h,{prospects:vp,ledger:ui.vault?.backlinks||null,filter:ui.blFilter}),'ap-backlinks-title')}</div>`;
   const today=`<div class="today-grid"><div class="today-main">${todoPanel(todo,h,{vaultOpen:!!vp,token,lastActions:s.owner_actions,marks,now,unlockError:ui.error,stopped,keptAt})}</div>
     <div class="today-side">${progressPanel(s,h,{now})}${pipelinePanel(s,h,{now})}</div></div>`+engineRoom(s,h,{tasks:ny,control:ui.control,open:!!ui.open.engine,now,keyOpens});
   return `<h1 class="sr-only">Autopilot</h1>`+hero+msgs+banner+setup+attention+tabBar+
     pane('overview',today)+
     pane('prospects',`<div class="ap-gap ap-anchor" id="ap-private">${privatePanel(h,s,ny,marks,keptAt)}</div>`+(vp?`<div class="ap-gap ap-anchor" id="ap-exchanges">${headed(exchangesPanel(vp,h),'ap-exchanges-title')}</div><div class="ap-gap ap-anchor" id="ap-forms">${headed(formsPanel(vp,h,pasted,marks,{token,held,keptAt}),'ap-forms-title')}</div>`:'')+winsPanel)+
     pane('sites',sitesPanel(sites,h,{vaultOpen:!!vp,token,s,keptAt}))+
-    pane('pages',bestPanel+internalPanel)+
-    pane('index',indexSetupLine(s,h)+ixPanel+spPanel+giPanel+bgLine)+
+    pane('pages',bestPanel+internalPanel+revenuePanel)+
+    pane('index',indexSetupLine(s,h)+ixPanel+spPanel+`<div class="ap-gap" id="ap-analytics">${analyticsPanel(s,h,{revenue:ui.vault?.ga4||null})}</div>${(x=>x?`<div class="ap-gap" id="ap-sitemaps">${x}</div>`:'')(sitemapsPanel(s,h))}`+giPanel+bgLine)+
     pane('learning',`<div class="ap-gap">${workingPanel(s,h)}</div>`+learningPanel(h,s));
 }
 
@@ -429,7 +476,7 @@ export function heroStatus(s,{control=null,now=Date.now(),todo=0,next=null,when=
     :{k:'health',label:'Health',value:problems?`${problems} to fix`:'Healthy',note:failed?`${plural(failed,'stage')} failed last cycle`:faults?'See your to-do list':`${plural(ran,'stage')} ran last cycle`,tone:problems?'warn':''});
   return {tone,title,sub,facts,ctl,failedRun,runLog:failedRun&&httpUrl(ctl.run.url)||''};
 }
-export function heroPanel(s,h,{control=null,now=Date.now(),todo=0,busy='',token=false,next=null}={}){
+export function heroPanel(s,h,{control=null,now=Date.now(),todo=0,busy='',token=false,next=null,tab=currentApTab()}={}){
   const {escapeHTML:e,niceTime}=h,x=heroStatus(s,{control,now,todo,next,when:niceTime}),ctl=x.ctl;
   const fact=f=>`<div class="hero-fact${f.tone?' '+f.tone:''}" data-fact="${f.k}"><dt>${e(f.label)}</dt><dd><strong>${e(f.value)}</strong>${f.pct!=null?`<span class="hero-meter" aria-hidden="true"><i data-w="${f.pct}"></i></span>`:''}<small>${e(f.note)}</small></dd></div>`;
   // GitHub's own view, only when GitHub answered: whether the schedule is on and how the latest run went.
@@ -438,7 +485,8 @@ export function heroPanel(s,h,{control=null,now=Date.now(),todo=0,busy='',token=
   // Stop is off once GitHub says the schedule is stopped and nothing runs; but never while the last Stop asked to be pressed
   // again (a run it could not cancel, or could not list, may still be sending where these listings do not show it: R6C-2).
   const running=!!ctl?.running;
-  return `<section class="hero hero-${x.tone}" aria-labelledby="hero-title"><div class="hero-top"><div class="hero-state"><span class="hero-dot" aria-hidden="true"></span><div><p class="hero-eyebrow">Autopilot status</p><h2 id="hero-title">${e(x.title)}</h2><p class="hero-sub">${e(x.sub)}</p></div></div>
+  // data-tab (DASH-M2): on a phone, tabs other than Today get a one-line hero with Run and Stop (styles.css); showApTab keeps it current.
+  return `<section class="hero hero-${x.tone}" data-tab="${AP_TABS.includes(tab)?tab:'overview'}" aria-labelledby="hero-title"><div class="hero-top"><div class="hero-state"><span class="hero-dot" aria-hidden="true"></span><div><p class="hero-eyebrow">Autopilot status</p><h2 id="hero-title">${e(x.title)}</h2><p class="hero-sub">${e(x.sub)}</p></div></div>
     <div class="hero-buttons"><button type="button" class="ap-run" id="hero-run" data-ap="run" ${running||busy?'disabled':''}>${busy==='run'?'Starting…':running?'Running…':'▶ Run now'}</button><button type="button" class="ap-stop" id="hero-stop" data-ap="stop" ${ctl&&!ctl.enabled&&!running&&!ui.stopAgain||busy?'disabled':''}>${busy==='stop'?'Stopping…':'■ Stop'}</button><button type="button" class="hero-settings" id="hero-settings" data-ap="connect" aria-expanded="${!!ui.showConnect}">⚙ Settings</button></div></div>
     ${x.runLog?`<a class="hero-next hero-log" href="${e(x.runLog)}" target="_blank" rel="noopener noreferrer">Open the run log ↗</a>`:''}${next&&x.tone!=='run'&&x.tone!=='off'&&!x.failedRun?`<button type="button" class="linklike hero-next" data-ap="goto-todo">Go to your to-do list →</button>`:''}<dl class="hero-facts">${x.facts.map(fact).join('')}</dl>${gh}${token?'':'<p class="hero-gh hero-hint">Run, Stop and one-tap actions need your GitHub control token once on this device: <button type="button" class="linklike" data-ap="open-connect">add it in Settings</button>.</p>'}</section>`;
 }
@@ -917,33 +965,195 @@ export function pipelinePanel(s,h,{now=Date.now()}={}){
 }
 
 // ---- Backlinks: counts in public (SEC-1); each link only from the vault, decrypted in this browser ----
-/** Each verified link from the vault (won after outreach, or a page that already linked to us), newest first. */
-export function backlinkRows(prospects){
-  return (Array.isArray(prospects)?prospects:[]).filter(p=>p&&(p.status==='won'||p.status==='already_linked')).map(p=>{const won=p.status==='won',l=won?p.won||{}:p.existing_link||{};
+/** How often links are re-read (BL-6 ledger cadence and the pitched-page checks of outreach.mjs checkLinks). */
+const BL_CADENCE='Linked pages are re-checked every 14 days; pitched pages every 4 days for 150 days.';
+const BL_REASON={page_gone:'page gone',link_removed:'link removed',redirected:'page now redirects elsewhere'};
+const BL_UNVERIFIABLE={challenge:'bot challenge page',truncated:'page too large to read to the end',empty_body:'empty page',robots_disallowed:'blocked by robots.txt'};
+const BL_TARGET={not_found:'your page answers 404',server_error:'your page has a server error',redirect:'your page redirects',noindex:'your page is noindex',canonical_elsewhere:'your page is canonical elsewhere'};
+const BL_FLAG={rel_degraded:'was followed, now is not',moved_to_boilerplate:'moved out of the article',noindexed:'',canonicalized:'',target_changed:'now points to another page of yours'};
+const BL_ORDER={missing:0,lost:1,unverifiable:2,live:3};
+export const BL_ROWS=200;
+const blReason=k=>k?own(BL_REASON,k)||String(k).replaceAll('_',' '):'';
+const blUnverifiable=(code,http)=>{const m=/^http_(\d{3})$/.exec(String(code||''));if(m)return `HTTP ${m[1]}`;if(own(BL_UNVERIFIABLE,code))return own(BL_UNVERIFIABLE,code);
+  return toInt(http)&&toInt(http)!==200?`HTTP ${toInt(http)}`:code?String(code).replaceAll('_',' '):'no readable answer'};
+const relOf=rel=>{const t=String(rel||'').toLowerCase().split(/\s+/);return {nofollow:t.includes('nofollow'),sponsored:t.includes('sponsored'),ugc:t.includes('ugc')}};
+const blPath=u=>{try{const x=new URL(u);return x.pathname==='/'?x.hostname.replace(/^www\./,''):decodeURIComponent(x.pathname)}catch{return String(u||'')}};
+/** The vault's prospects that record a link (won after outreach, lost again, or a page that already linked to us), newest first. */
+function prospectLinkRows(prospects){
+  return (Array.isArray(prospects)?prospects:[]).filter(p=>p&&['won','lost','already_linked'].includes(p.status)).map(p=>{const kind=p.status==='already_linked'?'existing':p.status,l=(kind==='existing'?p.existing_link:p.won)||{};
     // A link won on another page of the publisher's site (outreach.mjs checkLinks, CONV-3) is listed with the page it is on.
-    const away=won&&l.kind==='won_elsewhere'&&httpUrl(l.page_url);
-    return {site:p.site||'',publisher:p.domain||'',page_url:away||p.page_url||'',title:away?'':p.title||'',kind:won?'won':'existing',target:(won?l.target:l.url)||'',anchor:l.anchor||'',rel:l.rel||'',
-      found_at:(won?l.found_at:'')||p.found_at||'',exchange:!!p.exchange?.status}}).sort((a,b)=>String(b.found_at).localeCompare(String(a.found_at)));
+    const away=kind!=='existing'&&l.kind==='won_elsewhere'&&httpUrl(l.page_url),gone=kind==='lost'&&!l.lost_at?[...(p.history||[])].reverse().find(x=>x?.type==='lost'):null;
+    // v8 (W2-A): the loss is two-strike on the record itself (missing_since, then lost_at/lost_reason, on p.won or p.existing_link),
+    // and links that already existed are re-checked (first_seen_at, last_seen_at, checked_at); older records have none of these.
+    const state=kind==='lost'||l.lost_at?'lost':l.missing_since?'missing':'live',recheck=kind==='existing'&&!!(l.checked_at||l.last_seen_at);
+    const found=l.first_seen_at||(kind==='existing'?'':l.found_at)||p.found_at||'',checked=kind==='existing'&&!recheck?'':l.checked_at||'';
+    const f=l.rel_flags&&typeof l.rel_flags==='object'?l.rel_flags:null,rel=relOf(l.rel);
+    return {kind,site:p.site||'',publisher:p.domain||'',source_url:away||p.page_url||'',page_url:away||p.page_url||'',title:away?'':p.title||'',target:(kind==='existing'?l.url:l.target)||'',anchor:l.anchor||'',
+      rel:l.rel||'',nofollow:f?!!f.nofollow:rel.nofollow,sponsored:f?!!f.sponsored:rel.sponsored,ugc:f?!!f.ugc:rel.ugc,placement:['content','boilerplate'].includes(l.placement)?l.placement:null,state,
+      first_seen:found,found_at:found,last_seen:l.last_seen_at||(state==='lost'?'':checked||found),lost_at:l.lost_at||gone?.at||'',lost_reason:l.lost_reason||gone?.reason||'',
+      missing_since:l.missing_since||'',missing_reason:l.missing_reason||'',recovered_at:l.recovered_at||'',recheck,
+      note:kind==='existing'&&!recheck?`not re-checked since ${utcDay(found)||'it was found'}`:checked?`${state==='live'?'last verified':'last checked'} ${utcDay(checked)}`:'',
+      exchange:!!p.exchange?.status,impact:p.link_impact||null}}).sort((a,b)=>String(b.found_at).localeCompare(String(a.found_at)));
+}
+/** The backlink ledger (state.backlinks, v8 BL-5), one row per link: problems first (missing, lost, unverifiable), newest first. */
+function ledgerRows(ledger,prospects){
+  const byId=new Map((Array.isArray(prospects)?prospects:[]).filter(Boolean).map(p=>[p.id,p]));
+  const at=w=>String(w.lost_at||w.missing_since||w.last_seen||w.first_seen||'');
+  return ledger.filter(x=>x&&typeof x==='object').map(x=>{const p=byId.get(x.prospect_id),rel=relOf(x.rel),known=[x.nofollow,x.sponsored,x.ugc].some(v=>typeof v==='boolean');
+    return {kind:x.origin==='existing'?'existing':'won',origin:String(x.origin||''),site:x.site||'',publisher:x.source_domain||hostOf(x.source_url)||'',source_url:x.source_url||'',title:p?.title||'',
+      target:x.current_target||x.target_url||'',anchor:x.anchor||'',rel:x.rel||'',nofollow:known?!!x.nofollow:rel.nofollow,sponsored:known?!!x.sponsored:rel.sponsored,ugc:known?!!x.ugc:rel.ugc,
+      placement:x.placement||null,state:Object.hasOwn(BL_ORDER,x.state)?x.state:'live',first_seen:x.first_seen||'',last_seen:x.last_seen||'',lost_at:x.lost_at||'',lost_reason:x.lost_reason||'',
+      missing_since:x.missing_since||'',missing_reason:x.missing_reason||'',recovered_at:x.recovered_at||'',http_status:x.http_status,unverifiable_reason:x.unverifiable_reason||'',
+      noindex:x.noindex,canonical_matches:x.canonical_matches,canonical:x.canonical||'',page_nofollow:x.page_nofollow,flags:Array.isArray(x.flags)?x.flags.map(String):[],target_issue:x.target_issue||'',
+      note:x.last_checked?`last checked ${utcDay(x.last_checked)}`:'not re-checked yet',
+      exchange:x.origin==='exchange'||['their_link_live','accepted','fulfilled'].includes(p?.exchange?.status),impact:p?.link_impact||null}})
+    .sort((a,b)=>(own(BL_ORDER,a.state)??9)-(own(BL_ORDER,b.state)??9)||at(b).localeCompare(at(a)));
 }
 /**
- * The Backlinks panel. Locked: how many links were won and how many pages already link to us, in all and per site of ours
- * (summary.backlinks; an older summary's funnel totals), never a list: an older summary's `wins` list is not shown. Unlocked:
- * every link from the vault, with the publisher, its page, the anchor and our page it links to.
+ * Each link from the vault. With the backlink ledger (`ledger`: the worker's list of entries, v8 BL-8) one row per link with its
+ * state, attributes and the indexability of its page; an older vault without one falls back to the prospects that record a link.
  */
-export function backlinksPanel(s,h,{prospects=null}={}){
-  const {escapeHTML:e,external,n,niceTime,panel,table,empty}=h,b=s?.backlinks&&typeof s.backlinks==='object'?s.backlinks:null,f=s?.funnel||{};
-  const won=toInt(b?b.won:f.won),already=toInt(b?b.already_linking:f.existing_links);
-  const sub='Won after outreach, or already linking to you (verified on the live page).';
+/**
+ * GA-4 (W2-C impact.mjs, vault p.link_impact): what Search Console showed around the link date, labelled as observed and never as
+ * proof: observed (page vs whole-site clicks per day), pending (measurable_from), no_data or not_attributable (with the reason).
+ */
+const pctSigned=x=>Number.isFinite(x)?`${x>0?'+':''}${Math.round(x)}%`:'';
+export function impactLine(r){
+  if(!r||typeof r!=='object')return '';const why=x=>typeof x==='string'&&x?` (${x.replaceAll('_',' ').slice(0,60)})`:'';
+  if(r.kind==='observed'){const pg=pctSigned(r.change?.page_clicks),st=pctSigned(r.change?.site_clicks);
+    return `Impact: ${pg?`page clicks ${pg}${st?` vs site ${st}`:''}`:r.clicks_up?'page clicks up':'no rise in page clicks'} (observed around the link date)`}
+  if(r.kind==='pending'){const d=String(r.measurable_from||'').slice(0,10);return `Impact: measurable from ${ISO_DAY.test(d)?d:'a later cycle'}`}
+  if(r.kind==='no_data')return 'Impact: no data'+why(r.reason);
+  if(r.kind==='not_attributable')return 'Impact: not attributable'+why(r.reason);
+  return '';
+}
+export function backlinkRows(prospects,ledger=null){return Array.isArray(ledger)&&ledger.length?ledgerRows(ledger,prospects):prospectLinkRows(prospects)}
+function backlinkRow(w,h){
+  const {escapeHTML:e,external}=h,d=t=>utcDay(t);
+  const src=httpUrl(w.source_url),tgt=httpUrl(w.target);
+  const page=`<strong>${e(w.publisher||'—')}</strong>${src?external(src,w.title||blPath(src)):`<small>${e(w.source_url||'—')}</small>`}`;
+  const to=`${tgt?external(tgt,blPath(tgt)):e(w.target||'—')}${w.anchor?`<small>“${e(w.anchor)}”</small>`:''}<small>${e(w.site)}</small>${own(BL_TARGET,w.target_issue)?`<small class="st-bad">${e(own(BL_TARGET,w.target_issue))}</small>`:''}`;
+  const attrs=[...(w.nofollow||w.sponsored||w.ugc?[w.nofollow&&'nofollow',w.sponsored&&'sponsored',w.ugc&&'ugc'].filter(Boolean):['follow'])].map(x=>`<span class="tag ${x==='follow'?'green':''}">${e(x)}</span>`).join(' ')
+    +`<small>${w.placement==='content'?'in content':w.placement==='boilerplate'?'boilerplate (navigation, sidebar or footer)':'placement not checked yet'}</small>`;
+  const flags=w.flags?.map(f=>own(BL_FLAG,f)).filter(Boolean)||[];
+  const state=w.state==='lost'?`<span class="tag red">Lost${blReason(w.lost_reason)?': '+e(blReason(w.lost_reason)):''}${d(w.lost_at)?', '+d(w.lost_at):''}</span>`
+    :w.state==='missing'?`<span class="tag amber">Missing since ${d(w.missing_since)||'—'}</span><small>${e(blReason(w.missing_reason)||'link not found')}; lost only if still missing 3 days later</small>`
+    :w.state==='unverifiable'?`<span class="tag blue">Unverifiable: ${e(blUnverifiable(w.unverifiable_reason,w.http_status))}</span>`
+    :`<span class="tag green">Live</span>${w.kind==='existing'?' <span class="tag blue">Already linking</span>':''}`;
+  const status=state+(w.exchange?' <span class="tag amber">3-way exchange</span>':'')+(w.recovered_at?`<small>recovered ${d(w.recovered_at)}</small>`:'')+flags.map(f=>`<small>${e(f)}</small>`).join('')+(impactLine(w.impact)?`<small>${e(impactLine(w.impact))}</small>`:'');
+  const canon=httpUrl(w.canonical);
+  const index=w.noindex===true||w.canonical_matches===false||w.page_nofollow===true
+    ?[w.noindex===true&&'<span class="tag red">noindex</span>',w.canonical_matches===false&&`<span class="tag amber">canonical elsewhere</span>${canon?`<small>${e(canon)}</small>`:''}`,w.page_nofollow===true&&'<span class="tag amber">page-level nofollow</span>'].filter(Boolean).join(' ')
+    :w.noindex===false?'<span class="tag green">Indexable</span>':'<span class="muted">not checked yet</span>';
+  return `<tr class="bl-${e(w.state)}"><td>${page}</td><td>${to}</td><td>${attrs}</td><td>${d(w.first_seen)||'—'}</td><td>${d(w.last_seen)||'—'}${w.note?`<small>${e(w.note)}</small>`:''}</td><td>${status}</td><td>${index}</td></tr>`;
+}
+/** BL-7 (W2-D1 backlinkCounts): what the ledger says about the live links, counts only; '' for an older summary. */
+function ledgerLine(b,{escapeHTML:e,n}){
+  if(!b||b.live==null)return '';const k=x=>toInt(b[x]),has=x=>b[x]!=null;
+  const first=`${n(k('live'))} live${has('live_follow')?`: ${n(k('live_follow'))} followed, ${n(k('live_nofollow'))} nofollow / sponsored / ugc`:''}${has('referring_domains_live')?`, from ${n(k('referring_domains_live'))} referring domain${k('referring_domains_live')===1?'':'s'}`:''}`;
+  const rest=[k('recovered_30d')&&`${n(k('recovered_30d'))} recovered in 30 days`,k('degraded')&&`${n(k('degraded'))} changed for the worse (rel, noindex, canonical, placement or target)`,
+    k('unverifiable')&&`${n(k('unverifiable'))} unverifiable (the page did not load)`,has('verified_14d')&&`${n(k('verified_14d'))} verified in the last 14 days`,
+    k('broken_targets')&&`${n(k('broken_targets'))} point at a page of yours that is broken`].filter(Boolean);
+  return `<p class="ap-note">${e(first+(rest.length?'; '+rest.join('; '):'')+'.')}</p>`;
+}
+/** GA-4 counts (summary.link_impact, counts only): how many links were measured, and the note that this is no proof. */
+function impactCounts(c,{escapeHTML:e,n}){
+  if(!c||typeof c!=='object'||!(toInt(c.links)>0))return '';
+  const parts=[`${n(toInt(c.observed))} measured${toInt(c.observed)?` (${n(toInt(c.pages_clicks_up))} with page clicks up more than the whole site)`:''}`,toInt(c.pending)&&`${n(toInt(c.pending))} pending`,
+    toInt(c.no_data)&&`${n(toInt(c.no_data))} without data`,toInt(c.not_attributable)&&`${n(toInt(c.not_attributable))} not attributable`].filter(Boolean).join(', ');
+  return `<p class="ap-note">${e(`Impact (observed): ${parts}${toInt(c.referral_sessions)?`; ${n(toInt(c.referral_sessions))} referral sessions`:''}. An observed change around the link date; not proof the link caused it.`)}</p>`;
+}
+/**
+ * The Backlinks panel. Locked: how many links were won and how many pages already link to us, plus Live and Lost (30 d) once the
+ * engine publishes them (summary.backlinks; an older summary's funnel totals), in all and per site of ours, never a list: an older
+ * summary's `wins` list is not shown. Unlocked: every link from the vault (the ledger, else the prospects), with the page it is on,
+ * our page and anchor, its attributes, first and last seen, Live, Missing, Lost or Unverifiable, and whether the page is indexable;
+ * Live, Lost and All filter the rows.
+ */
+export function backlinksPanel(s,h,{prospects=null,ledger=null,filter='all'}={}){
+  const {escapeHTML:e,n,panel,empty}=h,b=s?.backlinks&&typeof s.backlinks==='object'?s.backlinks:null,f=s?.funnel||{};
+  const won=toInt(b?b.won:f.won),already=toInt(b?b.already_linking:f.existing_links),has=k=>!!b&&b[k]!=null;
+  const live=toInt(b?.live),lost30=toInt(b?.lost_30d),ledgerOn=has('live')||has('lost_30d')||has('verified_14d')||has('monitored');
   if(Array.isArray(prospects)){
-    const rows=backlinkRows(prospects).map(w=>`<tr><td data-th="Publisher"><strong>${e(w.publisher)}</strong><small>${e(w.site)}</small></td><td data-th="Page">${external(w.page_url,w.title||w.page_url)}</td><td data-th="Links to">${httpUrl(w.target)?external(w.target,(()=>{try{return new URL(w.target).pathname}catch{return w.target}})()):'—'}<small>${e(w.anchor)}</small></td><td data-th="Status"><span class="tag ${w.kind==='won'?'green':'blue'}">${w.kind==='won'?'Won':'Already linking'}</span>${w.exchange?' <span class="tag amber">3-way exchange</span>':''}${w.rel?`<small>${e(w.rel)}</small>`:''}</td><td data-th="Found">${e(niceTime(w.found_at))}</td></tr>`);
-    const list=backlinkRows(prospects),w=list.filter(x=>x.kind==='won').length;
-    return panel('Backlinks',`${list.length?`${n(w)} won after outreach, ${n(list.length-w)} already linking to you (verified on the live page).`:sub} Decrypted locally.`,rows.length?`<div class="ap-stack">${table(['Publisher','Page','Links to','Status','Found'],rows)}</div>`:empty('No verified backlinks yet','Pitched pages are re-checked every 4 days for 150 days.'));
+    const list=backlinkRows(prospects,ledger),fromLedger=Array.isArray(ledger)&&ledger.length>0;
+    if(!list.length)return panel('Backlinks','Won after outreach, or already linking to you. Decrypted locally.',empty('No verified backlinks yet',BL_CADENCE));
+    const c={live:list.filter(x=>x.state==='live').length,lost:list.filter(x=>x.state==='lost').length,all:list.length},missing=list.filter(x=>x.state==='missing').length,unver=list.filter(x=>x.state==='unverifiable').length;
+    const pick=['live','lost','all'].includes(filter)?filter:'all',shown=pick==='all'?list:list.filter(x=>x.state===pick);
+    const chips=`<div class="bl-chips" role="group" aria-label="Show links">${[['live','Live'],['lost','Lost'],['all','All']].map(([k,l])=>`<button type="button" class="bl-chip${k===pick?' active':''}" id="bl-f-${k}" data-ap="bl-filter" data-blf="${k}" aria-pressed="${k===pick}">${l} <b>${n(c[k])}</b></button>`).join('')}</div>`;
+    const w=list.filter(x=>x.kind==='won'||x.kind==='lost').length;
+    const sub=fromLedger?`${n(c.live)} live, ${n(missing)} missing, ${n(c.lost)} lost${unver?`, ${n(unver)} unverifiable`:''}, from the backlink ledger: each link is read on its page. ${BL_CADENCE}`
+      :`${n(w)} won after outreach, ${n(list.length-w)} already linking to you${c.lost?` (${n(c.lost)} lost since)`:''}${missing?`, ${n(missing)} missing`:''}. Won links are re-checked every 14 days; ${list.some(x=>x.recheck)?'pages that already linked are re-checked every 30 days':'a page that already linked is checked when found'}.`;
+    const cap=shown.length>BL_ROWS?`<p class="ap-note ap-pad" role="status">Showing ${BL_ROWS} of ${n(shown.length)} links.</p>`:'';
+    const rows=shown.slice(0,BL_ROWS).map(x=>backlinkRow(x,h));
+    return panel('Backlinks',`${sub} Decrypted locally.`,`<div class="panel-pad bl-bar">${chips}</div>`+(rows.length?stacked(h,['Source page','Links to','Attributes','First seen','Last seen','Status','Source indexable'],rows)+cap
+      :empty(pick==='lost'?'No lost links':'No live links',pick==='lost'?'None of the links on record is lost.':'None of the links on record is live right now.')));
   }
-  if(!won&&!already)return panel('Backlinks',sub,empty('No verified backlinks yet','Pitched pages are re-checked every 4 days for 150 days.'));
-  const by=b?.by_site&&typeof b.by_site==='object'?Object.entries(b.by_site).filter(([d,x])=>/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(d)&&x&&typeof x==='object').map(([d,x])=>[d,toInt(x.won),toInt(x.already_linking)]).filter(([,w,a])=>w||a).sort((x,y)=>y[1]-x[1]||y[2]-x[2]||x[0].localeCompare(y[0])):[];
-  const tiles=`<div class="ap-split bl-counts"><div class="ap-split-item good"><strong data-bl="won">${n(won)}</strong><span>Won after outreach</span></div><div class="ap-split-item"><strong data-bl="already">${n(already)}</strong><span>Already linking to you</span></div></div>`;
-  const sites=by.length?stacked(h,['Your site','Won','Already linking'],by.map(([d,w,a])=>`<tr><td><strong>${e(d)}</strong></td><td>${n(w)}</td><td>${n(a)}</td></tr>`)):'';
+  const sub=ledgerOn?`Won after outreach, or already linking to you. ${BL_CADENCE}`:'Won after outreach, or already linking to you when it was found.';
+  if(!won&&!already&&!live&&!lost30&&!toInt(b?.lost)&&!toInt(b?.missing))return panel('Backlinks',sub,empty('No verified backlinks yet',BL_CADENCE));
+  const site=x=>x&&typeof x==='object';
+  const by=b?.by_site&&typeof b.by_site==='object'?Object.entries(b.by_site).filter(([d,x])=>/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(d)&&site(x)).map(([d,x])=>[d,toInt(x.won),toInt(x.already_linking),x.live!=null?toInt(x.live):null,x.lost!=null?toInt(x.lost):null])
+    .filter(([,w,a,l,o])=>w||a||l||o).sort((x,y)=>y[1]-x[1]||y[2]-x[2]||x[0].localeCompare(y[0])):[];
+  const tile=(k,v,label,tone='')=>`<div class="ap-split-item ${tone}"><strong data-bl="${k}">${n(v)}</strong><span>${label}</span></div>`;
+  // BL-7 (live, lost_30d) and W2-A (lost, missing, monitored) counts, each only when the summary carries it.
+  const extra=[has('live')&&tile('live',live,'Live now','good'),has('missing')&&tile('missing',toInt(b.missing),'Missing (re-checking)',toInt(b.missing)?'warn':''),
+    has('lost_30d')&&tile('lost30',lost30,'Lost (30 days)',lost30?'bad':''),has('lost')&&tile('lost',toInt(b.lost),'Lost',toInt(b.lost)?'bad':'')].filter(Boolean);
+  const tiles=`<div class="ap-split bl-counts${extra.length?' bl-counts-wide':''}">${tile('won',won,'Won after outreach','good')}${tile('already',already,'Already linking to you')}${extra.join('')}</div>`
+    +(has('monitored')?`<p class="ap-note">${n(toInt(b.monitored))} link${toInt(b.monitored)===1?'':'s'} re-checked in the last 35 days.</p>`:'')+ledgerLine(b,h)+impactCounts(s?.link_impact,h);
+  const ext=by.some(r=>r[3]!=null||r[4]!=null);
+  const sites=by.length?stacked(h,['Your site','Won','Already linking',...(ext?['Live','Lost']:[])],by.map(([d,w,a,l,o])=>`<tr><td><strong>${e(d)}</strong></td><td>${n(w)}</td><td>${n(a)}</td>${ext?`<td>${l==null?'—':n(l)}</td><td>${o==null?'—':n(o)}</td>`:''}</tr>`)):'';
   return panel('Backlinks',`${sub} The public summary carries counts only.`,`<div class="panel-pad">${tiles}<p class="ap-note">Which publisher, page and anchor is in the vault. <button type="button" class="linklike" data-ap="unlock">Unlock to see each link</button></p></div>${sites}`);
+}
+
+// ---- Google Analytics (observed), v8 GA-3: GA4 counts per own site from the public summary; revenue only from the vault ----
+const DOMAIN=/^[a-z0-9.-]+\.[a-z]{2,}$/i,ISO_DAY=/^\d{4}-\d{2}-\d{2}$/;
+const GA_WHY={no_property:'No GA4 property found for this site',no_data:'GA4 property has no data (is the tag installed?)',no_permission:'no access: add the service account as a Viewer',
+  api_disabled:'Google Analytics Data API is disabled in the key\'s Cloud project',oauth_rejected:'key rejected by Google',invalid_key:'key rejected by Google',quota:'Google\'s quota was used up; retried tomorrow',unreachable:'Google could not be reached; retried next cycle'};
+/** "+12 since Nov 20" from the published history (numbers only), '' with fewer than two days. */
+function trendOf(hist,k,{escapeHTML:e,n}){const v=(Array.isArray(hist)?hist:[]).filter(x=>Number.isFinite(x?.[k]));if(v.length<2)return '';const d=v.at(-1)[k]-v[0][k];
+  return `<small class="ap-delta ${d>0?'up':d<0?'down':''}">${d>0?'+':''}${n(d)} since ${e(v[0].date)}</small>`}
+/**
+ * The "Google Analytics (observed)" panel: per own site, GA4's sessions, organic sessions, key events, AI-assistant referrals and
+ * outbound clicks over 28 days (summary.analytics, counts only), or why a site has none. `revenue` (the unlocked vault's state.ga4,
+ * vault-worker.js projectGa4) adds revenue; the public summary's numbers are never read for it.
+ */
+export function analyticsPanel(s,h,{revenue=null}={}){
+  const {escapeHTML:e,n,panel,empty}=h,list=(Array.isArray(s?.analytics)?s.analytics:[]).filter(x=>x&&typeof x==='object'&&DOMAIN.test(String(x.site||'')));
+  const title='Google Analytics (observed)',sc=s?.capabilities?.search_console,keyed=sc&&typeof sc==='object'?sc.key===true:s?.capabilities?.gsc===true;
+  const go='<button type="button" class="linklike" id="ap-ga-go" data-ap="open-connect" data-field="GSC_SERVICE_ACCOUNT_JSON">Set up →</button>';
+  if(!list.length)return panel(title,'Sessions, organic visits and key events per site, as GA4 measured them.',keyed
+    ?empty('No Google Analytics data yet','It is read once a day through the Search Console service account: in each GA4 property, Admin → Property access management → add its client_email as a Viewer.')+`<p class="ap-note ap-pad">${go}</p>`
+    :empty('Not connected','Unlocks observed GA4 sessions and key events per site: save the Search Console service-account JSON in ⚙ Settings, then add its client_email as a Viewer in each GA4 property.')+`<p class="ap-note ap-pad">${go}</p>`);
+  const tracked=list.filter(x=>x.tracking===true),sum=k=>tracked.reduce((a,x)=>a+toInt(x[k]),0),to=tracked.map(x=>x.to).find(t=>ISO_DAY.test(String(t||'')));
+  const has=k=>tracked.some(x=>x[k]!=null),rev=revenue&&typeof revenue==='object'?revenue:null;
+  const cols=[['sessions_28d','Sessions'],['organic_sessions_28d','Organic'],['key_events_28d','Key events'],...(has('ai_referral_sessions_28d')?[['ai_referral_sessions_28d','From AI assistants']]:[]),...(has('outbound_clicks_28d')?[['outbound_clicks_28d','Outbound clicks']]:[])];
+  const money=x=>Number(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const revCell=d=>{const r=rev?.[d];return r?.revenue==='observed'&&Number.isFinite(r.revenue_28d)?`<strong>${e(money(r.revenue_28d))}</strong>`:r?.revenue==='restricted'?'<span class="muted">hidden from the service account (No Revenue Metrics)</span>':'—'};
+  const why=x=>x.tracking===false?own(GA_WHY,x.error)||own(GA_WHY,x.reason)||(x.error?String(x.error).replaceAll('_',' '):'not tracked'):'not read yet';
+  const heads=['Site',...cols.map(c=>c[1]),...(rev?['Revenue (28 days)']:[])];
+  const rows=[...list].sort((a,b)=>(b.tracking===true)-(a.tracking===true)||toInt(b.sessions_28d)-toInt(a.sessions_28d)||String(a.site).localeCompare(String(b.site))).map(x=>x.tracking===true
+    ?`<tr><td><strong>${e(x.site)}</strong>${x.error?`<small class="ap-why">${e(own(GA_WHY,x.error)||String(x.error).replaceAll('_',' '))}: showing the last day read</small>`:''}</td>${cols.map(([k])=>`<td>${x[k]==null?'—':n(toInt(x[k]))}</td>`).join('')}${rev?`<td>${revCell(x.site)}</td>`:''}</tr>`
+    :`<tr><td><strong>${e(x.site)}</strong><small class="ap-why">${e(why(x))}</small></td>${cols.map(()=>'<td>—</td>').join('')}${rev?'<td>—</td>':''}</tr>`);
+  const sub=`Observed in GA4${to?`, 28 days to ${e(to)}`:''}: ${n(sum('sessions_28d'))} sessions ${trendOf(s?.history,'ga4_sessions_28d',h)}(${n(sum('organic_sessions_28d'))} organic) and ${n(sum('key_events_28d'))} key events; ${n(tracked.length)} of ${n(list.length)} sites tracked, as GA4 measured them.`;
+  const note=rev?'Revenue comes from the vault, decrypted in this browser; it is never published.':tracked.length?'Revenue stays in the vault: unlock to see it.':'';
+  return panel(title,'Per site of yours, from GA4 through the service account.',`<div class="panel-pad"><p class="ap-note">${sub}</p></div>`+stacked(h,heads,rows)+(note?`<p class="ap-note ap-pad">${e(note)}</p>`:''));
+}
+
+// ---- Sitemaps in Search Console (W2-D1 gsc_sitemaps, CC-9): what Google has of each site's sitemaps, counts and own URLs only ----
+const SM_WHY={no_property:'no Search Console property for this site',no_permission:'no access to the property',quota:'Google\'s quota was used up; retried next cycle',unreachable:'Google could not be reached; retried next cycle'};
+export function sitemapsPanel(s,h){
+  const {escapeHTML:e,n,panel,empty}=h;
+  if(!s||!('gsc_sitemaps' in s))return '';
+  const rows=(Array.isArray(s.gsc_sitemaps)?s.gsc_sitemaps:[]).filter(x=>x&&typeof x==='object'&&DOMAIN.test(String(x.site||'')));
+  const title='Sitemaps in Search Console',sub='Which of each site\'s sitemaps Google has, read from Search Console every day (observed)';
+  if(!Array.isArray(s.gsc_sitemaps))return panel(title,sub,empty('Not connected','Unlocks the daily sitemap check: save the Search Console service-account JSON in ⚙ Settings and add its client_email to each property.'));
+  if(!rows.length)return panel(title,sub,empty('No sitemap data yet','The first check runs in the next cycle.'));
+  const body=rows.map(x=>{
+    if(x.skipped||x.error)return `<tr><td><strong>${e(x.site)}</strong></td><td>—</td><td><small>${e(own(SM_WHY,x.skipped||x.error)||String(x.skipped||x.error).replaceAll('_',' '))}</small></td><td>—</td></tr>`;
+    const miss=(Array.isArray(x.not_submitted)?x.not_submitted:[]).map(u=>String(u)).filter(u=>httpUrl(u)).slice(0,5);
+    return `<tr><td><strong>${e(x.site)}</strong>${Number.isFinite(x.oldest_download_days)?`<small>read ${n(toInt(x.oldest_download_days))} day${toInt(x.oldest_download_days)===1?'':'s'} ago at the oldest</small>`:''}</td><td>${n(toInt(x.submitted))}</td>`
+      +`<td>${toInt(x.not_submitted?.length)?`<strong>${n(toInt(x.not_submitted.length))} not submitted</strong>${miss.map(u=>`<small>${e(u)}</small>`).join('')}`:'All submitted'}</td>`
+      +`<td>${[toInt(x.errors)&&plural(toInt(x.errors),'error'),toInt(x.warnings)&&plural(toInt(x.warnings),'warning'),toInt(x.pending)&&`${n(toInt(x.pending))} pending`].filter(Boolean).map(t=>e(String(t))).join(' · ')||'None'}</td></tr>`});
+  return panel(title,sub,stacked(h,['Site','Submitted','Found on the site','Errors and warnings'],body));
 }
 
 // ---- Sites: our sites, one row each, with Pause / Resume ----
@@ -997,10 +1207,18 @@ export function sitesPanel(rows,h,{vaultOpen=false,token=false,s=null,keptAt='st
  */
 export function rejectedLogins(s,updated={}){
   const fields=new Set(),items=[],conn=s?.capabilities?.connections||{},after=keys=>keys.some(x=>updated?.[x]&&updated[x]>s?.generated_at);
-  const SERVICES={dataforseo:['DataForSEO',['DATAFORSEO_LOGIN','DATAFORSEO_PASSWORD']],gmail:['Gmail',['GMAIL_ADDRESS','GMAIL_APP_PASSWORD']]};
+  const SERVICES={dataforseo:['DataForSEO',['DATAFORSEO_LOGIN','DATAFORSEO_PASSWORD']],gmail:['Gmail',['GMAIL_ADDRESS','GMAIL_APP_PASSWORD']],
+    search_console:['Search Console',['GSC_SERVICE_ACCOUNT_JSON']],bing:['Bing Webmaster Tools',['BING_WEBMASTER_API_KEY']]};
+  // Search Console and Bing (v8 CC-5): the engine's connection row, else its status objects. Only a key Google or Bing refused
+  // counts; a disabled API, a quota or a network error is not a wrong key (indexSetupLine says what to do about those).
+  const gsc=s?.capabilities?.search_console,bing=s?.capabilities?.bing,ga=s?.capabilities?.analytics;
+  const refused=x=>x?.key===true&&!x.connected&&['oauth_rejected','invalid_key'].includes(x.error);
+  const why=k=>conn[k]?.status==='rejected'?String(conn[k].error||'login rejected')
+    :k==='search_console'&&(refused(gsc)||refused(ga))?`Google rejected the key (${refused(gsc)?gsc.error:ga.error})`
+    :k==='bing'&&bing?.key===true&&bing.status==='rejected'?'the key was refused for every site (a wrong key, or no site verified in Bing Webmaster Tools)':'';
   for(const [k,[label,keys]] of Object.entries(SERVICES)){
-    if(conn[k]?.status!=='rejected'||after(keys))continue;
-    keys.forEach(x=>fields.add(x));items.push([label,String(conn[k].error||'login rejected')]);
+    const w=why(k);if(!w||after(keys))continue;
+    keys.forEach(x=>fields.add(x));items.push([label,w]);
   }
   const wcb=s?.spend?.webclaw?.blocked,wcWhy={rejected:'API key rejected (HTTP 401)',not_allowed:'the key may not run searches (HTTP 403)',not_a_key:'the saved value is not a Webclaw key (the vault key, a GitHub token, or a character no API key has)'}[wcb];
   if(wcWhy&&!after(['WEBCLAW_API_KEY'])){fields.add('WEBCLAW_API_KEY');items.push(['Webclaw',wcWhy])}
@@ -1013,13 +1231,19 @@ const WEBCLAW_STOP={rejected:'key rejected',not_allowed:'plan or key scope has n
   not_a_key:'the saved value is not a Webclaw key'};
 /** Why Webclaw cannot search for the rest of the period although nothing stopped it (spend.webclaw.paused, WebclawSearch.paused()). */
 const WEBCLAW_PAUSE={off:'off (WEBCLAW_MONTHLY_CREDITS is below one search)',monthly_cap:'monthly budget used up',plan_credits:'no plan credits left (purchased packs are never spent)',rate_limited:'waiting out a rate limit'};
+/** A stage's HTTP counts (wave-1 stages.<name>.http): requests, ok, redirects, 4xx, 5xx, failed; '' when the stage has none. */
+const HTTP_PARTS=[['ok','ok'],['redirect','redirects'],['client_error','client errors (4xx)'],['server_error','server errors (5xx)'],['failed','failed']];
+function stageHttp(x,{escapeHTML:e,n}){
+  if(!x||typeof x!=='object'||!(Number(x.requests)>0))return '';
+  return `<small>${e(['HTTP: '+n(toInt(x.requests))+' requests',...HTTP_PARTS.filter(([k])=>Number(x[k])>0).map(([k,l])=>`${n(toInt(x[k]))} ${l}`)].join(' · '))}</small>`;
+}
 export function engineRoom(s,h,{tasks=ownerTasks(s),control=null,open=false,now=Date.now(),keyOpens=false}={}){
   const {escapeHTML:e,n,niceTime,panel,statusTag}=h,f=s?.funnel||{};
   const steps=[['Prospects evaluated','prospects_evaluated'],['Qualified publishers','qualified'],['Contacted','contacted'],['Replied','replied'],['Links won','won']];
   const hist=s?.history||[],prev=hist.length>1?hist[hist.length-2]:null,top=Math.max(1,f.prospects_evaluated||0);
   const delta=k=>{if(!prev)return '';const d=(f[k]||0)-(prev[k]||0);return d?`<small class="ap-delta ${d>0?'up':'down'}">${d>0?'+':''}${n(d)} today</small>`:'<small class="ap-delta">no change today</small>'};
   const funnel=`<div class="panel-pad pipeline ap-funnel">${steps.map(([k,key])=>`<div class="pipeline-row"><span>${k}</span><div class="pipeline-track"><div class="pipeline-fill" data-w="${Math.min(100,100*(f[key]||0)/top)}"></div></div><strong>${n(f[key])}${delta(key)}</strong></div>`).join('')}</div>`;
-  const stageRows=Object.entries(s?.stages||{}).map(([k,v])=>`<div class="site-row"><div class="site-monogram" aria-hidden="true">${v?.ok?'✓':v?.ok===false?'!':'–'}</div><div><strong>${e(k.replaceAll('_',' '))}</strong><small>${e(v?.ok===false?v.error:v?.skipped?'Skipped: '+v.skipped:v?.result?Object.entries(v.result).filter(([,x])=>typeof x!=='object').map(([a,b])=>`${a.replaceAll('_',' ')} ${b}`).join(' · '):'ok')}</small></div>${v?.ok==null&&/not connected|not set\b/i.test(String(v?.skipped||''))?'<span class="tag">Not set up</span>':statusTag(v?.ok?'completed':v?.ok===false?'failed':'hold')}</div>`).join('');
+  const stageRows=Object.entries(s?.stages||{}).map(([k,v])=>`<div class="site-row"><div class="site-monogram" aria-hidden="true">${v?.ok?'✓':v?.ok===false?'!':'–'}</div><div><strong>${e(k.replaceAll('_',' '))}</strong><small>${e(v?.ok===false?v.error:v?.skipped?'Skipped: '+v.skipped:v?.result?Object.entries(v.result).filter(([,x])=>typeof x!=='object').map(([a,b])=>`${a.replaceAll('_',' ')} ${b}`).join(' · '):'ok')}</small>${stageHttp(v?.http,h)}</div>${v?.ok==null&&/not connected|not set\b/i.test(String(v?.skipped||''))?'<span class="tag">Not set up</span>':statusTag(v?.ok?'completed':v?.ok===false?'failed':'hold')}</div>`).join('');
   const sp=s?.spend||{},money=x=>'$'+(Number(x)||0).toFixed(2);
   const facts=[`Search spend ${money(sp.today_usd)} today, ${money(sp.month_usd)} this month (caps ${money(sp.daily_cap_usd)} / ${money(sp.monthly_cap_usd)})${sp.balance_usd!=null?`; DataForSEO balance ${money(sp.balance_usd)}`:''}`,
     sp.webclaw?`Webclaw: ${n(sp.webclaw.credits_this_month)} of ${n(sp.webclaw.monthly_cap)} credits this month (counted at ${n(sp.webclaw.credits_per_search)} a search)${sp.webclaw.plan_credits_left!=null?`, ${n(sp.webclaw.plan_credits_left)} plan credits left`:''}${sp.webclaw.balance_read===false?'; plan balance not readable: purchased packs are not excluded, the monthly cap alone limits searches':''}${sp.webclaw.blocked?` · stopped this cycle: ${WEBCLAW_STOP[sp.webclaw.blocked]||'unexpected answer'}`:sp.webclaw.paused?` · paused: ${WEBCLAW_PAUSE[sp.webclaw.paused]||'out of budget'}`:''}`:'',
@@ -1092,6 +1316,12 @@ export const ALERT_FIX={
   sender_identity_incomplete:(a,{s})=>[settingsAct(s?.sender?.sender_name===false?'SENDER_NAME':'SENDER_POSTAL_ADDRESS')],
   dataforseo_external:()=>[{type:'link',href:DFS_BILLING,label:'Open DataForSEO'}],
   sending_stalled:(a,{s})=>sendingActs(s),low_throughput:(a,{s})=>sendingActs(s),
+  // v8 W2-D1 codes (health.mjs): Search Console and Bing keys and access, proactive exchange offers, lost backlinks.
+  gsc_rejected:()=>[settingsAct('GSC_SERVICE_ACCOUNT_JSON')],
+  gsc_api_disabled:()=>[{type:'link',href:'https://console.cloud.google.com/apis/library/searchconsole.googleapis.com',label:'Enable the API'}],
+  gsc_no_access:()=>[{type:'link',href:'https://search.google.com/search-console/users',label:'Open Search Console users'}],
+  bing_site_missing:()=>[{type:'link',href:'https://www.bing.com/webmasters',label:'Open Bing Webmaster Tools'},settingsAct('BING_WEBMASTER_API_KEY')],
+  exchange_offers_proactive:()=>[settingsAct('LINK_EXCHANGE')],backlinks_lost:()=>[{type:'tab',tab:'prospects',label:'Open Backlinks'}],
   no_pitchable_page:()=>[{type:'tab',tab:'sites',label:'Open Sites'}],site_failing:()=>[{type:'tab',tab:'index',label:'Open Indexation'}],
   // A locked vault: this device's key is offered only once it is proven to open the published vault; else GitHub's secrets page.
   vault_locked:(a,{keyOpens})=>keyOpens?[{type:'ap',ap:'savekey',label:'Save this device\'s vault key to GitHub'}]:[{type:'link',href:`${REPO}/settings/secrets/actions`,label:'Open the Actions secrets'}],
@@ -1128,18 +1358,27 @@ export function healthPanel(s,h,tasks=ownerTasks(s),ctx={}){
   const counts=count.action||count.warn?`<p class="ap-note">${[count.action&&`<b>${n(count.action)}</b> to do`,count.warn&&`<b>${n(count.warn)}</b> to watch`,count.info&&`${n(count.info)} note${count.info===1?'':'s'}`].filter(Boolean).join(' · ')}</p>`:'';
   return panel('Engine health',sub,`<div class="panel-pad ap-health">${ok}${counts}${rows?`<ul class="ap-atts">${rows}</ul>`:''}${s.tuning?.max_queries?`<p class="ap-note">Self-tuning: up to ${n(s.tuning.max_queries)} searches next cycle.</p>`:''}${vaultLine(s.capabilities,h)}</div>`);
 }
+/** ACQ-EX-2: first pitches that carried a return-link offer over the history's last 7 days ('' before the engine counts them). */
+function offerWeek(s,n){const H=(Array.isArray(s?.history)?s.history:[]).filter(x=>Number.isFinite(x?.first_pitches_with_offer)&&ISO_DAY.test(String(x.date||'')));if(!H.length)return '';
+  const last=H.map(x=>x.date).sort().at(-1),from=new Date(Date.parse(last+'T00:00:00Z')-6*864e5).toISOString().slice(0,10);
+  return `First pitches with a return-link offer, last 7 days: ${n(H.filter(x=>x.date>=from).reduce((a,x)=>a+toInt(x.first_pitches_with_offer),0))}.`}
 /** The funnel card's 3-way exchange counts (public): offered, accepted, owed by the owner (overdue in red) and fulfilled. */
 export function exchangeFunnel(s,{escapeHTML:e,n}){
   const f=s?.funnel||{};if(f.exchanges_offered==null)return '';
   const int=x=>Math.max(0,Math.floor(Number(x)||0)),over=int(f.exchanges_overdue),owed=Math.max(over,int(f.exchanges_owed)),sites=int(s?.exchanges?.by_partner_site_count);
   const items=[['Offered',f.exchanges_offered,''],['Accepted',f.exchanges_accepted,''],[over?`Owed by you · ${n(over)} overdue`:'Owed by you',owed,over?'bad':owed?'warn':''],['Fulfilled',f.exchanges_fulfilled,'good']];
-  const note=[s?.sender?.link_exchange==='off'?'New offers are off (setting: Offer a 3-way link exchange).':s?.exchanges?.paused?'New offers are paused until the overdue return links are added.':'Pitches offer a return link from a related page on another of your sites, never from the site they link to.',
-    sites?`${n(sites)} of your sites ${sites===1?'gives or owes':'give or owe'} return links.`:''].filter(Boolean).join(' ');
+  const mode=LIVE_SETTING.LINK_EXCHANGE(s);
+  const note=[mode==='off'?'New offers are off (setting: Offer a 3-way link exchange).':s?.exchanges?.paused?'New offers are paused until the overdue return links are added.'
+    :mode==='abc_pitches'?'First pitches and contact-form messages offer a return link from a related page on another of your sites, never from the site they link to.'
+    :'A return link from a related page on another of your sites, never from the site they link to, is offered only when a publisher asks for something in return, as a Gmail draft for you; first pitches lead with their value alone. Offers already made are still tracked.',
+    sites?`${n(sites)} of your sites ${sites===1?'gives or owes':'give or owe'} return links.`:'',offerWeek(s,n)].filter(Boolean).join(' ');
   return `<div class="panel-pad ap-xfunnel"><h3 class="ap-sub">3-way link exchanges</h3><div class="ap-split ap-split-4">${items.map(([l,x,t])=>`<div class="ap-split-item ${t}"><strong>${n(int(x))}</strong><span>${e(l)}</span></div>`).join('')}</div><p class="ap-note">${e(note)}</p></div>`;
 }
 const SHORT_DAY=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}); // built once (DASH-P2)
 const shortDay=d=>{const t=new Date(String(d)+'T12:00:00Z');return Number.isNaN(t.getTime())?String(d||''):SHORT_DAY.format(t)};
 const LEDGER_COLS=[['checks','Checks'],['valid','Valid'],['invalid','Invalid'],['catch_all','Catch-all'],['unknown','Unknown'],['unknown_server','Server unknown'],['no_answer','No answer'],['screen_only','Screen only'],['emails_sent','Sent']];
+/** v8 CV-4/CV-6 ledger keys: shown only once a ledger day carries them; a day from before the tally shows —, not 0. */
+const LEDGER_NEW=[['rechecks','Re-checks'],['recheck_valid','Re-check valid'],['proofs_unused','Proofs unused'],['catch_all_skipped','Catch-all skipped'],['server_skipped','Server skipped']];
 /** Sends against the cap, verification credits, the ready queue split and the 14-day verification ledger. */
 /** When pitches can go out, in the recipient's own time: weekdays, plus Saturday mornings unless the owner turned them off. */
 const sendDays=s=>s?.sender?.saturday===false?'weekdays':'weekdays and Saturday mornings';
@@ -1172,8 +1411,13 @@ export function sendingPanel(s,h,{now=Date.now()}={}){
   const alerts=[blocked&&`Gmail refused to send this cycle (${({gmail_auth:'login refused',gmail_limit:'sending limit reached'}[blocked]||String(blocked).replaceAll('_',' ')).slice(0,120)}), so sending stopped until the next cycle.`,
     c.rebuild_required&&'Sending is held until the mailbox has been read back into the new vault.'].filter(Boolean).map(x=>`<div class="ap-send-alert">${e(x)}</div>`).join('');
   const L=(Array.isArray(v.ledger)?v.ledger:[]).slice(-14).reverse(),tot=k=>L.reduce((a,x)=>a+(Number(x?.[k])||0),0);
-  const ledger=L.length?`<div class="ap-mini ap-ledger table-wrap"><table><thead><tr><th>Day</th>${LEDGER_COLS.map(([,l])=>`<th>${l}</th>`).join('')}</tr></thead><tbody>${L.map(x=>`<tr><td>${e(shortDay(x.date))}</td>${LEDGER_COLS.map(([k])=>`<td>${n(x[k])}</td>`).join('')}</tr>`).join('')}</tbody>
-    <tfoot><tr><td>${L.length} days</td>${LEDGER_COLS.map(([k])=>`<td>${n(tot(k))}</td>`).join('')}</tr></tfoot></table></div><p class="ap-note">Catch-all and unknown never pass; a second unknown from the same inbox retires it. Server unknown: unknowns the mail server caused (timeout, unavailable), counted within Unknown. No answer: a credit that bought no verdict (still pending, or the provider failed). Screen only: free credits that would expire anyway (weekends, and evenings once the next day's sends are covered); a send still needs a fresh check.</p>`
+  const has=k=>L.some(x=>Number.isFinite(x?.[k])),extra=LEDGER_NEW.filter(([k])=>has(k)),cols=[...LEDGER_COLS,...extra],cell=(x,k)=>LEDGER_COLS.some(c=>c[0]===k)||Number.isFinite(x?.[k])?n(x?.[k]):'—';
+  const known=Number.isFinite(v.catch_all_domains_known)?Math.max(0,Math.floor(v.catch_all_domains_known)):null;
+  const newNote=[has('rechecks')&&'Re-checks: inboxes checked again after an unknown (Re-check valid: how many passed then).',has('proofs_unused')&&'Proofs unused: verified inboxes whose proof expired before a send used it.',
+    (has('catch_all_skipped')||has('server_skipped'))&&'Catch-all and Server skipped: credits not spent on a domain already known to accept everything, or on a mail server that kept failing.',
+    known!=null&&`${n(known)} catch-all domains known (90 days).`].filter(Boolean).join(' ');
+  const ledger=L.length?`<div class="ap-mini ap-ledger table-wrap"><table><thead><tr><th>Day</th>${cols.map(([,l])=>`<th>${l}</th>`).join('')}</tr></thead><tbody>${L.map(x=>`<tr><td>${e(shortDay(x.date))}</td>${cols.map(([k])=>`<td>${cell(x,k)}</td>`).join('')}</tr>`).join('')}</tbody>
+    <tfoot><tr><td>${L.length} days</td>${cols.map(([k])=>`<td>${n(tot(k))}</td>`).join('')}</tr></tfoot></table></div><p class="ap-note">Catch-all and unknown never pass; a second unknown from the same inbox retires it. Server unknown: unknowns the mail server caused (timeout, unavailable), counted within Unknown. No answer: a credit that bought no verdict (still pending, or the provider failed). Screen only: free credits that would expire anyway (weekends, and evenings once the next day's sends are covered); a send still needs a fresh check.${newNote?' '+e(newNote):''}</p>`
     :`<p class="ap-note">${Array.isArray(v.ledger)?'No mailbox checks in the last 14 days.':'The verification ledger appears after the next cycle.'}</p>`;
   return panel('Sending','Today against the caps, and what the verification credits bought',`<div class="panel-pad ap-send" id="ap-sending">${alerts}${sendM}${checkM}${cpeM}${split}<h3 class="ap-sub">Verification, last 14 days</h3>${ledger}</div>`);
 }
@@ -1192,12 +1436,14 @@ export const pctText=x=>{const v=100*(Number(x)||0);return (v>0&&v<10?v.toFixed(
 /** Replies per email by writer and by message, with the Wilson 95% range drawn as a range, and what free screening retired. */
 export function workingPanel(s,h){
   const {escapeHTML:e,n,panel,empty}=h,o=s.outreach||{};
-  const groups=[['Pitch writer',o.by_writer,writerLabel],['Message',o.by_variant,variantLabel]].map(([t,m,label])=>[t,Object.entries(m&&typeof m==='object'?m:{}).filter(([,r])=>r&&Number(r.sent)>0),label]);
+  // by_situation (ACQ-EX-2): first pitches only, keyed by the pitch situation; with_offer says how many carried a 3-way offer.
+  const groups=[['Pitch writer',o.by_writer,writerLabel],['Message',o.by_variant,variantLabel],['Situation (first pitches)',o.by_situation,k=>k==='unrecorded'?'Before tracking began':String(k).replaceAll('_',' ')],
+    ['Context (first pitches)',o.by_context,k=>k==='unrecorded'?'Before tracking began':String(k).replaceAll('_',' ')]].map(([t,m,label])=>[t,Object.entries(m&&typeof m==='object'?m:{}).filter(([,r])=>r&&Number(r.sent)>0),label]);
   const ci=r=>Array.isArray(r.reply_ci95)&&r.reply_ci95.length===2&&r.reply_ci95.every(Number.isFinite)?r.reply_ci95:null;
   const top=Math.max(0.1,...groups.flatMap(([,rows])=>rows.map(([,r])=>ci(r)?.[1]||0)));
   const at=x=>Math.min(100,Math.round(1000*(Number(x)||0)/top)/10);
   const rate=r=>{const c=ci(r);return `<strong>${pctText(r.reply_rate)}</strong>${c?`<small>range ${pctText(c[0])}–${pctText(c[1])}</small><span class="ap-range" aria-hidden="true"><i data-l="${at(c[0])}" data-w="${Math.max(1,at(c[1])-at(c[0]))}"></i><b data-l="${at(r.reply_rate)}"></b></span>`:''}`};
-  const tbl=([title,rows,label])=>rows.length?`<div class="ap-mini ap-work table-wrap"><table><thead><tr><th>${e(title)}</th><th>Sent</th><th>Replies</th><th>Positive</th><th>Reply rate</th></tr></thead><tbody>${rows.map(([k,r])=>`<tr><td><strong>${e(label(k))}</strong>${Number.isFinite(r.exposure_days)?`<small>sending for ${n(r.exposure_days)} day${r.exposure_days===1?'':'s'}</small>`:''}</td><td>${n(r.sent)}</td><td>${n(r.replied)}</td><td>${n(r.positive)}</td><td class="ap-rate">${rate(r)}</td></tr>`).join('')}</tbody></table></div>`:'';
+  const tbl=([title,rows,label])=>rows.length?`<div class="ap-mini ap-work table-wrap"><table><thead><tr><th>${e(title)}</th><th>Sent</th><th>Replies</th><th>Positive</th><th>Reply rate</th></tr></thead><tbody>${rows.map(([k,r])=>`<tr><td><strong>${e(label(k))}</strong>${Number.isFinite(r.exposure_days)?`<small>sending for ${n(r.exposure_days)} day${r.exposure_days===1?'':'s'}</small>`:''}${Number(r.with_offer)>0?`<small>${n(r.with_offer)} with a return-link offer</small>`:''}</td><td>${n(r.sent)}</td><td>${n(r.replied)}</td><td>${n(r.positive)}</td><td class="ap-rate">${rate(r)}</td></tr>`).join('')}</tbody></table></div>`:'';
   const tables=groups.map(tbl).join('');
   const retired=Object.entries(o.retired_by_reason&&typeof o.retired_by_reason==='object'?o.retired_by_reason:{}).filter(([,x])=>Number(x)>0).sort((a,b)=>b[1]-a[1]);
   const ret=retired.length?`<div class="ap-retired"><h3 class="ap-sub">Retired by free screening</h3><div class="ap-chipline">${retired.map(([k,x])=>`<span>${e(reasonLabel(k))} <b>${n(x)}</b></span>`).join('')}</div><p class="ap-note">Their address could not meet the send rules, so no verification credit was spent on them.</p></div>`:'';
@@ -1259,7 +1505,8 @@ const verifyLimit=s=>{const v=s?.capabilities?.verifier;if(!v||typeof v!=='objec
 // OUTREACH_MODE: the mode the owner configured (sender.outreach_mode), never the one OUTREACH_HOLD forces off; FORM_QUEUE_BACKLOG:
 // only a value the owner set, never the derived default (twice the daily number), so a save never pins either (R1UX-6).
 const LIVE_SETTING={OUTREACH_MODE:s=>s?.sender?.outreach_mode??(s?.sender?.hold?undefined:s?.capabilities?.outreach_mode),REPLY_MODE:s=>s?.sender?.reply_mode,OUTREACH_DACH:s=>yesNo(s?.sender?.allow_dach,'YES','NO'),
-  LINK_EXCHANGE:s=>s?.sender?.link_exchange,EXCHANGE_REPLIES:s=>s?.sender?.exchange_replies,SATURDAY_SENDS:s=>yesNo(s?.sender?.saturday,'YES','NO'),LIST_UNSUBSCRIBE_HEADER:s=>yesNo(s?.sender?.list_unsubscribe,'on','off'),
+  // v8 ACQ-EX-1: the engine publishes its mode (link_exchange 'abc'|'off') and, from wave 2, exchange_proactive (true when offers go in pitches).
+  LINK_EXCHANGE:s=>{const x=s?.sender?.link_exchange;return x==='off'||x==='abc_pitches'?x:x==='abc'&&(s?.sender?.exchange_proactive===true||s?.sender?.exchange_scope==='pitches')?'abc_pitches':x},EXCHANGE_REPLIES:s=>s?.sender?.exchange_replies,SATURDAY_SENDS:s=>yesNo(s?.sender?.saturday,'YES','NO'),LIST_UNSUBSCRIBE_HEADER:s=>yesNo(s?.sender?.list_unsubscribe,'on','off'),
   OUTREACH_DAILY_LIMIT:s=>whole(s?.sender?.outreach_daily_limit),EXCHANGE_PER_SITE_MONTH:s=>whole(s?.sender?.exchange_per_site_month),FORM_QUEUE_DAILY:s=>whole(s?.sender?.form_queue_daily),FORM_QUEUE_BACKLOG:s=>s?.sender?.form_queue_backlog_set===false?undefined:whole(s?.sender?.form_queue_backlog),
   EMAIL_VERIFY_DAILY_LIMIT:verifyLimit,HUNTER_DAILY_LIMIT:s=>whole(s?.capabilities?.verifier?.hunter_daily_limit)};
 const SENDER_SET={SENDER_NAME:x=>!!x.sender_name,SENDER_POSTAL_ADDRESS:x=>!!x.postal_address,SENDER_NAMES:x=>Number(x.per_site_names)>0};
@@ -1418,10 +1665,32 @@ export function setupPanel(s,{escapeHTML:e}){
     <span class="ap-setup-end"><span class="tag ${r.done?'green':r.required?'red':'blue'}">${r.done?'Done':r.required?'Needed':'Optional'}</span>${r.done?'':go(r)}</span></li>`;
   return `<section class="ap-step-card ap-setup" aria-labelledby="ap-setup-title"><h3 id="ap-setup-title">Setup <small>${done} of ${rows.length} done${needed?` · ${needed} needed`:''}${optional?` · ${optional} optional left`:''}</small></h3><ul class="ap-setup-list">${rows.map(li).join('')}</ul></section>`;
 }
-/** Indexation: what connecting Search Console or Bing would add, while either is not set up (from summary.setup). */
+const GSC_WHY={oauth_rejected:'Google rejected the key. Create a new JSON key for the same service account and paste it in ⚙ Settings.',invalid_key:'Google rejected the key. Create a new JSON key for the same service account and paste it in ⚙ Settings.',
+  api_disabled:'the Google Search Console API is disabled in the key\'s Google Cloud project: enable it under APIs & Services → Library.',
+  no_permission:'the service account has no access to any property: add its client_email in Search Console → Settings → Users and permissions.',
+  quota:'Google\'s quota was used up; it is tried again next cycle.',unreachable:'Google could not be reached; it is tried again next cycle.'};
+const ownDomains=list=>(Array.isArray(list)?list:[]).map(x=>String(x||'')).filter(d=>DOMAIN.test(d));
+/**
+ * Indexation: what connecting Search Console or Bing would add, while either is not set up (from summary.setup), and once a key is
+ * saved whether it works (v8 GA-2: capabilities.search_console {key, connected, properties, sites_without_access, error} and
+ * capabilities.bing {key, status, sites_ok, missing}): a rejected key, a disabled API, or which of our sites lack access.
+ */
 export function indexSetupLine(s,{escapeHTML:e}){
-  const miss=setupRows(s).filter(r=>!r.done&&['GSC_SERVICE_ACCOUNT_JSON','BING_WEBMASTER_API_KEY'].includes(r.field));if(!miss.length)return '';
-  return `<div class="ap-gap ap-setup-hint">${miss.map(r=>`<p class="ap-note">Not connected: <b>${e(r.label)}</b> (unlocks: ${e(r.unlocks.charAt(0).toLowerCase()+r.unlocks.slice(1))}). <button type="button" class="linklike" id="ap-index-go-${e(r.field)}" data-ap="open-connect" data-field="${e(r.field)}">Set up →</button></p>`).join('')}</div>`;
+  const c=s?.capabilities||{},gsc=c.search_console&&typeof c.search_console==='object'?c.search_console:null,bing=c.bing&&typeof c.bing==='object'?c.bing:null;
+  const go=f=>`<button type="button" class="linklike" id="ap-index-go-${f}" data-ap="open-connect" data-field="${f}">Set up →</button>`;
+  const keyed={GSC_SERVICE_ACCOUNT_JSON:gsc?.key===true,BING_WEBMASTER_API_KEY:bing?.key===true};
+  const lines=setupRows(s).filter(r=>!r.done&&r.field in keyed&&!keyed[r.field]).map(r=>`Not connected: <b>${e(r.label)}</b> (unlocks: ${e(r.unlocks.charAt(0).toLowerCase()+r.unlocks.slice(1))}). ${go(r.field)}`);
+  if(gsc?.key===true){const no=ownDomains(gsc.sites_without_access);
+    if(!gsc.connected)lines.push(`Search Console: ${e(own(GSC_WHY,gsc.error)||(gsc.error?`not working (${String(gsc.error).replaceAll('_',' ')}).`:'key saved; the first check runs next cycle.'))} ${go('GSC_SERVICE_ACCOUNT_JSON')}`);
+    else if(toInt(gsc.denied))lines.push(`Search Console: ${plural(toInt(gsc.denied),'Search Console request was','Search Console requests were')} denied last cycle (the service account lacks access to a property): add its client_email in Search Console → Settings → Users and permissions.`);
+    if(gsc.connected&&no.length)lines.push(`Search Console: connected, no access to ${plural(no.length,'site')}: ${e(no.join(', '))}. In Search Console, open each property → Settings → Users and permissions → Add user: the service account's client_email (in its JSON key).`);
+  }
+  if(bing?.key===true){const m=ownDomains(bing.missing);
+    if(bing.status==='rejected')lines.push(`Bing: the key was refused for every site (a wrong key, or no site verified in Bing Webmaster Tools). ${go('BING_WEBMASTER_API_KEY')}`);
+    else if(m.length)lines.push(`Bing: ${plural(m.length,'site')} not verified: ${e(m.join(', '))}. In Bing Webmaster Tools, Add site → Import from Google Search Console, or add and verify each one.`);
+    else if(bing.status==='unreachable')lines.push('Bing: Bing Webmaster Tools could not be reached last cycle; it is tried again next cycle.');
+  }
+  return lines.length?`<div class="ap-gap ap-setup-hint">${lines.map(l=>`<p class="ap-note">${l}</p>`).join('')}</div>`:'';
 }
 function connectPanel(h,s=null){
   const {escapeHTML:e,panel}=h,ready=control.diagnosisOk(ui.diag);
@@ -1758,6 +2027,8 @@ export function bindAutopilot(reload){
     if(a==='goto-tab'){showApTab(b.dataset.tab);const pane=document.getElementById('ap-pane-'+b.dataset.tab);if(pane){pane.scrollIntoView({behavior:'smooth',block:'start'});pane.focus({preventScroll:true})}return}
     // The unlock field in view (Today's, or the Prospects tab's from anywhere else, e.g. the Backlinks panel), never a hidden one.
     if(a==='unlock'){let k=document.getElementById('td-key');if(!k||!k.offsetParent){showApTab('prospects');k=document.getElementById('ap-key')}if(k){k.scrollIntoView({behavior:'smooth',block:'center'});k.focus({preventScroll:true})}return}
+    // Backlinks: Live, Lost or All (BL-8); the chip pressed keeps focus across the re-render.
+    if(a==='bl-filter'){ui.blFilter=['live','lost','all'].includes(b.dataset.blf)?b.dataset.blf:'all';await reload({soft:true});focusEl('bl-f-'+ui.blFilter);return}
     if(a==='more-rows'){ui.rows=Math.min(PROSPECT_ROWS,Math.max(PROSPECT_PAGE,ui.rows||0)+PROSPECT_PAGE);await reload({soft:true});if(!focusEl('ap-more-rows'))focusEl('ap-search');return}
     if(a==='needs-you'){ui.filter='needs_you';ui.rows=0;showApTab('prospects');await reload();window.scrollTo({top:0});return}
     if(a==='goto-exchanges'||a==='goto-forms')return jumpTo(a==='goto-forms'?'ap-forms':'ap-exchanges');
