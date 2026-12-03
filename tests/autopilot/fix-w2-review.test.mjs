@@ -81,3 +81,31 @@ test('W2S-2 / F1: a mention qualified on the crawled brand name is not rejected 
   assertNoSecrets(JSON.stringify(summary),text,printed);
 });
 
+// ---- F6: a won link that moves into the footer is won but degraded, in checkLinks as in the ledger ----
+test('F6: a won link moved from the article into the footer stays won (degraded), so the prospect counts and the ledger agree',async()=>{
+  const A=OWN[0],src='https://pub-secret.example/post',T=`https://${A}/tool/`;
+  const body=`<html><head><title>Post</title></head><body><main><article><h1>Post</h1><p>${'Words about the topic. '.repeat(60)}</p></article></main><footer><a href="${T}">our tool</a></footer></body></html>`;
+  const prospects={w:{id:'w',site:A,domain:'pub-secret.example',status:'won',page_url:src,found_at:ago(90),next_link_check:ago(1),link_check:{status:200,at:ago(4)},
+    won:{target:T,anchor:'our tool',rel:'follow',placement:'content',found_at:ago(60),checked_at:ago(4),missing_since:ago(4),missing_reason:'boilerplate'},
+    history:[{type:'initial',at:ago(90),mode:'send'},{type:'won',at:ago(60)}]}};
+  const backlinks={[ledgerKey(src,T)]:{source_url:src,source_domain:'pub-secret.example',target_url:T,site:A,anchor:'our tool',rel:'follow',nofollow:false,sponsored:false,ugc:false,placement:'content',origin:'outreach',prospect_id:'w',
+    first_seen:ago(60),last_seen:ago(4),last_checked:ago(4),checks:3,http_status:200,final_url:null,canonical:null,canonical_matches:true,noindex:false,page_nofollow:false,state:'live',missing_since:null,lost_at:null,lost_reason:null,recovered_at:null,etag:null,last_modified:null,next_check:ago(-10),fail_streak:0,changes:[]}};
+  const {summary,vault,text,printed}=await cycle({fetchImpl:async u=>String(u).startsWith(src)?html(body):html('',404),state0:{prospects,backlinks}});
+  const w=vault.prospects.w;
+  assert.equal(w.status,'won',JSON.stringify(w.won));assert.equal(w.won.placement,'boilerplate');assert.equal(w.won.missing_since,undefined);assert.equal(w.won.lost_at,undefined);
+  assert.ok(!w.history.some(x=>x.type==='lost'));
+  const e=Object.values(vault.backlinks)[0];assert.equal(e.state,'live');assert.deepEqual(e.flags,['moved_to_boilerplate']);
+  const b=summary.backlinks;assert.equal(b.lost,0);assert.equal(b.won,1);assert.equal(b.live,1);
+  assert.equal(summary.stages.link_checks.result.lost,0);assert.equal(summary.link_impact.lost,0);assert.equal(summary.link_impact.won,1);
+  assertNoSecrets(JSON.stringify(summary),text,printed);
+});
+test('F6: the degraded link keeps a 3-way exchange open (only a link that is gone cancels it)',async()=>{
+  const A='gearuptofit.com',T=`https://${A}/tool/`;
+  const body=`<html><body><main><article><h1>P</h1><p>${'Words. '.repeat(200)}</p></article></main><footer><a href="${T}">tool</a></footer></body></html>`;
+  const state={prospects:{w:{id:'w',site:A,domain:'pub.example',status:'won',page_url:'https://pub.example/p',found_at:ago(90),history:[{type:'initial',at:ago(90),mode:'send'}],
+    exchange:{status:'their_link_live',partner_site:'plantastichaven.com',offered_at:ago(80),their_link_at:ago(60),owed_by:ago(53)},
+    won:{target:T,anchor:'tool',rel:'follow',placement:'content',found_at:ago(60),checked_at:ago(15)}}}};
+  await checkLinks({state,ourDomains:[A],fetchImpl:page(body)});
+  const p=state.prospects.w;assert.equal(p.status,'won');assert.equal(p.won.placement,'boilerplate');assert.equal(p.exchange.status,'their_link_live');
+});
+

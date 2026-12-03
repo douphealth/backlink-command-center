@@ -1335,9 +1335,11 @@ export function backlinkOf(p){
  * - A page that cannot show whether the link is there is unverifiable, never read as won or lost: a non-200 answer, a 200
  *   challenge interstitial, an empty body, or a miss on a body cut at the byte cap (link_check.truncated). Repeated failures
  *   back off 4, 8, 16, 30 days (link_check.fails).
- * - A link is lost only on a second verified miss 3+ days after the first (missing_since, missing_reason 'link_removed',
- *   'redirected' or 'boilerplate'; lost_at, lost_reason, history {type:'lost',reason}). A hit clears the miss. A lost link found
- *   again is 'recovered' (history, stats.recovered), never a new win; lost links are re-read for 180 days after the loss.
+ * - A link is lost only on a second verified miss 3+ days after the first (missing_since, missing_reason 'link_removed' or
+ *   'redirected'; lost_at, lost_reason, history {type:'lost',reason}). A hit clears the miss. A won link that moved into the
+ *   page's furniture is still a hit (F6: won but degraded, p.won.placement 'boilerplate', stats.degraded), as in the ledger. A lost
+ *   link found again, on its page or another of the publisher's, is 'recovered' (history, stats.recovered, recovered_at), never a
+ *   new win; lost links are re-read for 180 days after the loss.
  * - A page that answers 404/410 is unverifiable once; answering 404/410 again at least 7 days later, it is gone, and so is the
  *   link on it (lost_reason 'page_gone'), and a return link owed for it is no longer owed.
  * - Links found while prospecting (status already_linked, existing_link) are re-read every 30 days, at most `existingMax` a
@@ -1386,7 +1388,10 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
   const cands=check.status==='ok'?(elsewhere?check.links.filter(mine):check.links):[],content=cands.filter(l=>l.placement==='content');
   const best=ls=>ls.find(l=>!l.nofollow&&!l.sponsored&&!l.ugc)||ls[0]||null;
   // A link found while prospecting was never an editorial win: it is still there wherever on the page it sits (placement kept).
-  const hit=best(content.filter(mine))||(elsewhere?null:best(content.filter(l=>!mine(l))))||(existing?best(cands.filter(mine))||best(cands):null);
+  // F6: nor is a link already won (status won or lost) gone when it moved into the page's furniture: won but degraded (placement
+  // 'boilerplate'), as the ledger keeps it live (flag moved_to_boilerplate). Only a new win needs the article.
+  const kept=existing||p.status==='won'||p.status==='lost';
+  const hit=best(content.filter(mine))||(elsewhere?null:best(content.filter(l=>!mine(l))))||(kept?best(cands.filter(mine))||best(cands):null);
   // Nothing the page shows can be trusted either way: recorded as unverifiable, never read as won or lost.
   const why=check.status!=='ok'?check.reason:!hit&&check.truncated?'truncated':null;
   if(why){stats.unverifiable++;const fails=(prev.fails||0)+1;p.link_check.fails=fails;
@@ -1404,6 +1409,7 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
   }
   delete p.page_gone_since;
   const boiler=!hit&&cands.length>0;if(boiler){p.link_check.placement='boilerplate';bump('boilerplate')}
+  else if(hit&&!existing&&hit.placement!=='content'){p.link_check.placement=hit.placement;bump('degraded')}
   // W2S-1: never won, but a link to us anywhere on the page (as freshPage reads it) means no follow-up to that editor.
   if(boiler&&!existing&&p.status!=='won'&&p.status!=='lost'&&!p.no_followup){p.no_followup=true;p.no_followup_reason=LINKS_US;bump('followups_stopped')}
   p.next_link_check=inDays(4);
@@ -1419,7 +1425,7 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
      ...(was==='lost'?{recovered_at:at}:w.recovered_at?{recovered_at:w.recovered_at}:{})};
    }
   }else{
-   const reason=boiler?'boilerplate':res.redirected&&pageKey(res.url)!==pageKey(url)?'redirected':'link_removed';
+   const reason=res.redirected&&pageKey(res.url)!==pageKey(url)?'redirected':'link_removed';
    if(p.status==='won'){if(strike(p,p.won??={},reason)==='lost'){stats.lost++;p.status='lost';loseLink(p,p.won,reason,elsewhere)}else bump('missing')}
    else if(existing&&!p.existing_link.lost_at){if(strike(p,p.existing_link,reason)==='lost'){bump('existing_lost');loseLink(p,p.existing_link,reason,null,true)}else bump('missing')}
    if(p.status==='lost'||existing&&p.existing_link.lost_at)p.next_link_check=lostNext(existing?p.existing_link.lost_at:lostAt(p));
