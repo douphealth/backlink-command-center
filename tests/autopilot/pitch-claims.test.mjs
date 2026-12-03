@@ -168,3 +168,23 @@ test('AIP-9: the Claude path tidies the draft like the free path and records eve
   const busy=claude(async()=>{throw new Anthropic.APIError(529,{type:'overloaded_error'},'Overloaded',new Headers())});
   await busy.write(p,guide,site,{senderName:'Alex'});assert.deepEqual(busy.reasons,{claude_http_529:1});
 });
+
+test('W1T3-C1: what their page says never vouches for a claim about ours (attributes, credentials, counts)',async()=>{
+  // An on-topic editor page that itself mentions apps, a podiatrist, a study, experts and small counts.
+  const onTopic='New runners often get injured in the first 3 months. A certified podiatrist we spoke to said most of them wear the wrong size. One study of five running clubs found the same. Free apps and an online calculator can help you track mileage, and experts recommend replacing shoes every 500 miles.';
+  for(const [name,mid,why] of [['E4 free app/calculator for a guide','Our guide is a free app with a calculator.','unsupported_claim'],
+    ['E5 number words and lone digits','Five running clubs and 3 coaches already use it.','number_not_in_facts'],
+    ['E7 credential','A certified podiatrist checked it, and it is based on a study.','unsupported_claim'],['experts','Experts recommend it.','unsupported_claim']]){
+    const w=writerWith(answer(draft(mid))),out=await w.write({...p,excerpt:onTopic,fit_excerpt:onTopic},guide,site,{senderName:'Alex'});
+    assert.equal(out.writer,'template',name);assert.deepEqual(w.reasons,{[why]:1},name);
+  }
+  // Their title says "Free ... Apps and Quizzes": still not a fact about our guide.
+  const title='The 12 Best Free Running Apps and Quizzes',seen=[];await writerWith('',seen).write({...p,title},guide,site,{senderName:'Alex'});
+  const body=`Hi there,\n\nI'm writing from gearuptofit.com. Our guide is a free app with a quiz. Would you consider adding Running Shoe Buying Guide to "${title}"?\n\nhttps://gearuptofit.com/shoe-guide/\n\n${OPT_OUT}\n\nBest,\nAlex`;
+  assert.equal(P.claimProblem({subject:'Suggestion',body},{p:{...p,title},asset:guide,facts:seen[0].facts}),'unsupported_claim');
+  // Quoting their page word for word, and what our own facts say, are still fine.
+  const ok=writerWith(answer(draft('You note that "A certified podiatrist we spoke to said most of them wear the wrong size." It includes three data tables.')));
+  assert.equal((await ok.write({...p,excerpt:onTopic},guide,site,{senderName:'Alex'})).writer,'groq',JSON.stringify(ok.reasons));
+  const t=writerWith(answer(draft('It is a free interactive tool, no sign-up needed.').replace(/Running Shoe Buying Guide/g,'Running Shoe Finder | GearUpToFit').replace('https://gearuptofit.com/shoe-guide/','https://gearuptofit.com/finder/').replace('How to choose running shoes by gait, terrain and fit, step by step. It was updated recently.',tool.description)));
+  assert.equal((await t.write(p,tool,site,{senderName:'Alex'})).writer,'groq',JSON.stringify(t.reasons));
+});

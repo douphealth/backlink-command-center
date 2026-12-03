@@ -508,7 +508,11 @@ export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situat
   let bare=text.replace(/"[^"\n]{0,200}"/g,' \u00a4 ');
   for(const s of [...new Set(sources)].filter(s=>s.length>=8).sort((a,b)=>b.length-a.length))bare=bare.split(s).join(' \u00a4 ');
   bare=bare.replace(SITE_NAME,' ');
-  const known=leaves(facts).filter(s=>!LINKISH.test(s.trim())).map(canonText).join('\n'),words=attrText(known);
+  // What our page is, and how many of anything it has, is backed only by what we verified about ours: our_asset (title, kind,
+  // description, facts), our page's own title and description, the partner page of an offer. Their page, the competitor's
+  // context, list names and the topic never vouch for us (copied word for word, their text is already out of `bare`).
+  const known=[...leaves(facts?.our_asset||{}),asset?.title,asset?.description,facts?.exchange?.partner_title,facts?.new_fact]
+    .filter(s=>typeof s==='string'&&!LINKISH.test(s.trim())).map(canonText).join('\n'),words=attrText(known);
   const nums=new Set(known.replace(/(\d),(?=\d{3}\b)/g,'$1').match(/\d+(?:\.\d+)?/g)||[]);
   // Numbers first, all of them (grounded() reads those of 2+ digits): an invented count is reported as one, whatever else the sentence claims.
   if(!grounded({subject:followup?'':out.subject||'',body:out.body},facts))return 'number_not_in_facts';
