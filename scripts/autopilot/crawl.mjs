@@ -7,11 +7,11 @@ import {fetchPage,pool,normUrl,sameSite,rootDomain,mainText,tagText,metaContent,
 import {evaluatePublicPage} from '../refresh-public-intelligence.mjs';
 import {outboundCandidates,contentHtml} from './broken.mjs';
 import {pageIssue,BLOCKING,TRANSIENT,sitemapProblem} from './indexation.mjs';
+import {AUTHORITY,citationFeatures,monetization} from './citation.mjs';
 import {writeFile,rename,unlink,mkdir} from 'node:fs/promises';
 import {dirname} from 'node:path';
 
 const SKIP_PATH=/(?:^|\/)(?:wp-admin|wp-json|wp-content|wp-includes|tag|tags|author|category|categories|feed|page\/\d+|privacy(?:-policy)?|terms(?:-of-(?:service|use)|-and-conditions|-conditions)?|cookie(?:-policy)?|disclaimer|disclosure|affiliate-disclosure|editorial-policy|contact(?:-us)?|about(?:-us|-me)?|cart|checkout|my-account|login|register|search|sitemap|html-sitemap|thank-you|thanks)(?:\/|$)|\.(?:xml|json|jpe?g|png|gif|webp|svg|pdf|zip|mp4|mp3|css|js)$/i;
-const AUTHORITY=/(?:\.gov|\.edu|\.ac\.[a-z]{2}|\.nhs\.uk|who\.int|nih\.gov|ncbi\.nlm|pubmed|doi\.org|sciencedirect|springer|nature\.com|wiley\.com|jamanetwork|bmj\.com|thelancet|cdc\.gov|wikipedia\.org|arxiv\.org|acm\.org|ieee\.org|extension\.)/i;
 
 /** Owned pages are read up to this size: some app pages carry 1 MB+ of inline data before their content. */
 const PAGE_BYTES=2_000_000;
@@ -95,6 +95,12 @@ export async function discoverSite(site,{fetchImpl,maxSitemaps=30,maxUrls=50000,
   return {site:domain,urls:list,sitemaps:sources,discovered:urls.size,sitemap_errors:failed,...(truncated?{truncated:true}:{})};
 }
 
+/**
+ * On-page features of one fetched page. Evidence and structure (AEO-5) are read from the content area only (contentHtml: no nav,
+ * header, footer, sidebar or comments), computed once and reused: authority citations, external domains, tables, lists, the
+ * content's outbound hosts, citation-readiness features (rec.cite, AEO-6) and monetization (affiliate/sponsored link counts,
+ * REV-1/GA-7). Internal links still come from the whole page: menus are inbound links too.
+ */
 export function extractFeatures(url,html,domain){
   const text=mainText(html),words=text?text.split(/\s+/).length:0;
   const title=(tagText(html,'title')[0]||'').slice(0,180);
@@ -102,10 +108,12 @@ export function extractFeatures(url,html,domain){
   const h2=tagText(html,'h2').slice(0,40),h3=tagText(html,'h3').length;
   const ld=jsonLd(html),types=[...new Set(ld.flatMap(x=>[].concat(x['@type']||[])).map(String))].slice(0,12);
   const modified=ld.map(x=>x.dateModified||x.datePublished).find(Boolean)||metaContent(html,'article:modified_time')||metaContent(html,'article:published_time')||null;
-  const all=links(html,url),internal=new Set(),externalDomains=new Set();let authority=0;
-  for(const l of all){let h;try{h=new URL(l.url).hostname}catch{continue}
-    if(sameSite(h,domain))internal.add(l.url);
-    else{externalDomains.add(rootDomain(h));if(AUTHORITY.test(h))authority++}}
+  const internal=new Set();
+  for(const l of links(html,url)){let h;try{h=new URL(l.url).hostname}catch{continue}if(sameSite(h,domain))internal.add(l.url)}
+  const ch=contentHtml(html),content=links(ch,url),externalDomains=new Set(),hosts=new Set();let authority=0;
+  for(const l of content){let h;try{h=new URL(l.url).hostname}catch{continue}
+    const root=rootDomain(h);if(root&&!sameSite(root,domain))hosts.add(root);
+    if(!sameSite(h,domain)){externalDomains.add(root);if(AUTHORITY.test(h))authority++}}
   // Newsletter, search, comment and login forms are not tools.
   const appHtml=html.replace(/<form\b[\s\S]*?<\/form>/gi,f=>/subscribe|newsletter|mailchimp|convertkit|comment|search|login|type=["']?email/i.test(f)?'':f);
   const inputs=(appHtml.match(/<(input|select|textarea)\b[^>]*>/gi)||[]).filter(t=>!/type\s*=\s*["']?(hidden|search|email|submit|checkbox)/i.test(t)).length;
@@ -113,7 +121,7 @@ export function extractFeatures(url,html,domain){
   return {
     title,h1,description:(metaContent(html,'description')||metaContent(html,'og:description')).slice(0,300),
     words,h2_count:h2.length,h3_count:h3,h2:h2.slice(0,12),
-    tables:(html.match(/<table\b/gi)||[]).length,lists:(html.match(/<(ul|ol)\b/gi)||[]).length,
+    tables:(ch.match(/<table\b/gi)||[]).length,lists:(ch.match(/<(ul|ol)\b/gi)||[]).length,
     images:(html.match(/<img\b/gi)||[]).length,videos:(html.match(/<(video|iframe)\b[^>]*(youtube|vimeo|video)/gi)||[]).length,
     interactive,schema:types,modified,external_domains:externalDomains.size,authority_citations:authority,
     internal_links:[...internal].slice(0,400),terms:topTerms(`${title} ${h1} ${h1} ${h2.join(' ')} ${text}`,60),
@@ -121,8 +129,10 @@ export function extractFeatures(url,html,domain){
     external_links:outboundCandidates(html,url,{ourDomains:[domain],max:20}).map(l=>({url:l.url,anchor:l.anchor.slice(0,80)})),
     // Every host this page's content links to, unfiltered (wordpress.com, share- paths and all): what 3-way exchanges check for
     // a return link to a publisher, and for "this page already links to that publisher" (exchange.mjs).
-    external_hosts:[...new Set(links(contentHtml(html),url).map(l=>{try{return rootDomain(new URL(l.url).hostname)}catch{return ''}}).filter(h=>h&&!sameSite(h,domain)))].slice(0,60),
+    external_hosts:[...hosts].slice(0,60),
     og_image:attr((html.match(/<meta\b[^>]*property=["']og:image["'][^>]*>/i)||[''])[0],'content')||null,
+    // Readiness features (heuristic, display only) and monetization counts (observed in the HTML; no affiliate id is kept).
+    cite:citationFeatures(html,url,domain,{ch,contentLinks:content,ld}),monetization:monetization(content,url,domain),
   };
 }
 

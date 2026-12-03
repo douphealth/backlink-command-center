@@ -6,11 +6,14 @@
 import {classifyAsset} from '../editorial-opportunity-engine.mjs';
 import {clamp,ageDays,tokens,keyPhrase,normUrl} from './util.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
+import {citationReadiness} from './citation.mjs';
 
 const RICH_SCHEMA=/HowTo|FAQPage|Dataset|WebApplication|SoftwareApplication|Recipe|Quiz|ItemList/;
 
 export function eligiblePage(p){
   if(p.status!==200||p.noindex||!p.title)return false;
+  // robots.txt (read every cycle) disallows Googlebot: Google cannot crawl the page, so a link to it is wasted (AEO-3).
+  if(Array.isArray(p.robots_blocked)&&p.robots_blocked.includes('googlebot'))return false;
   if(p.technical_status==='technically_eligible')return true;
   return p.technical_status==='needs_editorial_review'&&(p.words>=300||p.interactive);
 }
@@ -59,7 +62,12 @@ export function demandPrior(values){
   return v.length>=5?clamp(Math.round(v[Math.floor((v.length-1)/4)]),15,45):30;
 }
 const SITE_TOPICS=new Map(SITES.map(s=>[s.domain,s.topic||'']));
-/** Rank every page in the portfolio. Returns sorted assets with reasons and internal-link stats. topics: Map(domain -> topic). */
+
+/**
+ * Rank every page in the portfolio. Returns sorted assets with reasons and internal-link stats. topics: Map(domain -> topic).
+ * Each asset says what its numbers rest on: citation (heuristic readiness, display only, null before the page was refetched) and monetization
+ * (affiliate/sponsored link counts observed in the page, null before the page was refetched).
+ */
 export function rankPortfolio(crawl,{demand={},maxPerSite=25,topics=SITE_TOPICS}={}){
   const out=[];
   const prior=demandPrior(Object.values(demand||{}).map(demandScore));
@@ -83,11 +91,15 @@ export function rankPortfolio(crawl,{demand={},maxPerSite=25,topics=SITE_TOPICS}
       const reasons=[...link.reasons];
       if(m?.source==='gsc'&&m.position>=4&&m.position<=20)reasons.unshift(`Striking distance: avg position ${Number(m.position).toFixed(1)} on ${Math.round(m.impressions).toLocaleString('en-US')} impressions`);
       else if(m?.etv)reasons.unshift(`~${Math.round(m.etv).toLocaleString('en-US')} est. monthly visits from ${m.keywords} keywords`);
+      const cite=citationReadiness(p.cite),mon=p.monetization&&typeof p.monetization==='object'?p.monetization:null;
       if(internal<=2){promotion+=4;reasons.push(`Under-linked internally (${internal} inbound)`)}
       if(p.configured){promotion+=6;reasons.push('Flagship asset')}
       if(link.sensitive)reasons.push('Health/YMYL topic — pitch only to expert publishers');
       out.push({site:site.site,url:p.final_url||p.url,title:p.title,h1:p.h1,description:p.description,type:link.type,
-        promotion:clamp(promotion,0,100),linkability:link.score,demand:dem,metrics:m||null,internal_inlinks:internal,
+        promotion:clamp(promotion,0,100),linkability:link.score,demand:dem,metrics:m||null,
+        citation:cite?{score:cite.score,missing:cite.missing.map(x=>x.feature),basis:'heuristic'}:null,
+        monetization:mon?{affiliate_links:Number(mon.affiliate_links)||0,networks:Array.isArray(mon.networks)?mon.networks.slice(0,10):[],sponsored:Number(mon.sponsored)||0,basis:'observed'}:null,
+        internal_inlinks:internal,
         words:p.words,interactive:!!p.interactive,modified:p.modified||p.lastmod||null,reasons:reasons.slice(0,5),terms:p.terms||[],...(p.configured?{flagship:true}:{})});
     }
   }
@@ -111,22 +123,29 @@ export function rankPortfolio(crawl,{demand={},maxPerSite=25,topics=SITE_TOPICS}
   return out.filter(a=>{if(a.flagship)return true;const n=per.get(a.site)||0;per.set(a.site,n+1);return n<maxPerSite});
 }
 
+// URLs are compared normalised (a final_url ends in '/', crawled links do not), so existing links are never suggested again.
+const key=u=>normUrl(u)||u;
+const monetized=p=>Number(p?.monetization?.affiliate_links)>0;
+/** Same-site pages carrying affiliate/sponsored links, by normalised URL (observed in the crawl). */
+const monetizedPages=crawl=>new Map(crawl.flatMap(s=>s.pages.filter(p=>p.status===200&&monetized(p)).map(p=>[key(p.final_url||p.url),p])));
+
 /**
  * Internal links are the fastest free ranking lever: find same-site pages that
  * discuss an asset's topic but do not link to it yet, with a natural anchor.
+ * A suggestion whose target page links on to monetized pages says so (revenue_note, GA-7): a prediction that the link passes
+ * readers toward pages that earn, not observed revenue. revenuePaths:true appends revenuePathPlan() for the pitchable assets.
  */
-export function internalLinkPlan(crawl,assets,{perAsset=5,topPerSite=12,sitewide=0.8}={}){
-  // URLs are compared normalised (a final_url ends in '/', crawled links do not), so existing links are never suggested again.
-  const key=u=>normUrl(u)||u;
+export function internalLinkPlan(crawl,assets,{perAsset=5,topPerSite=12,sitewide=0.8,revenuePaths=false}={}){
   const bySite=new Map(crawl.map(s=>[s.site,s.pages.filter(p=>p.status===200&&p.words>=250)]));
   const promo=new Map(assets.map(a=>[key(a.url),a.promotion]));
   // Targets linked from (nearly) every crawled page sit in the menu or footer already: a suggestion adds nothing.
   const linkedSitewide=new Map(crawl.map(s=>{const pages=s.pages.filter(p=>p.status===200),n=new Map();
     for(const p of pages)for(const l of new Set((p.internal_links||[]).map(key)))n.set(l,(n.get(l)||0)+1);
     return [s.site,new Set(pages.length>=5?[...n].filter(([,c])=>c>=pages.length*sitewide).map(([u])=>u):[])]}));
-  const counts=new Map(),plan=[];
+  const counts=new Map(),plan=[],money=monetizedPages(crawl),record=new Map(crawl.flatMap(s=>s.pages.flatMap(p=>[[key(p.url),p],[key(p.final_url||p.url),p]])));
   for(const a of assets){
     const target=key(a.url);if(linkedSitewide.get(a.site)?.has(target))continue;
+    const onward=new Set((record.get(target)?.internal_links||[]).map(key).filter(u=>u!==target&&money.has(u))).size;
     const n=counts.get(a.site)||0;if(n>=topPerSite)continue;counts.set(a.site,n+1);
     const phrase=keyPhrase(a.h1||a.title,5),core=[...new Set(tokens(phrase))];if(core.length<2)continue;
     const bigrams=core.slice(0,-1).map((w,i)=>w+' '+core[i+1]);
@@ -138,10 +157,38 @@ export function internalLinkPlan(crawl,assets,{perAsset=5,topPerSite=12,sitewide
       const uni=core.filter(w=>terms.has(w)).length,bi=bigrams.filter(b=>terms.has(b));
       if(uni<2||(uni<3&&!bi.length))continue;
       suggestions.push({from:qUrl,from_title:q.title,to:a.url,to_title:a.title,anchor:bi[0]||core.slice(0,3).join(' '),
-        relevance:uni+bi.length*2,from_strength:promo.get(key(qUrl))??0});
+        relevance:uni+bi.length*2,from_strength:promo.get(key(qUrl))??0,...(onward?{revenue_note:`passes readers to ${onward} monetized page${onward>1?'s':''} (prediction)`}:{})});
     }
     suggestions.sort((x,y)=>y.relevance-x.relevance||y.from_strength-x.from_strength);
     plan.push(...suggestions.slice(0,perAsset).map(s=>({site:a.site,...s})));
+  }
+  return revenuePaths?[...plan,...revenuePathPlan(crawl,assets.filter(a=>a.pitchable))]:plan;
+}
+
+/**
+ * Revenue paths (REV-1): link-earning pages (pitchable assets, which never include commercial pages) linking on to same-site pages
+ * that carry affiliate or sponsored links, where the two share 2+ core terms of the monetized page's title and the asset does not
+ * link to it yet. Suggestions for the owner only (kind 'revenue_path', basis 'prediction'): nothing is pitched or changed, and
+ * there is no observed revenue behind them until GA4 data exists.
+ */
+export function revenuePathPlan(crawl,assets,{perAsset=3,perSite=10}={}){
+  const record=new Map(crawl.flatMap(s=>s.pages.flatMap(p=>[[key(p.url),p],[key(p.final_url||p.url),p]])));
+  const bySite=new Map(crawl.map(s=>[s.site,s.pages.filter(p=>p.status===200&&monetized(p)&&eligiblePage(p))]));
+  const counts=new Map(),plan=[];
+  for(const a of assets){
+    if(!a?.pitchable)continue;
+    const src=record.get(key(a.url));if(!src)continue;
+    const have=new Set((src.internal_links||[]).map(key)),terms=new Set(src.terms||[]),out=[];
+    for(const q of bySite.get(a.site)||[]){
+      const qUrl=q.final_url||q.url;if(key(qUrl)===key(a.url)||key(q.url)===key(a.url)||have.has(key(qUrl))||have.has(key(q.url)))continue;
+      const core=[...new Set(tokens(keyPhrase(q.h1||q.title,6)))],shared=core.filter(w=>terms.has(w));
+      if(shared.length<2)continue;
+      out.push({site:a.site,from:a.url,from_title:a.title,to:qUrl,to_title:q.title,anchor:keyPhrase(q.h1||q.title,5)||shared.join(' '),relevance:shared.length,
+        affiliate_links:Number(q.monetization.affiliate_links)||0,kind:'revenue_path',basis:'prediction',
+        why:'Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)'});
+    }
+    out.sort((x,y)=>y.relevance-x.relevance||y.affiliate_links-x.affiliate_links);
+    for(const s of out.slice(0,perAsset)){const n=counts.get(a.site)||0;if(n>=perSite)break;counts.set(a.site,n+1);plan.push(s)}
   }
   return plan;
 }
