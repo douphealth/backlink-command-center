@@ -6,7 +6,7 @@
 import {fetchPage,pool,normUrl,sameSite,rootDomain,mainText,tagText,metaContent,links,jsonLd,topTerms,ageDays,NOW,attr,sleep,sitemapEntries} from './util.mjs';
 import {evaluatePublicPage} from '../refresh-public-intelligence.mjs';
 import {outboundCandidates,contentHtml} from './broken.mjs';
-import {pageIssue,BLOCKING,sitemapProblem} from './indexation.mjs';
+import {pageIssue,BLOCKING,TRANSIENT,sitemapProblem} from './indexation.mjs';
 import {writeFile,rename,unlink,mkdir} from 'node:fs/promises';
 import {dirname} from 'node:path';
 
@@ -136,9 +136,12 @@ export const siteBudget=(n,b=CRAWL_BUDGET)=>Math.max(b.min,Math.min(b.max,Math.c
 /** Days after which a page is checked again: 14 while its lastmod is unchanged, 7 when the sitemap gives none. */
 const RECHECK={lastmod:14,none:7};
 const DAY=864e5;
+/** Days before a page that failed in a way that comes and goes (no answer, 5xx, 429, 401/403) is asked for again: an hour, so a recovered site is not reported failing for a day. */
+const RETRY_FAILED=1/24;
 /**
  * Which listed URLs to fetch this cycle (`due`, at most `budget`) and which cached records to reuse. Order: configured assets
- * not checked for a day; pages that failed or cannot be indexed, not checked for a day; pages whose lastmod moved after the
+ * not checked for a day; pages that failed or cannot be indexed, not checked for a day (an hour after a failure that comes
+ * and goes: no answer, 5xx, 429, 401/403, as before CC-1 every cycle); pages whose lastmod moved after the
  * last fetch (at most `changedShare` of the budget, so a busy site cannot starve the rest); pages never fetched (newest lastmod
  * first, then sitemap order); then the longest-unchecked pages past their recheck interval. Pure: no clock but `now`.
  */
@@ -146,9 +149,10 @@ export function planCrawl(list,cache={},{now=Date.now(),budget=Infinity,changedS
   const tiers=[[],[],[],[],[]],reuse=[];
   list.forEach((item,i)=>{
     const prev=cache[item.url],lm=lastmodMs(item.lastmod),at=Date.parse(prev?.fetched_at),age=Number.isFinite(at)?(now-at)/DAY:Infinity;
+    const recheck=prev&&prev.status!==200&&TRANSIENT.includes(pageIssue(prev))?RETRY_FAILED:1;
     const tier=!prev?(item.configured?0:3)
-      :item.configured&&age>=1?0
-      :(prev.status!==200||BLOCKING.includes(pageIssue(prev)))&&age>=1?1
+      :item.configured&&age>=recheck?0
+      :(prev.status!==200||BLOCKING.includes(pageIssue(prev)))&&age>=recheck?1
       :Number.isFinite(lm)&&!(lm<=at)?2
       :age>=(Number.isFinite(lm)?RECHECK.lastmod:RECHECK.none)?4:-1;
     if(tier<0)reuse.push(item);else tiers[tier].push({item,i,lm:Number.isFinite(lm)?lm:-Infinity,age});

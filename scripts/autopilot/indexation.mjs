@@ -100,5 +100,5 @@ export function indexationReport(crawl,{limit=150,now=Date.now()}={}){
   issues.sort((a,b)=>a.severity-b.severity||a.site.localeCompare(b.site)||a.url.localeCompare(b.url));
   const t=k=>sites.reduce((n,x)=>n+x[k],0);
   return {sites,issues:issues.filter(x=>!x.stale).slice(0,limit),stale_issues:issues.filter(x=>x.stale).slice(0,limit),total_issues:total,blocking:t('critical'),review:t('review'),thin:t('thin'),stale:staleTotal,
-    note:`Covers every sitemap URL with a crawl record: each cycle checks a rotating share of each sitemap, so every URL is checked about every 14 days (7 without a sitemap lastmod; failing pages daily). A 5xx, timeout or bot block older than 24 hours is listed as stale and not counted; up to ${EXAMPLES_PER_GROUP} examples are listed per site and problem.`};
+    note:`Covers every sitemap URL with a crawl record: each cycle checks a rotating share of each sitemap, so every URL is checked about every 14 days (7 without a sitemap lastmod; a page that did not answer or answered 5xx/429/403 the next cycle, other problem pages daily). A 5xx, timeout or bot block older than 24 hours is listed as stale and not counted; up to ${EXAMPLES_PER_GROUP} examples are listed per site and problem.`};
 }

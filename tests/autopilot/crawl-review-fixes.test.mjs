@@ -94,6 +94,30 @@ test('T1-C5: stale problem rows are kept apart from the live issue list the dash
   assert.equal(r.stale,12);assert.equal(r.total_issues,1);
 });
 
+test('T1-SAFE-1: a site that recovers from an outage is checked again next cycle and no longer reported failing',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:T0});
+  const d='retain.com',paths=Array.from({length:300},(_,i)=>`/post/${i}`);let down=true;const hits=new Map();
+  const f=async url=>{const u=new URL(url);
+    if(u.pathname==='/robots.txt')return resp(`Sitemap: https://${d}/s.xml`,{type:'text/plain'});
+    if(u.pathname==='/s.xml')return xml(urlset(d,paths));
+    hits.set(u.pathname,(hits.get(u.pathname)||0)+1);
+    return down?resp('Service Unavailable',{status:503}):resp(page(d,u.pathname))};
+  let crawl=await crawlPortfolio([{domain:d,assets:[]}],{fetchImpl:f,retryMs:0});
+  assert.equal(crawl[0].outage.stopped,true);let cache=mergeCrawlCache({},crawl,{now:Date.now()});
+  assert.equal(crawl[0].pages.filter(p=>p.status===503).length,12);
+  down=false;t.mock.timers.setTime(T0+2.4*36e5);hits.clear();
+  crawl=await crawlPortfolio([{domain:d,assets:[]}],{cache,fetchImpl:f,retryMs:0});
+  const ix=indexationReport(crawl,{now:Date.now()});
+  assert.equal(crawl[0].pages.filter(p=>p.status===503).length,0,'the failed pages were asked for again');
+  assert.equal(ix.sites[0].server_error,0);assert.equal(ix.sites[0].alert,undefined);assert.deepEqual([...failingSites(ix)],[]);
+  // A page that is simply gone (404) waits a day before it is asked for again.
+  cache=mergeCrawlCache(cache,crawl,{now:Date.now()});
+  const gone='https://retain.com/post/0';cache[gone]={...cache[gone],status:404,fetched_at:new Date(Date.now()).toISOString()};
+  t.mock.timers.setTime(T0+5*36e5);hits.clear();
+  await crawlPortfolio([{domain:d,assets:[]}],{cache,fetchImpl:f,retryMs:0});
+  assert.equal(hits.get('/post/0'),undefined);
+});
+
 test('T1-SAFE-2: child sitemaps that redirect use one of the maxSitemaps slots, not two',async()=>{
   const d='retain.com',N=25,PER=10;
   const f=async url=>{const u=new URL(url);
