@@ -39,8 +39,8 @@ export function bingCandidates({site,crawl,submitted={},indexStatus={},ranked=[]
 
 export async function submitToBing({state,env,sites,crawl,ranked=[],fetchImpl=fetch,perSiteMax=100,deadline=Infinity,log=()=>{}}){
   const key=env.BING_WEBMASTER_API_KEY;if(!key)return {skipped:'BING_WEBMASTER_API_KEY not set'};
-  state.bing??={submitted:{},days:{},errors:{}};
-  const today=NOW().slice(0,10),stats={sites:0,submitted:0,quota_left:{},errors:{}};
+  state.bing??={submitted:{},days:{},errors:{}};state.bing.verified??={};
+  const today=NOW().slice(0,10),stats={sites:0,submitted:0,quota_left:{},errors:{},missing:[]};
   for(const s of sites){
     if(Date.now()>deadline)break;
     if(state.bing.days[s.domain]===today)continue; // once a day per site
@@ -52,8 +52,8 @@ export async function submitToBing({state,env,sites,crawl,ranked=[],fetchImpl=fe
         lastErr=`HTTP ${q.status} ${scrub(q.data?.Message||q.data?.ErrorCode,key)}`;
       }catch(e){lastErr=scrub(e.message,key)}
     }
-    if(!siteUrl){state.bing.errors[s.domain]={error:lastErr||'site not found in Bing Webmaster Tools',at:NOW()};stats.errors[s.domain]=state.bing.errors[s.domain].error;continue}
-    stats.quota_left[s.domain]=quota;delete state.bing.errors[s.domain];
+    if(!siteUrl){state.bing.errors[s.domain]={error:lastErr||'site not found in Bing Webmaster Tools',at:NOW(),stage:'quota'};delete state.bing.verified[s.domain];stats.errors[s.domain]=state.bing.errors[s.domain].error;stats.missing.push(s.domain);continue}
+    stats.quota_left[s.domain]=quota;delete state.bing.errors[s.domain];state.bing.verified[s.domain]=today;
     const picks=bingCandidates({site:s.domain,crawl,submitted:state.bing.submitted,indexStatus:state.index_status||{},ranked}).slice(0,Math.min(quota,perSiteMax,500));
     state.bing.days[s.domain]=today;stats.sites++;
     if(!picks.length)continue;
@@ -62,9 +62,22 @@ export async function submitToBing({state,env,sites,crawl,ranked=[],fetchImpl=fe
     let res=await bingCall('SubmitUrlBatch',{key,fetchImpl,body}).catch(()=>null);
     if(!res||res.status===404)res=await bingCall('SubmitUrlbatch',{key,fetchImpl,body}).catch(()=>null);
     if(res?.status===200){for(const p of picks)state.bing.submitted[p.key]={at:NOW(),lastmod:p.lastmod||''};stats.submitted+=picks.length;stats.quota_left[s.domain]=quota-picks.length}
-    else{const e=`submit HTTP ${res?.status||'network'} ${scrub(res?.data?.Message||res?.data?.ErrorCode,key)}`.trim();state.bing.errors[s.domain]={error:e,at:NOW()};stats.errors[s.domain]=e;delete state.bing.days[s.domain]}
+    else{const e=`submit HTTP ${res?.status||'network'} ${scrub(res?.data?.Message||res?.data?.ErrorCode,key)}`.trim();state.bing.errors[s.domain]={error:e,at:NOW(),stage:'submit'};stats.errors[s.domain]=e;delete state.bing.days[s.domain]}
   }
   for(const [u,x] of Object.entries(state.bing.submitted))if(ageDays(x.at)>400)delete state.bing.submitted[u];
   log(`bing url submission: ${stats.submitted} URLs submitted across ${stats.sites} sites${Object.keys(stats.errors).length?`; issues: ${Object.entries(stats.errors).map(([d,e])=>d+' ('+e+')').join(', ')}`:''}`);
   return stats;
+}
+
+/**
+ * Bing connection status from the quota reads (no extra API call): {key, status, sites_ok, missing:[own domains]}.
+ * status: 'missing' (no key), 'unchecked' (no quota read yet), 'connected', 'partial' (some sites unknown to Bing),
+ * 'rejected' (every quota read failed: the key is wrong or no site is verified). Codes and own domains only.
+ */
+export function bingStatus({state,env,sites}){
+  const key=!!env?.BING_WEBMASTER_API_KEY,b=state?.bing||{},own=new Set(sites.map(s=>s.domain));
+  if(!key)return {key,status:'missing',sites_ok:0,missing:[]};
+  const missing=Object.entries(b.errors||{}).filter(([d,x])=>own.has(d)&&x?.stage==='quota').map(([d])=>d).sort();
+  const sites_ok=Object.keys(b.verified||{}).filter(d=>own.has(d)&&!missing.includes(d)).length;
+  return {key,status:!sites_ok&&!missing.length?'unchecked':!sites_ok?'rejected':missing.length?'partial':'connected',sites_ok,missing};
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {indexClass,monitorIndex,indexReport,searchPerformance} from '../../scripts/autopilot/searchconsole.mjs';
-import {submitToBing,bingCandidates} from '../../scripts/autopilot/bing.mjs';
+import {submitToBing,bingCandidates,bingStatus} from '../../scripts/autopilot/bing.mjs';
 
 const sites=[{domain:'a.com',assets:['https://a.com/tool']},{domain:'b.com',assets:[]}];
 const page=(url,extra={})=>({url,final_url:url,status:200,canonical:url,lastmod:'2026-11-10',...extra});
@@ -88,4 +88,19 @@ test('the index monitor checks the most recently changed page first, whatever th
   const c=[{site:'a.com',pages:[page('https://a.com/utc',{lastmod:'2026-12-03T12:00:00Z'}),page('https://a.com/est',{lastmod:'2026-12-03T10:00:00-05:00'}),page('https://a.com/none',{lastmod:'junk'}),page('https://a.com/day',{lastmod:'2026-12-02'})]}];
   const calls=[];await monitorIndex({state:{},client:fakeGsc(calls),sites:[{domain:'a.com'}],crawl:c,perSiteDaily:4});
   assert.deepEqual(calls,['https://a.com/est','https://a.com/utc','https://a.com/day','https://a.com/none']);
+});
+
+// CC-5 (Bing part): the quota reads say which of our sites Bing does not know, for the connection status wave 2 publishes.
+test('bing status: sites whose quota read fails are missing; all failing means the key is rejected; codes and own domains only',async()=>{
+  const env={BING_WEBMASTER_API_KEY:'k-123'};
+  assert.deepEqual(bingStatus({state:{},env:{},sites}),{key:false,status:'missing',sites_ok:0,missing:[]});
+  assert.deepEqual(bingStatus({state:{},env,sites}),{key:true,status:'unchecked',sites_ok:0,missing:[]});
+  const state={},r=await submitToBing({state,env,sites,crawl,fetchImpl:bingFake().fetchImpl});
+  assert.deepEqual(r.missing,['b.com']);assert.equal(state.bing.errors['b.com'].stage,'quota');
+  assert.deepEqual(bingStatus({state,env,sites}),{key:true,status:'partial',sites_ok:1,missing:['b.com']});
+  const st2={};await submitToBing({state:st2,env,sites:[sites[1]],crawl,fetchImpl:bingFake().fetchImpl});
+  assert.equal(bingStatus({state:st2,env,sites:[sites[1]]}).status,'rejected');
+  const st3={};await submitToBing({state:st3,env,sites:[sites[0]],crawl,fetchImpl:bingFake({submitStatus:400}).fetchImpl});
+  assert.deepEqual(bingStatus({state:st3,env,sites:[sites[0]]}),{key:true,status:'connected',sites_ok:1,missing:[]},'a failed submission is not a missing site');
+  assert.doesNotMatch(JSON.stringify(bingStatus({state,env,sites})),/k-123/);
 });
