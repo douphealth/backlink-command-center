@@ -378,3 +378,14 @@ test('page changes between two reads are recorded; old or odd records never brea
   assert.equal((await recheckLedger({state,ourDomains:OURS,now:T0,fetchImpl:async()=>{throw Error('nothing to fetch')}})).fetched,0);
   assert.equal('backlinks' in state,false);assert.deepEqual(seedLedger(state,{ourDomains:OURS}),{added:0});assert.equal('backlinks' in state,false);assert.equal('migrations' in state,false);
 });
+
+/* ---------- review fixes ---------- */
+test('W1T4-C5: a whole streamed body whose last chunk reaches maxBytes is not flagged truncated',async()=>{
+  const doc='<html><body>'+'x'.repeat(1000-26)+'</body></html>';
+  const mk=chunks=>async()=>new Response(new ReadableStream({start(c){const e=new TextEncoder();for(const s of chunks)c.enqueue(e.encode(s));c.close()}}),{status:200,headers:{'content-type':'text/html'}});
+  for(const [max,chunks] of [[1000,[doc]],[900,[doc.slice(0,500),doc.slice(500)]]]){
+    const r=await fetchPage(SRC,{maxBytes:max,fetchImpl:mk(chunks)});
+    assert.equal(r.body,doc);assert.equal('truncated' in r,false,`max ${max}: the whole document was read`)}
+  const cut=await fetchPage(SRC,{maxBytes:900,fetchImpl:mk([doc.slice(0,500),doc.slice(500),'<p>more</p>'])});
+  assert.equal(cut.truncated,true,'a chunk left unread is still a cut');
+});

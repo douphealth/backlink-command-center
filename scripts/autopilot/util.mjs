@@ -81,7 +81,9 @@ export async function fetchPage(url,{timeout=12000,maxBytes=400000,etag,lastModi
     if(res.status===200&&/html|xml|json|text\/plain/i.test(type)){
       try{
         if(res.body?.getReader){const reader=res.body.getReader(),dec=new TextDecoder();
-          try{while(body.length<maxBytes){const n=await reader.read();if(n.done){whole=true;break}body+=dec.decode(n.value,{stream:true})}}
+          try{while(body.length<maxBytes){const n=await reader.read();if(n.done){whole=true;break}body+=dec.decode(n.value,{stream:true})}
+            // The cap reached by the last chunk: one more read tells a whole body from a cut one.
+            if(!whole){const n=await reader.read();whole=n.done}}
           finally{await reader.cancel().catch(()=>{})}
         }else{const t=await res.text();whole=t.length<=maxBytes;body=t.slice(0,maxBytes)}
       }catch(e){return {url:current,requested:url,status:0,error:e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':'network'}}
