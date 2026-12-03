@@ -88,3 +88,32 @@ test('a site that fails most requests is left alone for the cycle, and the failu
   const [fine]=await crawlPortfolio([{domain:'ex.com',assets:[]}],{fetchImpl:mostlyFine,retryMs:0});
   assert.equal(fine.outage,undefined);assert.equal(fine.pages.length,60);
 });
+
+test('CC-2: only answers from the last 24 hours raise a failing-site alert; older problem records are reported as stale',async()=>{
+  const {failingSites}=await import('../../scripts/autopilot/exchange.mjs');
+  const now=Date.parse('2026-12-03T12:00:00Z'),at=h=>new Date(now-h*36e5).toISOString();
+  const err=(site,i,h,extra={})=>({url:`https://${site}/t/${i}`,status:503,technical_status:'origin_or_edge_error',fetched_at:at(h),...extra});
+  const good=(site,h)=>({...ok,url:`https://${site}/ok`,canonical:`https://${site}/ok`,fetched_at:at(h)});
+  const old=Array.from({length:12},(_,i)=>err('old.com',i,5*24));
+  const fresh=Array.from({length:12},(_,i)=>err('live.com',i,2));
+  const r=indexationReport([
+    {site:'old.com',pages:[...old,{...ok,url:'https://old.com/gone',status:0,fetched_at:at(30)},{...ok,url:'https://old.com/blocked',status:403,technical_status:'probe_access_restricted',fetched_at:at(48)},good('old.com',1)]},
+    {site:'live.com',pages:[...fresh,good('live.com',1)]},
+  ],{now});
+  const [o,l]=r.sites;
+  assert.equal(o.alert,undefined,'5-day-old 5xx records raise no alert');assert.equal(o.server_error,0);assert.equal(o.unreachable,0);assert.equal(o.bot_blocked,0);
+  assert.equal(o.stale,14);assert.equal(o.healthy,1);
+  assert.deepEqual([...failingSites(r)],['live.com']);
+  assert.equal(l.server_error,12);assert.equal(l.stale,0);assert.match(l.alert,/^12 of 13 URLs answered HTTP 503/);
+  const codes=diagnose({indexation:r}).filter(a=>a.code==='site_failing');
+  assert.equal(codes.length,1);assert.match(codes[0].message,/^live\.com:/);
+  // Stale rows are still listed, marked, with when they were checked; every row carries checked_at.
+  const staleRow=r.issues.find(x=>x.site==='old.com'&&x.issue==='server_error');
+  assert.equal(staleRow.stale,true);assert.equal(staleRow.checked_at,at(5*24));
+  assert.ok(r.issues.every(x=>x.checked_at));
+  assert.equal(r.total_issues,12,'the counts are fresh problems only');assert.equal(r.stale,14);
+  // A sitemap read that timed out says so (there is no HTTP status to quote).
+  const t=indexationReport([{site:'t.com',pages:[good('t.com',1)],sitemap_errors:[{url:'https://t.com/sitemap.xml',status:0,reason:'timeout'}],reused_known:5}],{now});
+  assert.match(t.sites[0].alert,/the sitemap read failed \(timeout\), so 5 URLs known from earlier cycles were checked instead/);
+  assert.match(t.note,/checked within the last 14 days|rotat/i);
+});
