@@ -140,6 +140,18 @@ function revealTab(){
   const b=bar.getBoundingClientRect(),r=t.getBoundingClientRect();
   if(r.left<b.left)bar.scrollLeft-=b.left-r.left+8;else if(r.right>b.right)bar.scrollLeft+=r.right-b.right+8;
 }
+/** After a render: a fresh strip starts scrolled to its start, where the first tab already shows, so only a later tab is
+ *  checked, and by an IntersectionObserver: the browser reports where the tab is as part of its next frame, so the render
+ *  never forces a layout of its own, and the strip is scrolled only when the tab is in fact cut off. */
+let revealIO=null;
+function revealAfterRender(){
+  const bar=document.querySelector('.ap-tabs'),t=bar?.querySelector?.('.ap-tab.active');if(!t||t===bar.querySelector('.ap-tab'))return;
+  if(typeof IntersectionObserver!=='function')return revealTab();
+  revealIO?.disconnect();
+  revealIO=new IntersectionObserver(([e])=>{revealIO?.disconnect();revealIO=null;const b=e?.rootBounds,r=e?.boundingClientRect;if(!b||e.intersectionRatio>=.99)return;
+    if(r.left<b.left)bar.scrollLeft-=b.left-r.left+8;else if(r.right>b.right)bar.scrollLeft+=r.right-b.right+8},{root:bar,threshold:[0,1]});
+  revealIO.observe(t);
+}
 const navCount=(id,v,warn=false)=>{const x=document.getElementById(id);if(x){x.textContent=v==null?'—':Number(v).toLocaleString('en-US');x.classList.toggle('warn',!!(warn&&v))}};
 const vaultResetAt=local('linkforge-vault-reset-at','');
 // The live GitHub workflow state is an optional extra: the status itself comes from the published summary. A read is reused for
@@ -1706,7 +1718,7 @@ export function bindAutopilot(reload){
   reloadView=reload;
   // The CSP forbids inline style attributes; set bar widths through the CSSOM instead.
   const main=document.getElementById('main');
-  if(main)new MutationObserver(()=>{main.querySelectorAll('[data-w]').forEach(el=>{el.style.width=el.dataset.w+'%'});main.querySelectorAll('[data-l]').forEach(el=>{el.style.left=el.dataset.l+'%'});fitQuotes();revealTab()}).observe(main,{childList:true});
+  if(main)new MutationObserver(()=>{main.querySelectorAll('[data-w]').forEach(el=>{el.style.width=el.dataset.w+'%'});main.querySelectorAll('[data-l]').forEach(el=>{el.style.left=el.dataset.l+'%'});fitQuotes();revealAfterRender()}).observe(main,{childList:true});
   if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){let t=null;window.addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(fitQuotes,150)})}
   document.fonts?.addEventListener?.('loadingdone',()=>fitQuotes());
   // Folded sections keep their state across the automatic refreshes.
