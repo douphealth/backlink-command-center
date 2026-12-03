@@ -58,10 +58,11 @@ export function classifyCheck(res,{ourDomains=[]}={}){
   if(status===304)return {...base,status:'not_modified'};
   if(status!==200)return {...base,status:'unverifiable',reason:res?.error?String(res.error).slice(0,40):`http_${status}`,gone:status===404||status===410};
   const page=inspectPage(res);
-  if(page.challenge)return {...base,status:'unverifiable',reason:'challenge',gone:false,page};
-  if(!res.body)return {...base,status:'unverifiable',reason:'empty_body',gone:false,page};
   const tag=placement=>l=>{const site=ourSite(l.url,ours);return site?{url:l.url,anchor:l.anchor,rel:l.rel||'follow',...relFlags(l.rel),placement,site}:null};
-  const all=[...links(contentHtml(res.body),res.url).map(tag('content')),...links(res.body,res.url).map(tag('boilerplate'))].filter(Boolean);
+  const all=res.body?[...links(contentHtml(res.body),res.url).map(tag('content')),...links(res.body,res.url).map(tag('boilerplate'))].filter(Boolean):[];
+  // A challenge page never carries our link: one that does is the real page, whatever the heuristic said.
+  if(page.challenge&&!all.length)return {...base,status:'unverifiable',reason:'challenge',gone:false,page};
+  if(!res.body)return {...base,status:'unverifiable',reason:'empty_body',gone:false,page};
   const best=new Map();
   for(const l of all){const k=same(l.url),b=best.get(k);
     if(!b||(b.placement!=='content'&&l.placement==='content')||(b.placement===l.placement&&!followed(b)&&followed(l)))best.set(k,l)}

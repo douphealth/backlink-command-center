@@ -26,6 +26,22 @@ function normalize(url,base){
     return u.href.replace(/\/$/,'').toLowerCase();
   }catch{return '';}
 }
+// A challenge interstitial, not a page that merely uses the words: the edge says so (cf-mitigated), the <title> is the
+// interstitial's own ("Just a moment...", "Checking your browser before accessing x"), or a thin page carries the words. A long
+// article titled "Checking Your Browser's Cookie Settings" or described as "in just a moment" is the article.
+const CHALLENGE_WORDS=/\b(?:just a moment|checking your browser|challenge-platform|verify you are human)\b/i;
+const CHALLENGE_TITLE=/^(?:just a moment|checking your browser(?: before accessing\b.*)?|verify you are human)[\W_]*$/i,THIN_WORDS=150;
+/** Words of visible text (scripts, styles and tags left out), counted in one linear pass: no backtracking on page HTML. */
+function visibleWords(html){
+  const h=String(html||'').toLowerCase();let n=0,i=0,inWord=false;
+  while(i<h.length){
+    if(h[i]==='<'){const close=h.startsWith('<script',i)?'</script':h.startsWith('<style',i)?'</style':'';
+      const end=close?h.indexOf(close,i+1):i;if(end<0)break;
+      const gt=h.indexOf('>',end);if(gt<0)break;i=gt+1;inWord=false;continue}
+    const w=/[\p{L}\p{N}]/u.test(h[i]);if(w&&!inWord&&++n>=THIN_WORDS)return n;inWord=w;i++;
+  }
+  return n;
+}
 export function evaluatePublicPage(url,{status=0,contentType='',headers={},body=''}={}){
   const getHeader=k=>headers?.get?.(k)??headers[k]??headers[k.toLowerCase()]??'';
   const titleTag=body.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
@@ -43,7 +59,7 @@ export function evaluatePublicPage(url,{status=0,contentType='',headers={},body=
   const canonicalMatches=Boolean(canonicalUrl&&normalize(canonicalUrl,url)===normalize(url));
   const html=contentType.toLowerCase().includes('text/html');
   const cloudflare=/\bcloudflare\b/i.test(getHeader('server'))||Boolean(getHeader('cf-ray'));
-  const challenge=getHeader('cf-mitigated')==='challenge'||/\b(?:just a moment|checking your browser|challenge-platform|verify you are human)\b/i.test(body.slice(0,2500));
+  const challenge=getHeader('cf-mitigated')==='challenge'||CHALLENGE_TITLE.test(title)||CHALLENGE_WORDS.test(body.slice(0,2500))&&visibleWords(body)<THIN_WORDS;
   let statusLabel='unreachable_from_probe';
   if(status===401||status===403||status===429)statusLabel='probe_access_restricted';
   else if(challenge)statusLabel='probe_challenged';

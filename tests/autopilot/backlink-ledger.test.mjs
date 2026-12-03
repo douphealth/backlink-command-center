@@ -424,3 +424,12 @@ test('W1T4-C2: a www or http/https variant of a known link is that link, not a n
   const ev=Object.fromEntries(observePage(L,SRC,two,{now:T0+DAY}).map(x=>[x.entry.target_url,x.event]));
   assert.deepEqual(ev,{[normUrl(A)]:'missing','https://www.gearuptofit.com/b':'live'});assert.equal(Object.keys(L).length,2);
 });
+test('W1T4-C3: a publisher article whose title uses a challenge phrase is read normally; a link of ours found is never a challenge',()=>{
+  const c=classifyCheck(res(page(LINK_A,{title:"Checking Your Browser's Cookie Settings: A Complete Guide"})),{ourDomains:OURS});
+  assert.equal(c.status,'ok');assert.equal(matchLink(c,A,{source_url:SRC}).outcome,'hit');
+  assert.equal(matchLink(classifyCheck(res(page('nothing',{title:'Just a Moment of Calm'})),{ourDomains:OURS}),A,{source_url:SRC}).outcome,'miss','a removed link on such a page is a miss, so it can become lost');
+  // Even when the heuristic fires (here the edge header), a page that carries our link is the real page.
+  const hdr=classifyCheck(res(page(LINK_A),{headers:{'cf-mitigated':'challenge'}}),{ourDomains:OURS});
+  assert.equal(hdr.status,'ok');assert.equal(matchLink(hdr,A,{source_url:SRC}).outcome,'hit');
+  assert.equal(classifyCheck(res(page('nothing'),{headers:{'cf-mitigated':'challenge'}}),{ourDomains:OURS}).reason,'challenge');
+});

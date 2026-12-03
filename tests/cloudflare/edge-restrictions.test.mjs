@@ -25,3 +25,21 @@ test('the 403 restricted case is unchanged by the challenge fix',()=>{
   const r=evaluatePublicPage('https://example.com/a',{status:403,contentType:'text/html',headers:new Headers({server:'cloudflare','cf-mitigated':'challenge'}),body:CHALLENGE});
   assert.equal(r.technical_status,'probe_access_restricted');assert.equal(r.probe_access,'restricted');
 });
+// W1T4-C3 / W1-T4-S1: the words alone are not a challenge. A long article that uses one of the phrases in its <title> or
+// meta description is the page itself; the interstitial is told by its own title, the edge header or a thin page.
+const WORDS=Array.from({length:2000},(_,i)=>'word'+i).join(' ');
+test('a long page with a challenge phrase in its title or meta description stays technically eligible',()=>{
+  const url='https://gearuptofit.com/heart-rate-zones/';
+  const meta=`<!doctype html><html><head><title>Heart Rate Zones Calculator</title><meta name="description" content="Find your zones in just a moment with our free calculator."><link rel="canonical" href="${url}"></head><body><main><h1>Heart Rate Zones</h1><p>${WORDS}</p></main></body></html>`;
+  const r=evaluatePublicPage(url,{status:200,contentType:'text/html; charset=utf-8',headers:new Headers({'content-type':'text/html'}),body:meta});
+  assert.equal(r.technical_status,'technically_eligible');assert.equal(r.probe_access,'observed');
+  const titled=`<!doctype html><html><head><title>Checking Your Browser's Cookie Settings: A Complete Guide</title><link rel="canonical" href="${url}"></head><body><article><h1>Checking your browser's cookie settings</h1><p>${WORDS}</p></article></body></html>`;
+  assert.equal(evaluatePublicPage(url,{status:200,contentType:'text/html',headers:{server:'cloudflare','cf-ray':'abc'},body:titled}).technical_status,'technically_eligible','a Cloudflare-served article is still the article');
+  assert.equal(evaluatePublicPage(url,{status:200,contentType:'text/html',body:'<title>Just a Moment of Calm: Breathing Drills</title>'+`<link rel="canonical" href="${url}">`+`<p>${WORDS}</p>`}).technical_status,'technically_eligible');
+});
+test('the interstitial is still a challenge: its own title (whatever the script weight), the edge header, or a thin page with the words',()=>{
+  const heavy='<!DOCTYPE html><html><head><title>Just a moment...</title><script>'+'var a=1;'.repeat(4000)+'</script></head><body><noscript>Enable JavaScript and cookies to continue</noscript></body></html>';
+  assert.equal(evaluatePublicPage('https://example.com/a',{status:200,contentType:'text/html',headers:{server:'cloudflare'},body:heavy}).technical_status,'probe_challenged');
+  assert.equal(evaluatePublicPage('https://example.com/a',{status:200,contentType:'text/html',body:'<title>Checking your browser before accessing example.com</title>'}).technical_status,'probe_challenged');
+  assert.equal(evaluatePublicPage('https://example.com/a',{status:200,contentType:'text/html',headers:{'cf-mitigated':'challenge'},body:'<title>T</title>'+LONG}).technical_status,'probe_challenged');
+});
