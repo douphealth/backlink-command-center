@@ -92,6 +92,8 @@ function addSources(...rows){
   for(const r of rows)for(const [k,v] of Object.entries(r&&typeof r==='object'?r:{})){
     if(!SOURCE_NAME.test(k)||!v||typeof v!=='object')continue;
     const o=out[k]??={candidates:0,qualified:0,with_email:0};for(const f of SOURCE_FIELDS)o[f]+=Math.max(0,Math.floor(Number(v[f])||0));
+    // W2-B: qualified pages that cite a competitor (a link-gap lead); the key exists only where one was counted.
+    const cc=Math.max(0,Math.floor(Number(v.competitor_cited)||0));if(cc)o.competitor_cited=(o.competitor_cited||0)+cc;
   }
   return out;
 }

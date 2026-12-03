@@ -248,3 +248,13 @@ test('ACQ-EX-2: the daily history counts the first pitches that carried a 3-way 
   assert.equal(offersOn(state,day),1,'one of the two first pitches sent that day carried an offer; a draft does not count');
   assert.equal(offersOn(state,'2026-11-29'),0);assert.equal(offersOn({},day),0);
 });
+test('W2-B: competitor_cited (pages that cite a competitor) is carried per source into the day\'s history and the 7-day window',async()=>{
+  const {dailyEntry,sourcesWindow}=await import('../../scripts/autopilot/health.mjs');
+  const a=dailyEntry(null,{date:'2026-11-29'},{state:{},sources:{search:{candidates:5,qualified:2,with_email:1,competitor_cited:2}}});
+  const b=dailyEntry(a,{date:'2026-11-29'},{state:{},sources:{search:{candidates:1,qualified:1,with_email:0,competitor_cited:'1.7'},cited:{candidates:3,qualified:0,with_email:0}}});
+  assert.deepEqual(b.sources.search,{candidates:6,qualified:3,with_email:1,competitor_cited:3});
+  assert.deepEqual(b.sources.cited,{candidates:3,qualified:0,with_email:0},'no competitor_cited key where none was counted');
+  const w=sourcesWindow([b],{now:new Date('2026-11-30T12:00:00Z')});
+  assert.equal(JSON.stringify(w).includes('"competitor_cited":3'),true,JSON.stringify(w));
+  assert.equal(dailyEntry(null,{date:'2026-11-29'},{state:{},sources:{search:{candidates:1,competitor_cited:-4}}}).sources.search.competitor_cited,undefined);
+});
