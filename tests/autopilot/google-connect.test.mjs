@@ -96,3 +96,13 @@ test('dashboard copy follows the credential type: a sign-in is never told to add
   const partial=view.indexSetupLine({capabilities:{search_console:{key:true,auth:'user',connected:true,sites_without_access:['a.com']}},setup:[]},h);
   assert.match(partial,/a\.com/);assert.doesNotMatch(partial,/client_email/);
 });
+
+test('alerts for a Google sign-in say to sign in again or add the property, never to make a JSON key or add a client_email',async()=>{
+  const {diagnose}=await import('../../scripts/autopilot/health.mjs');
+  const sc=search_console=>diagnose({capabilities:{verifier:{ready:true},search_console},outreach:{mode:'off'},funnel:{ready:5}}).filter(a=>a.code.startsWith('gsc_'));
+  const [rej]=sc({key:true,auth:'user',connected:false,error:'oauth_rejected'});
+  assert.equal(rej.code,'gsc_rejected');assert.equal(rej.level,'action');assert.match(rej.fix,/Connect Google/);assert.match(rej.fix,/In production/);assert.doesNotMatch(rej.fix+rej.message,/JSON key|service account/);
+  const [miss]=sc({key:true,auth:'user',connected:true,properties:20,sites_without_access:['a.com'],error:null});
+  assert.equal(miss.code,'gsc_no_access');assert.match(miss.message,/signed-in Google account cannot read 1 of our sites: a\.com/);assert.doesNotMatch(miss.fix,/service account/);
+  const [off]=sc({key:true,auth:'user',connected:false,error:'api_disabled'});assert.match(off.fix,/sign-in client's project/);
+});
