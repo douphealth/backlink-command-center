@@ -61,9 +61,9 @@ export const FIELDS=[
   {name:'OUTREACH_MODE',label:'Outreach mode',type:'select',kind:'setting',default:'draft',options:[['send','Hands-free: send pitches + 1 follow-up automatically'],['draft','Safe: write pitches into Gmail Drafts'],['off','Research only']]},
   {name:'OUTREACH_DAILY_LIMIT',label:'Max new pitches per day',type:'number',kind:'setting',help:'Starts at 5/day and ramps up by 2/day to this limit'},
   {name:'REPLY_MODE',label:'When a publisher replies',type:'select',kind:'setting',default:'draft',options:[['draft','Write an answer into Gmail Drafts for me (recommended)'],['send','Answer a plain yes automatically; drafts for everything else'],['off','Only alert me']]},
-  {name:'LINK_EXCHANGE',label:'Offer a 3-way link exchange',type:'select',kind:'setting',default:'abc',options:[['abc','Only when a publisher asks for something in return: one of my OTHER related sites links to them (never the site they link to), as a Gmail draft for me'],
-    ['abc_pitches','Also offer it in first pitches and contact-form messages (Google\'s spam policy counts excessive link exchanges as a link scheme)'],['off','No: ask for the link only, and no exchange answer either']]},
-  {name:'EXCHANGE_REPLIES',label:'When a publisher asks for money (or a link back)',type:'select',kind:'setting',default:'send',options:[['send','Answer: no fee, a 3-way exchange from a related site of mine instead (and confirm a plain yes); a draft unless offers in first pitches are on, then it goes out by itself'],['draft','Save that answer as a Gmail draft for me to send'],['off','Do nothing: show me the fee requests']]},
+  {name:'LINK_EXCHANGE',label:'Offer a 3-way link exchange',type:'select',kind:'setting',default:'abc',options:[['abc','Yes, proactively: first pitches, contact-form messages and answers offer a return link from a related page on one of my OTHER sites, never the site they link to; capped per site and page (Google\'s spam policies count excessive link exchanges as a link scheme)'],
+    ['abc_replies','Only when a publisher asks for something in return: one of my OTHER related sites links to them, as a Gmail draft for me'],['off','No: ask for the link only, and no exchange answer either']]},
+  {name:'EXCHANGE_REPLIES',label:'When a publisher asks for money (or a link back)',type:'select',kind:'setting',default:'send',options:[['send','Answer: no fee, a 3-way exchange from a related site of mine instead (and confirm a plain yes); it goes out by itself while proactive offers are on (the default), a draft with "Only when a publisher asks"'],['draft','Save that answer as a Gmail draft for me to send'],['off','Do nothing: show me the fee requests']]},
   {name:'EXCHANGE_PER_SITE_MONTH',label:'Exchange links per partner site per month',type:'number',kind:'setting',min:0,max:20,placeholder:'6 (default)',help:'Caps how many return links any one of your sites gives out, so no site looks like a link farm'},
   {name:'SATURDAY_SENDS',label:'Saturday morning sending',type:'select',kind:'setting',default:'YES',options:[['YES','Yes: also send Saturday mornings (recipient\'s time)'],['NO','Weekdays only']]},
   {name:'LIST_UNSUBSCRIBE_HEADER',label:'Bulk-mail unsubscribe header',type:'select',kind:'setting',default:'off',options:[['off','Off: plain 1-to-1 email (each email still says one reply stops all email)'],['on','On: add the List-Unsubscribe header']]},
@@ -1373,8 +1373,8 @@ export function exchangeFunnel(s,{escapeHTML:e,n}){
   const items=[['Offered',f.exchanges_offered,''],['Accepted',f.exchanges_accepted,''],[over?`Owed by you · ${n(over)} overdue`:'Owed by you',owed,over?'bad':owed?'warn':''],['Fulfilled',f.exchanges_fulfilled,'good']];
   const mode=LIVE_SETTING.LINK_EXCHANGE(s);
   const note=[mode==='off'?'New offers are off (setting: Offer a 3-way link exchange).':s?.exchanges?.paused?'New offers are paused until the overdue return links are added.'
-    :mode==='abc_pitches'?'First pitches and contact-form messages offer a return link from a related page on another of your sites, never from the site they link to.'
-    :'A return link from a related page on another of your sites, never from the site they link to, is offered only when a publisher asks for something in return, as a Gmail draft for you; first pitches lead with their value alone. Offers already made are still tracked.',
+    :mode==='abc_replies'?'A return link from a related page on another of your sites, never from the site they link to, is offered only when a publisher asks for something in return, as a Gmail draft for you; first pitches lead with their value alone. Offers already made are still tracked.'
+    :'First pitches and contact-form messages offer a return link from a related page on another of your sites, never from the site they link to, capped per site and page.',
     sites?`${n(sites)} of your sites ${sites===1?'gives or owes':'give or owe'} return links.`:'',offerWeek(s,n)].filter(Boolean).join(' ');
   return `<div class="panel-pad ap-xfunnel"><h3 class="ap-sub">3-way link exchanges</h3><div class="ap-split ap-split-4">${items.map(([l,x,t])=>`<div class="ap-split-item ${t}"><strong>${n(int(x))}</strong><span>${e(l)}</span></div>`).join('')}</div><p class="ap-note">${e(note)}</p></div>`;
 }
@@ -1509,10 +1509,15 @@ const verifyLimit=s=>{const v=s?.capabilities?.verifier;if(!v||typeof v!=='objec
 // OUTREACH_MODE: the mode the owner configured (sender.outreach_mode), never the one OUTREACH_HOLD forces off; FORM_QUEUE_BACKLOG:
 // only a value the owner set, never the derived default (twice the daily number), so a save never pins either (R1UX-6).
 const LIVE_SETTING={OUTREACH_MODE:s=>s?.sender?.outreach_mode??(s?.sender?.hold?undefined:s?.capabilities?.outreach_mode),REPLY_MODE:s=>s?.sender?.reply_mode,OUTREACH_DACH:s=>yesNo(s?.sender?.allow_dach,'YES','NO'),
-  // v8 ACQ-EX-1: the engine publishes its mode (link_exchange 'abc'|'off') and, from wave 2, exchange_proactive (true when offers go in pitches).
-  LINK_EXCHANGE:s=>{const x=s?.sender?.link_exchange;return x==='off'||x==='abc_pitches'?x:x==='abc'&&(s?.sender?.exchange_proactive===true||s?.sender?.exchange_scope==='pitches')?'abc_pitches':x},EXCHANGE_REPLIES:s=>s?.sender?.exchange_replies,SATURDAY_SENDS:s=>yesNo(s?.sender?.saturday,'YES','NO'),LIST_UNSUBSCRIBE_HEADER:s=>yesNo(s?.sender?.list_unsubscribe,'on','off'),
+  // The engine publishes link_exchange 'abc' (proactive, the default) | 'abc_replies' | 'off', plus exchange_proactive and
+  // exchange_scope. An older engine published 'abc' for both scopes: its exchange_proactive false (or scope 'replies') is
+  // answers-only. The legacy 'abc_pitches' is today's 'abc'.
+  LINK_EXCHANGE:s=>{const x=s?.sender?.link_exchange,sc=s?.sender?.exchange_scope,pro=s?.sender?.exchange_proactive;
+   return x==='off'||x==='abc_replies'?x:x==='abc_pitches'?'abc':x==='abc'?(pro===true||sc==='pitches'?'abc':pro===false||sc==='replies'?'abc_replies':'abc'):x},EXCHANGE_REPLIES:s=>s?.sender?.exchange_replies,SATURDAY_SENDS:s=>yesNo(s?.sender?.saturday,'YES','NO'),LIST_UNSUBSCRIBE_HEADER:s=>yesNo(s?.sender?.list_unsubscribe,'on','off'),
   OUTREACH_DAILY_LIMIT:s=>whole(s?.sender?.outreach_daily_limit),EXCHANGE_PER_SITE_MONTH:s=>whole(s?.sender?.exchange_per_site_month),FORM_QUEUE_DAILY:s=>whole(s?.sender?.form_queue_daily),FORM_QUEUE_BACKLOG:s=>s?.sender?.form_queue_backlog_set===false?undefined:whole(s?.sender?.form_queue_backlog),
   EMAIL_VERIFY_DAILY_LIMIT:verifyLimit,HUNTER_DAILY_LIMIT:s=>whole(s?.capabilities?.verifier?.hunter_daily_limit)};
+// Stored values an older dashboard saved that now have another name: LINK_EXCHANGE=abc_pitches is today's 'abc' (the engine reads both).
+const LEGACY_VALUE={LINK_EXCHANGE:{abc_pitches:'abc'}};
 const SENDER_SET={SENDER_NAME:x=>!!x.sender_name,SENDER_POSTAL_ADDRESS:x=>!!x.postal_address,SENDER_NAMES:x=>Number(x.per_site_names)>0};
 /** How long before a cycle's own start its job may already have read the settings (checkout, install): the margin for R1UX-2. */
 const SETTINGS_MARGIN=10*60e3;
@@ -1540,8 +1545,8 @@ export function settingValue(f,saved={},s=null){
   if(f.kind!=='setting')return '';
   const mine=saved?.[f.name];
   if(f.type!=='select'){if(mine!=null&&mine!=='')return String(mine);const live=f.type==='number'?LIVE_SETTING[f.name]?.(s):undefined;return live==null?'':String(live)}
-  const ok=x=>f.options.some(([v])=>v===x);
-  return [mine,LIVE_SETTING[f.name]?.(s),f.default].find(ok)??f.options[0][0];
+  const ok=x=>f.options.some(([v])=>v===x),legacy=x=>LEGACY_VALUE[f.name]?.[x]??x;
+  return [legacy(mine),LIVE_SETTING[f.name]?.(s),f.default].find(ok)??f.options[0][0];
 }
 /**
  * One field of the Settings form. `saved`: this browser's settings; `done`: GitHub has it; `bad`: the last run's login failed with

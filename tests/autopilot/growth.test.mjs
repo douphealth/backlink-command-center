@@ -213,31 +213,34 @@ test('sender names per site are read from JSON or "domain = Name" lines, and rep
 test('exchange, Saturday, unsubscribe-header and form-queue settings default to the owner\'s choices and can be switched off',async()=>{
   const {loadConfig:load}=await import('../../scripts/autopilot/run.mjs');
   const d=load({},[]);
-  assert.deepEqual(d.exchange,{mode:'abc',scope:'replies',replies:'send',perPartnerSiteMonth:6,perPartnerPage:2,fulfilDays:7});
+  assert.deepEqual(d.exchange,{mode:'abc',scope:'pitches',replies:'send',perPartnerSiteMonth:6,perPartnerPage:2,fulfilDays:7});
   assert.equal(d.outreach.listUnsubscribe,false);assert.equal(d.outreach.saturday,true);assert.equal(d.forms.daily,5);
   const o=load({LINKFORGE_SETTINGS:JSON.stringify({LINK_EXCHANGE:'off',SATURDAY_SENDS:'NO',LIST_UNSUBSCRIBE_HEADER:'on',FORM_QUEUE_DAILY:'0',EXCHANGE_PER_SITE_MONTH:'99',EXCHANGE_REPLIES:'draft'})},[]);
   assert.equal(o.exchange.replies,'draft');assert.equal(load({EXCHANGE_REPLIES:'bogus'},[]).exchange.replies,'send');
   assert.equal(o.exchange.mode,'off');assert.equal(o.exchange.perPartnerSiteMonth,20);assert.equal(o.outreach.saturday,false);assert.equal(o.outreach.listUnsubscribe,true);assert.equal(o.forms.daily,0);
 });
 
-test('ACQ-EX-1: proactive exchange offers are opt-in (LINK_EXCHANGE=abc_pitches); every other value keeps the value-first default',async()=>{
+test('Proactive exchange offers are on by default (owner decision): every value but abc_replies and off offers in pitches',async()=>{
   const {loadConfig:load,senderSummary}=await import('../../scripts/autopilot/run.mjs');
   const {exchangeScope}=await import('../../scripts/autopilot/outreach.mjs');
   const at=v=>load({LINKFORGE_SETTINGS:JSON.stringify(v===undefined?{}:{LINK_EXCHANGE:v})},[]).exchange;
-  assert.deepEqual([undefined,'abc','pitches','ABC_PITCHES','bogus',''].map(v=>at(v).scope),Array(6).fill('replies'));
-  assert.deepEqual(at('abc_pitches'),{...at('abc'),scope:'pitches'},'abc_pitches is abc with proactive offers, nothing else changes');
-  assert.equal(exchangeScope({exchange:at('abc_pitches')}),'pitches');assert.equal(exchangeScope({exchange:at('abc')}),'replies');
-  assert.equal(at('off').mode,'off');assert.equal(at('off').scope,'replies');
-  const s=senderSummary(load({LINKFORGE_SETTINGS:JSON.stringify({LINK_EXCHANGE:'abc_pitches'})},[]));
-  assert.equal(s.link_exchange,'abc','sender.link_exchange keeps its two values for old readers');assert.equal(s.exchange_proactive,true,'a flag: the summary carries no new mode string');
-  assert.equal(senderSummary(load({},[])).exchange_proactive,false);
+  assert.deepEqual([undefined,'abc','abc_pitches','pitches','ABC_REPLIES','bogus',''].map(v=>at(v).scope),Array(7).fill('pitches'));
+  assert.deepEqual(at('abc_replies'),{...at('abc'),scope:'replies'},'abc_replies is abc with answers only, nothing else changes (caps included)');
+  assert.deepEqual(at('abc_pitches'),at('abc'),'the legacy abc_pitches is today\'s abc');
+  assert.equal(exchangeScope({exchange:at('abc')}),'pitches');assert.equal(exchangeScope({exchange:at()}),'pitches');assert.equal(exchangeScope({exchange:at('abc_replies')}),'replies');
+  assert.equal(at('off').mode,'off');assert.equal(at('abc_replies').mode,'abc');
+  const sum=v=>senderSummary(load({LINKFORGE_SETTINGS:JSON.stringify(v===undefined?{}:{LINK_EXCHANGE:v})},[]));
+  for(const [v,mode,pro,scope] of [[undefined,'abc',true,'pitches'],['abc','abc',true,'pitches'],['abc_pitches','abc',true,'pitches'],['abc_replies','abc_replies',false,'replies'],['off','off',true,'pitches']]){
+    const s=sum(v);assert.deepEqual([s.link_exchange,s.exchange_proactive,s.exchange_scope],[mode,pro,scope],String(v));
+  }
 });
-test('ACQ-EX-1: a warning stays up while proactive offers are on; none by default or with the exchange off',async()=>{
+test('The exchange_offers_proactive line is info (the owner\'s choice) while proactive offers are on; none with abc_replies or off',async()=>{
   const {diagnose}=await import('../../scripts/autopilot/health.mjs');
   const base={capabilities:{verifier:{ready:true}},outreach:{mode:'send'},funnel:{ready:5}};
   const on=diagnose({...base,sender:{link_exchange:'abc',exchange_proactive:true}}).find(a=>a.code==='exchange_offers_proactive');
-  assert.equal(on?.level,'warn');assert.match(on.message,/link scheme/);assert.match(on.fix,/LINK_EXCHANGE/);
-  for(const sender of [null,{link_exchange:'abc',exchange_proactive:false},{link_exchange:'abc'},{link_exchange:'off',exchange_proactive:true}])
+  assert.equal(on?.level,'info');assert.match(on.message,/link scheme/);assert.match(on.message,/capped per partner site/);
+  assert.match(on.fix,/LINK_EXCHANGE to abc_replies, or to off/);
+  for(const sender of [null,{link_exchange:'abc_replies',exchange_proactive:false},{link_exchange:'abc',exchange_proactive:false},{link_exchange:'abc'},{link_exchange:'off',exchange_proactive:true}])
     assert.equal(diagnose({...base,sender}).some(a=>a.code==='exchange_offers_proactive'),false,JSON.stringify(sender));
 });
 test('ACQ-EX-2: the daily history counts the first pitches that carried a 3-way offer (real sends only)',async()=>{
