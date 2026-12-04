@@ -254,18 +254,22 @@ test('RECIPIENT-SAFETY and README: every statement of when an answer goes out au
   for(const s of said)assert.match(s,/EXCHANGE_REPLIES/,s.slice(0,200));
   assert.doesNotMatch(rs,/Paid-placement offers \([^)]*\) get no draft, only the owner flag/,'the first fee request is answered under EXCHANGE_REPLIES');
   assert.match(rs,/`REPLY_MODE=off` writes and sends no answer at all, the `EXCHANGE_REPLIES` ones included/);
-  assert.doesNotMatch(readme,/Paid offers always go to the owner\./);assert.match(readme,/first fee request in a conversation gets the owner's standing no-fee 3-way answer \(`EXCHANGE_REPLIES=send`, the default, as a Gmail draft for you to review/);
+  assert.doesNotMatch(readme,/Paid offers always go to the owner\./);assert.match(readme,/first fee request in a conversation gets the owner's standing no-fee 3-way answer \(`EXCHANGE_REPLIES=send`, the default: it goes out by itself under the automatic-answer gates while proactive exchange offers are on, `LINK_EXCHANGE=abc`, the default; with `LINK_EXCHANGE=abc_replies` it is a Gmail draft for you to review/);
   // Automatic answers keep the send window (RECIPIENT-SAFETY says every rule holds for them alike).
   assert.match(rs,/Automatic answers keep the same hours/);
 });
 
-// ---- v8 ACQ-EX-1: value first. The docs say what the code does: no proactive offers, exchange answers are drafts ----
-test('RECIPIENT-SAFETY and README: no proactive exchange offers by default, exchange answers are drafts, and offers already made are honoured',async()=>{
+// ---- 3-way exchange scope: proactive offers by default (owner decision), abc_replies is answers only. The docs say what the code does ----
+test('RECIPIENT-SAFETY and README: proactive exchange offers by default within the caps, abc_replies is answers only with drafts, and offers already made are honoured',async()=>{
   const {exchangeScope}=await import('../../scripts/autopilot/outreach.mjs');
-  // The production config carries no scope until the owner sets one, so the default is "replies".
-  assert.equal(exchangeScope({exchange:loadConfig({},[]).exchange}),'replies');
+  // The production config sets the scope "pitches" unless the owner chooses abc_replies.
+  assert.equal(exchangeScope({exchange:loadConfig({},[]).exchange}),'pitches');
+  assert.equal(exchangeScope({exchange:loadConfig({LINK_EXCHANGE:'abc'},[]).exchange}),'pitches');
+  assert.equal(exchangeScope({exchange:loadConfig({LINK_EXCHANGE:'abc_replies'},[]).exchange}),'replies');
   const rs=doc['RECIPIENT-SAFETY.md'],readme=read('README.md');
-  assert.match(rs,/\*\*Value first: no proactive exchange offers\*\*/);
+  assert.match(rs,/\*\*Proactive 3-way offers are on by default\*\*/);
+  assert.match(rs,/count \*excessive\* link exchanges .* as a link scheme, which is why every offer is capped per partner site and page/);
+  assert.match(rs,/\*\*Answers only: no proactive exchange offers\*\* \(`LINK_EXCHANGE=abc_replies`/);
   assert.match(rs,/No first pitch, contact-form message or follow-up offers or restates a return link/);
   assert.match(rs,/only ever Gmail drafts for the owner to review, never sent automatically: `EXCHANGE_REPLIES=send` acts as `draft`/);
   assert.match(rs,/Offers already made stay on record and are tracked, verified and honoured/);
@@ -273,13 +277,17 @@ test('RECIPIENT-SAFETY and README: no proactive exchange offers by default, exch
   for(const s of rs.split(/(?<=[.!?])\s+/).filter(s=>/EXCHANGE_REPLIES=send/.test(s)&&/(?:go(?:es)? out|sent) (?:by itself|automatically)/i.test(s)))
     assert.match(s,/scope `pitches`|acts as `draft`/,s.slice(0,200));
   const row=r=>section(readme,'Configuration reference').split('\n').find(l=>l.startsWith(`| \`${r}\``))||'';
+  assert.match(row('LINK_EXCHANGE'),/\| `abc` \| `abc`, `abc_replies`, `off` \|/);
+  assert.match(row('LINK_EXCHANGE'),/first pitches, contact-form messages, follow-ups and answers may offer a return link/);
+  assert.match(row('LINK_EXCHANGE'),/`abc_replies` is the opt-out to answers only/);
   assert.match(row('LINK_EXCHANGE'),/first pitches, contact-form messages and follow-ups never offer one/);
-  assert.match(row('EXCHANGE_REPLIES'),/`send` and `draft` both save them in Gmail Drafts/);
-  assert.doesNotMatch(readme,/`send` lets them go out by themselves/);
-  // v8 ACQ-EX-1: the opt-in is named where the setting is, and it is the value the engine reads.
-  assert.match(row('LINK_EXCHANGE'),/`abc_pitches` is the explicit opt-in to proactive offers/);
-  assert.match(rs,/`LINK_EXCHANGE=abc_pitches`; every other value, including `abc`, keeps the scope `replies`/);
+  assert.match(row('LINK_EXCHANGE'),/The legacy value `abc_pitches` reads as `abc`/);
+  assert.match(row('EXCHANGE_REPLIES'),/with `LINK_EXCHANGE=abc_replies`, `send` and `draft` both save them in Gmail Drafts/);
+  assert.match(row('EXCHANGE_REPLIES'),/`send` lets them go out by themselves under every automatic-answer gate while proactive offers are on/);
+  assert.doesNotMatch(readme+rs,/abc_pitches` is the explicit opt-in|Value first: no proactive exchange offers/);
+  // The values the docs name are the values the engine reads.
   assert.equal(loadConfig({LINK_EXCHANGE:'abc_pitches'},[]).exchange.scope,'pitches');
+  assert.equal(loadConfig({LINK_EXCHANGE:'off'},[]).exchange.mode,'off');
 });
 
 // ---- Webclaw (W1INT-3, W1PRI-2, W1SPE-1): the spend promises say exactly when they hold ----

@@ -86,9 +86,45 @@ test('an offer drafted as an answer (not sent yet) holds its partner page while 
   assert.equal(sent.page.get(C_PAGE),1,'never counted twice once the offer is on record');
 });
 
-// v8 ACQ-EX-1: by default (no proactive exchange scope) the first pitch and the form message lead with their value alone; an
-// offer already on record from before v8 is still honoured: its acceptance, their link and our return link are tracked as before.
-test('value-first by default: no offer in the first pitch or form message; an offer made before v8 is honoured across four cycles, counts only in public',async()=>{
+// Proactive offers are on by default (owner decision, Dec 2026): with no LINK_EXCHANGE, and with the 'abc' a dashboard saved in
+// LINKFORGE_SETTINGS, the first pitch and the form message each offer a return link from a related page on C (never A).
+test('proactive by default: the first pitch and the form message offer a return link from C, unset or with LINK_EXCHANGE=abc saved in LINKFORGE_SETTINGS',async()=>{
+  for(const settings of [undefined,{LINK_EXCHANGE:'abc'},{LINK_EXCHANGE:'abc_pitches'}]){
+    const dir=await mkdtemp(join(tmpdir(),'lf-exchange-pro-')),label=JSON.stringify(settings??null);
+    const paths={vault:join(dir,'vault.json'),summary:join(dir,'autopilot.json'),cache:join(dir,'crawl.json')};
+    try{
+      const found=iso(Date.now()-3*DAY);
+      const state0={v:1,created_at:iso(Date.now()-30*DAY),suppression:{},queries:{},ledger:[],contacted:{},domains:{[`${A}|${B}`]:'b1',[`${A}|${F}`]:'f1'},
+        migrations:{reply_status_v2:found,reply_class_v4:found},
+        prospects:{
+          b1:{id:'b1',site:A,domain:B,page_url:B_URL,title:B_TITLE,email:ED,author:'Sam Lee',status:'ready',qv:QUALIFY_VERSION,contact_v:CONTACT_VERSION,score:82,
+            asset_url:ASSET,asset_title:'Shoe Finder',fit_section:'Marathon recovery',excerpt:'Recovery after a marathon means sleep, gentle stretching and foam rolling.',
+            found_at:found,contact_checked_at:found,broken_checked_at:iso(Date.now()),history:[]},
+          f1:{id:'f1',site:A,domain:F,page_url:F_URL,title:'Race day recovery: stretching and sleep for marathon runners',status:'contact_form',contact_form:`https://${F}/contact/`,
+            qv:QUALIFY_VERSION,contact_v:CONTACT_VERSION,contact_checked_at:iso(Date.now()),broken_checked_at:iso(Date.now()),score:70,asset_url:ASSET,asset_title:'Shoe Finder',
+            fit_section:'Marathon recovery',found_at:found,history:[]}}};
+      await writeFile(paths.vault,JSON.stringify(await sealJson(JSON.stringify(state0),KEY)));
+      const env={LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'draft',AUTOPILOT_SEND_WINDOW:'off',
+        ...(settings?{LINKFORGE_SETTINGS:JSON.stringify(settings)}:{})};
+      const g=gmail(),{summary}=await runAutopilot({env,argv:[],fetchImpl:web({now:'pitch'}),mailer:g,useCache:false,paths});
+      const st=summary.stages,s=await vaultOf(paths);
+      assert.equal(st.outreach.result.exchange_offered,1,`${label}: the first pitch offers the exchange`);
+      const pitch=readDraft(g.drafts[0]);
+      assert.ok(pitch.body.includes(C),`${label}: the partner site is named`);assert.match(pitch.body,/a separate site I run/,'disclosed as ours');
+      assert.ok(!pitch.body.includes(`${A}, a separate site`),'never the site they link to');
+      assert.match(s.prospects.b1.history.find(h=>h.type==='initial').variant,/link_exchange/);
+      assert.equal(st.forms.result.exchange_offers,1,`${label}: the form message offers it too`);
+      assert.equal(s.prospects.f1.form_message.variant,'template:form_link_exchange');assert.equal(s.prospects.f1.exchange?.partner_site,C);
+      assert.deepEqual([summary.sender.link_exchange,summary.sender.exchange_proactive,summary.sender.exchange_scope],['abc',true,'pitches'],label);
+      const info=summary.attention.find(a=>a.code==='exchange_offers_proactive');assert.equal(info?.level,'info',`${label}: an info line, not a warning`);
+      await assertPublic(summary,paths);
+    }finally{setSendPolicy({saturday:true});await rm(dir,{recursive:true,force:true})}
+  }
+});
+
+// LINK_EXCHANGE=abc_replies (answers only, the owner's opt-out): the first pitch and the form message lead with their value
+// alone; an offer already on record is still honoured: its acceptance, their link and our return link are tracked as before.
+test('abc_replies: no offer in the first pitch or form message; an offer already made is honoured across four cycles, counts only in public',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'lf-exchange-flow-')),phase={now:'pitch'};
   const paths={vault:join(dir,'vault.json'),summary:join(dir,'autopilot.json'),cache:join(dir,'crawl.json')};
   try{
@@ -104,8 +140,10 @@ test('value-first by default: no offer in the first pitch or form message; an of
           qv:QUALIFY_VERSION,contact_v:CONTACT_VERSION,contact_checked_at:iso(Date.now()),broken_checked_at:iso(Date.now()),score:70,asset_url:ASSET,asset_title:'Shoe Finder',
           fit_section:'Marathon recovery',found_at:found,history:[]}}};
     await writeFile(paths.vault,JSON.stringify(await sealJson(JSON.stringify(state0),KEY)));
-    // Draft mode (the owner sends from Gmail), no send-window wait in the test; the defaults decide everything else.
-    const env={LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'draft',AUTOPILOT_SEND_WINDOW:'off'};
+    // Draft mode (the owner sends from Gmail), no send-window wait in the test, answers-only exchanges (saved in Settings); the
+    // defaults decide everything else.
+    const env={LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'draft',AUTOPILOT_SEND_WINDOW:'off',
+      LINKFORGE_SETTINGS:JSON.stringify({LINK_EXCHANGE:'abc_replies'})};
     const cycle=mailer=>runAutopilot({env,argv:[],fetchImpl:web(phase),mailer,useCache:false,paths});
 
     // ---- Cycle 1: the forms stage prepares the form message, then the first pitch to B: both lead with their value alone ----
@@ -136,12 +174,13 @@ test('value-first by default: no offer in the first pitch or form message; an of
     assert.deepEqual(exchangeFunnel(c1.summary.funnel),{exchanges_offered:0,exchanges_offered_email:0,exchanges_offered_form:0,exchanges_accepted:0,exchanges_owed:0,exchanges_overdue:0,exchanges_fulfilled:0});
     assert.deepEqual(c1.summary.outreach.form_queue,{ready:1,prepared_today:1,expired:0});
     assert.ok(c1.summary.attention.some(a=>a.code==='forms_ready'),'the owner is told a form message waits');
-    assert.equal(c1.summary.sender.list_unsubscribe,false);assert.equal(c1.summary.sender.link_exchange,'abc');
+    assert.equal(c1.summary.sender.list_unsubscribe,false);assert.equal(c1.summary.sender.link_exchange,'abc_replies');assert.equal(c1.summary.sender.exchange_proactive,false);
+    assert.ok(!c1.summary.attention.some(a=>a.code==='exchange_offers_proactive'),'no proactive-offer line with abc_replies');
     await assertPublic(c1.summary,paths);
     // The form prospect is link-checked like an emailed one, from the day its message was prepared.
     assert.equal(s.prospects.f1.link_check?.status,200);
 
-    // An offer made before v8 (one of the offers still open when proactive offers were turned off) is on record for B.
+    // An offer made earlier (one still open when the owner switched to answers only) is on record for B.
     await advance(paths,x=>{x.prospects.b1.exchange={partner_site:C,partner_page:C_PAGE,partner_title:'Marathon recovery: sleep, stretching and foam rolling',
       their_url:B_URL,their_title:B_TITLE,status:'offered',offered_at:iso(Date.now()-DAY),via:'email'}});
 

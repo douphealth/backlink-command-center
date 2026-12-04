@@ -151,7 +151,7 @@ test('settings: the new fields default to 3-way exchanges on, Saturday mornings 
   }
   const sel=f=>view.settingsField(f,{},h).match(/<option value="([^"]+)" selected>/)[1];
   assert.equal(sel(F.LINK_EXCHANGE),'abc');assert.equal(sel(F.SATURDAY_SENDS),'YES');assert.equal(sel(F.LIST_UNSUBSCRIBE_HEADER),'off');
-  assert.match(view.settingsField(F.LINK_EXCHANGE,{},h),/one of my OTHER related sites links to them \(never the site they link to\)/);
+  assert.match(view.settingsField(F.LINK_EXCHANGE,{},h),/<option value="abc" selected>Yes, proactively: first pitches, contact-form messages and answers offer a return link from a related page on one of my OTHER sites, never the site they link to/);
   assert.match(view.settingsField(F.FORM_QUEUE_DAILY,{},h),/<input name="FORM_QUEUE_DAILY" type="number" min="0" max="20"[^>]*placeholder="5 \(default\)"/);
   assert.match(view.settingsField(F.EXCHANGE_PER_SITE_MONTH,{},h),/min="0" max="20"[^>]*placeholder="6 \(default\)"/);
   assert.equal(view.settingValue(F.LINK_EXCHANGE,{LINK_EXCHANGE:'paid'},null),'abc','an unknown value falls back to the default');
