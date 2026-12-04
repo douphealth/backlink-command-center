@@ -26,10 +26,11 @@ const bareSite=d=>String(d||'').trim().toLowerCase().replace(/^[a-z]+:\/\//,'').
  * same process and buys no proof that loop would leave unused (our sites in an outage, prospects it found unsendable). */
 const CYCLE=new WeakMap();
 /**
- * Where a 3-way exchange may be offered (v8 ACQ-EX-1, Google's link-spam policy on excessive link exchanges): 'pitches' only
- * when the owner explicitly turns proactive offers on (cfg.exchange.scope, or the flat exchangeScope a stage config carries);
- * anything else, a missing value included, is 'replies': no first pitch, contact-form message or follow-up offers a return
- * link, and the answers that offer or confirm one (to a fee or link-back request, a yes to an earlier offer) are owner drafts.
+ * Where a 3-way exchange may be offered: 'pitches' when the config says so (cfg.exchange.scope, or the flat exchangeScope a
+ * stage config carries). run.mjs loadConfig sets it for every run: 'pitches' by default (the owner turned proactive offers on,
+ * LINK_EXCHANGE=abc), 'replies' only with LINK_EXCHANGE=abc_replies. A stage called without a scope (a missing value
+ * included) falls back to 'replies': no first pitch, contact-form message or follow-up offers a return link, and the answers
+ * that offer or confirm one (to a fee or link-back request, a yes to an earlier offer) are owner drafts.
  * Offers already made are still tracked, verified and honoured either way.
  */
 export const exchangeScope=config=>(config?.exchange?.scope??config?.exchangeScope)==='pitches'?'pitches':'replies';
@@ -1097,13 +1098,13 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   // Same name as the first email (older records: SENDER_NAME, which signed them), same thread, same subject.
   const site=siteBy.get(p.site)||{domain:p.site||'',topic:''},senderName=initial.sender_name||config.senderName;
   const subject=reSubject(initial.subject||p.last_subject||asset.title||site.domain);
-  // The first email's 3-way offer is restated only while proactive offers are on (exchangeScope 'pitches') and C is still one of
+  // The first email's 3-way offer is restated only while proactive offers are on (exchangeScope 'pitches', the default) and C is still one of
   // our sites (and never A): a site the owner no longer runs ends the offer (lapsed, partner_gone); a site failing right now is
   // just not restated this time. Not restated, an open offer stays on record and is honoured if they accept it.
   let restate=true;
   if(p.exchange?.status==='offered'){const c=bare(p.exchange.partner_site);
    if(!c||!ours.has(c)||c===bare(site.domain)){p.exchange.status='lapsed';p.exchange.lapsed_at=NOW();p.exchange.lapse_reason='partner_gone';stats.exchange_partner_gone=(stats.exchange_partner_gone||0)+1;restate=false}
-   else if(exchangeScope(config)!=='pitches'||failingSites.has(c)||Object.hasOwn(state.paused_sites||{},c))restate=false; // proactive offers off, failing now, or paused by the owner
+   else if(exchangeScope(config)!=='pitches'||failingSites.has(c)||Object.hasOwn(state.paused_sites||{},c))restate=false; // answers-only (abc_replies), failing now, or paused by the owner
   }
   let pitch=null;try{pitch=await writer.write(p,asset,site,{situation:'followup',senderName,subject,...(restate?{}:{restate:false})})}catch{}
   if(typeof pitch?.body!=='string'||!pitch.body.trim())pitch=followupPitch(p,asset,{senderName,site,subject,restate});
@@ -1127,9 +1128,10 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   ready.sort((a,b)=>key(b)-key(a));
  }
  const perAsset=new Map();for(const p of Object.values(state.prospects||{}))if((p.history||[]).some(h=>h.type==='initial'&&String(h.at).startsWith(NOW().slice(0,10))))perAsset.set(p.asset_url,(perAsset.get(p.asset_url)||0)+1);
- // 3-way exchange (cfg.exchange.mode 'abc' with exchangeScope 'pitches', which the owner must turn on): exchange.mjs picks a related
- // page on another of our sites (C) whose link to the editor's article is offered in return. Only first pitches; never a mention;
- // never C = A, and C must be one of our sites. By default (scope 'replies') a first pitch leads with its value alone.
+ // 3-way exchange (cfg.exchange.mode 'abc' with exchangeScope 'pitches', the default the owner turned on): exchange.mjs picks a
+ // related page on another of our sites (C) whose link to the editor's article is offered in return, within its caps. Only first
+ // pitches; never a mention; never C = A, and C must be one of our sites. With LINK_EXCHANGE=abc_replies (scope 'replies') a first
+ // pitch leads with its value alone.
  const offerFor=(p,site)=>{
   if(config.exchange?.mode!=='abc'||exchangeScope(config)!=='pitches'||typeof config.exchangePartner!=='function'||p.kind==='mention')return null;
   if(p.exchange&&!['declined','lapsed'].includes(p.exchange.status))return null; // one open promise per prospect

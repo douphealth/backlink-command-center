@@ -484,3 +484,16 @@ button.linklike,.hero-next{min-height:24px;padding-top:3px;padding-bottom:3px}.h
 .bl-chip:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .bl-counts.bl-counts-wide{grid-template-columns:repeat(4,minmax(0,1fr));max-width:840px}
 @media(max-width:520px){.bl-counts.bl-counts-wide{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Connect Google page (google-connect.html) */
+.gc-body{background:var(--bg);color:var(--ink)}.gc-main{max-width:720px;margin:0 auto;padding:28px 16px 48px;line-height:1.6;font-size:15px}
+.gc-main h1{font:800 28px/1.2 Manrope,sans-serif;letter-spacing:-.8px;margin:8px 0 10px}.gc-main h2{font:800 16px Manrope,sans-serif;margin:0 0 12px}
+.gc-main a{color:var(--link);text-decoration:underline;text-underline-offset:3px}.gc-main a.primary{color:#fff;text-decoration:none}
+.gc-back{margin:0;font-size:13px}.gc-lead{color:var(--ink2)}
+.gc-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0}
+.gc-steps{padding-left:20px;margin:0}.gc-steps li{margin:0 0 10px}.gc-steps code{overflow-wrap:anywhere;background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px}
+.gc-field{display:block;margin:0 0 14px}.gc-field span{display:block;font-weight:700;font-size:13px;margin-bottom:6px}
+.gc-field input{width:100%;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;padding:12px;font-size:15px}
+.gc-note{color:var(--muted);font-size:13px}.gc-warn{border:1px solid #f3e6c5;background:#fff9eb;color:#7a5a18;border-radius:10px;padding:12px 14px}
+.gc-status{white-space:pre-line;border-radius:10px;padding:12px 14px;border:1px solid var(--line);background:var(--card)}
+.gc-status.gc-ok{border-color:#cfe8b8;background:#f1f9e9;color:#2f5317}.gc-status.gc-warn{border-color:#f3e6c5;background:#fff9eb;color:#7a5a18}.gc-status.gc-err{border-color:#f0cfcc;background:#fdf0ef;color:#8a2f2a}
+.gc-main .linklike{background:none;border:0;padding:0;color:var(--link);text-decoration:underline;cursor:pointer;font-size:13px}

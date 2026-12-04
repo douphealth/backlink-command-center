@@ -58,7 +58,7 @@ export function sendsOn(state,date){
     if(h.mode!=='draft'&&String(h.at||'').startsWith(date)){if(h.type==='initial')first++;else if(h.type==='followup')fu++}
   return {first_pitches:first,followups:fu,sent:first+fu};
 }
-/** First pitches sent that day that also offered a 3-way exchange (v8 ACQ-EX-2; variant *link_exchange). Target: 0 by default. */
+/** First pitches sent that day that also offered a 3-way exchange (v8 ACQ-EX-2; variant *link_exchange). 0 with LINK_EXCHANGE=abc_replies or off. */
 export const offersOn=(state,date)=>{let n=0;
   for(const p of Object.values(state.prospects||{}))for(const h of p.history||[])
     if(h.type==='initial'&&h.mode!=='draft'&&String(h.at||'').startsWith(date)&&/link_exchange/.test(String(h.variant||'')))n++;
@@ -233,15 +233,20 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   // v8 CC-5 / GA-2: Search Console and Bing are optional, so only a saved key that does not work is raised, with the exact fix.
   // Codes and our own domains only: never the service account's client_email or Google's answer.
   const sc=capabilities.search_console,bi=capabilities.bing,names=(l,max=5)=>l.slice(0,max).join(', ')+(l.length>max?` and ${l.length-max} more`:'');
-  if(sc?.key&&!sc.connected&&(sc.error==='oauth_rejected'||sc.error==='invalid_key'))add('action','gsc_rejected',sc.error==='invalid_key'?'The saved Search Console key is not a usable service-account JSON key, so index status, clicks and impressions are not read.':'Google refused the saved Search Console key (the key was deleted or disabled, or its service account was removed), so index status, clicks and impressions are not read.',
+  // A Google sign-in (auth 'user', saved by the dashboard's Connect Google) has no service account and no client_email to add.
+  const user=sc?.auth==='user';
+  if(sc?.key&&!sc.connected&&(sc.error==='oauth_rejected'||sc.error==='invalid_key')&&user)add('action','gsc_rejected','Google ended the saved Google sign-in (access was revoked, the account password changed, or the sign-in client was left in Testing, where sign-ins last 7 days), so index status, clicks and impressions are not read.',
+    'Open the dashboard\'s Connect Google page (/google-connect) and sign in again; in Google Auth Platform → Audience, make sure the app is In production. See OPERATIONS.md, Connect Search Console, Bing and Google Analytics.');
+  else if(sc?.key&&!sc.connected&&(sc.error==='oauth_rejected'||sc.error==='invalid_key'))add('action','gsc_rejected',sc.error==='invalid_key'?'The saved Search Console key is not a usable service-account JSON key, so index status, clicks and impressions are not read.':'Google refused the saved Search Console key (the key was deleted or disabled, or its service account was removed), so index status, clicks and impressions are not read.',
     'Create a new JSON key for the same service account (Google Cloud console → IAM & Admin → Service accounts → Keys → Add key → JSON) and paste the whole file in ⚙ Settings → Search Console. See OPERATIONS.md, Connect Search Console, Bing and Google Analytics.');
   else if(sc?.key&&!sc.connected&&sc.error==='api_disabled')add('action','gsc_api_disabled','The Google Search Console API is not enabled in the Google Cloud project of the saved key, so index status, clicks and impressions are not read.',
-    'Google Cloud console → the key\'s project → APIs & Services → Library → enable Google Search Console API. The next cycle connects by itself.');
+    `Google Cloud console → ${user?'your sign-in client\'s':'the key\'s'} project → APIs & Services → Library → enable Google Search Console API. The next cycle connects by itself.`);
   else if(sc?.key&&(sc.error==='no_permission'||sc.connected&&(sc.sites_without_access?.length||Number(sc.denied)>0))){
     const miss=Array.isArray(sc.sites_without_access)?sc.sites_without_access:[],denied=Number(sc.denied)||0;
-    add('warn','gsc_no_access',[miss.length?`The Search Console service account cannot read ${plural(miss.length,'of our sites','of our sites')}: ${names(miss)}.`:'',
-      denied?`Google refused ${plural(denied,'request','requests')} for lack of permission this cycle.`:'',!miss.length&&!denied?'The Search Console service account may not read any property.':''].filter(Boolean).join(' ')+' Those sites have no Google index status, clicks or impressions.',
-      'Search Console → each property named (the Domain property if you have one) → Settings → Users and permissions → Add user → the service account\'s address from the key, permission Restricted. If a property still refuses requests (URL Inspection), raise it to Full.');
+    add('warn','gsc_no_access',[miss.length?`${user?'The signed-in Google account':'The Search Console service account'} cannot read ${plural(miss.length,'of our sites','of our sites')}: ${names(miss)}.`:'',
+      denied?`Google refused ${plural(denied,'request','requests')} for lack of permission this cycle.`:'',!miss.length&&!denied?(user?'The signed-in Google account may not read any Search Console property.':'The Search Console service account may not read any property.'):''].filter(Boolean).join(' ')+' Those sites have no Google index status, clicks or impressions.',
+      user?'Add each site named in Search Console with the Google account you signed in with (or give that account Full access to its property). If you signed in with the wrong account, sign in again on the Connect Google page.'
+      :'Search Console → each property named (the Domain property if you have one) → Settings → Users and permissions → Add user → the service account\'s address from the key, permission Restricted. If a property still refuses requests (URL Inspection), raise it to Full.');
   }
   if(bi?.key&&bi.status==='rejected')add('action','bing_site_missing','Bing Webmaster Tools refused the saved API key for every site (the key is wrong, or no site of ours is verified in that account), so nothing is submitted to Bing.',
     'Bing Webmaster Tools → Settings → API access → API key → Generate, paste it in ⚙ Settings → Bing; add the sites first (Add site → Import from Google Search Console verifies them all).');
@@ -379,9 +384,10 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   const bl=signals.backlinks,blN=Number(bl?.lost_7d)||0;
   if(blN>0)add('warn','backlinks_lost',`${plural(blN,'backlink','backlinks')} lost in the last 7 days (${[['page_gone','page gone'],['link_removed','link removed'],['redirected','redirected']].filter(([k])=>Number(bl[k])>0).map(([k,l])=>`${Number(bl[k])} ${l}`).join(', ')||'reason not recorded'}).`,
     'Unlock the dashboard and open the Backlinks list to see each page and why. Any note to an editor goes through the normal outreach approval and suppression rules.');
-  // v8 ACQ-EX-1: proactive 3-way offers (LINK_EXCHANGE=abc_pitches) are the owner's explicit choice; while on, say what it risks.
-  if(sender?.exchange_proactive===true&&sender?.link_exchange!=='off')add('warn','exchange_offers_proactive','Proactive link-exchange offers are on: first pitches, contact-form messages and follow-ups may offer a return link from another site of yours, and exchange answers may go out by themselves. Google\'s spam policies count excessive link exchanges as a link scheme.',
-    'To lead with the value of your page alone (the default), open ⚙ Settings and set LINK_EXCHANGE back to abc (exchange only when a publisher asks, as a draft for you) or off. Offers already made are still tracked and honoured.');
+  // Proactive 3-way offers (LINK_EXCHANGE=abc, the default since the owner turned them on in Dec 2026) are the owner's choice:
+  // an info line that says what is offered and how it is capped, not a warning.
+  if(sender?.exchange_proactive===true&&sender?.link_exchange!=='off')add('info','exchange_offers_proactive','Proactive link-exchange offers are on: first pitches, contact-form messages and follow-ups may offer a return link from a related page on another site of yours (never the site they link to), and exchange answers may go out by themselves. Offers are capped per partner site per month and per partner page, and pause while promised return links are overdue, because Google\'s spam policies count excessive link exchanges as a link scheme.',
+    'To offer an exchange only when a publisher asks for something in return (as a draft for you), open ⚙ Settings and set LINK_EXCHANGE to abc_replies, or to off for no exchange at all. Offers already made are still tracked and honoured.');
   if(xOverdue>=EXCHANGE_PAUSE_AT&&sender?.link_exchange!=='off')add('info','exchanges_paused',`New link-exchange offers are paused while ${plural(xOverdue,'promised return link is','promised return links are')} overdue; pitches still go out, asking for the link only.`,
     `Add the overdue return links (Prospects > Exchanges). Offers resume by themselves once fewer than ${EXCHANGE_PAUSE_AT} are overdue.`);
   // Contact-form-only publishers: messages prepared for the owner to paste (forms.mjs). Autopilot never submits a form.

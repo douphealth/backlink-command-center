@@ -270,7 +270,7 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
   // The owner's standing exchange answers (config.exchange.replies, EXCHANGE_REPLIES): 'send' lets a fee request's no-fee 3-way
   // offer, a link-back request's 3-way offer and the confirmation of a plain yes to our offer go out by themselves even with
   // REPLY_MODE=draft, under the same gates; 'draft' saves them for the owner; 'off' leaves fee requests flag-only.
-  // v8 (ACQ-EX-1): unless the owner turned proactive offers on (exchangeScope 'pitches'), every answer that offers or confirms a
+  // Unless proactive offers are on (exchangeScope 'pitches', the default LINK_EXCHANGE=abc; not with abc_replies), every answer that offers or confirms a
   // 3-way exchange is an owner-reviewed draft ('send' is capped at 'draft'), and a fee request's offer uses the strict match only.
   const proactive=exchangeScope(config)==='pitches';
   const exOn=config.exchangeMode!=='off'&&config.exchange?.mode!=='off',xr0=exOn&&['send','draft','off'].includes(config.exchange?.replies)?config.exchange.replies:'off'; // run.mjs defaults it to 'send'

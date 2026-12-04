@@ -16,7 +16,8 @@ test('every static file revalidates (private, no-cache), never no-store; the sec
   const h=parseHeaders(read('public/_headers'))['/*'];
   assert.equal(h['cache-control'],'private, no-cache');
   assert.doesNotMatch(read('public/_headers'),/no-store/);
-  assert.match(h['content-security-policy'],/script-src 'self';/);assert.match(h['content-security-policy'],/connect-src 'self' https:\/\/api\.github\.com;/);
+  assert.match(h['content-security-policy'],/script-src 'self';/);// Connect Google (google-connect.js) talks to Google's token, Search Console and Analytics Admin endpoints from the browser; nothing else.
+  assert.match(h['content-security-policy'],/connect-src 'self' https:\/\/api\.github\.com https:\/\/oauth2\.googleapis\.com https:\/\/searchconsole\.googleapis\.com https:\/\/analyticsadmin\.googleapis\.com;/);
   for(const k of ['x-content-type-options','referrer-policy','x-frame-options','x-robots-tag','permissions-policy'])assert.ok(h[k],k);
 });
 test('the dashboard fetches its data with no-cache (a conditional request); the API and GitHub stay no-store',()=>{
