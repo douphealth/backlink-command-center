@@ -241,6 +241,10 @@ Autopilot does the rest by itself. These need you:
 
 Only link-worthy pages are pitched (`scripts/autopilot/assets.mjs`): flagship pages (`assets` in `functions/_lib/sites.js`), free tools, original methods or data, and in-depth guides. Pages Google cannot index as themselves are never promoted or pitched until fixed.
 
+A page is pitched only where it belongs (`scripts/autopilot/topical.mjs`): the core of its title must be what the editor's page is about (a core word in their title, matched section or URL, and most of the core in their article). A site's lead page may also go to a page about the site's whole topic, as an extra resource. Where nothing we have fits, no email is sent: the prospect waits, at no verification credit. The same test picks the partner page of a 3-way offer, in both directions (the partner page's subject is in their article, and their subject is on the partner page), so a return link is only ever offered from a page that could genuinely cite theirs; with no such page the pitch goes out without an offer.
+
+Publishers that sell what a pitch asks for are not pitched (`placementSeller` in `scripts/autopilot/prospect.mjs`): a page whose own site links to a sponsored-post, guest-post, write-for-us or link-insertion page, offers paid placements in its text, or is a directory with a "submit your tool" process. Product companies (a demo, sales or pricing navigation) are skipped as before. A publisher that answers any of our sites with a price is not pitched for another. Prospects queued earlier are screened the same way when their page is re-read just before sending.
+
 ## One Cloudflare deployment
 
 The dashboard is a Git-connected Cloudflare Pages project. Autopilot runs in GitHub Actions and publishes by committing, which redeploys Pages about half a minute after each cycle. There is no D1 database, Access application, Worker, server or administrator password to set up.

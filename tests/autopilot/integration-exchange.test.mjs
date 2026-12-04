@@ -21,7 +21,8 @@ const KEY='integration-exchange-key-'.repeat(2),DAY=864e5,EMAIL=/[a-z0-9._%+-]+@
 const A=SITES[0].domain,C=SITES[2].domain,ASSET=normUrl(`https://${A}/shoe-finder/`);
 const C_LOC=`https://${C}/learning/marathon-recovery/`,C_PAGE=normUrl(C_LOC);
 const B='runnerblog.example',B_URL=`https://${B}/marathon-recovery/`,ED=`sam@${B}`,F='formpub.example',F_URL=`https://${F}/race-day-recovery/`;
-const B_TITLE='Marathon recovery: sleep, stretching and foam rolling after race day';
+// The page is about running and names running shoes, so the Shoe Finder (a running-shoes site's lead page) belongs on it (topical.mjs).
+const B_TITLE='Marathon recovery and running shoes: sleep, stretching and foam rolling after race day';
 const REPLY="Sure, happy to if you link back.";
 const resp=(body,{status=200,type='text/html; charset=utf-8'}={})=>new Response(body,{status,headers:{'content-type':type}});
 const filler=(s,n)=>Array.from({length:n},()=>s).join(' ');
@@ -32,7 +33,7 @@ function web(phase){
   return async url=>{const u=new URL(url);
     if(u.hostname===B)return resp(html(B_URL,B_TITLE,`<p>${filler('Recovery after a marathon means sleep, gentle stretching and foam rolling for sore legs.',40)}</p>${theirLink?`<p>Before your next race, check <a href="https://${A}/shoe-finder/">this shoe finder</a>.</p>`:''}`));
     if(u.hostname===F&&u.pathname==='/contact/')return resp('<html><body><h1>Contact</h1><form method="post"><input name="email"><textarea name="message"></textarea></form></body></html>');
-    if(u.hostname===F)return resp(html(F_URL,'Race day recovery: stretching and sleep for marathon runners',`<p>${filler('Marathon recovery tips on stretching, sleep and foam rolling.',40)}</p>`));
+    if(u.hostname===F)return resp(html(F_URL,'Race day recovery: stretching, sleep and fresh running shoes for marathon runners',`<p>${filler('Marathon recovery tips on stretching, sleep and foam rolling.',40)}</p>`));
     if(u.hostname===A&&u.pathname==='/sitemap.xml')return resp(`<urlset><url><loc>https://${A}/shoe-finder/</loc></url></urlset>`,{type:'application/xml'});
     if(u.hostname===A&&u.pathname==='/shoe-finder/')return resp(html(`https://${A}/shoe-finder/`,'Shoe Finder',`<p>${filler('Find running shoes that fit your gait and mileage.',120)}</p>`));
     if(u.hostname===C&&u.pathname==='/sitemap.xml')return resp(`<urlset><url><loc>${C_LOC}</loc></url></urlset>`,{type:'application/xml'});
@@ -98,11 +99,11 @@ test('proactive by default: the first pitch and the form message offer a return 
         migrations:{reply_status_v2:found,reply_class_v4:found},
         prospects:{
           b1:{id:'b1',site:A,domain:B,page_url:B_URL,title:B_TITLE,email:ED,author:'Sam Lee',status:'ready',qv:QUALIFY_VERSION,contact_v:CONTACT_VERSION,score:82,
-            asset_url:ASSET,asset_title:'Shoe Finder',fit_section:'Marathon recovery',excerpt:'Recovery after a marathon means sleep, gentle stretching and foam rolling.',
+            asset_url:ASSET,asset_title:'Shoe Finder',fit_section:'Marathon recovery',excerpt:'Recovery after a marathon means sleep, gentle stretching, foam rolling and fresh running shoes.',
             found_at:found,contact_checked_at:found,broken_checked_at:iso(Date.now()),history:[]},
-          f1:{id:'f1',site:A,domain:F,page_url:F_URL,title:'Race day recovery: stretching and sleep for marathon runners',status:'contact_form',contact_form:`https://${F}/contact/`,
+          f1:{id:'f1',site:A,domain:F,page_url:F_URL,title:'Race day recovery: stretching, sleep and fresh running shoes for marathon runners',status:'contact_form',contact_form:`https://${F}/contact/`,
             qv:QUALIFY_VERSION,contact_v:CONTACT_VERSION,contact_checked_at:iso(Date.now()),broken_checked_at:iso(Date.now()),score:70,asset_url:ASSET,asset_title:'Shoe Finder',
-            fit_section:'Marathon recovery',found_at:found,history:[]}}};
+            fit_section:'Marathon recovery',excerpt:'Marathon recovery tips on stretching, sleep, foam rolling and running shoes.',found_at:found,history:[]}}};
       await writeFile(paths.vault,JSON.stringify(await sealJson(JSON.stringify(state0),KEY)));
       const env={LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'draft',AUTOPILOT_SEND_WINDOW:'off',
         ...(settings?{LINKFORGE_SETTINGS:JSON.stringify(settings)}:{})};
@@ -134,11 +135,11 @@ test('abc_replies: no offer in the first pitch or form message; an offer already
       migrations:{reply_status_v2:found,reply_class_v4:found},
       prospects:{
         b1:{id:'b1',site:A,domain:B,page_url:B_URL,title:B_TITLE,email:ED,author:'Sam Lee',status:'ready',qv:QUALIFY_VERSION,contact_v:CONTACT_VERSION,score:82,
-          asset_url:ASSET,asset_title:'Shoe Finder',fit_section:'Marathon recovery',excerpt:'Recovery after a marathon means sleep, gentle stretching and foam rolling.',
+          asset_url:ASSET,asset_title:'Shoe Finder',fit_section:'Marathon recovery',excerpt:'Recovery after a marathon means sleep, gentle stretching, foam rolling and fresh running shoes.',
           found_at:found,contact_checked_at:found,broken_checked_at:iso(Date.now()),history:[]},
-        f1:{id:'f1',site:A,domain:F,page_url:F_URL,title:'Race day recovery: stretching and sleep for marathon runners',status:'contact_form',contact_form:`https://${F}/contact/`,
+        f1:{id:'f1',site:A,domain:F,page_url:F_URL,title:'Race day recovery: stretching, sleep and fresh running shoes for marathon runners',status:'contact_form',contact_form:`https://${F}/contact/`,
           qv:QUALIFY_VERSION,contact_v:CONTACT_VERSION,contact_checked_at:iso(Date.now()),broken_checked_at:iso(Date.now()),score:70,asset_url:ASSET,asset_title:'Shoe Finder',
-          fit_section:'Marathon recovery',found_at:found,history:[]}}};
+          fit_section:'Marathon recovery',excerpt:'Marathon recovery tips on stretching, sleep, foam rolling and running shoes.',found_at:found,history:[]}}};
     await writeFile(paths.vault,JSON.stringify(await sealJson(JSON.stringify(state0),KEY)));
     // Draft mode (the owner sends from Gmail), no send-window wait in the test, answers-only exchanges (saved in Settings); the
     // defaults decide everything else.

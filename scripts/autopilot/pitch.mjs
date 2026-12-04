@@ -8,14 +8,21 @@ import Anthropic from '@anthropic-ai/sdk';
 import {hashId} from './util.mjs';
 
 const short=(s,n=60)=>{s=String(s||'').split(/\s[|–—-]\s/)[0].trim();return s.length>n?s.slice(0,n-1).replace(/\s+\S*$/,'')+'…':s};
-// A byline that names a publication or company ("Runner Weekly", "Fit Media Group") is nobody to greet; a title is not a first name.
-const ORG_NAME=/\b(?:media|group|magazine|weekly|news|newsroom|inc|llc|ltd|corp|company|team|staff|editorial|editors?|admin|press|journal|daily|times|digest|blog)\b/i;
+// A byline that names a publication, company or institution ("Runner Weekly", "Fit Media Group", "American Lung Association") is
+// nobody to greet; a title is not a first name.
+const ORG_NAME=/\b(?:media|group|magazine|weekly|news|newsroom|inc|llc|ltd|corp|company|team|staff|editorial|editors?|admin|press|journal|daily|times|digest|blog|associations?|foundation|society|institute|university|college|school|academy|clinic|hospital|council|committee|network|club|cent(?:er|re)|agency|studios?|labs?|solutions|services|organi[sz]ation|international|global|official|support|marketing|contributors?|guest|writers?|authors?|community|collective|partners|consulting|digital|online|hq)\b/i;
 const HONORIFIC=/^(?:dr|mr|mrs|ms|mx|prof|miss)\.?$/i;
-/** The first name an editor is greeted by: honorifics dropped ("Dr. Jane Doe" -> "Jane"); '' for an organisation or no usable name. */
+// First words that open an organisation's or a site's name, never a person's ("American ...", "The ...", "National ...").
+const NOT_A_NAME=/^(?:the|american|british|canadian|australian|european|national|royal|united|new|my|our|your|best|top|simply|little|big|just|all|about|team|by|from|posted|written|published|updated|author|editor|admin|anonymous|unknown|guest|staff|web|site)$/i;
+/**
+ * The first name an editor is greeted by: honorifics dropped ("Dr. Jane Doe" -> "Jane"); '' for an organisation or no usable name.
+ * A name stored in capitals or lower case is written as a name ("KRISHNA" -> "Krishna"); mixed case ("McKay") is kept.
+ */
 export function greetName(author){
   const s=String(author||'').replace(/\s+/g,' ').trim();if(!s||ORG_NAME.test(s))return '';
   const f=s.split(' ').find(w=>!HONORIFIC.test(w))||'';
-  return /^\p{L}[\p{L}'-]{1,30}$/u.test(f)?f:'';
+  if(!/^\p{L}[\p{L}'-]{1,30}$/u.test(f)||NOT_A_NAME.test(f))return '';
+  return f===f.toUpperCase()||f===f.toLowerCase()?f.toLowerCase().replace(/(^|[-'])(\p{L})/gu,(m,sep,c)=>sep+c.toUpperCase()):f;
 }
 const KIND={interactive_tool:'free interactive tool',methodology:'transparent methodology',research_candidate:'data-driven resource',reference:'reference guide',comparison:'side-by-side comparison',practical_guide:'practical guide'};
 
@@ -61,8 +68,17 @@ export function unusedFact(p,asset){
   return assetFacts(asset).find(f=>!used.includes(f)&&!kinds.has(factKind(f)?.[0]))||null;
 }
 /** Our page's own description plus ONE checkable proof point (the owner's rule: one proof point, nothing invented). */
+// Sales copy in a meta description ("Unlock your marketing goldmine! Expert-approved. See how today!") is written for a search
+// result, not for an editor: a sentence that shouts, commands or makes a claim nobody can check is left out of the email.
+const HYPE=/!|\b(?:unlock\w*|goldmine|skyrocket\w*|game[- ]?chang\w*|proven|guaranteed?|secrets?|ultimate|amazing|incredible|insane|explosive|jaw[- ]dropping|must[- ](?:read|have|know)|expert[- ]approved|#1|number one|world[- ]class|life[- ]changing|effortless\w*|instantly|overnight|passive income|get rich|don[\u2019']t miss|act now|right now|today|start now|click here|sign up|limited time|discover (?:how|the|why|what)|find out (?:how|why|what)|see how|learn how|ready to|frustrated|tired of|struggling)\b/i;
+/** The checkable part of our page's description: its sentences without sales copy, or '' when nothing usable remains. */
+export function plainDescription(text){
+  const d=String(text||'').trim().replace(/\s+/g,' ');if(!d)return '';
+  const kept=(d.match(/[^.!?]+[.!?]*/g)||[]).map(x=>x.trim()).filter(x=>x&&!HYPE.test(x)&&!/\?$/.test(x)).join(' ');
+  return kept.length>=40?kept:'';
+}
 const valueOf=(asset,site)=>{
-  const d=(asset.description||'').trim().replace(/\s+/g,' '),all=assetFacts(asset),fact=all[0];
+  const d=plainDescription(asset.description),all=assetFacts(asset),fact=all[0];
   const desc=d&&d.length>=40?(/[.!?]$/.test(d)?d:d+'.'):`It covers ${short(site?.topic||'the topic',60)}.`;
   return {text:[desc,fact?sentence(fact):''].filter(Boolean).join(' '),facts:[...new Set([...(fact?[fact]:[]),...factsIn(desc,all)])]};
 };
@@ -138,7 +154,7 @@ const variantOf=(base,ex)=>ex?{variant:'template:link_exchange',base_variant:bas
 /** A readable label for the competitor link the editor already chose ("Doctors of Running's review" or the host). */
 export function linkLabel(c){
   const a=String(c?.anchor||'').trim();
-  const usable=a.length>=4&&a.length<=60&&/[a-z]{3}/i.test(a)&&!/https?:|www\.|\.(com|net|org|io)\b|\+\d|^(here|this|link|click|read more|source|website)$/i.test(a);
+  const usable=a.length>=4&&a.length<=60&&/[a-z]{3}/i.test(a)&&!/https?:|www\.|\.(com|net|org|io)\b|\+\d|^(?:here|this|link|click|click here|read more|learn more|see more|more|more info|details|source|website|site|homepage|open|visit|view|download|buy now|shop now|check it out|get it|continue|go|official site)$/i.test(a);
   return usable?`"${a}" (${c.host})`:c?.host||'another site';
 }
 /**
@@ -157,7 +173,7 @@ export function alternativePitch(p,asset,{senderName,site,exchange}={}){
   // "Same topic" is claimed only when the competitor link and our page share specific subject words.
   const opener=c.match==='specific'?`so I thought you might want a second option on the same topic.`
     :`If you ever add another ${short(site.topic,40)} resource there, this one might be useful to the same readers.`;
-  return {subject:`Another ${kind} for "${short(p.title,44)}"`,
+  return {subject:`A second resource for "${short(p.title,44)}"`,
     body:[`Hi ${name||'there'},`,'',
       c.match==='specific'?`In "${short(p.title,90)}" you link to ${linkLabel(c)}, ${opener}`:`In "${short(p.title,90)}" you link to ${linkLabel(c)}. ${opener}`,'',
       `${short(asset.title,100)}: ${asset.url}`,'',v.text,'',
@@ -579,6 +595,14 @@ export function unsupportedClaim(text,{quotable=[],backing=[]}={}){
   const said=attrText(bare);for(const m of said.matchAll(CLAIM_ATTRIBUTE))if(!backed(m[0],v.words))return 'unsupported_claim';
   return null;
 }
+/** A first pitch that opens without a greeting gets one ("Hi Sam," for a named author, else "Hi there,"), like the template. */
+export const withGreeting=(body,name='')=>/^\s*(?:hi|hello|hey|dear|greetings|good (?:morning|afternoon|evening|day))\b/i.test(String(body||''))?body:`Hi ${name||'there'},\n\n${String(body||'').trim()}`;
+/**
+ * Is a first pitch laid out as an email? At least three paragraphs separated by blank lines after tidying (the ask, the page,
+ * the closing). The free writers sometimes return one run-on block of single line breaks (2026-12-04 Sent folder): that goes
+ * out as the template instead.
+ */
+export const shapeProblem=out=>String(out?.body||'').replace(/\r\n/g,'\n').trim().split(/\n[ \t]*\n+/).filter(x=>x.trim()).length<4?'not_in_paragraphs':null;
 export const validPitch=(out,asset)=>pitchProblem(out,asset)===null;
 /** {subject, body} from a model's answer: the "Subject: ..." text format, or JSON (also JSON with raw line breaks). */
 export function parseAnswer(text){
@@ -641,7 +665,7 @@ function pitchFacts(p,asset,site,{senderName,exchange=null}){
       relevant_section_text:p.fit_excerpt&&!dropped?String(p.fit_excerpt).slice(0,600):null,excerpt:(p.excerpt||'').slice(0,1500)},
     // Only the editor-facing facts (assetFacts), never the dashboard's ranking notes ("earns links naturally", "citation-worthy").
     // A list-inclusion ask carries at most one proof point.
-    our_asset:{title:asset.title,url:asset.url,kind:KIND[asset.type]||'resource',description:asset.description||'',
+    our_asset:{title:asset.title,url:asset.url,kind:KIND[asset.type]||'resource',description:plainDescription(asset.description),
       facts:situation==='list_inclusion'?assetFacts(asset).slice(0,1):assetFacts(asset),
       ...(situation==='list_inclusion'?{}:{free_tool:isTool(asset)})},
     ...(situation==='list_inclusion'?{list:{name:listName(p),section:listSection(p)}}:{}),
@@ -817,9 +841,9 @@ export class PitchWriter{
     const stated=facts.our_asset.facts||[];
     // A follow-up keeps "Re: <original subject>" whatever the model wrote, so it threads. The closing opt-out sentence is
     // put in when the model left it out (or reworded it), so every email still says how to stop all further email.
-    const check=out=>{const o=out&&typeof out==='object'&&typeof out.body==='string'?{...out,body:withOptOut(out.body),...(followup?{subject:template.subject}:{})}:out;
+    const check=out=>{const o=out&&typeof out==='object'&&typeof out.body==='string'?{...out,body:withOptOut(followup?out.body:withGreeting(out.body,greetName(p.author))),...(followup?{subject:template.subject}:{})}:out;
       const titles=[p.title,p.fit_section,p.list_page?.title,p.list_page?.other_section];
-      return {o,why:pitchProblem(o,asset,{ownSubject:followup,exchange:ex,site,cited:!!p.cited_by_us?.our_url,titles})||(followup?followupProblem(o):null)
+      return {o,why:pitchProblem(o,asset,{ownSubject:followup,exchange:ex,site,cited:!!p.cited_by_us?.our_url,titles})||(followup?followupProblem(o):shapeProblem(o))
         // Only hosts we captured ourselves (a dead link's, a competitor link's) are named: never a domain from their page text.
         ||namedSitesProblem(o,asset,{exchange:ex,site,publisher:p.domain||p.page_url,hosts:[facts.broken_link?.site,facts.competitor_link?.site].filter(Boolean),titles})
         ||claimProblem(o,{p,asset,facts,situation:facts.situation})||(grounded(o,facts)?null:'number_not_in_facts')}};

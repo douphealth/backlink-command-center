@@ -4,7 +4,8 @@ import {buildMessage,newMessageId,lfKind,smtpSend,Imap,classifyReply,replyCondit
 import {readSent,publisherDomain} from './rebuild.mjs';
 import {followupPitch,reSubject,usableSection,isListPage} from './pitch.mjs';
 import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent,stripTags} from './util.mjs';
-import {QUALIFY_VERSION,mentionsUs,namesFor} from './prospect.mjs';
+import {QUALIFY_VERSION,mentionsUs,namesFor,placementSeller,siteKind,noteRejection} from './prospect.mjs';
+import {pitchFit} from './assets.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
 import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate,recheckPassRate} from './recipient-policy.mjs';
 import {checkDead,contentHtml} from './broken.mjs';
@@ -1081,6 +1082,11 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   // Defence in depth (R4R2-S2): the Sent folder shows mail to them after the last email on record (sent by hand, or an
   // unpublished cycle's follow-up reconcileSent could not tie to this prospect): no follow-up, and no verification credit.
   if(sentSinceRecord(config.sentIndex,p,p.email)){p.no_followup=true;p.no_followup_reason='The Sent folder shows an email to them after the last one on record';stats.followups_sent_elsewhere=(stats.followups_sent_elsewhere||0)+1;continue}
+  // The first email suggested a page that does not belong on theirs (sent before the pairing test, topical.mjs): a second email
+  // about it would only repeat the mistake. A dead-link or mention pitch has its own reason to exist and is not judged here.
+  // Judged only on a record that says what their page is about (its title and some of its text) and names our page.
+  if(p.kind!=='mention'&&!p.broken_link&&siteBy.get(p.site)?.topic&&p.title&&(p.excerpt||p.fit_excerpt)&&(assetByUrl.get(p.asset_url)?.title||p.asset_title)&&!pitchFit(p,assetByUrl.get(p.asset_url)||{title:p.asset_title},siteBy.get(p.site))){
+   p.no_followup=true;p.no_followup_reason='The first email suggested a page that does not match theirs';stats.followups_off_topic=(stats.followups_off_topic||0)+1;continue}
   if(outOfHours(p)){stats.deferred++;continue}
   // The first pitch's cooldown: a publisher-side hold under 3 days old, or a stored inconclusive answer that cannot change yet,
   // gets no re-check (the same pages and mailbox give the same answer, or only the cached one, and a check slot is lost).
@@ -1105,6 +1111,8 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(p.exchange?.status==='offered'){const c=bare(p.exchange.partner_site);
    if(!c||!ours.has(c)||c===bare(site.domain)){p.exchange.status='lapsed';p.exchange.lapsed_at=NOW();p.exchange.lapse_reason='partner_gone';stats.exchange_partner_gone=(stats.exchange_partner_gone||0)+1;restate=false}
    else if(exchangeScope(config)!=='pitches'||failingSites.has(c)||Object.hasOwn(state.paused_sites||{},c))restate=false; // answers-only (abc_replies), failing now, or paused by the owner
+   // An offer made from a page that is not about their article (before exchange.mjs tested the subject) is not repeated.
+   else if(typeof config.exchangeRelated==='function'&&!config.exchangeRelated(p)){restate=false;stats.exchange_not_restated=(stats.exchange_not_restated||0)+1}
   }
   let pitch=null;try{pitch=await writer.write(p,asset,site,{situation:'followup',senderName,subject,...(restate?{}:{restate:false})})}catch{}
   if(typeof pitch?.body!=='string'||!pitch.body.trim())pitch=followupPitch(p,asset,{senderName,site,subject,restate});
@@ -1183,6 +1191,10 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
    try{const had=state.backlinks,L=had&&typeof had==='object'&&!Array.isArray(had)?had:{};observePage(L,p.page_url,check,{origin:'existing',prospect_id:p.id||null});if(!had&&Object.keys(L).length)state.backlinks=L}catch{}
    bump('now_linking');return 'linked'}
   if(check.status!=='ok'){bump('page_unread');return 'ok'}
+  // A prospect queued before publishers were screened for selling placements, or a site that started since: the page read here
+  // is checked like a new one (prospect.mjs placementSeller, siteKind), before any credit. Never a mention (they already name us).
+  if(p.kind!=='mention'){const sells=placementSeller(res.body,p.page_url)||(siteKind(res.body)==='software_vendor'?'Software vendor (competing product)':null);
+   if(sells){p.status='rejected';p.reason=sells;p.rejected_at=NOW();noteRejection(state,p);bump('seller_or_vendor');return 'gone'}}
   if(check.truncated)return 'ok'; // the rest of the page was not read: nothing is concluded from what is missing
   // The brand names qualification read the mention with (W2S-2): the site's brand and the crawled ones in state.brand_names.
   if(p.kind==='mention'&&!mentionsUs(res.body,site,{names:namesFor(site,state)})){p.status='rejected';p.reason='Brand no longer mentioned';p.rejected_at=NOW();bump('mention_gone');return 'gone'}
@@ -1191,11 +1203,14 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
    p.fit_section_dropped={section:p.fit_section,at:NOW()};delete p.fit_section;delete p.fit_excerpt;bump('section_dropped')}
   return 'ok';
  };
+ const paidPublishers=[...new Set(Object.values(state.prospects||{}).filter(q=>q.condition==='paid'&&q.domain).map(q=>q.domain))];
  const madeOffer=(pitch,o)=>bare(pitch.exchange?.partner_site)===bare(o.partner_site)&&String(pitch.body||'').toLowerCase().includes(bare(o.partner_site));
  for(const p of ready){
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
   if((perAsset.get(p.asset_url)||0)>=PER_ASSET_DAILY)continue;if(outOfHours(p)){stats.deferred++;continue}
   if(ownerHold(state,p)){stats.owner_held=(stats.owner_held||0)+1;continue} // before any verification credit
+  // A publisher that answered one of our sites with a price is never pitched for another (we do not pay): learned once, kept.
+  if(paidPublishers.some(d=>publisherFamily(d,p.domain))){p.status='rejected';p.reason='Publisher asks for payment (learned from a reply)';p.rejected_at=NOW();noteRejection(state,p);bump('paid_publisher');continue}
   // One publisher per 90 days: the domain, its parent or any subdomain of it (blog.example.com and example.com are one).
   if(suppressed(state,p.email,p.domain)||contactedWithin(state,p.domain,90)){p.status='skipped_duplicate';stats.skipped++;continue}
   const site=siteBy.get(p.site);if(!site){p.status='stale_asset';stats.skipped++;continue}
@@ -1243,6 +1258,11 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
    config.mode==='send'?stats.sent++:stats.drafted++;budget--;perAsset.set(p.asset_url,(perAsset.get(p.asset_url)||0)+1);if(config.mode==='send')await sleep(config.gapMs());
   }catch(e){if(failed(p,e,'initial')){stop=true;break}}
  }
+ // What the quality gates kept back this cycle (counts only): why a ready prospect got no email.
+ {const g=[[stats.no_pitchable_page,'held: no page of ours matches theirs'],[stats.seller_or_vendor,'rejected: the publisher sells placements or is a product company'],
+   [stats.paid_publisher,'rejected: the publisher asked another of our sites for payment'],[stats.followups_off_topic,'follow-ups dropped: the first email was off-topic'],
+   [stats.exchange_not_restated,'offers not repeated: the partner page is unrelated']].filter(x=>x[0]).map(x=>`${x[0]} ${x[1]}`);
+  if(g.length)log(`quality gates: ${g.join('; ')}`)}
  log(`outreach: ${stats.sent} sent, ${stats.followups} follow-ups, ${stats.drafted} drafts, ${stats.verification_held} held for verification${stats.followups_retired?`, ${stats.followups_retired} follow-ups retired (address no longer verifiable)`:''}${stats.exchange_offered?`, ${stats.exchange_offered} with a return-link offer`:''}${stats.send_blocked?`; sending stopped (${stats.send_blocked})`:''}`);return stats;
 }
 /**

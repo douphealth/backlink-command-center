@@ -15,6 +15,7 @@
 import {tokens,normUrl,hostOf,rootDomain,sameSite,fetchPage,links,DAY} from './util.mjs';
 import {pageIssue,utilityPage} from './indexation.mjs';
 import {contentHtml} from './broken.mjs';
+import {stem,GENERIC,subjectWords,coreWords,coverNeed} from './topical.mjs';
 import {isSuppressed} from './recipient-policy.mjs';
 
 /** New offers pause while this many promised return links are overdue (the owner catches up first). */
@@ -39,18 +40,8 @@ const FINAL_LAPSE=new Set(['countered','partner_gone']);
 const UNLINKABLE=new Set(['noindex','canonical_elsewhere','redirect','not_found']);
 const related=(x,y)=>!!x&&!!y&&(sameSite(x,y)||sameSite(y,x));
 const ms=t=>t instanceof Date?t.getTime():Number.isFinite(Number(t))?Number(t):Date.parse(t)||Date.now();
-/** Light stemming so "plants"/"plant" and "studying"/"study" meet; applied to both sides alike. */
-const stem=w=>w.length>4&&w.endsWith('ies')?w.slice(0,-3)+'y':w.length>=7&&w.endsWith('ing')?w.slice(0,-3).replace(/([b-df-hj-np-tv-z])\1$/,'$1')
-  :w.length>3&&/[^su]s$/.test(w)&&!w.endsWith('is')?w.slice(0,-1):w;
-// Words too broad to prove two pages share a subject (the GENERIC idea from prospect.mjs and assets.mjs, wider here because
-// C is on another site: only a specific shared subject makes the return link genuinely related).
-const GENERIC=new Set(('guide tips home best top free online tool tools calculator help learn learning page site website blog article post '+
-  'resource resources list ideas info information easy simple beginner beginners basics step steps practice way ways thing things time year day '+
-  'people need know like good great first many much well want look find take keep start better important different example including based read '+
-  'share update updated work life part long high low sure really actually often every right real full quick fast old next last little big small '+
-  'should would could might must here because some other only each while over after before through been being were had did very without '+
-  'within between around down off again same such both few less lot lots thank thanks click sign subscribe newsletter privacy policy cookie comment comments').split(' ').map(stem));
-const words=text=>[...new Set(tokens(text).map(stem).filter(w=>w.length>2&&!GENERIC.has(w)))];
+// Stemming, the filler-word list and the title core are shared with the pitch pairing (topical.mjs): one definition of "related".
+const words=subjectWords;
 const pathWords=url=>{try{return new URL(url).pathname.replace(/[-_/.]/g,' ')}catch{return ''}};
 
 /** Failing sites in an indexation report (the health rule `site_failing`): never chosen as C while they fail. */
@@ -77,7 +68,8 @@ export function buildPartnerIndex(crawl,sites,{failing=[]}={}){
     const head=words(`${p.h1||''} ${p.title||''}`);if(!head.length)continue;
     const body=[...new Set([...(p.h2||[]).flatMap(words),...(p.terms||[]).filter(t=>!String(t).includes(' ')).slice(0,40).flatMap(words)])].filter(w=>!head.includes(w));
     const phrases=[...new Set((p.terms||[]).filter(t=>String(t).includes(' ')).map(words).filter(w=>w.length===2).map(w=>w.join(' ')))].slice(0,25);
-    const entry={site:d,url,title:String(p.h1||p.title||'').replace(/\s+/g,' ').trim().slice(0,180),words:Number(p.words)||0,head,body,phrases,hosts};
+    const title=String(p.h1||p.title||'').replace(/\s+/g,' ').trim().slice(0,180);
+    const entry={site:d,url,title,words:Number(p.words)||0,head,core:coreWords(title),body,phrases,hosts};
     (bySite.get(d)||bySite.set(d,[]).get(d)).push(entry);
   }
   for(const list of bySite.values())list.sort((a,b)=>a.url.localeCompare(b.url));
@@ -89,15 +81,24 @@ function context(p){
   const all=tokens(`${p.title||''} ${p.fit_section||''} ${p.fit_excerpt||''} ${String(p.excerpt||'').slice(0,1500)}`).map(stem).filter(w=>w.length>2&&!GENERIC.has(w));
   const pairs=new Set();for(let i=0;i+1<all.length;i++)pairs.add(`${all[i]} ${all[i+1]}`);
   const head=new Set(words(`${p.title||''} ${p.fit_section||''} ${pathWords(p.page_url)}`));
-  return {head,ctx:new Set([...all,...head]),pairs};
+  return {head,ctx:new Set([...all,...head]),pairs,core:coreWords(p.title)};
 }
 /**
- * Topical relevance of partner page `c` to B's article (0 = no real match). Needs at least MIN_SHARED (3) distinct shared
- * meaningful words, at least one of them from C's own title or H1 (C's subject is in B's article: B's words found only in C's
- * body do not make it related), and a minimum score: title-to-title matches weigh most, incidental body words count at most
- * CTX_BODY_MAX, and a shared two-word phrase adds 2 unless both its words were already counted as title matches.
+ * Topical relevance of partner page `c` to B's article (0 = not related). A return link is only credible from a page that could
+ * cite B's article, so before any scoring the two subjects must meet (topical.mjs; the 2026-12-04 Sent folder offered a
+ * houseplant page to a running blog and a LinkedIn-notifications page to a lung charity on a shared word or two):
+ *   - C's subject is B's: a core word of C's title is in B's title, section or URL, and B's article covers the core (both words
+ *     of a two-word core, two of three, half of a longer one);
+ *   - B's subject is on C: a core word of B's title is in C's title, headings or leading terms.
+ * Then, as before: at least MIN_SHARED (3) distinct shared meaningful words, one of them from C's title, and a minimum score.
+ * Title-to-title matches weigh most, incidental body words count at most CTX_BODY_MAX, and a shared two-word phrase adds 2
+ * unless both its words were already counted as title matches. LOOSE lowers the counts for a publisher who asked for a fee; the
+ * subject test is the same.
  */
-export function relevance(c,{head,ctx,pairs},{minShared=MIN_SHARED,minScore=MIN_SCORE,minSubject=1}={}){
+export function relevance(c,{head,ctx,pairs,core:theirs=[]},{minShared=MIN_SHARED,minScore=MIN_SCORE,minSubject=1}={}){
+  const core=c.core?.length?c.core:c.head;
+  if(!core.some(w=>head.has(w))||core.filter(w=>ctx.has(w)).length<coverNeed(core.length))return 0;
+  if(theirs.length&&!theirs.some(w=>c.head.includes(w)||c.body.includes(w)))return 0;
   const shared=new Set([...c.head,...c.body].filter(w=>ctx.has(w))),titled=c.head.filter(w=>ctx.has(w));
   if(shared.size<minShared||!titled.length)return 0;
   let s=0,subject=0,incidental=0;
@@ -105,6 +106,17 @@ export function relevance(c,{head,ctx,pairs},{minShared=MIN_SHARED,minScore=MIN_
   for(const w of c.body){if(head.has(w)){s+=2;subject++}else if(ctx.has(w)&&incidental<CTX_BODY_MAX){s++;incidental++}}
   s+=2*c.phrases.filter(x=>pairs.has(x)&&!x.split(' ').every(w=>titled.includes(w))).length;
   return subject>=Math.max(1,minSubject)&&s>=minScore?s:0;
+}
+
+/**
+ * Is the partner page of an offer already made still one that could cite their article (the subject test above, with the wider
+ * counts)? Offers made before that test existed named unrelated pages: such an offer stays on record and is honoured if they
+ * accept it, but a follow-up no longer repeats it. A page this cycle's index does not hold (no crawl) is not judged: true.
+ */
+export function offerStillRelated(p,index){
+  const o=p?.exchange;if(!o?.partner_page||!index?.sites)return true;
+  const c=(index.sites.get(rootDomain(o.partner_site))||[]).find(x=>x.url===normUrl(o.partner_page));
+  return c?relevance(c,context(p),LOOSE)>0:true;
 }
 
 /**
