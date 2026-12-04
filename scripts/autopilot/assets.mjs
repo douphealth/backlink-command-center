@@ -6,7 +6,8 @@
  * product-vs-product pages and one of 299 templated pages. Editors do not link to those. Only pages that pass
  * this policy are promoted, and queued prospects are re-paired with one before any email is written.
  */
-import {normUrl,tokens,keyPhrase} from './util.mjs';
+import {normUrl} from './util.mjs';
+import {pageSubject,topicalFit,subjectWords,topicWords} from './topical.mjs';
 
 const REVIEW_PATH=/\/(?:reviews?|compare|comparisons?|best|deals?|coupons?|discounts?|pricing|shop|product|products|buy)(?:\/|$)/i;
 // Product pages by title. Concept comparisons ("interleaving vs blocked practice") are fine and are not matched here.
@@ -25,6 +26,9 @@ export function pitchable(asset,site){
   if(siblings>=40)return {ok:false,why:'one of many templated pages'};
   if(asset.type==='commercial'||REVIEW_PATH.test(path))return {ok:false,why:'review, comparison or sales page'};
   if(REVIEW_TITLE.test(String(asset.title||'')))return {ok:false,why:'review, comparison or sales page'};
+  // "Best Budget Trackers 2025" pitched in 2026 tells an editor the page is stale before they open it (flagships are exempt above).
+  {const y=Math.max(0,...(String(asset.title||'').match(/\b20[12]\d\b/g)||[]).map(Number));
+    if(y&&y<new Date().getUTCFullYear())return {ok:false,why:'title names a past year'}}
   if(asset.type==='interactive_tool'&&asset.interactive)return {ok:true,why:'free tool'};
   if(['methodology','research_candidate'].includes(asset.type)&&words>=600)return {ok:true,why:'original method or data'};
   if(asset.type==='reference'&&words>=1200&&(asset.linkability||0)>=75)return {ok:true,why:'reference page'};
@@ -38,22 +42,35 @@ export function pitchableAssets(ranked,site){
     .sort((a,b)=>(isFlagship(b,site)?1:0)-(isFlagship(a,site)?1:0)||(b.promotion||0)-(a.promotion||0));
 }
 
-const GENERIC=new Set('guide guides tips home best free online tool tools calculator help learn page pages site website blog article resources resource list ideas info'.split(' '));
 /**
- * The pitchable page that best answers what the editor's page is about. Returns {asset, match}:
- * 'specific' = shares a specific subject word with the page; 'topic' = the site's lead page for an on-topic page.
+ * Does `asset` belong on the editor's page? 'specific' (the page's own subject is what their page is about), 'topic' (only our
+ * site's topic is: fine for the site's lead page, pitched as an extra resource) or null. See topical.mjs.
+ */
+export const pitchFit=(prospect,asset,site)=>topicalFit(asset?.h1||asset?.title,pageSubject(prospect),{topic:site?.topic||''});
+/**
+ * Does a stored pairing still hold? A specific fit always; a topic-only fit for the site's lead page or a flagship, or on a
+ * resources page (which lists the niche's pages, not one subject). Otherwise the prospect is re-paired (bestPitchAsset).
+ */
+export function pairingHolds(prospect,asset,assets,site){
+  const fit=pitchFit(prospect,asset,site);
+  return fit==='specific'||(fit==='topic'&&(asset===assets[0]||isFlagship(asset,site)||pageSubject(prospect).resource));
+}
+/**
+ * The pitchable page that best answers what the editor's page is about. Returns {asset, match}: 'specific' = the page's own
+ * subject is in the editor's title, section or URL and their article covers it; 'topic' = the site's lead page, for a page that
+ * is about our topic. null when nothing we have belongs on their page: no email is better than an off-topic one.
  */
 export function bestPitchAsset(prospect,assets,site){
   if(!assets.length)return null;
-  const c=prospect.competitor_link||{};
-  const ctx=new Set(tokens(`${prospect.title||''} ${prospect.fit_section||''} ${c.anchor||''} ${c.context||''} ${String(prospect.excerpt||'').slice(0,800)} ${pathOf(prospect.page_url).replace(/[-_/.]/g,' ')}`));
-  const topic=new Set(tokens(site?.topic||''));
+  const subject=pageSubject(prospect),topic=site?.topic||'',tw=new Set(topicWords(topic));
   let best=null,bestN=0;
   for(const a of assets){
-    const want=new Set([...tokens(keyPhrase(a.h1||a.title,6)),...(a.terms||[]).filter(t=>!t.includes(' ')).slice(0,15)]);
-    const hit=[...want].filter(w=>ctx.has(w)),specific=hit.filter(w=>!topic.has(w)&&!GENERIC.has(w));
-    const n=specific.length?hit.length+specific.length*2:0;
+    if(topicalFit(a.h1||a.title,subject,{topic})!=='specific')continue;
+    // Among the pages that fit, the one sharing the most of its title and leading terms with their article.
+    const want=new Set([...subjectWords(a.h1||a.title),...(a.terms||[]).filter(t=>!t.includes(' ')).slice(0,15).flatMap(subjectWords)]);
+    const hit=[...want].filter(w=>subject.ctx.has(w)),n=1+hit.length+hit.filter(w=>!tw.has(w)).length*2+hit.filter(w=>subject.head.has(w)).length;
     if(n>bestN){best=a;bestN=n}
   }
-  return best?{asset:best,match:'specific'}:{asset:assets[0],match:'topic'};
+  if(best)return {asset:best,match:'specific'};
+  return topicalFit('',subject,{topic})==='topic'?{asset:assets[0],match:'topic'}:null;
 }

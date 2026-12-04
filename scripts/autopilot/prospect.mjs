@@ -339,6 +339,33 @@ export function qualifyPage(url,html,{asset,site,ourDomains,provenLinker=false,c
     excerpt:text.slice(0,1800),reasons,last_year_mentioned:year||null};
 }
 
+/**
+ * Does this publisher sell what we would be asking for? By 2026-12-04 nearly every reply to 209 pitches was a price ($50 to $265
+ * for a link, a rate card, "I charge for links"): the pages were on sites that publish sponsored posts, sell guest posts or run a
+ * paid submission directory. Autopilot never pays, so those publishers are dead ends and are not pitched. Read from the page's own
+ * links and text, never guessed: a link to a sponsored-post, guest-post, write-for-us, link-insertion or media-kit page, a
+ * "submit your tool/site/startup" listing link, or a sentence that offers paid placements. A plain "Advertise" link (display ads)
+ * is not enough on its own. Returns the reason, or null.
+ */
+const SELL_PATH=/\/(?:write[-_]?for[-_]?us|guest[-_]?post(?:s|ing)?(?:[-_]guidelines)?|submit[-_](?:a[-_])?guest[-_]?post|sponsored[-_]?(?:posts?|content)|sponsor(?:ship)?s?|link[-_]?insertions?|paid[-_]?(?:posts?|reviews?|placements?)|advertis(?:e|ing)[-_]with[-_]us)(?:[/.?#]|$)/i;
+const SELL_ANCHOR=/^(?:write for us|guest post(?:s|ing)?(?: guidelines)?|submit (?:a |your )?guest post|sponsored posts?|sponsored content|sponsor(?:ship)?s?|link insertions?|paid (?:posts?|reviews?|placements?))$/i;
+const SUBMIT_ANCHOR=/^(?:submit|add|list|promote) (?:your |a |an |my )?(?:ai )?(?:tool|tools|site|website|startup|product|app|listing|business|software)$/i;
+const SELL_TEXT=/\b(?:we (?:accept|offer|publish|sell) (?:paid |sponsored )(?:guest )?(?:posts?|articles?|links?|content|placements?)|sponsored posts? (?:start|cost|are|is) |(?:guest post|sponsored post|link insertion)s? (?:price|pricing|rates?|fees?|costs?)\b|price (?:for|per) (?:a )?(?:guest post|sponsored post|link insertion|backlink)|buy (?:a )?(?:guest post|backlinks?|link insertions?))/i;
+export function placementSeller(html,url){
+  const host=hostOf(url);let ad=false;
+  for(const l of links(html,url)){
+    if(!sameSite(hostOf(l.url),rootDomain(host)))continue;
+    const a=String(l.anchor||'').replace(/\s+/g,' ').trim();let path='';try{path=new URL(l.url).pathname}catch{}
+    if(SUBMIT_ANCHOR.test(a))return 'Directory with its own (often paid) submission process';
+    if(SELL_ANCHOR.test(a)||SELL_PATH.test(path))return 'Sells placements (sponsored or guest posts)';
+    if(/^(?:advertis(?:e|ing)(?: with us| here)?|media kit)$/i.test(a)||/\/(?:advertis(?:e|ing)|media[-_]?kit)(?:[/.?#]|$)/i.test(path))ad=true;
+  }
+  const text=stripTags(replaceBlocks(html,{names:['script','style'],after:'name',ws:false})).slice(0,60000);
+  if(SELL_TEXT.test(text))return 'Sells placements (sponsored or guest posts)';
+  return ad&&/\b(?:sponsored|guest) posts?\b/i.test(text)?'Sells placements (sponsored or guest posts)':null;
+}
+// A company's site names its sales motion in its own navigation: these button and link texts are never an independent blog's.
+const VENDOR_ANCHOR=/^(?:(?:book|request|get|schedule|see|watch) (?:a |your |my )?(?:free |live )?demo|talk to (?:sales|an expert|us)|contact sales|start (?:your |a |my )?free trial|free trial|try (?:it )?(?:for )?free|get started(?: for)? free|start for free|sign up free|log ?in|sign in|customer login|pricing|plans(?: (?:&|and) pricing)?)$/i;
 /** Find the best contact on the publisher's site within a few fetches. */
 /**
  * What kind of site is this? Software vendors and local service businesses rarely
@@ -349,8 +376,12 @@ export function siteKind(html){
   const types=jsonLd(html).flatMap(x=>[].concat(x['@type']||[])).map(String);
   if(types.some(t=>/LocalBusiness|ProfessionalService|HomeAndConstructionBusiness|PestControl|Plumber|Electrician|Contractor|HVACBusiness|Dentist|LegalService|AutoRepair|MedicalBusiness/.test(t))||
     /\bfree (inspection|estimate|quote)\b|\bcall (us )?(now|today)\b|\bservice areas?\b|\bschedule (an? )?(appointment|service|inspection)\b|\blicensed (and|&) insured\b/i.test(text))return 'local_business';
-  const pricing=links(html,'https://site.invalid/').some(l=>/\/pricing\b|\/plans\b/i.test(l.url)||/^pricing$/i.test(l.anchor));
+  const nav=links(html,'https://site.invalid/'),pricing=nav.some(l=>/\/pricing\b|\/plans\b/i.test(l.url)||/^pricing$/i.test(l.anchor));
   if(pricing&&/\b(start (your |a )?free trial|sign up (for )?free|get started (for )?free|book a demo|request a demo|try (it )?(for )?free|start for free)\b/i.test(text))return 'software_vendor';
+  // A demo or sales button in the navigation (no pricing page needed: enterprise vendors hide prices), or two other product
+  // buttons (login + free trial, pricing + login): a product company, whose blog links to its own product, not to ours.
+  const vendor=new Set(nav.map(l=>String(l.anchor||'').replace(/\s+/g,' ').trim().toLowerCase()).filter(a=>VENDOR_ANCHOR.test(a)));
+  if([...vendor].some(a=>/demo|sales/.test(a))||vendor.size>=3||(vendor.size>=2&&[...vendor].some(a=>/^(?:pricing|plans)/.test(a))))return 'software_vendor';
   return 'publisher';
 }
 
@@ -553,7 +584,7 @@ export function rejectionKind(reason){
     if(/^(?:0|timeout|network|too_many_redirects|redirect_without_location|undefined)$/.test(v))return {kind:'transient',code:v==='timeout'?'timeout':'fetch_error'};
     return {kind:'page',code:/^\d{3}$/.test(v)?`http_${v[0]}xx`:'unsafe_url'}}
   for(const [re,code] of [[/Software vendor/i,'vendor'],[/Local service business/i,'local_business'],[/not in English/i,'language'],[/site-info page/i,'site_info'],
-    [/University site/i,'academic'],[/Very large brand|Almost no search traffic/i,'traffic']])if(re.test(r))return {kind:'publisher',code};
+    [/University site/i,'academic'],[/Very large brand|Almost no search traffic/i,'traffic'],[/Sells placements|asks for payment/i,'sells_placements'],[/submission process/i,'directory']])if(re.test(r))return {kind:'publisher',code};
   for(const [re,code] of [[/compromised/i,'compromised'],[/own products/i,'own_products_list'],[/Store\/product page/i,'store_page'],[/Brand not actually mentioned/i,'not_mentioned'],
     [/Thin page/i,'thin'],[/Rarely links out/i,'rare_links'],[/Weak topical match/i,'weak_match'],[/Low fit score/i,'low_fit']])if(re.test(r))return {kind:'page',code};
   return {kind:'page',code:'other'};
@@ -938,6 +969,10 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       if(siteInfoPage(rec.page_url,rec.title))return {...rec,status:'rejected',reason:'Automated site-info page, not an editorial mention'};
       rec.score=Math.max(rec.score,70)}
     else if(!q.qualified)return {...rec,status:'rejected',reason:q.reasons.join('; ')||'Low fit score'};
+    // A publisher that sells placements answers a link suggestion with a price: never pitched (placementSeller). A product
+    // company's blog is caught here too, before any contact lookup, when the page's own navigation shows it.
+    if(!mention){const sells=placementSeller(res.body,rec.page_url);if(sells)return {...rec,qv:QUALIFY_VERSION,status:'rejected',reason:sells};
+      if(siteKind(res.body)==='software_vendor')return {...rec,qv:QUALIFY_VERSION,status:'rejected',reason:'Software vendor (competing product)'}}
     if(Date.now()>deadline)return {deferred:c};
     // Read the page the way a reader does (Mozilla Readability): what the article itself says and who wrote it.
     // A page in another language is dropped here, before any contact lookup or verification credit.

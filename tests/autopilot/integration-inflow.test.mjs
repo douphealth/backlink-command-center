@@ -72,7 +72,7 @@ function gmail(){
     authorizeRecipient:async p=>{checked.push(p.domain);return proof(p)},verifierCredits:async()=>25,
     imap:{recentHeaders:async()=>Object.assign([],{complete:true}),sentRecipients:async()=>Object.assign([],{complete:true})}};
 }
-const ready=(id,s,domain,asset,o={})=>({id,site:s.domain,domain,page_url:`https://${domain}/resources/`,title:'Resources',email:`editor@${domain}`,email_source:`https://${domain}/contact/`,email_rank:95,
+const ready=(id,s,domain,asset,o={})=>({id,site:s.domain,domain,page_url:`https://${domain}/resources/`,title:`${s.topic} resources`,email:`editor@${domain}`,email_source:`https://${domain}/contact/`,email_rank:95,
   status:'ready',qv:QUALIFY_VERSION,contact_v:CONTACT_VERSION,score:70,asset_url:asset,asset_title:'Our page',found_at:ago(2),contact_checked_at:ago(1),screened_at:ago(1),broken_checked_at:ago(0),history:[],...o});
 /** A saved pitch addressed to this publisher. */
 const to=domain=>raw=>new RegExp(`^To: .*@${domain.replace(/\./g,'\\.')}`,'mi').test(raw);
