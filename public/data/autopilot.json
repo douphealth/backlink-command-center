@@ -1,7 +1,7 @@
 {
  "schema": "linkforge-autopilot/1",
- "generated_at": "2026-12-03T21:56:55.797Z",
- "duration_s": 132,
+ "generated_at": "2026-12-04T03:00:44.229Z",
+ "duration_s": 202,
  "dry_run": false,
  "schedule": "Send-window waker: a cycle when a recipient send window opens (at least 2 h after the last cycle, or 15 min when the window opens after it), otherwise 5 h after the last cycle; Sunday verification cycles at 11, 15, 19 UTC. GitHub's schedule (3 slots an hour) is the backup. Sends only in recipients' business hours",
  "capabilities": {
@@ -57,37 +57,18 @@
    "key": true,
    "enabled": true,
    "daily_limit": 25,
-   "used_today": 25,
+   "used_today": 10,
    "balance": {
     "provider": "verifalia",
-    "free_credits": 0,
-    "reset_in": "02:03:50",
-    "checked_at": "2026-12-03T21:56:09.966Z"
+    "free_credits": 15,
+    "reset_in": "21:00:20",
+    "checked_at": "2026-12-04T02:59:39.800Z"
    },
-   "catch_all_domains_skipped": 98,
-   "catch_all_domains_known": 98,
+   "catch_all_domains_skipped": 100,
+   "catch_all_domains_known": 100,
    "hunter_daily_limit": 0,
    "hunter_used_today": 0,
    "ledger": [
-    {
-     "date": "2026-11-20",
-     "checks": 0,
-     "credits": 0,
-     "valid": 0,
-     "invalid": 0,
-     "catch_all": 0,
-     "unknown": 0,
-     "unknown_server": 0,
-     "no_answer": 0,
-     "hunter_checks": 0,
-     "screen_only": 0,
-     "emails_sent": 5,
-     "rechecks": 0,
-     "recheck_valid": 0,
-     "proofs_unused": 0,
-     "catch_all_skipped": 0,
-     "server_skipped": 0
-    },
     {
      "date": "2026-11-23",
      "checks": 0,
@@ -277,14 +258,33 @@
      "proofs_unused": 1,
      "catch_all_skipped": 0,
      "server_skipped": 0
+    },
+    {
+     "date": "2026-12-04",
+     "checks": 10,
+     "credits": 10,
+     "valid": 8,
+     "invalid": 0,
+     "catch_all": 2,
+     "unknown": 0,
+     "unknown_server": 0,
+     "no_answer": 0,
+     "hunter_checks": 0,
+     "screen_only": 0,
+     "emails_sent": 0,
+     "rechecks": 1,
+     "recheck_valid": 1,
+     "proofs_unused": 0,
+     "catch_all_skipped": 1,
+     "server_skipped": 0
     }
    ],
-   "credits_per_email": 2.21,
+   "credits_per_email": 2.38,
    "by_mx_class": {
     "google": {
-     "n": 77,
-     "valid": 43,
-     "catch_all": 20
+     "n": 84,
+     "valid": 48,
+     "catch_all": 22
     },
     "other": {
      "n": 45,
@@ -302,8 +302,8 @@
      "catch_all": 1
     },
     "zoho": {
-     "n": 7,
-     "valid": 5,
+     "n": 10,
+     "valid": 8,
      "catch_all": 0
     },
     "gateway": {
@@ -324,7 +324,7 @@
    }
   },
   "asset_baselines": 3,
-  "vault_bytes": 2213186,
+  "vault_bytes": 2256206,
   "vault_format": "v2-gzip",
   "rebuild_required": false
  },
@@ -443,15 +443,15 @@
   },
   "crawl": {
    "ok": true,
-   "ms": 37276,
+   "ms": 35558,
    "result": {
     "sites": 21,
-    "pages": 3250,
-    "fetched": 479
+    "pages": 3698,
+    "fetched": 450
    },
    "http": {
-    "requests": 541,
-    "ok": 538,
+    "requests": 512,
+    "ok": 509,
     "redirect": 1,
     "client_error": 2,
     "server_error": 0,
@@ -460,7 +460,7 @@
   },
   "demand": {
    "ok": true,
-   "ms": 1,
+   "ms": 2,
    "result": {
     "gsc_pages": 0,
     "dataforseo_pages": 159
@@ -486,26 +486,26 @@
    "ok": true,
    "result": {
     "ranked": 555,
-    "internal_suggestions": 654,
-    "pitchable": 141,
+    "internal_suggestions": 669,
+    "pitchable": 144,
     "demand_basis": {
      "observed_gsc": 0,
-     "estimate_dataforseo": 52,
-     "imputed_prior": 503
+     "estimate_dataforseo": 53,
+     "imputed_prior": 502
     },
     "revenue_paths": 32,
     "page_signals": [
      {
       "site": "gearuptofit.com",
-      "pages": 360,
-      "readiness_measured": 60,
-      "missing_answer_first": 36,
-      "missing_author": 0,
-      "missing_dates": 0,
-      "missing_citations": 20,
-      "monetization_measured": 60,
-      "monetized_pages": 50,
-      "affiliate_links": 331,
+      "pages": 419,
+      "readiness_measured": 120,
+      "missing_answer_first": 58,
+      "missing_author": 7,
+      "missing_dates": 2,
+      "missing_citations": 44,
+      "monetization_measured": 120,
+      "monetized_pages": 58,
+      "affiliate_links": 368,
       "basis": {
        "readiness": "heuristic",
        "monetization": "observed"
@@ -561,15 +561,15 @@
      },
      {
       "site": "mysticaldigits.com",
-      "pages": 359,
-      "readiness_measured": 60,
-      "missing_answer_first": 52,
+      "pages": 419,
+      "readiness_measured": 120,
+      "missing_answer_first": 83,
       "missing_author": 0,
       "missing_dates": 0,
-      "missing_citations": 35,
-      "monetization_measured": 60,
-      "monetized_pages": 60,
-      "affiliate_links": 132,
+      "missing_citations": 74,
+      "monetization_measured": 120,
+      "monetized_pages": 106,
+      "affiliate_links": 232,
       "basis": {
        "readiness": "heuristic",
        "monetization": "observed"
@@ -609,15 +609,15 @@
      },
      {
       "site": "efficientgptprompts.com",
-      "pages": 359,
-      "readiness_measured": 60,
-      "missing_answer_first": 48,
+      "pages": 419,
+      "readiness_measured": 120,
+      "missing_answer_first": 105,
       "missing_author": 1,
       "missing_dates": 0,
-      "missing_citations": 54,
-      "monetization_measured": 60,
-      "monetized_pages": 2,
-      "affiliate_links": 3,
+      "missing_citations": 109,
+      "monetization_measured": 120,
+      "monetized_pages": 3,
+      "affiliate_links": 4,
       "basis": {
        "readiness": "heuristic",
        "monetization": "observed"
@@ -657,13 +657,13 @@
      },
      {
       "site": "tenderatlas.shop",
-      "pages": 506,
-      "readiness_measured": 209,
-      "missing_answer_first": 206,
-      "missing_author": 209,
-      "missing_dates": 209,
-      "missing_citations": 161,
-      "monetization_measured": 209,
+      "pages": 715,
+      "readiness_measured": 418,
+      "missing_answer_first": 415,
+      "missing_author": 418,
+      "missing_dates": 418,
+      "missing_citations": 338,
+      "monetization_measured": 418,
       "monetized_pages": 0,
       "affiliate_links": 0,
       "basis": {
@@ -705,13 +705,13 @@
      },
      {
       "site": "borderwise.online",
-      "pages": 357,
-      "readiness_measured": 60,
-      "missing_answer_first": 60,
-      "missing_author": 60,
-      "missing_dates": 60,
-      "missing_citations": 60,
-      "monetization_measured": 60,
+      "pages": 417,
+      "readiness_measured": 120,
+      "missing_answer_first": 120,
+      "missing_author": 120,
+      "missing_dates": 120,
+      "missing_citations": 120,
+      "monetization_measured": 120,
       "monetized_pages": 0,
       "affiliate_links": 0,
       "basis": {
@@ -836,7 +836,7 @@
   },
   "requalify": {
    "ok": true,
-   "ms": 3,
+   "ms": 2,
    "result": {
     "checked": 0,
     "rejected": 0,
@@ -846,77 +846,87 @@
   },
   "second_look": {
    "ok": true,
-   "ms": 2,
+   "ms": 5887,
    "result": {
-    "checked": 0,
+    "checked": 2,
     "found": 0,
     "unreachable": 0,
     "waiting": 0
+   },
+   "http": {
+    "requests": 37,
+    "ok": 11,
+    "redirect": 15,
+    "client_error": 11,
+    "server_error": 0,
+    "failed": 0
    }
   },
   "prospects": {
    "ok": true,
-   "ms": 36019,
+   "ms": 87266,
    "result": {
-    "queries": 0,
+    "queries": 12,
     "paid_queries": 0,
     "paid_new_domains": 0,
-    "mention_queries": 0,
-    "serp_results": 0,
-    "candidates": 91,
-    "qualified": 7,
+    "mention_queries": 9,
+    "serp_results": 120,
+    "candidates": 92,
+    "qualified": 18,
     "mentions": 0,
-    "already_linked": 0,
-    "rejected": 84,
-    "with_email": 0,
+    "already_linked": 1,
+    "rejected": 73,
+    "with_email": 2,
     "held_address": 5,
     "contact_form": 0,
     "broken_links": 0,
-    "rejections_expired": 3,
+    "rejections_expired": 0,
     "sources": {
      "neighbour": {
-      "candidates": 9,
-      "qualified": 1,
-      "with_email": 0
+      "candidates": 15,
+      "qualified": 7,
+      "with_email": 1
      },
      "cited": {
-      "candidates": 36,
-      "qualified": 3,
+      "candidates": 30,
+      "qualified": 2,
       "with_email": 0
      },
      "deepdive": {
-      "publishers": 15,
-      "sitemaps": 18,
-      "pages_checked": 14,
-      "candidates": 7,
+      "publishers": 12,
+      "sitemaps": 22,
+      "pages_checked": 15,
+      "candidates": 8,
       "qualified": 0,
       "with_email": 0,
+      "queued": 1,
       "robots_unreachable": 0,
-      "robots_skipped": 0,
-      "moved": 1,
-      "urls": 6234,
-      "fetches": 53
+      "robots_skipped": 5,
+      "moved": 0,
+      "urls": 6116,
+      "fetches": 59,
+      "sitemaps_unreachable": 1
      },
      "hn": {
       "queries": 8,
-      "hits": 300,
+      "hits": 105,
       "errors": 0,
       "timeouts": 0,
-      "candidates": 39,
-      "qualified": 3,
-      "with_email": 0,
-      "sites_resting": 12,
+      "candidates": 12,
+      "qualified": 2,
+      "with_email": 1,
+      "sites_resting": 13,
       "filtered": {
-       "hn_post": 87,
-       "no_url": 76,
-       "platform_or_giant": 75,
-       "homepage": 13,
-       "duplicate": 2
+       "duplicate": 5,
+       "platform_or_giant": 42,
+       "hn_post": 18,
+       "no_url": 23,
+       "homepage": 2
       }
      },
      "search": {
-      "candidates": 0,
-      "qualified": 0,
+      "candidates": 27,
+      "qualified": 7,
       "with_email": 0
      },
      "linkgap": {
@@ -928,32 +938,39 @@
     "from_queue": 0,
     "linkgap_calls": 0,
     "linkgap_candidates": 0,
-    "cited_candidates": 36,
+    "cited_candidates": 30,
     "filtered": {
-     "already_evaluated": 102,
-     "gov_or_edu": 42,
-     "platform_or_giant": 13,
-     "competitor": 6,
-     "forum_or_ugc": 2,
-     "duplicate_this_run": 9,
-     "zero_relevance": 32
+     "already_evaluated": 140,
+     "gov_or_edu": 49,
+     "platform_or_giant": 82,
+     "competitor": 3,
+     "forum_or_ugc": 3,
+     "zero_relevance": 67,
+     "duplicate_this_run": 6,
+     "contacted_or_suppressed": 1,
+     "own_site": 2
     },
-    "neighbor_pages": 12,
-    "neighbor_candidates": 9,
+    "neighbor_pages": 11,
+    "neighbor_candidates": 15,
+    "webclaw_queries": 12,
+    "new_domains": 27,
+    "bylines": 3,
+    "resource_pages_found": 1,
     "deferred": 0,
     "held_by_shape": {
-     "personal_name": 2,
-     "freemail": 3
+     "personal_name": 3,
+     "generic_inbox_unrecognised_page": 2
     },
-    "cited_qualified": 3
+    "cited_qualified": 2,
+    "list_pages": 1
    },
    "http": {
-    "requests": 353,
-    "ok": 197,
-    "redirect": 86,
-    "client_error": 69,
-    "server_error": 0,
-    "failed": 1
+    "requests": 530,
+    "ok": 258,
+    "redirect": 122,
+    "client_error": 143,
+    "server_error": 1,
+    "failed": 6
    }
   },
   "bing_submit": {
@@ -970,23 +987,19 @@
   },
   "replies": {
    "ok": true,
-   "ms": 3880,
+   "ms": 1406,
    "result": {
-    "scanned": 17,
+    "scanned": 5,
     "replies": 0,
     "positive": 0,
     "negative": 0,
     "bounces": 0,
-    "delays": 0,
-    "unmatched_optouts": 4,
-    "unmatched_optouts_by_tie": {
-     "our_address": 4
-    }
+    "delays": 0
    }
   },
   "sent_check": {
    "ok": true,
-   "ms": 1872,
+   "ms": 1075,
    "result": {
     "restored": 0,
     "duplicates": 0
@@ -994,10 +1007,10 @@
   },
   "screen": {
    "ok": true,
-   "ms": 1730,
+   "ms": 824,
    "result": {
-    "screened": 1,
-    "kept": 1,
+    "screened": 4,
+    "kept": 4,
     "held": 0,
     "retired": 0,
     "address_updated": 0,
@@ -1007,7 +1020,7 @@
   },
   "reply_drafts": {
    "ok": true,
-   "ms": 3,
+   "ms": 11,
    "result": {
     "drafted": 0,
     "sent": 0,
@@ -1017,7 +1030,7 @@
   },
   "forms": {
    "ok": true,
-   "ms": 4,
+   "ms": 5,
    "result": {
     "prepared": 0,
     "expired": 0,
@@ -1028,13 +1041,13 @@
   },
   "outreach": {
    "ok": true,
-   "ms": 36,
+   "ms": 55,
    "result": {
     "followups": 0,
     "sent": 0,
     "drafted": 0,
     "skipped": 0,
-    "deferred": 0,
+    "deferred": 43,
     "cap": 12,
     "verification_held": 0
    },
@@ -1046,71 +1059,73 @@
   },
   "preverify": {
    "ok": true,
-   "ms": 18205,
+   "ms": 40957,
    "result": {
-    "checked": 2,
-    "verified": 2,
-    "held": 0,
-    "out_of_credits": true,
-    "credits": 2,
-    "followups_checked": 2,
-    "followups_verified": 2
+    "checked": 10,
+    "verified": 8,
+    "held": 2,
+    "credits": 10,
+    "followups_checked": 7,
+    "followups_verified": 7,
+    "held_by": {
+     "mailbox_accept_all": 2
+    }
    }
   },
   "link_checks": {
    "ok": true,
-   "ms": 23838,
+   "ms": 5940,
    "result": {
-    "checked": 24,
+    "checked": 7,
     "won": 0,
     "lost": 0,
-    "unverifiable": 2,
-    "existing_checked": 6
+    "unverifiable": 0,
+    "existing_checked": 1
    },
    "http": {
-    "requests": 36,
-    "ok": 23,
-    "redirect": 12,
-    "client_error": 1,
+    "requests": 11,
+    "ok": 7,
+    "redirect": 4,
+    "client_error": 0,
     "server_error": 0,
     "failed": 0
    }
   },
   "backlink_recheck": {
    "ok": true,
-   "ms": 4150,
+   "ms": 17959,
    "result": {
-    "seeded": 1,
-    "fetched": 0,
-    "pages_due": 0,
+    "seeded": 0,
+    "fetched": 1,
+    "pages_due": 1,
     "not_modified": 0,
     "live": 0,
     "recovered": 0,
     "missing": 0,
     "lost": 0,
-    "unverifiable": 0,
+    "unverifiable": 1,
     "deferred": 0,
-    "targets_fetched": 3,
-    "target_issues": 1
+    "targets_fetched": 20,
+    "target_issues": 9
    },
    "http": {
-    "requests": 5,
-    "ok": 2,
-    "redirect": 2,
-    "client_error": 1,
+    "requests": 34,
+    "ok": 17,
+    "redirect": 13,
+    "client_error": 4,
     "server_error": 0,
     "failed": 0
    }
   },
   "link_impact": {
    "ok": true,
-   "ms": 4,
+   "ms": 3,
    "result": {
-    "links": 6,
+    "links": 7,
     "observed": 0,
     "pending": 0,
     "no_data": 0,
-    "not_attributable": 6,
+    "not_attributable": 7,
     "unmeasured": 0,
     "measured": 0,
     "frozen": 0,
@@ -1121,7 +1136,7 @@
   },
   "exchanges": {
    "ok": true,
-   "ms": 3,
+   "ms": 4,
    "result": {
     "their_link_live": 0,
     "fulfilled": 0,
@@ -1134,21 +1149,21 @@
   }
  },
  "http_total": {
-  "requests": 937,
-  "ok": 762,
-  "redirect": 101,
-  "client_error": 73,
-  "server_error": 0,
-  "failed": 1,
+  "requests": 1126,
+  "ok": 804,
+  "redirect": 155,
+  "client_error": 160,
+  "server_error": 1,
+  "failed": 6,
   "outside_stages": 2
  },
  "totals": {
   "sites": 21,
-  "pages_crawled": 3250,
-  "crawl_fetched": 479,
+  "pages_crawled": 3698,
+  "crawl_fetched": 450,
   "urls_discovered": 9605,
   "promotable": 555,
-  "internal_suggestions": 654,
+  "internal_suggestions": 669,
   "promoting_now": 49
  },
  "spend": {
@@ -1158,13 +1173,13 @@
   "monthly_cap_usd": 10,
   "calls_this_run": 0,
   "webclaw": {
-   "credits_this_month": 260,
-   "credits_today": 130,
+   "credits_this_month": 380,
+   "credits_today": 120,
    "monthly_cap": 4000,
    "credits_per_search": 10,
-   "credits_this_run": 0,
-   "searches_this_run": 0,
-   "plan_credits_left": 8333
+   "credits_this_run": 120,
+   "searches_this_run": 12,
+   "plan_credits_left": 8213
   },
   "balance_usd": 0,
   "external": {
@@ -1176,15 +1191,15 @@
  "outreach": {
   "mode": "send",
   "ready": 41,
-  "verified_ready": 0,
-  "pending_verification": 41,
+  "verified_ready": 1,
+  "pending_verification": 40,
   "holds": {
    "mailbox_recently_inconclusive": 21,
    "mailbox_unknown": 2,
    "email_source_unreachable": 1,
    "mailbox_unknown_server": 7,
-   "publisher_pages_unreachable": 3,
    "no_email_published": 1,
+   "publisher_pages_unreachable": 2,
    "mailbox_invalid": 1,
    "mx_dns_unverified": 1
   },
@@ -1202,12 +1217,12 @@
   "retry_later": 30,
   "held_permanent": 1,
   "held_owner": 0,
-  "to_verify": 10,
+  "to_verify": 9,
   "retired_by_reason": {
-   "only_non_editorial_inbox_published": 165,
+   "only_non_editorial_inbox_published": 170,
    "catch_all_domain": 45,
    "no_email_published": 97,
-   "mailbox_accept_all": 45,
+   "mailbox_accept_all": 47,
    "publisher_pages_unreachable": 1,
    "mailbox_unknown_repeated": 3,
    "publisher_mismatch": 7,
@@ -1333,7 +1348,7 @@
      0.01,
      0.125
     ],
-    "exposure_days": 38
+    "exposure_days": 39
    },
    "2026-W45": {
     "sent": 8,
@@ -1466,26 +1481,26 @@
     "exposure_days": 41
    }
   },
-  "sent_today": 12,
+  "sent_today": 0,
   "drafted_today": 0,
   "cap_today": 12,
-  "next_send_at": "2026-12-04T03:00:00.000Z",
+  "next_send_at": "2026-12-04T03:00:44.201Z",
   "sending_now": false,
   "reply_health": "ok"
  },
  "funnel": {
-  "prospects_evaluated": 8692,
-  "qualified": 1209,
+  "prospects_evaluated": 8776,
+  "qualified": 1227,
   "ready": 41,
   "broken_link_ready": 2,
   "contact_form_only": 189,
   "contact_form_usable": 173,
-  "no_contact": 443,
+  "no_contact": 454,
   "contacted": 144,
   "replied": 8,
   "positive": 1,
   "won": 0,
-  "existing_links": 6,
+  "existing_links": 7,
   "declined": 3,
   "bounced": 5,
   "needs_owner": 0,
@@ -2421,6 +2436,83 @@
      "with_email": 1
     }
    }
+  },
+  {
+   "date": "2026-12-04",
+   "prospects_evaluated": 8776,
+   "qualified": 1227,
+   "ready": 41,
+   "broken_link_ready": 2,
+   "contact_form_only": 189,
+   "contact_form_usable": 173,
+   "no_contact": 454,
+   "contacted": 144,
+   "replied": 8,
+   "positive": 1,
+   "won": 0,
+   "existing_links": 7,
+   "declined": 3,
+   "bounced": 5,
+   "needs_owner": 0,
+   "fee_requests_countered": 3,
+   "awaiting_reply": 2,
+   "answers_due": 0,
+   "exchanges_offered": 54,
+   "exchanges_offered_email": 37,
+   "exchanges_offered_form": 17,
+   "exchanges_accepted": 0,
+   "exchanges_owed": 0,
+   "exchanges_overdue": 0,
+   "exchanges_fulfilled": 0,
+   "spend_usd": 0,
+   "crawl_coverage_pct": 38.5,
+   "first_pitches_with_offer": 0,
+   "first_pitches": 0,
+   "followups": 0,
+   "sent": 0,
+   "verifier_used": 10,
+   "new_with_email": 2,
+   "ready_sendable": 10,
+   "cycles": 1,
+   "in_window_cycles": 1,
+   "cap": 12,
+   "sources": {
+    "neighbour": {
+     "candidates": 15,
+     "qualified": 7,
+     "with_email": 1
+    },
+    "cited": {
+     "candidates": 30,
+     "qualified": 2,
+     "with_email": 0
+    },
+    "deepdive": {
+     "candidates": 8,
+     "qualified": 0,
+     "with_email": 0
+    },
+    "hn": {
+     "candidates": 12,
+     "qualified": 2,
+     "with_email": 1
+    },
+    "search": {
+     "candidates": 27,
+     "qualified": 7,
+     "with_email": 0
+    },
+    "linkgap": {
+     "candidates": 0,
+     "qualified": 0,
+     "with_email": 0
+    },
+    "second_look": {
+     "candidates": 2,
+     "qualified": 0,
+     "with_email": 0
+    }
+   }
   }
  ],
  "learning": {
@@ -2517,9 +2609,9 @@
    },
    {
     "footprint": "further_reading",
-    "queries": 12,
+    "queries": 13,
     "ready": 1,
-    "rate": 0.133
+    "rate": 0.125
    },
    {
     "footprint": "weekly_roundup",
@@ -2529,9 +2621,9 @@
    },
    {
     "footprint": "phrase_blog",
-    "queries": 6,
+    "queries": 8,
     "ready": 0,
-    "rate": 0.111
+    "rate": 0.091
    },
    {
     "footprint": "blogs_to_follow",
@@ -2547,15 +2639,9 @@
    },
    {
     "footprint": "mention",
-    "queries": 31,
+    "queries": 34,
     "ready": 1,
-    "rate": 0.059
-   },
-   {
-    "footprint": "cited_by_us",
-    "queries": 52,
-    "ready": 2,
-    "rate": 0.055
+    "rate": 0.054
    },
    {
     "footprint": "resources",
@@ -2564,8 +2650,14 @@
     "rate": 0.039
    },
    {
+    "footprint": "cited_by_us",
+    "queries": 82,
+    "ready": 2,
+    "rate": 0.035
+   },
+   {
     "footprint": "neighbor",
-    "queries": 775,
+    "queries": 786,
     "ready": 16,
     "rate": 0.022
    }
@@ -3364,16 +3456,16 @@
  "sites": [
   {
    "domain": "gearuptofit.com",
-   "pages": 360,
+   "pages": 419,
    "discovered": 525,
    "sitemaps": 4,
    "coverage": {
     "discovered": 525,
-    "known": 360,
-    "fresh_14d": 360,
-    "never": 165,
+    "known": 419,
+    "fresh_14d": 419,
+    "never": 106,
     "fetched_now": 60,
-    "oldest_days": 1.8
+    "oldest_days": 2
    },
    "robots": {
     "status": "ok",
@@ -3387,7 +3479,7 @@
    },
    "eligible": 28,
    "top": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
-   "pitchable": 19,
+   "pitchable": 22,
    "pitch_url": "https://gearuptofit.com/shoe-finder/methodology/"
   },
   {
@@ -3400,8 +3492,8 @@
     "known": 155,
     "fresh_14d": 155,
     "never": 0,
-    "fetched_now": 2,
-    "oldest_days": 3
+    "fetched_now": 1,
+    "oldest_days": 3.3
    },
    "sitemap_failed": 1,
    "robots": {
@@ -3429,8 +3521,8 @@
     "known": 103,
     "fresh_14d": 103,
     "never": 0,
-    "fetched_now": 1,
-    "oldest_days": 3
+    "fetched_now": 0,
+    "oldest_days": 3.3
    },
    "robots": {
     "status": "ok",
@@ -3457,8 +3549,8 @@
     "known": 113,
     "fresh_14d": 113,
     "never": 0,
-    "fetched_now": 1,
-    "oldest_days": 3
+    "fetched_now": 0,
+    "oldest_days": 3.3
    },
    "robots": {
     "status": "ok",
@@ -3477,16 +3569,16 @@
   },
   {
    "domain": "mysticaldigits.com",
-   "pages": 359,
+   "pages": 419,
    "discovered": 468,
    "sitemaps": 3,
    "coverage": {
     "discovered": 468,
-    "known": 359,
-    "fresh_14d": 359,
-    "never": 109,
+    "known": 419,
+    "fresh_14d": 419,
+    "never": 49,
     "fetched_now": 60,
-    "oldest_days": 3
+    "oldest_days": 3.3
    },
    "robots": {
     "status": "ok",
@@ -3513,8 +3605,8 @@
     "known": 153,
     "fresh_14d": 153,
     "never": 0,
-    "fetched_now": 1,
-    "oldest_days": 3
+    "fetched_now": 0,
+    "oldest_days": 3.3
    },
    "robots": {
     "status": "ok",
@@ -3541,8 +3633,8 @@
     "known": 41,
     "fresh_14d": 41,
     "never": 0,
-    "fetched_now": 1,
-    "oldest_days": 2.8
+    "fetched_now": 0,
+    "oldest_days": 3
    },
    "robots": {
     "status": "ok",
@@ -3561,16 +3653,16 @@
   },
   {
    "domain": "efficientgptprompts.com",
-   "pages": 359,
+   "pages": 419,
    "discovered": 487,
    "sitemaps": 4,
    "coverage": {
     "discovered": 487,
-    "known": 359,
-    "fresh_14d": 359,
-    "never": 128,
+    "known": 419,
+    "fresh_14d": 419,
+    "never": 68,
     "fetched_now": 60,
-    "oldest_days": 3
+    "oldest_days": 3.3
    },
    "robots": {
     "status": "ok",
@@ -3598,7 +3690,7 @@
     "fresh_14d": 97,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 1.1
+    "oldest_days": 1.4
    },
    "robots": {
     "status": "ok",
@@ -3626,7 +3718,7 @@
     "fresh_14d": 28,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 1.8
+    "oldest_days": 2
    },
    "robots": {
     "status": "ok",
@@ -3645,16 +3737,16 @@
   },
   {
    "domain": "tenderatlas.shop",
-   "pages": 506,
+   "pages": 715,
    "discovered": 6242,
    "sitemaps": 1,
    "coverage": {
     "discovered": 6242,
-    "known": 506,
-    "fresh_14d": 506,
-    "never": 5736,
+    "known": 715,
+    "fresh_14d": 715,
+    "never": 5527,
     "fetched_now": 209,
-    "oldest_days": 0.5
+    "oldest_days": 0.7
    },
    "robots": {
     "status": "ok",
@@ -3681,8 +3773,8 @@
     "known": 142,
     "fresh_14d": 142,
     "never": 0,
-    "fetched_now": 2,
-    "oldest_days": 1.8
+    "fetched_now": 0,
+    "oldest_days": 2
    },
    "robots": {
     "status": "ok",
@@ -3709,8 +3801,8 @@
     "known": 67,
     "fresh_14d": 67,
     "never": 0,
-    "fetched_now": 3,
-    "oldest_days": 1.8
+    "fetched_now": 0,
+    "oldest_days": 2
    },
    "robots": {
     "status": "ok",
@@ -3729,16 +3821,16 @@
   },
   {
    "domain": "borderwise.online",
-   "pages": 357,
+   "pages": 417,
    "discovered": 574,
    "sitemaps": 1,
    "coverage": {
     "discovered": 574,
-    "known": 357,
-    "fresh_14d": 357,
-    "never": 217,
+    "known": 417,
+    "fresh_14d": 417,
+    "never": 157,
     "fetched_now": 60,
-    "oldest_days": 1.8
+    "oldest_days": 2
    },
    "robots": {
     "status": "ok",
@@ -3765,8 +3857,8 @@
     "known": 125,
     "fresh_14d": 125,
     "never": 0,
-    "fetched_now": 3,
-    "oldest_days": 1.8
+    "fetched_now": 0,
+    "oldest_days": 2
    },
    "robots": {
     "status": "ok",
@@ -3793,8 +3885,8 @@
     "known": 44,
     "fresh_14d": 44,
     "never": 0,
-    "fetched_now": 2,
-    "oldest_days": 1.8
+    "fetched_now": 0,
+    "oldest_days": 2
    },
    "robots": {
     "status": "ok",
@@ -3821,8 +3913,8 @@
     "known": 84,
     "fresh_14d": 84,
     "never": 0,
-    "fetched_now": 3,
-    "oldest_days": 1.8
+    "fetched_now": 0,
+    "oldest_days": 2
    },
    "robots": {
     "status": "ok",
@@ -3849,8 +3941,8 @@
     "known": 27,
     "fresh_14d": 27,
     "never": 0,
-    "fetched_now": 3,
-    "oldest_days": 1.8
+    "fetched_now": 0,
+    "oldest_days": 2
    },
    "robots": {
     "status": "ok",
@@ -3877,8 +3969,8 @@
     "known": 48,
     "fresh_14d": 48,
     "never": 0,
-    "fetched_now": 3,
-    "oldest_days": 1.8
+    "fetched_now": 0,
+    "oldest_days": 2
    },
    "robots": {
     "status": "ok",
@@ -3905,8 +3997,8 @@
     "known": 71,
     "fresh_14d": 71,
     "never": 0,
-    "fetched_now": 4,
-    "oldest_days": 1.8
+    "fetched_now": 0,
+    "oldest_days": 2
    },
    "robots": {
     "status": "ok",
@@ -3933,8 +4025,8 @@
     "known": 11,
     "fresh_14d": 11,
     "never": 0,
-    "fetched_now": 1,
-    "oldest_days": 1.8
+    "fetched_now": 0,
+    "oldest_days": 2
    },
    "robots": {
     "status": "ok",
@@ -3988,7 +4080,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 32,
+   "prospects": 40,
    "internal_link_suggestions": 5,
    "promoting": true
   },
@@ -4080,7 +4172,7 @@
    "demand_as_of": null,
    "citation": null,
    "monetization": null,
-   "internal_inlinks": 1,
+   "internal_inlinks": 2,
    "words": 1804,
    "interactive": true,
    "modified": "2026-11-28T08:05:14+00:00",
@@ -4089,7 +4181,7 @@
     "1 data table",
     "Cites 15 authoritative sources",
     "Recently updated",
-    "Under-linked internally (1 inbound)"
+    "Under-linked internally (2 inbound)"
    ],
    "pitchable": true,
    "prospects": 1,
@@ -4166,7 +4258,7 @@
     "sponsored": 2,
     "basis": "observed"
    },
-   "internal_inlinks": 359,
+   "internal_inlinks": 419,
    "words": 1868,
    "interactive": true,
    "modified": "2026-11-28T08:07:19+00:00",
@@ -4238,7 +4330,7 @@
    "demand_as_of": null,
    "citation": null,
    "monetization": null,
-   "internal_inlinks": 6,
+   "internal_inlinks": 10,
    "words": 5016,
    "interactive": true,
    "modified": "2026-11-28T08:07:02+00:00",
@@ -4591,13 +4683,13 @@
   },
   {
    "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/running/best-running-shoes-outdoor-workouts/",
-   "title": "Top Outdoor Running Shoes 2025: Expert Guide & Best Picks | GearUpToFit",
-   "h1": "Best Running Shoes for Outdoor Workouts: 2026 Expert Guide",
-   "description": "Discover the best running shoes for outdoor workouts in 2024. Expert picks for all terrains & foot types. Improve your run with the right gear today!",
+   "url": "https://gearuptofit.com/running/creatine-for-runners/",
+   "title": "Creatine for Runners: Benefits, Weight Gain & 2026 Guide - Gear Up to Fit",
+   "h1": "Creatine for Runners: Benefits, Weight Gain & 2026 Guide",
+   "description": "Creatine for Runners: Benefits, Weight Gain & 2026 Guide - Gear Up to Fit: practical running guidance with key considerations, buyer signals, safety notes, an",
    "type": "practical_guide",
    "promotion": 58,
-   "linkability": 85,
+   "linkability": 93,
    "demand": null,
    "metrics": null,
    "demand_basis": "imputed_prior",
@@ -4605,21 +4697,21 @@
    "demand_as_of": null,
    "citation": null,
    "monetization": null,
-   "internal_inlinks": 2,
-   "words": 4805,
+   "internal_inlinks": 4,
+   "words": 2280,
    "interactive": true,
-   "modified": "2026-12-01T13:14:02+00:00",
+   "modified": "2026-11-28T08:07:21+00:00",
    "reasons": [
     "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (4,805 words)",
-    "2 data tables",
-    "Recently updated",
-    "Under-linked internally (2 inbound)"
+    "In-depth (2,280 words)",
+    "4 data tables",
+    "Cites 4 authoritative sources",
+    "Recently updated"
    ],
    "pitchable": true,
-   "prospects": 0,
-   "internal_link_suggestions": 5,
-   "promoting": true
+   "prospects": 1,
+   "internal_link_suggestions": 0,
+   "promoting": false
   },
   {
    "site": "plantastichaven.com",
@@ -4877,7 +4969,7 @@
     "Recently updated"
    ],
    "pitchable": true,
-   "prospects": 7,
+   "prospects": 8,
    "internal_link_suggestions": 5,
    "promoting": false
   },
@@ -5152,7 +5244,7 @@
    "demand_as_of": null,
    "citation": null,
    "monetization": null,
-   "internal_inlinks": 358,
+   "internal_inlinks": 418,
    "words": 9,
    "interactive": true,
    "modified": null,
@@ -5258,7 +5350,7 @@
     "sponsored": 0,
     "basis": "observed"
    },
-   "internal_inlinks": 506,
+   "internal_inlinks": 715,
    "words": 1036,
    "interactive": false,
    "modified": null,
@@ -5393,7 +5485,7 @@
     "sponsored": 0,
     "basis": "observed"
    },
-   "internal_inlinks": 357,
+   "internal_inlinks": 417,
    "words": 586,
    "interactive": false,
    "modified": null,
@@ -5972,7 +6064,7 @@
     "Recently updated"
    ],
    "pitchable": true,
-   "prospects": 0,
+   "prospects": 3,
    "internal_link_suggestions": 5,
    "promoting": true
   },
@@ -6003,7 +6095,7 @@
     "Recently updated"
    ],
    "pitchable": true,
-   "prospects": 0,
+   "prospects": 2,
    "internal_link_suggestions": 5,
    "promoting": true
   },
@@ -6159,7 +6251,7 @@
    "demand_as_of": null,
    "citation": null,
    "monetization": null,
-   "internal_inlinks": 359,
+   "internal_inlinks": 418,
    "words": 999,
    "interactive": true,
    "modified": null,
@@ -6306,7 +6398,7 @@
     "Recently updated"
    ],
    "pitchable": true,
-   "prospects": 14,
+   "prospects": 15,
    "internal_link_suggestions": 0,
    "promoting": false
   },
@@ -6367,7 +6459,7 @@
     "Recently updated"
    ],
    "pitchable": true,
-   "prospects": 10,
+   "prospects": 11,
    "internal_link_suggestions": 2,
    "promoting": false
   },
@@ -6387,7 +6479,7 @@
    "demand_as_of": null,
    "citation": null,
    "monetization": null,
-   "internal_inlinks": 358,
+   "internal_inlinks": 418,
    "words": 3376,
    "interactive": true,
    "modified": "2026-11-27T07:54:30+00:00",
@@ -6418,7 +6510,7 @@
    "demand_as_of": null,
    "citation": null,
    "monetization": null,
-   "internal_inlinks": 11,
+   "internal_inlinks": 12,
    "words": 1377,
    "interactive": true,
    "modified": "2026-11-30T14:02:10+00:00",
@@ -6577,15 +6669,15 @@
    "pitchable": false,
    "not_pitched_because": "review, comparison or sales page",
    "prospects": 6,
-   "internal_link_suggestions": 3,
+   "internal_link_suggestions": 5,
    "promoting": false
   },
   {
    "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
-   "title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
-   "h1": "How Many Hours Should I Fast for Weight Loss? 2026 Guide",
-   "description": "Find the optimal fasting duration for weight loss and gain insights into how fasting improves your metabolic health effectively.",
+   "url": "https://gearuptofit.com/weight-loss/a-guide-to-calorie-cycling-for-weight-loss/",
+   "title": "Calorie Cycling Guide: Proven Strategies for Rapid Weight Loss | GearUpToFit",
+   "h1": "Calorie Cycling for Weight Loss: 7-Day Guide & Meal Plans",
+   "description": "Learn to differentiate Calorie Cycling vs Caloric Restriction for effective weight loss and better metabolism!",
    "type": "practical_guide",
    "promotion": 54,
    "linkability": 79,
@@ -6596,21 +6688,21 @@
    "demand_as_of": null,
    "citation": null,
    "monetization": null,
-   "internal_inlinks": 2,
-   "words": 4162,
+   "internal_inlinks": 1,
+   "words": 2411,
    "interactive": false,
-   "modified": "2026-11-28T07:57:27+00:00",
+   "modified": "2026-11-28T07:48:59+00:00",
    "reasons": [
-    "In-depth (4,162 words)",
-    "15 data tables",
-    "Cites 8 authoritative sources",
+    "In-depth (2,411 words)",
+    "4 data tables",
+    "Cites 5 authoritative sources",
     "Recently updated",
-    "Under-linked internally (2 inbound)"
+    "Under-linked internally (1 inbound)"
    ],
    "pitchable": true,
    "prospects": 0,
    "internal_link_suggestions": 5,
-   "promoting": false
+   "promoting": true
   },
   {
    "site": "affiliatemarketingforsuccess.com",
@@ -6834,65 +6926,87 @@
    "promoting": false
   },
   {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/nutrition/how-to-control-emotional-eating-and-stop-cravings/",
-   "title": "Self-Help Hacks to Conquer Emotional Eating & Stop Cravings | GearUpToFit",
-   "h1": "How to Control Emotional Eating & Stop Cravings (2026 Guide)",
-   "description": "Self-help for emotional eaters is possible! Learn to identify triggers and develop healthy eating habits for lasting change.",
+   "site": "affiliatemarketingforsuccess.com",
+   "url": "https://affiliatemarketingforsuccess.com/affiliate-marketing/",
+   "title": "Affiliate Marketing Guide: Start, Grow & Earn in 2026",
+   "h1": "Affiliate Marketing: The Complete 2026 Growth System",
+   "description": "Learn affiliate marketing with a practical 2026 system for niches, content, SEO, programs, disclosures, measurement, trust, and sustainable growth.",
    "type": "practical_guide",
    "promotion": 53,
-   "linkability": 77,
+   "linkability": 73,
    "demand": null,
    "metrics": null,
    "demand_basis": "imputed_prior",
    "demand_used": 15,
    "demand_as_of": null,
-   "citation": null,
-   "monetization": null,
-   "internal_inlinks": 2,
-   "words": 3037,
+   "citation": {
+    "score": 55,
+    "missing": [
+     "answer_first",
+     "question_headings",
+     "statistics"
+    ],
+    "basis": "heuristic"
+   },
+   "monetization": {
+    "affiliate_links": 0,
+    "networks": [],
+    "sponsored": 0,
+    "basis": "observed"
+   },
+   "internal_inlinks": 113,
+   "words": 2093,
    "interactive": false,
-   "modified": "2026-11-28T08:05:10+00:00",
+   "modified": "2026-09-08T21:00:00+00:00",
    "reasons": [
-    "In-depth (3,037 words)",
+    "In-depth (2,093 words)",
     "1 data table",
-    "Cites 6 authoritative sources",
     "Recently updated",
-    "Under-linked internally (2 inbound)"
+    "Flagship asset"
    ],
+   "flagship": true,
    "pitchable": true,
-   "prospects": 7,
+   "prospects": 14,
    "internal_link_suggestions": 0,
    "promoting": false
   },
   {
-   "site": "gearuptofit.com",
-   "url": "https://gearuptofit.com/nutrition/trail-running-nutrition-guide/",
-   "title": "Trail Running Nutrition Guide: Fueling, Gels and Gut Training | GearUpToFit",
-   "h1": "Trail Running Nutrition Guide: 2026 Fueling & Gut Training",
-   "description": "How to fuel trail runs and races: gels vs real food vs drink mix, homemade fuel options, and how to train your gut for long days on the trail.",
-   "type": "practical_guide",
+   "site": "plantastichaven.com",
+   "url": "https://plantastichaven.com/how-cold-can-philodendron-tolerate/",
+   "title": "How Cold Can Philodendrons Get? Temperature Limits",
+   "h1": "How Cold Can Philodendron Tolerate?",
+   "description": "Philodendron cold tolerance indoors and out, damage signs near 55u201360u00b0F, and practical winter protection steps for home growers.",
+   "type": "general_article",
    "promotion": 53,
-   "linkability": 77,
-   "demand": null,
-   "metrics": null,
-   "demand_basis": "imputed_prior",
-   "demand_used": 15,
-   "demand_as_of": null,
+   "linkability": 72,
+   "demand": 29,
+   "metrics": {
+    "source": "dataforseo",
+    "url": "https://plantastichaven.com/how-cold-can-philodendron-tolerate/",
+    "etv": 0.9333043787628412,
+    "keywords": 7,
+    "striking": 3,
+    "top3": 0,
+    "as_of": "2026-11-21T11:29:32.624Z"
+   },
+   "demand_basis": "estimate_dataforseo",
+   "demand_used": 29,
+   "demand_as_of": "2026-11-21",
    "citation": null,
    "monetization": null,
-   "internal_inlinks": 2,
-   "words": 1965,
+   "internal_inlinks": 23,
+   "words": 5047,
    "interactive": false,
-   "modified": "2026-11-28T08:01:52+00:00",
+   "modified": "2026-11-26T08:43:00+00:00",
    "reasons": [
-    "1 data table",
-    "Cites 10 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (2 inbound)",
-    "Health/YMYL topic — pitch only to expert publishers"
+    "~1 est. monthly visits from 7 keywords (DataForSEO estimate, as of 2026-11-21)",
+    "In-depth (5,047 words)",
+    "8 data tables",
+    "Cites 8 authoritative sources",
+    "Recently updated"
    ],
-   "pitchable": true,
+   "pitchable": false,
+   "not_pitched_because": "not distinctive enough to earn a link",
    "prospects": 0,
    "internal_link_suggestions": 0,
    "promoting": false
@@ -6994,24 +7108,24 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/nutrition/diet-for-calisthenics/",
-   "from_title": "Muscle Growth Diet for Calisthenics: Essential Nutrition Tips | GearUpToFit",
+   "from": "https://gearuptofit.com/fitness-and-health-calculators/bmi-guide-for-beginners/",
+   "from_title": "7 Proven Secrets to Master Your BMI for Optimal Health in 2024 | GearUpToFit",
    "to": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
    "to_title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
    "anchor": "body fat",
    "relevance": 4,
-   "from_strength": 0,
+   "from_strength": 48,
    "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/weight-loss/how-to-get-rid-of-a-pooch-stomach/",
-   "from_title": "Ultimate Guide on How To Get Rid Of A Pooch Stomach Fast | GearUpToFit",
+   "from": "https://gearuptofit.com/fitness-and-health-calculators/ideal-body-weight-ibw-calculator/",
+   "from_title": "Ideal Body Weight (IBW) Calculator: 6 Formulas | GearUpToFit",
    "to": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
    "to_title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
    "anchor": "body fat",
    "relevance": 4,
-   "from_strength": 0,
+   "from_strength": 48,
    "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
@@ -7132,7 +7246,7 @@
    "to_title": "Heart Rate Zone Calculator: Karvonen, LTHR | Gear Up to Fit",
    "anchor": "heart rate",
    "relevance": 8,
-   "from_strength": 52
+   "from_strength": 48
   },
   {
    "site": "gearuptofit.com",
@@ -7176,16 +7290,6 @@
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/running/best-running-shoes-outdoor-workouts/",
-   "from_title": "Top Outdoor Running Shoes 2025: Expert Guide & Best Picks | GearUpToFit",
-   "to": "https://gearuptofit.com/shoe-finder/methodology/",
-   "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
-   "anchor": "running shoes",
-   "relevance": 4,
-   "from_strength": 58
-  },
-  {
-   "site": "gearuptofit.com",
    "from": "https://gearuptofit.com/review/running-shoes/asics-mens-gel-kayano-32/",
    "from_title": "ASICS Gel Kayano 32 Review: Stability, Fit and Ride | GearUpToFit",
    "to": "https://gearuptofit.com/shoe-finder/methodology/",
@@ -7198,6 +7302,16 @@
    "site": "gearuptofit.com",
    "from": "https://gearuptofit.com/running/how-should-trail-running-shoes-fit/",
    "from_title": "Trail Running Shoe Fit Tips for Comfort and Performance | GearUpToFit",
+   "to": "https://gearuptofit.com/shoe-finder/methodology/",
+   "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
+   "anchor": "running shoes",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "gearuptofit.com",
+   "from": "https://gearuptofit.com/running/best-running-shoes-outdoor-workouts/",
+   "from_title": "Top Outdoor Running Shoes 2025: Expert Guide & Best Picks | GearUpToFit",
    "to": "https://gearuptofit.com/shoe-finder/methodology/",
    "to_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
    "anchor": "running shoes",
@@ -7328,56 +7442,6 @@
    "relevance": 4,
    "from_strength": 56,
    "revenue_note": "passes readers to 1 monetized page (prediction)"
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/running/running-outside-for-beginners/",
-   "from_title": "Running Outside for Beginners: Tips and an 8-Week Plan | GearUpToFit",
-   "to": "https://gearuptofit.com/running/best-running-shoes-outdoor-workouts/",
-   "to_title": "Top Outdoor Running Shoes 2025: Expert Guide & Best Picks | GearUpToFit",
-   "anchor": "running shoes",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/running/how-to-start-running-from-scratch-the-smart-guide/",
-   "from_title": "How to Start Running from Scratch: 8-Week Beginner Plan 2026 | GearUpToFit",
-   "to": "https://gearuptofit.com/running/best-running-shoes-outdoor-workouts/",
-   "to_title": "Top Outdoor Running Shoes 2025: Expert Guide & Best Picks | GearUpToFit",
-   "anchor": "running shoes",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/review/fastest-running-shoes-for-regular-runners/",
-   "from_title": "Fastest Running Shoes for Regular Runners 2026: Race, Speed | GearUpToFit",
-   "to": "https://gearuptofit.com/running/best-running-shoes-outdoor-workouts/",
-   "to_title": "Top Outdoor Running Shoes 2025: Expert Guide & Best Picks | GearUpToFit",
-   "anchor": "running shoes",
-   "relevance": 5,
-   "from_strength": 0
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/shoe-finder/methodology/",
-   "from_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
-   "to": "https://gearuptofit.com/running/best-running-shoes-outdoor-workouts/",
-   "to_title": "Top Outdoor Running Shoes 2025: Expert Guide & Best Picks | GearUpToFit",
-   "anchor": "running shoes",
-   "relevance": 4,
-   "from_strength": 61
-  },
-  {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/shoe-finder/",
-   "from_title": "Free Running Shoe Finder Quiz: Match Shoes to Your Feet | RunMatch AI",
-   "to": "https://gearuptofit.com/running/best-running-shoes-outdoor-workouts/",
-   "to_title": "Top Outdoor Running Shoes 2025: Expert Guide & Best Picks | GearUpToFit",
-   "anchor": "running shoes",
-   "relevance": 4,
-   "from_strength": 55
   },
   {
    "site": "plantastichaven.com",
@@ -7808,7 +7872,7 @@
    "anchor": "life path",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
+   "revenue_note": "passes readers to 4 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -7819,7 +7883,18 @@
    "anchor": "life path",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
+   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/numerology-calculators/",
+   "from_title": "Free Numerology Calculators: Birth Date, Name and House Number Tools | Mystical Digits",
+   "to": "https://mysticaldigits.com/discover-your-life-path-with-mobile-numerology-calculator/",
+   "to_title": "Life Path Calculator Mobile: Discover Your Numerology Guide",
+   "anchor": "life path",
+   "relevance": 7,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 4 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -7830,7 +7905,7 @@
    "anchor": "life path",
    "relevance": 6,
    "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
+   "revenue_note": "passes readers to 4 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -7841,18 +7916,7 @@
    "anchor": "life path",
    "relevance": 6,
    "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/advanced-name-numerology/",
-   "from_title": "Advanced Name Numerology 2026: Blueprint Decode",
-   "to": "https://mysticaldigits.com/discover-your-life-path-with-mobile-numerology-calculator/",
-   "to_title": "Life Path Calculator Mobile: Discover Your Numerology Guide",
-   "anchor": "life path",
-   "relevance": 6,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
+   "revenue_note": "passes readers to 4 monetized pages (prediction)"
   },
   {
    "site": "plantastichaven.com",
@@ -8111,6 +8175,17 @@
   },
   {
    "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/free-numerology-love-compatibility-score/",
+   "from_title": "Free Numerology Love Compatibility Calculator: Life Path & Name Match",
+   "to": "https://mysticaldigits.com/numerology-love-meter-calculator/",
+   "to_title": "Numerology Love Meter Calculator [2026] | Mystical Digits",
+   "anchor": "numerology love",
+   "relevance": 5,
+   "from_strength": 50,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/life-path-number-4-compatibility/",
    "from_title": "Life Path 4 Compatibility: Who’s Your 2026 Love Match?",
    "to": "https://mysticaldigits.com/numerology-love-meter-calculator/",
@@ -8146,17 +8221,6 @@
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/how-to-use-numerology-to-enhance-your-relationships/",
    "from_title": "Numerology for Love: Decode Compatibility & Deepen Bonds [2026]",
-   "to": "https://mysticaldigits.com/numerology-love-meter-calculator/",
-   "to_title": "Numerology Love Meter Calculator [2026] | Mystical Digits",
-   "anchor": "numerology love",
-   "relevance": 4,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/exploring-compatibility-with-life-path-number-33/",
-   "from_title": "Life Path 33 Compatibility: Who Master Teachers Should Love",
    "to": "https://mysticaldigits.com/numerology-love-meter-calculator/",
    "to_title": "Numerology Love Meter Calculator [2026] | Mystical Digits",
    "anchor": "numerology love",
@@ -8232,7 +8296,8 @@
    "to_title": "Resistance Bands vs. Free Weights: Which Builds More Muscle? | GearUpToFit",
    "anchor": "resistance bands",
    "relevance": 5,
-   "from_strength": 0
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "gearuptofit.com",
@@ -8242,7 +8307,8 @@
    "to_title": "Resistance Bands vs. Free Weights: Which Builds More Muscle? | GearUpToFit",
    "anchor": "resistance bands",
    "relevance": 4,
-   "from_strength": 0
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "gearuptofit.com",
@@ -8252,60 +8318,83 @@
    "to_title": "Resistance Bands vs. Free Weights: Which Builds More Muscle? | GearUpToFit",
    "anchor": "resistance bands",
    "relevance": 4,
-   "from_strength": 0
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/nutrition/36-hour-fasting/",
-   "from_title": "36-Hour Fasting: Benefits, Risks & Safety Guide | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
-   "to_title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
-   "anchor": "many hours should",
+   "from": "https://gearuptofit.com/fitness/low-impact-workout/",
+   "from_title": "Low-Impact Exercise Routines: 8-Week Joint-Friendly Plan (2026) | GearUpToFit",
+   "to": "https://gearuptofit.com/review/resistance-bands-vs-free-weights/",
+   "to_title": "Resistance Bands vs. Free Weights: Which Builds More Muscle? | GearUpToFit",
+   "anchor": "resistance bands",
    "relevance": 4,
    "from_strength": 0,
    "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/weight-loss/24-hour-fast/",
-   "from_title": "Breaking News: Effective Fast Meal Plans for Rapid Fat Loss! | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
-   "to_title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
-   "anchor": "many hours should",
-   "relevance": 3,
+   "from": "https://gearuptofit.com/fitness/get-out-of-shape/",
+   "from_title": "Getting Back Into Shape: Proven Strategies to Prevent Weight Gain | GearUpToFit",
+   "to": "https://gearuptofit.com/review/resistance-bands-vs-free-weights/",
+   "to_title": "Resistance Bands vs. Free Weights: Which Builds More Muscle? | GearUpToFit",
+   "anchor": "resistance bands",
+   "relevance": 4,
    "from_strength": 0,
    "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/review/best-dumbbells-for-home-workouts/",
-   "from_title": "Top Dumbbell Sets for Home Fitness in 2025: Our Expert Guide | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
-   "to_title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
-   "anchor": "many hours should",
-   "relevance": 3,
+   "from": "https://gearuptofit.com/fitness-and-health-calculators/calories-burned-unveiled-what-daily-activities-really-contribute/",
+   "from_title": "Maximize Calorie Burn from Daily Activities: Secrets to More Fat Loss | GearUpToFit",
+   "to": "https://gearuptofit.com/weight-loss/a-guide-to-calorie-cycling-for-weight-loss/",
+   "to_title": "Calorie Cycling Guide: Proven Strategies for Rapid Weight Loss | GearUpToFit",
+   "anchor": "weight loss",
+   "relevance": 6,
    "from_strength": 0,
    "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/fitness-and-health-calculators/the-best-tdee-calculator/",
-   "from_title": "Calculate TDEE &amp; Maximize Fat Burn: Proven Methods to Boost Your Metabolic Rate | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
-   "to_title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
-   "anchor": "many hours should",
-   "relevance": 3,
-   "from_strength": 0,
+   "from": "https://gearuptofit.com/weight-loss/how-to-lose-weight-in-2-weeks/",
+   "from_title": "Prevent Crash Diets and Achieve Lasting Weight Loss Strategies | GearUpToFit",
+   "to": "https://gearuptofit.com/weight-loss/a-guide-to-calorie-cycling-for-weight-loss/",
+   "to_title": "Calorie Cycling Guide: Proven Strategies for Rapid Weight Loss | GearUpToFit",
+   "anchor": "weight loss",
+   "relevance": 5,
+   "from_strength": 55,
    "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/weight-loss/lose-20-pounds-in-a-month-diet-plan-free/",
-   "from_title": "How to Lose Weight Fast in 30 Days Without Crash Dieting | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/how-many-hours-of-fasting-should-i-do/",
-   "to_title": "How to Fast Safely: Proven Fasting Schedule for Weight Loss | GearUpToFit",
-   "anchor": "many hours should",
-   "relevance": 3,
+   "from": "https://gearuptofit.com/fitness-and-health-calculators/bmi-vs-bmr/",
+   "from_title": "Calculate BMI &amp; BMR Quickly: Boost Your Fitness in 2025 | GearUpToFit",
+   "to": "https://gearuptofit.com/weight-loss/a-guide-to-calorie-cycling-for-weight-loss/",
+   "to_title": "Calorie Cycling Guide: Proven Strategies for Rapid Weight Loss | GearUpToFit",
+   "anchor": "weight loss",
+   "relevance": 5,
+   "from_strength": 50,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
+  },
+  {
+   "site": "gearuptofit.com",
+   "from": "https://gearuptofit.com/fitness-and-health-calculators/fat-burning-heart-rate-calculator/",
+   "from_title": "Unlock Fat Oxidation Exercise for Effective Fat Loss Tips | GearUpToFit",
+   "to": "https://gearuptofit.com/weight-loss/a-guide-to-calorie-cycling-for-weight-loss/",
+   "to_title": "Calorie Cycling Guide: Proven Strategies for Rapid Weight Loss | GearUpToFit",
+   "anchor": "weight loss",
+   "relevance": 5,
+   "from_strength": 48,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
+  },
+  {
+   "site": "gearuptofit.com",
+   "from": "https://gearuptofit.com/health/supplements/ranking-the-best-over-the-counter-weight-loss-pills/",
+   "from_title": "OTC Weight Loss Pills Ranked by Evidence: What Works, Side Effects | GearUpToFit",
+   "to": "https://gearuptofit.com/weight-loss/a-guide-to-calorie-cycling-for-weight-loss/",
+   "to_title": "Calorie Cycling Guide: Proven Strategies for Rapid Weight Loss | GearUpToFit",
+   "anchor": "weight loss",
+   "relevance": 5,
    "from_strength": 0,
    "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
@@ -8418,7 +8507,7 @@
    "anchor": "birth number",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -8429,7 +8518,7 @@
    "anchor": "birth number",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -8440,7 +8529,7 @@
    "anchor": "birth number",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -8451,7 +8540,7 @@
    "anchor": "birth number",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -8462,7 +8551,7 @@
    "anchor": "birth number",
    "relevance": 5,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -8586,6 +8675,17 @@
   },
   {
    "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/essence-of-number-five-exploration/",
+   "from_title": "Exploring Your Path The Essence Of Five in Life And Numerology",
+   "to": "https://mysticaldigits.com/essence-of-number-five-guide/",
+   "to_title": "Exploring Your Path: Essence of Number Five 2026 | Mystical Digits",
+   "anchor": "exploring path",
+   "relevance": 4,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/astrology-and-dream-interpretation/",
    "from_title": "Astrology Dream Interpretation: 2026 Guide | Mystical Digits",
    "to": "https://mysticaldigits.com/astrological-birth-chart/",
@@ -8593,7 +8693,7 @@
    "anchor": "birth chart",
    "relevance": 5,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -8604,7 +8704,7 @@
    "anchor": "birth chart",
    "relevance": 5,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -8615,7 +8715,7 @@
    "anchor": "birth chart",
    "relevance": 4,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -8626,7 +8726,7 @@
    "anchor": "birth chart",
    "relevance": 4,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -8637,7 +8737,7 @@
    "anchor": "birth chart",
    "relevance": 4,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
   },
   {
    "site": "gearuptogrow.com",
@@ -8668,7 +8768,7 @@
    "anchor": "personal year",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 5 monetized pages (prediction)"
+   "revenue_note": "passes readers to 7 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -8679,7 +8779,7 @@
    "anchor": "personal year",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 5 monetized pages (prediction)"
+   "revenue_note": "passes readers to 7 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -8690,7 +8790,7 @@
    "anchor": "personal year",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 5 monetized pages (prediction)"
+   "revenue_note": "passes readers to 7 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -8701,7 +8801,7 @@
    "anchor": "personal year",
    "relevance": 5,
    "from_strength": 50,
-   "revenue_note": "passes readers to 5 monetized pages (prediction)"
+   "revenue_note": "passes readers to 7 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -8712,7 +8812,7 @@
    "anchor": "personal year",
    "relevance": 5,
    "from_strength": 49,
-   "revenue_note": "passes readers to 5 monetized pages (prediction)"
+   "revenue_note": "passes readers to 7 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -8763,6 +8863,17 @@
    "anchor": "french bulldog",
    "relevance": 4,
    "from_strength": 50
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/the-role-of-numerology-in-health-and-well-being/",
+   "from_title": "Numerology Health Well-Being: A 2026 Guide | Mystical Digits",
+   "to": "https://mysticaldigits.com/numbers-and-mental-wellness/",
+   "to_title": "Numerology for Mental Wellness: 2026 Guide | Mystical Digits",
+   "anchor": "numerology mental wellness",
+   "relevance": 3,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -8963,6 +9074,17 @@
    "anchor": "snap traps",
    "relevance": 5,
    "from_strength": 49
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/numerology-love-meter-calculator/",
+   "from_title": "Numerology Love Meter Calculator [2026] | Mystical Digits",
+   "to": "https://mysticaldigits.com/free-numerology-love-compatibility-score/",
+   "to_title": "Free Numerology Love Compatibility Calculator: Life Path & Name Match",
+   "anchor": "numerology love",
+   "relevance": 8,
+   "from_strength": 54,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   }
  ],
  "revenue_paths": [
@@ -8996,11 +9118,11 @@
    "site": "gearuptofit.com",
    "from": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
    "from_title": "Calculate Body Fat Easily With Our Accurate Body Fat Calculator | GearUpToFit",
-   "to": "https://gearuptofit.com/weight-loss/the-physician-weight-loss-diet-plan/",
-   "to_title": "Ultimate 2025 Calorie-Controlled Diet for Rapid Weight Loss | GearUpToFit",
-   "anchor": "physician weight loss diet plan",
+   "to": "https://gearuptofit.com/review/best-fitness-trackers-for-weight-loss/",
+   "to_title": "Fitness Trackers for Weight Loss 2026: Pick by Habit | GearUpToFit",
+   "anchor": "fitness trackers weight loss",
    "relevance": 2,
-   "affiliate_links": 4,
+   "affiliate_links": 13,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -9111,6 +9233,19 @@
   },
   {
    "site": "gearuptofit.com",
+   "from": "https://gearuptofit.com/running/heart-rate-zone-calculator/",
+   "from_title": "Heart Rate Zone Calculator: Karvonen, LTHR | Gear Up to Fit",
+   "to": "https://gearuptofit.com/review/best-budget-gps-running-watch-under-200/",
+   "to_title": "Best Budget GPS Running Watch Under $200: What to Buy and What to Skip | GearUpToFit",
+   "anchor": "budget gps running watch under",
+   "relevance": 2,
+   "affiliate_links": 5,
+   "kind": "revenue_path",
+   "basis": "prediction",
+   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
+  },
+  {
+   "site": "gearuptofit.com",
    "from": "https://gearuptofit.com/shoe-finder/methodology/",
    "from_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
    "to": "https://gearuptofit.com/review/fastest-running-shoes-for-regular-runners/",
@@ -9136,14 +9271,14 @@
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
   },
   {
-   "site": "gearuptofit.com",
-   "from": "https://gearuptofit.com/shoe-finder/methodology/",
-   "from_title": "How RunMatch Scores Running Shoes: Methodology, Weights and Sources",
-   "to": "https://gearuptofit.com/review/best-running-shoes-for-supination-high-arches/",
-   "to_title": "7 Best Running Shoes for Supination & High Arches (2026) - Gear Up to Fit",
-   "anchor": "running shoes supination high arches",
-   "relevance": 2,
-   "affiliate_links": 14,
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/discover-your-life-path-with-mobile-numerology-calculator/",
+   "from_title": "Life Path Calculator Mobile: Discover Your Numerology Guide",
+   "to": "https://mysticaldigits.com/discover-your-spiritual-number/",
+   "to_title": "What Is My Spiritual Number? Simple Numerology Guide for Beginners",
+   "anchor": "spiritual number simple numerology beginners",
+   "relevance": 3,
+   "affiliate_links": 3,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -9168,19 +9303,6 @@
    "to": "https://mysticaldigits.com/where-does-numerology-come-from/",
    "to_title": "Where Does Numerology Come From? Number Symbolism and Modern Practice",
    "anchor": "numerology come number symbolism modern",
-   "relevance": 3,
-   "affiliate_links": 2,
-   "kind": "revenue_path",
-   "basis": "prediction",
-   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/discover-your-life-path-with-mobile-numerology-calculator/",
-   "from_title": "Life Path Calculator Mobile: Discover Your Numerology Guide",
-   "to": "https://mysticaldigits.com/navigating-lifes-journey-with-number-6/",
-   "to_title": "Life Path Number 6 Meaning: Harmony, Responsibility, and Growth | Mystical Digits",
-   "anchor": "life path number meaning",
    "relevance": 3,
    "affiliate_links": 2,
    "kind": "revenue_path",
@@ -9387,9 +9509,9 @@
   "sites": [
    {
     "site": "gearuptofit.com",
-    "checked": 360,
-    "healthy": 353,
-    "problems": 7,
+    "checked": 419,
+    "healthy": 411,
+    "problems": 8,
     "critical": 0,
     "review": 0,
     "not_found": 0,
@@ -9401,7 +9523,7 @@
     "unreachable": 0,
     "bot_blocked": 0,
     "missing_canonical": 0,
-    "thin": 7,
+    "thin": 8,
     "stale": 0,
     "ai_search_blocked": 0,
     "bingbot_blocked": 0,
@@ -9476,9 +9598,9 @@
    },
    {
     "site": "mysticaldigits.com",
-    "checked": 359,
-    "healthy": 357,
-    "problems": 2,
+    "checked": 419,
+    "healthy": 416,
+    "problems": 3,
     "critical": 0,
     "review": 0,
     "not_found": 0,
@@ -9490,7 +9612,7 @@
     "unreachable": 0,
     "bot_blocked": 0,
     "missing_canonical": 0,
-    "thin": 2,
+    "thin": 3,
     "stale": 0,
     "ai_search_blocked": 0,
     "bingbot_blocked": 0,
@@ -9542,8 +9664,8 @@
    },
    {
     "site": "efficientgptprompts.com",
-    "checked": 359,
-    "healthy": 356,
+    "checked": 419,
+    "healthy": 416,
     "problems": 3,
     "critical": 1,
     "review": 0,
@@ -9608,21 +9730,21 @@
    },
    {
     "site": "tenderatlas.shop",
-    "checked": 506,
-    "healthy": 424,
-    "problems": 82,
-    "critical": 1,
+    "checked": 715,
+    "healthy": 622,
+    "problems": 93,
+    "critical": 3,
     "review": 0,
     "not_found": 0,
     "server_error": 0,
-    "noindex": 1,
+    "noindex": 3,
     "robots_blocked": 0,
     "canonical_mismatch": 0,
     "redirect": 0,
     "unreachable": 0,
     "bot_blocked": 0,
     "missing_canonical": 0,
-    "thin": 81,
+    "thin": 90,
     "stale": 0,
     "ai_search_blocked": 0,
     "bingbot_blocked": 0,
@@ -9674,8 +9796,8 @@
    },
    {
     "site": "borderwise.online",
-    "checked": 357,
-    "healthy": 357,
+    "checked": 417,
+    "healthy": 417,
     "problems": 0,
     "critical": 0,
     "review": 0,
@@ -9871,6 +9993,26 @@
     "checked_at": "2026-12-03T09:11:30.378Z"
    },
    {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/countries/de/cpv/30000000",
+    "issue": "noindex",
+    "label": "noindex but listed in sitemap",
+    "fix": "If the page should rank, remove the noindex (SEO plugin / X-Robots-Tag). If not, drop it from the sitemap.",
+    "severity": 3,
+    "status": 200,
+    "checked_at": "2026-12-04T02:57:34.890Z"
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/countries/hr/cpv/34000000",
+    "issue": "noindex",
+    "label": "noindex but listed in sitemap",
+    "fix": "If the page should rank, remove the noindex (SEO plugin / X-Robots-Tag). If not, drop it from the sitemap.",
+    "severity": 3,
+    "status": 200,
+    "checked_at": "2026-12-04T02:57:41.125Z"
+   },
+   {
     "site": "plantastichaven.com",
     "url": "https://procare.plantastichaven.com",
     "issue": "bot_blocked",
@@ -9878,7 +10020,7 @@
     "fix": "Confirm Googlebot is allowed in the firewall/CDN bot rules and use URL Inspection in Search Console.",
     "severity": 6,
     "status": 403,
-    "checked_at": "2026-12-03T21:54:45.995Z"
+    "checked_at": "2026-12-04T02:57:24.351Z"
    },
    {
     "site": "bordercover.shop",
@@ -10233,6 +10375,17 @@
     "words": 42
    },
    {
+    "site": "gearuptofit.com",
+    "url": "https://gearuptofit.com/tools",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "checked_at": "2026-12-04T02:57:35.528Z",
+    "words": 173
+   },
+   {
     "site": "imagealchemy.app",
     "url": "https://imagealchemy.app/formats",
     "issue": "thin",
@@ -10275,6 +10428,17 @@
     "status": 200,
     "checked_at": "2026-12-03T16:53:43.911Z",
     "words": 91
+   },
+   {
+    "site": "mysticaldigits.com",
+    "url": "https://mysticaldigits.com/pythagorean-numerology-calculator-guide",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "checked_at": "2026-12-04T02:57:28.451Z",
+    "words": 79
    },
    {
     "site": "openclaw-skillshub.com",
@@ -10564,10 +10728,10 @@
    }
   ],
   "stale_issues": [],
-  "total_issues": 153,
-  "blocking": 2,
+  "total_issues": 166,
+  "blocking": 4,
   "review": 1,
-  "thin": 150,
+  "thin": 161,
   "stale": 0,
   "robots_blocked": 0,
   "ai_search_blocked": 0,
@@ -10579,12 +10743,12 @@
  "google_index": null,
  "bing": null,
  "tuning": {
-  "max_queries": 12,
-  "updated_at": "2026-12-03T21:56:01.674Z"
+  "max_queries": 16,
+  "updated_at": "2026-12-04T02:59:35.663Z"
  },
  "backlinks": {
   "won": 0,
-  "already_linking": 6,
+  "already_linking": 7,
   "by_site": {
    "plantastichaven.com": {
     "won": 0,
@@ -10597,31 +10761,37 @@
     "already_linking": 3,
     "live": 3,
     "lost": 0
+   },
+   "gearuptofit.com": {
+    "won": 0,
+    "already_linking": 1,
+    "live": 26,
+    "lost": 0
    }
   },
   "lost": 0,
   "missing": 0,
-  "monitored": 6,
-  "live": 7,
-  "live_follow": 2,
+  "monitored": 7,
+  "live": 33,
+  "live_follow": 28,
   "live_nofollow": 5,
-  "referring_domains_live": 6,
+  "referring_domains_live": 7,
   "lost_30d": 0,
   "recovered_30d": 0,
-  "degraded": 0,
+  "degraded": 26,
   "unverifiable": 0,
-  "verified_14d": 6,
-  "broken_targets": 1
+  "verified_14d": 32,
+  "broken_targets": 9
  },
  "link_impact": {
-  "links": 6,
+  "links": 7,
   "won": 0,
   "lost": 0,
-  "already_linked": 6,
+  "already_linked": 7,
   "observed": 0,
   "pending": 0,
   "no_data": 0,
-  "not_attributable": 6,
+  "not_attributable": 7,
   "unmeasured": 0,
   "referral_sessions": 0,
   "referral_key_events": 0,
@@ -10631,58 +10801,59 @@
   "note": "observed change around the link date; not proof the link caused it"
  },
  "log": [
-  "21:54:45 connection dataforseo: connected",
-  "21:54:45 connection gmail: connected",
-  "21:54:45 connection search_console: missing",
-  "21:54:45 crawl plantastichaven.com: sitemap answered HTTP 403; 20 URLs known from earlier cycles are checked instead",
-  "21:54:46 crawl affiliatemarketingforsuccess.com: 113/113 urls known, 113 checked within 14 days; fetched 1, 304 0, reused 112",
-  "21:54:46 crawl plantastichaven.com: 155/155 urls known, 155 checked within 14 days; fetched 2, 304 0, reused 153",
-  "21:54:48 crawl gearuptogrow.com: 103/103 urls known, 103 checked within 14 days; fetched 1, 304 0, reused 102",
-  "21:54:50 crawl frenchyfab.com: 153/153 urls known, 153 checked within 14 days; fetched 1, 304 0, reused 152",
-  "21:54:51 crawl gearuptofit.com: 360/525 urls known, 360 checked within 14 days; fetched 60, 304 0, reused 300",
-  "21:54:51 crawl openclaw-skillshub.com: 97/97 urls known, 97 checked within 14 days; fetched 0, 304 0, reused 97",
-  "21:54:51 crawl micegoneguide.com: 41/41 urls known, 41 checked within 14 days; fetched 1, 304 0, reused 40",
-  "21:54:52 crawl imagealchemy.app: 28/28 urls known, 28 checked within 14 days; fetched 0, 304 0, reused 28",
-  "21:54:55 crawl efficientgptprompts.com: 359/487 urls known, 359 checked within 14 days; fetched 60, 304 0, reused 299",
-  "21:54:56 crawl stainsolver.shop: 67/67 urls known, 67 checked within 14 days; fetched 3, 304 0, reused 64",
-  "21:54:56 crawl signalroom.store: 142/142 urls known, 142 checked within 14 days; fetched 2, 304 0, reused 140",
-  "21:54:57 crawl checkthetag.shop: 125/125 urls known, 125 checked within 14 days; fetched 3, 304 0, reused 122",
-  "21:54:57 crawl mysticaldigits.com: 359/468 urls known, 359 checked within 14 days; fetched 60, 304 0, reused 299",
-  "21:54:58 crawl solarpayback.shop: 44/44 urls known, 44 checked within 14 days; fetched 2, 304 0, reused 42",
-  "21:54:58 crawl stopthat.shop: 84/84 urls known, 84 checked within 14 days; fetched 3, 304 0, reused 81",
-  "21:54:58 crawl borderwise.online: 357/574 urls known, 357 checked within 14 days; fetched 60, 304 0, reused 297",
-  "21:54:59 crawl buyonce.site: 27/27 urls known, 27 checked within 14 days; fetched 3, 304 0, reused 24",
-  "21:54:59 crawl fixorrefund.shop: 11/11 urls known, 11 checked within 14 days; fetched 1, 304 0, reused 10",
-  "21:54:59 crawl cabinvolt.shop: 48/48 urls known, 48 checked within 14 days; fetched 3, 304 0, reused 45",
-  "21:55:00 crawl bordercover.shop: 71/71 urls known, 71 checked within 14 days; fetched 4, 304 0, reused 67",
-  "21:55:22 crawl tenderatlas.shop: 506/6242 urls known, 506 checked within 14 days; fetched 209, 304 0, reused 297",
-  "21:55:22 - index_monitor: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "21:55:22 - search_performance: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "21:55:22 - gsc_sitemaps: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "21:55:22 - analytics: skipped (Google Analytics key not set (GSC_SERVICE_ACCOUNT_JSON, the same service account))",
-  "21:55:25 pitch policy: 141 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
-  "21:55:25 indexation: 2 sitemap URLs cannot be indexed, 1 need a look, 150 are thin (153 in all)",
-  "21:55:25 indexation: plantastichaven.com: the sitemap answered HTTP 403, so 20 URLs known from earlier cycles were checked instead.",
-  "21:55:25 our own citations (free): 36 pages our articles link to, for 13 sites",
-  "21:55:27 link neighbourhood (free): 12 qualified pages mined, 9 recommended sites to evaluate",
-  "21:56:01 publisher deep-dive (free): 15 publishers already evaluated, 18 sitemaps read, 6234 URLs scored, 7 pages to evaluate; 14 pages checked, 0 qualified, 0 with a usable email",
-  "21:56:01 hacker news (free): 8 searches, 300 stories, 39 candidates, 3 qualified, 0 with a usable email, 12 sites resting after 6 searches with no result",
-  "21:56:01 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 36 from our own citations; 9 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 91 candidates, 7 qualified (0 unlinked mentions), 0 with a usable email, 5 with only an address the send rules hold (personal_name x2, freemail x3), 0 with a dead link we can replace, 0 already linking; 3 old rejections expired",
-  "21:56:01 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
-  "21:56:01 self-tuning: next cycle runs up to 12 searches",
-  "21:56:01 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
-  "21:56:05 replies: 17 scanned, 0 replies, 0 failures, 0 delays; ok; 4 opt-outs not matched to a prospect (sender suppressed)",
-  "21:56:07 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
-  "21:56:09 queue screening (free, nothing sent): 1 checked, 1 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
-  "21:56:09 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
-  "21:56:09 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 20 waiting for you to paste, none prepared until you mark some sent or skipped",
-  "21:56:09 outreach: 0 sent, 0 follow-ups, 0 drafts, 0 held for verification",
-  "21:56:27 pre-verify (nothing sent): 2 inboxes visited, 2 credits spent (2 due follow-ups first), 2 verified, 0 held",
-  "21:56:51 link checks: 24 pages, 0 new links won, 0 lost, 2 pages did not load (unverifiable this time); 6 existing links re-read",
-  "21:56:51 backlink re-check: 0 of 0 due pages read (0 unchanged), 0 links confirmed, 0 recovered, 0 missing, 0 lost",
-  "21:56:55 link impact: 6 links: 0 observed, 0 pending, 0 without data, 6 not attributable (0 Search Console queries, 0 GA4 reports)",
-  "21:56:55 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined",
-  "21:56:55 vault: 78 rejected prospects older than 7 days removed (their domains stay deduplicated)"
+  "02:57:23 connection dataforseo: connected",
+  "02:57:23 connection gmail: connected",
+  "02:57:23 connection search_console: missing",
+  "02:57:24 crawl plantastichaven.com: sitemap answered HTTP 403; 20 URLs known from earlier cycles are checked instead",
+  "02:57:24 crawl plantastichaven.com: 155/155 urls known, 155 checked within 14 days; fetched 1, 304 0, reused 154",
+  "02:57:25 crawl gearuptogrow.com: 103/103 urls known, 103 checked within 14 days; fetched 0, 304 0, reused 103",
+  "02:57:29 crawl affiliatemarketingforsuccess.com: 113/113 urls known, 113 checked within 14 days; fetched 0, 304 0, reused 113",
+  "02:57:29 crawl frenchyfab.com: 153/153 urls known, 153 checked within 14 days; fetched 0, 304 0, reused 153",
+  "02:57:33 crawl mysticaldigits.com: 419/468 urls known, 419 checked within 14 days; fetched 60, 304 0, reused 359",
+  "02:57:33 crawl micegoneguide.com: 41/41 urls known, 41 checked within 14 days; fetched 0, 304 0, reused 41",
+  "02:57:33 crawl openclaw-skillshub.com: 97/97 urls known, 97 checked within 14 days; fetched 0, 304 0, reused 97",
+  "02:57:34 crawl imagealchemy.app: 28/28 urls known, 28 checked within 14 days; fetched 0, 304 0, reused 28",
+  "02:57:34 crawl signalroom.store: 142/142 urls known, 142 checked within 14 days; fetched 0, 304 0, reused 142",
+  "02:57:34 crawl stainsolver.shop: 67/67 urls known, 67 checked within 14 days; fetched 0, 304 0, reused 67",
+  "02:57:36 crawl borderwise.online: 417/574 urls known, 417 checked within 14 days; fetched 60, 304 0, reused 357",
+  "02:57:36 crawl checkthetag.shop: 125/125 urls known, 125 checked within 14 days; fetched 0, 304 0, reused 125",
+  "02:57:37 crawl solarpayback.shop: 44/44 urls known, 44 checked within 14 days; fetched 0, 304 0, reused 44",
+  "02:57:37 crawl stopthat.shop: 84/84 urls known, 84 checked within 14 days; fetched 0, 304 0, reused 84",
+  "02:57:37 crawl buyonce.site: 27/27 urls known, 27 checked within 14 days; fetched 0, 304 0, reused 27",
+  "02:57:38 crawl cabinvolt.shop: 48/48 urls known, 48 checked within 14 days; fetched 0, 304 0, reused 48",
+  "02:57:38 crawl bordercover.shop: 71/71 urls known, 71 checked within 14 days; fetched 0, 304 0, reused 71",
+  "02:57:38 crawl fixorrefund.shop: 11/11 urls known, 11 checked within 14 days; fetched 0, 304 0, reused 11",
+  "02:57:39 crawl gearuptofit.com: 419/525 urls known, 419 checked within 14 days; fetched 60, 304 0, reused 359",
+  "02:57:41 crawl efficientgptprompts.com: 419/487 urls known, 419 checked within 14 days; fetched 60, 304 0, reused 359",
+  "02:57:58 crawl tenderatlas.shop: 715/6242 urls known, 715 checked within 14 days; fetched 209, 304 0, reused 506",
+  "02:57:59 - index_monitor: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "02:57:59 - search_performance: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "02:57:59 - gsc_sitemaps: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "02:57:59 - analytics: skipped (Google Analytics key not set (GSC_SERVICE_ACCOUNT_JSON, the same service account))",
+  "02:58:02 pitch policy: 144 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
+  "02:58:02 indexation: 4 sitemap URLs cannot be indexed, 1 need a look, 161 are thin (166 in all)",
+  "02:58:02 indexation: plantastichaven.com: the sitemap answered HTTP 403, so 20 URLs known from earlier cycles were checked instead.",
+  "02:58:07 second look: 2 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
+  "02:58:08 our own citations (free): 30 pages our articles link to, for 10 sites",
+  "02:58:13 link neighbourhood (free): 11 qualified pages mined, 15 recommended sites to evaluate",
+  "02:59:35 publisher deep-dive (free): 12 publishers already evaluated, 22 sitemaps read, 6116 URLs scored, 8 pages to evaluate; 15 pages checked, 0 qualified, 0 with a usable email",
+  "02:59:35 hacker news (free): 8 searches, 105 stories, 12 candidates, 2 qualified, 1 with a usable email, 13 sites resting after 6 searches with no result",
+  "02:59:35 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 30 from our own citations; 15 from the link neighbourhood; 12 queries (9 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 92 candidates, 18 qualified (0 unlinked mentions), 2 with a usable email, 5 with only an address the send rules hold (personal_name x3, generic_inbox_unrecognised_page x2), 0 with a dead link we can replace, 1 already linking; 0 old rejections expired",
+  "02:59:35 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
+  "02:59:35 self-tuning: next cycle runs up to 16 searches",
+  "02:59:35 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
+  "02:59:37 replies: 5 scanned, 0 replies, 0 failures, 0 delays; ok",
+  "02:59:38 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
+  "02:59:39 queue screening (free, nothing sent): 4 checked, 4 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
+  "02:59:39 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
+  "02:59:39 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 20 waiting for you to paste, none prepared until you mark some sent or skipped",
+  "02:59:39 outreach: 0 sent, 0 follow-ups, 0 drafts, 0 held for verification",
+  "03:00:20 pre-verify (nothing sent): 10 inboxes visited, 10 credits spent (7 due follow-ups first), 8 verified, 2 held (mailbox accept all 2)",
+  "03:00:26 link checks: 7 pages, 0 new links won, 0 lost; 1 existing links re-read",
+  "03:00:26 backlink re-check: 1 of 1 due pages read (0 unchanged), 0 links confirmed, 0 recovered, 0 missing, 0 lost, 1 unverifiable this time",
+  "03:00:44 link impact: 7 links: 0 observed, 0 pending, 0 without data, 7 not attributable (0 Search Console queries, 0 GA4 reports)",
+  "03:00:44 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined",
+  "03:00:44 vault: 22 rejected prospects older than 7 days removed (their domains stay deduplicated)"
  ],
  "exchanges": {
   "by_partner_site_count": 14,
@@ -10691,28 +10862,28 @@
  "paused_sites": [],
  "sources7d": {
   "neighbour": {
-   "candidates": 338,
-   "qualified": 41,
-   "with_email": 7
+   "candidates": 353,
+   "qualified": 48,
+   "with_email": 8
   },
   "cited": {
-   "candidates": 36,
-   "qualified": 3,
+   "candidates": 66,
+   "qualified": 5,
    "with_email": 0
   },
   "deepdive": {
-   "candidates": 241,
+   "candidates": 249,
    "qualified": 35,
    "with_email": 3
   },
   "hn": {
-   "candidates": 812,
-   "qualified": 88,
-   "with_email": 22
+   "candidates": 824,
+   "qualified": 90,
+   "with_email": 23
   },
   "search": {
-   "candidates": 116,
-   "qualified": 29,
+   "candidates": 143,
+   "qualified": 36,
    "with_email": 5
   },
   "linkgap": {
@@ -10721,7 +10892,7 @@
    "with_email": 0
   },
   "second_look": {
-   "candidates": 676,
+   "candidates": 678,
    "qualified": 0,
    "with_email": 7
   }
@@ -10736,7 +10907,7 @@
   {
    "level": "warn",
    "code": "prospect_inflow_low",
-   "message": "No new publisher addresses were found in the last 4 cycles; only 10 queued inboxes are left to verify, under 2 days of verification credits (25 a day).",
+   "message": "Only 9 queued inboxes are left to verify, under 2 days of verification credits (25 a day).",
    "fix": "Free sources (the link neighbourhood and second-look checks) keep running by themselves. More inflow needs your decision on funding discovery: a Webclaw API key (or a higher WEBCLAW_MONTHLY_CREDITS within your Webclaw plan), a DataForSEO top-up within the existing caps, or a Brave Search key."
   },
   {
@@ -10754,7 +10925,7 @@
   {
    "level": "info",
    "code": "holds",
-   "message": "37 queued inboxes are held; most often (21) because mailbox recently inconclusive.",
+   "message": "36 queued inboxes are held; most often (21) because mailbox recently inconclusive.",
    "fix": "Handled automatically; held inboxes are re-checked after 3 days."
   },
   {
