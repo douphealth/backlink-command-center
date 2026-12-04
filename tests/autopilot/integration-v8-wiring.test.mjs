@@ -138,7 +138,7 @@ test('GA-1 + CC-5: one token and one /sites listing serve demand, the index moni
   assert.equal(g.calls.oauth[WM],1,JSON.stringify(g.calls));assert.equal(g.calls.sites,1);
   assert.ok(summary.stages.demand.result.gsc_pages>0,'demand read Search Console through the shared client');
   assert.equal(summary.stages.index_monitor.ok,true);assert.equal(summary.stages.search_performance.ok,true);
-  assert.deepEqual(summary.capabilities.search_console,{key:true,connected:true,properties:OWN.length-1,sites_without_access:[OWN.at(-1)],error:null});
+  assert.deepEqual(summary.capabilities.search_console,{key:true,auth:'service_account',connected:true,properties:OWN.length-1,sites_without_access:[OWN.at(-1)],error:null});
   assert.equal(summary.capabilities.gsc,true,'the old key flag stays');
   assert.equal(summary.capabilities.connections.search_console.status,'connected');
   assert.equal(row(summary,'GSC_SERVICE_ACCOUNT_JSON').done,true);assert.match(row(summary,'GSC_SERVICE_ACCOUNT_JSON').unlocks,new RegExp(`${OWN.length-1} of ${OWN.length} properties`));
@@ -149,7 +149,7 @@ test('CC-5 / GA-2: a refused key is reported as refused (setup not done, stages 
   const g=googleWeb({token:'refused'});
   const {summary,text,printed}=await cycle({env:{GSC_SERVICE_ACCOUNT_JSON:GSC_KEY},fetchImpl:g.fetchImpl});
   assert.equal(g.calls.oauth[WM],1,'a refused key is not tried again in the same cycle');assert.equal(g.calls.sites+g.calls.query+g.calls.inspect,0);
-  assert.deepEqual(summary.capabilities.search_console,{key:true,connected:false,properties:0,sites_without_access:[],error:'oauth_rejected'});
+  assert.deepEqual(summary.capabilities.search_console,{key:true,auth:'service_account',connected:false,properties:0,sites_without_access:[],error:'oauth_rejected'});
   assert.equal(summary.capabilities.connections.search_console.status,'rejected');assert.equal(summary.stages.connections.ok,true,'an optional key does not fail the connections stage');
   assert.equal(row(summary,'GSC_SERVICE_ACCOUNT_JSON').done,false);assert.match(row(summary,'GSC_SERVICE_ACCOUNT_JSON').unlocks,/oauth_rejected/);
   assert.match(summary.stages.index_monitor.skipped,/refused the key \(oauth_rejected\)/);assert.match(summary.stages.search_performance.skipped,/oauth_rejected/);
@@ -166,7 +166,7 @@ test('CC-5 / GA-2: the API switched off in the key\'s project and URL Inspection
   assert.match(denied.summary.attention.find(a=>a.code==='gsc_no_access').fix,/Full/);
   assertNoSecrets(JSON.stringify(denied.summary),denied.text,denied.printed);
   const none=await cycle({});
-  assert.deepEqual(none.summary.capabilities.search_console,{key:false,connected:false,properties:0,sites_without_access:[],error:null});
+  assert.deepEqual(none.summary.capabilities.search_console,{key:false,auth:null,connected:false,properties:0,sites_without_access:[],error:null});
   assert.equal(none.summary.capabilities.connections.search_console.status,'missing');
   assert.match(none.summary.stages.index_monitor.skipped,/not set \(GSC_SERVICE_ACCOUNT_JSON\)/);
   assert.ok(!none.summary.attention.some(a=>/^gsc_|^bing_/.test(a.code)),'optional and not set: no alert');

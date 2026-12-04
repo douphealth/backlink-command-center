@@ -31,6 +31,7 @@ import {indexationReport} from './indexation.mjs';
 import {autotune,diagnose,TUNING,dailyEntry,offersOn,recordDiscovery,paidDiscoveryBreaker,replySignals,inSendWindow,watchdogStatus,cycleSources,sourcesWindow} from './health.mjs';
 import {gscClient,monitorIndex,indexReport,searchPerformance,sitemapReport} from './searchconsole.mjs';
 import {analyticsSession,ga4Daily,analyticsSummary,analyticsTotals} from './analytics.mjs';
+import {googleAuthKind} from './google.mjs';
 import {submitToBing,bingStatus} from './bing.mjs';
 import {PitchWriter,aiProviders} from './pitch.mjs';
 import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,linkCheckSoon,gmailTransport,dailyCap,outreachStatus,backlinkOf} from './outreach.mjs';
@@ -718,7 +719,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   httpTotal.outside_stages=http.by.other?.requests||0;
   // CC-5 / GA-2: whether Search Console and Bing work, not whether a key is saved. Codes, counts and our own domains only.
   const gscDenied=Number(gsc?.session?.stats?.errors?.no_permission)||0;
-  const searchConsole={key:cfg.gsc,connected:!!gsc,properties:gsc?SITES.filter(s=>gsc.property(s.domain)).length:0,sites_without_access:gsc?SITES.filter(s=>!gsc.property(s.domain)).map(s=>s.domain):[],
+  const searchConsole={key:cfg.gsc,auth:googleAuthKind(env.GSC_SERVICE_ACCOUNT_JSON)||null,connected:!!gsc,properties:gsc?SITES.filter(s=>gsc.property(s.domain)).length:0,sites_without_access:gsc?SITES.filter(s=>!gsc.property(s.domain)).map(s=>s.domain):[],
     error:gscError,...(gscDenied?{denied:gscDenied}:{})};
   // Bing: from the quota reads in the vault; a locked vault shows only whether a key is saved ('unchecked'), never 'connected'.
   const bingCap=bingStatus({state:vaultOk?state:{},env,sites:SITES});

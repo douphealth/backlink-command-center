@@ -76,7 +76,7 @@ export const FIELDS=[
   {name:'VERIFALIA_USERNAME',label:'Verifalia username (needed to send)',type:'text',kind:'secret',help:'Free plan: 25 credits every day, so 25 inbox checks a day (a Standard check costs 1 credit). Create a dedicated user in the Verifalia client area',link:'https://verifalia.com/sign-up'},
   {name:'VERIFALIA_PASSWORD',label:'Verifalia password',type:'password',kind:'secret',help:'Only free daily credits are used, so verification never costs money'},
   {name:'EMAIL_VERIFY_DAILY_LIMIT',label:'Mailbox checks per day',type:'number',kind:'setting',min:0,max:100,placeholder:'25 (default)',help:'Leave blank for 25 a day (Verifalia\'s free daily credits, Standard checks, free credits only). 0 turns verification, and so sending, off'},
-  {name:'GSC_SERVICE_ACCOUNT_JSON',label:'Google Search Console service-account JSON',type:'textarea',kind:'secret',help:'1) Google Cloud console → APIs & Services → Library: enable Google Search Console API (and, for GA4, Google Analytics Data API and Google Analytics Admin API). 2) IAM & Admin → Service accounts → Create (no project roles) → Keys → Add key → JSON. 3) Search Console, each property (the Domain property if you have one) → Settings → Users and permissions → Add user: the key\'s client_email, Restricted (Full if the index monitor reports no access). 4) GA4 → Admin → Property access management → Add users: the client_email, role Viewer, data restrictions unchecked. 5) Paste the whole JSON key file here. Unlocks the Google index monitor, clicks tracking and observed Google Analytics data'},
+  {name:'GSC_SERVICE_ACCOUNT_JSON',label:'Google access for Search Console + Analytics (sign-in or service-account JSON)',type:'textarea',kind:'secret',help:'Easiest: open Connect Google and sign in once. It gives read-only Search Console and GA4 access for every site your Google account can see, and saves this field for you. Or use a service account: enable the Google Search Console API (for GA4 also the Google Analytics Data API and Admin API), create a JSON key, add its client_email in each Search Console property → Settings → Users and permissions and in each GA4 property as a Viewer, then paste the whole JSON here. Unlocks the Google index monitor, clicks tracking, sitemaps and observed Google Analytics data',link:'/google-connect'},
   {name:'BING_WEBMASTER_API_KEY',label:'Bing Webmaster Tools API key',type:'password',kind:'secret',help:'Bing Webmaster Tools → Add site → Import from Google Search Console (verifies all your sites at once), or add and verify each https://domain/. Then Settings → API access → API key → Generate, and paste it here. New and changed pages are submitted to Bing daily',link:'https://www.bing.com/webmasters'},
   {name:'WEBCLAW_API_KEY',label:'Webclaw API key (search, preferred)',type:'password',kind:'secret',help:'Runs prospect searches first, within WEBCLAW_MONTHLY_CREDITS a month (default 4,000 credits, counted at 10 a search). Only our own search keywords are sent',link:'https://webclaw.io/dashboard'},
   {name:'BRAVE_SEARCH_API_KEY',label:'Brave Search API key (optional fallback search)',type:'password',kind:'secret',help:'Used only when neither Webclaw nor DataForSEO can run a search. Capped at 900 requests a month',link:'https://brave.com/search/api/'},
@@ -1122,8 +1122,8 @@ export function analyticsPanel(s,h,{revenue=null}={}){
   const title='Google Analytics (observed)',sc=s?.capabilities?.search_console,keyed=sc&&typeof sc==='object'?sc.key===true:s?.capabilities?.gsc===true;
   const go='<button type="button" class="linklike" id="ap-ga-go" data-ap="open-connect" data-field="GSC_SERVICE_ACCOUNT_JSON">Set up →</button>';
   if(!list.length)return panel(title,'Sessions, organic visits and key events per site, as GA4 measured them.',keyed
-    ?empty('No Google Analytics data yet','It is read once a day through the Search Console service account: in each GA4 property, Admin → Property access management → add its client_email as a Viewer.')+`<p class="ap-note ap-pad">${go}</p>`
-    :empty('Not connected','Unlocks observed GA4 sessions and key events per site: save the Search Console service-account JSON in ⚙ Settings, then add its client_email as a Viewer in each GA4 property.')+`<p class="ap-note ap-pad">${go}</p>`);
+    ?empty('No Google Analytics data yet',sc?.auth==='user'?'It is read once a day with your Google sign-in: GA4 properties that account can see appear here after the next daily read. If none do, sign in again with the account that has GA4 access (Connect Google) and tick the Analytics checkbox.':'It is read once a day through the Search Console service account: in each GA4 property, Admin → Property access management → add its client_email as a Viewer.')+`<p class="ap-note ap-pad">${go}</p>`
+    :empty('Not connected','Unlocks observed GA4 sessions and key events per site: open Connect Google and sign in once (or save a service-account JSON in ⚙ Settings and add its client_email as a Viewer in each GA4 property).')+`<p class="ap-note ap-pad">${go}</p>`);
   const tracked=list.filter(x=>x.tracking===true),sum=k=>tracked.reduce((a,x)=>a+toInt(x[k]),0),to=tracked.map(x=>x.to).find(t=>ISO_DAY.test(String(t||'')));
   const has=k=>tracked.some(x=>x[k]!=null),rev=revenue&&typeof revenue==='object'?revenue:null;
   const cols=[['sessions_28d','Sessions'],['organic_sessions_28d','Organic'],['key_events_28d','Key events'],...(has('ai_referral_sessions_28d')?[['ai_referral_sessions_28d','From AI assistants']]:[]),...(has('outbound_clicks_28d')?[['outbound_clicks_28d','Outbound clicks']]:[])];
@@ -1148,7 +1148,7 @@ export function sitemapsPanel(s,h){
   const sm=s.gsc_sitemaps,list=Array.isArray(sm)?sm:Array.isArray(sm?.sites)?sm.sites:null,day=String(sm?.day||'');
   const rows=(list||[]).filter(x=>x&&typeof x==='object'&&DOMAIN.test(String(x.site||'')));
   const title='Sitemaps in Search Console',sub='Which of each site\'s sitemaps Google has, read from Search Console every day (observed)'+(ISO_DAY.test(day)?` · checked ${day}`:'');
-  if(!list)return panel(title,sub,empty('Not connected','Unlocks the daily sitemap check: save the Search Console service-account JSON in ⚙ Settings and add its client_email to each property.'));
+  if(!list)return panel(title,sub,empty('Not connected','Unlocks the daily sitemap check: open Connect Google and sign in once (or save a service-account JSON in ⚙ Settings and add its client_email to each property).'));
   if(!rows.length)return panel(title,sub,empty('No sitemap data yet','The first check runs in the next cycle.'));
   const body=rows.map(x=>{
     if(x.skipped||x.error)return `<tr><td><strong>${e(x.site)}</strong></td><td>—</td><td><small>${e(own(SM_WHY,x.skipped||x.error)||String(x.skipped||x.error).replaceAll('_',' '))}</small></td><td>—</td></tr>`;
@@ -1673,6 +1673,12 @@ const GSC_WHY={oauth_rejected:'Google rejected the key. Create a new JSON key fo
   api_disabled:'the Google Search Console API is disabled in the key\'s Google Cloud project: enable it under APIs & Services → Library.',
   no_permission:'the service account has no access to any property: add its client_email in Search Console → Settings → Users and permissions.',
   quota:'Google\'s quota was used up; it is tried again next cycle.',unreachable:'Google could not be reached; it is tried again next cycle.'};
+// The same codes for a Google sign-in (capabilities.search_console.auth 'user', saved by Connect Google): no client_email to add.
+const GSC_WHY_USER={oauth_rejected:'Google ended the sign-in (revoked, the password changed, or the app was left in Testing for 7 days). Open Connect Google and sign in again.',
+  invalid_key:'the saved Google sign-in is incomplete. Open Connect Google and sign in again.',
+  api_disabled:'the Google Search Console API is disabled in your sign-in client\'s Google Cloud project: enable it under APIs & Services → Library.',
+  no_permission:'the Google account you signed in with has no Search Console property: sign in with the account that owns them (Connect Google).'};
+const gscWhy=gsc=>gsc?.auth==='user'?{...GSC_WHY,...GSC_WHY_USER}:GSC_WHY;
 const ownDomains=list=>(Array.isArray(list)?list:[]).map(x=>String(x||'')).filter(d=>DOMAIN.test(d));
 /**
  * Indexation: what connecting Search Console or Bing would add, while either is not set up (from summary.setup), and once a key is
@@ -1683,11 +1689,11 @@ export function indexSetupLine(s,{escapeHTML:e}){
   const c=s?.capabilities||{},gsc=c.search_console&&typeof c.search_console==='object'?c.search_console:null,bing=c.bing&&typeof c.bing==='object'?c.bing:null;
   const go=f=>`<button type="button" class="linklike" id="ap-index-go-${f}" data-ap="open-connect" data-field="${f}">Set up →</button>`;
   const keyed={GSC_SERVICE_ACCOUNT_JSON:gsc?.key===true,BING_WEBMASTER_API_KEY:bing?.key===true};
-  const lines=setupRows(s).filter(r=>!r.done&&r.field in keyed&&!keyed[r.field]).map(r=>`Not connected: <b>${e(r.label)}</b> (unlocks: ${e(r.unlocks.charAt(0).toLowerCase()+r.unlocks.slice(1))}). ${go(r.field)}`);
+  const lines=setupRows(s).filter(r=>!r.done&&r.field in keyed&&!keyed[r.field]).map(r=>`Not connected: <b>${e(r.label)}</b> (unlocks: ${e(r.unlocks.charAt(0).toLowerCase()+r.unlocks.slice(1))}). ${r.field==='GSC_SERVICE_ACCOUNT_JSON'?'<a class="linklike" href="/google-connect">Connect Google →</a> ':''}${go(r.field)}`);
   if(gsc?.key===true){const no=ownDomains(gsc.sites_without_access);
-    if(!gsc.connected)lines.push(`Search Console: ${e(own(GSC_WHY,gsc.error)||(gsc.error?`not working (${String(gsc.error).replaceAll('_',' ')}).`:'key saved; the first check runs next cycle.'))} ${go('GSC_SERVICE_ACCOUNT_JSON')}`);
-    else if(toInt(gsc.denied))lines.push(`Search Console: ${plural(toInt(gsc.denied),'Search Console request was','Search Console requests were')} denied last cycle (the service account lacks access to a property): add its client_email in Search Console → Settings → Users and permissions.`);
-    if(gsc.connected&&no.length)lines.push(`Search Console: connected, no access to ${plural(no.length,'site')}: ${e(no.join(', '))}. In Search Console, open each property → Settings → Users and permissions → Add user: the service account's client_email (in its JSON key).`);
+    if(!gsc.connected)lines.push(`Search Console: ${e(own(gscWhy(gsc),gsc.error)||(gsc.error?`not working (${String(gsc.error).replaceAll('_',' ')}).`:'key saved; the first check runs next cycle.'))} ${go('GSC_SERVICE_ACCOUNT_JSON')}`);
+    else if(toInt(gsc.denied))lines.push(`Search Console: ${plural(toInt(gsc.denied),'Search Console request was','Search Console requests were')} denied last cycle (${gsc.auth==='user'?'the signed-in Google account lacks access to a property: add it as an owner or user of that property in Search Console':'the service account lacks access to a property: add its client_email in Search Console → Settings → Users and permissions'}).`);
+    if(gsc.connected&&no.length)lines.push(`Search Console: connected, no access to ${plural(no.length,'site')}: ${e(no.join(', '))}. ${gsc.auth==='user'?'Add each one in Search Console with the Google account you signed in with (Connect Google), or give that account access to it.':'In Search Console, open each property → Settings → Users and permissions → Add user: the service account\'s client_email (in its JSON key).'}`);
   }
   if(bing?.key===true){const m=ownDomains(bing.missing);
     if(bing.status==='rejected')lines.push(`Bing: the key was refused for every site (a wrong key, or no site verified in Bing Webmaster Tools). ${go('BING_WEBMASTER_API_KEY')}`);
@@ -2131,7 +2137,7 @@ export function bindAutopilot(reload){
       if(el&&typeof el.focus==='function'){el.scrollIntoView?.({behavior:'smooth',block:'center'});el.focus({preventScroll:true})}
       else{p.tabIndex=-1;p.scrollIntoView?.({behavior:'smooth',block:'center'});p.focus?.({preventScroll:true})}
     };
-    if(gscJson){try{const j=JSON.parse(gscJson[1]);if(j.type!=='service_account'||!j.private_key||!j.client_email)throw 0}catch{return showErr('The Search Console field must be the complete service-account JSON key file (type "service_account"). Nothing was saved.','GSC_SERVICE_ACCOUNT_JSON')}}
+    if(gscJson){try{const j=JSON.parse(gscJson[1]);if(!(j.type==='service_account'&&j.private_key&&j.client_email)&&!(j.type==='authorized_user'&&j.client_id&&j.client_secret&&j.refresh_token))throw 0}catch{return showErr('The Google field must be the complete service-account JSON key file (type "service_account"), or use Connect Google to sign in instead. Nothing was saved.','GSC_SERVICE_ACCOUNT_JSON')}}
     if(bad)return showErr(bad[0].name==='GMAIL_APP_PASSWORD'?'A Gmail app password is exactly 16 letters. Nothing was saved.':`${bad[0].label} doesn't look like an email address. Nothing was saved.`,bad[0].name);
     const own=await ownVaultKey(values.filter(([f])=>f.kind==='secret').map(([,v])=>v));
     const keyBad=values.map(([f,v])=>[f,secretProblem(f,v,{vaultKey:own,token:control.token.get()})]).find(([,m])=>m);

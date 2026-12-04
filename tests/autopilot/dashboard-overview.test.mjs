@@ -288,7 +288,7 @@ test('AEO-6/AEO-7: the Best URLs table labels demand and readiness; the producti
   const rows=html=>{const p=pane(html,'pages');return p.slice(p.indexOf('Best URLs to promote')).split('</table>')[0].split('<tr>').slice(2)};
   const base=rows(await view.renderAutopilot(h));
   assert.equal(base.length,Math.min(40,prod.best_urls.length));
-  for(const r of base)assert.match(r,/demand \d+ · (?:Search Console \(observed\)|DataForSEO estimate, date unknown)|no demand data · assumed/,'every row says where its demand comes from');
+  for(const r of base)assert.match(r,/demand \d+ · (?:Search Console \(observed\)|DataForSEO estimate, (?:date unknown|as of \d{4}-\d{2}-\d{2}))|no demand data · assumed/,'every row says where its demand comes from');
   files['/data/autopilot.json']={...prod,best_urls:[{...prod.best_urls[0],demand:69,demand_basis:'estimate_dataforseo',demand_used:69,demand_as_of:'2026-11-28',citation:{score:45,missing:['answer_first']}},
     {...prod.best_urls[1],demand:null,demand_basis:'imputed_prior',demand_used:30,citation:null}]};
   const syn=rows(await view.renderAutopilot(h));
@@ -351,7 +351,8 @@ test('review: engine codes that are Object property names (constructor, toString
 test('W2-C: Best pages show observed monetization, internal links their revenue note, and revenue paths as predictions; older summaries unchanged',async()=>{
   const {readFileSync}=await import('node:fs');
   const prod=JSON.parse(readFileSync(new URL('../../public/data/autopilot.json',import.meta.url),'utf8'));
-  const files={'/data/autopilot.json':prod};
+  const older={...prod,best_urls:(prod.best_urls||[]).map(({monetization,...u})=>u),internal_links:(prod.internal_links||[]).map(({revenue_note,...l})=>l)};delete older.revenue_paths;
+  const files={'/data/autopilot.json':older}; // production without the W2-C fields (production has them since the first v8 cycle)
   globalThis.fetch=async url=>{const json=(b,status=200)=>new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}});
     if(files[url])return json(files[url]);if(url==='/data/vault.json')return new Response('',{status:404});
     if(String(url).startsWith('https://api.github.com/')){const u=new URL(url);return u.pathname.endsWith('/runs')?json({workflow_runs:[]}):u.pathname.endsWith('/autopilot.yml')?json({state:'active'}):json({message:'Not Found'},404)}

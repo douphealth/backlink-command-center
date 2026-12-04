@@ -98,7 +98,15 @@ The key that seals `public/data/vault.json`, where every prospect, address and c
 
 All three are optional and free. Autopilot only reads from Google (the read-only Search Console and Analytics scopes) and only submits URLs to Bing. Settings marks each one done only once it really works, and the alerts `gsc_rejected`, `gsc_api_disabled`, `gsc_no_access` and `bing_site_missing` name what is missing.
 
-**Search Console and Google Analytics** (one service account serves both):
+**Search Console and Google Analytics, the quick way: Connect Google** (one sign-in serves both, for every property your Google account can see; nothing to add per property):
+
+1. While signed in with the Google account that owns your Search Console properties, create a project in the Google Cloud console and enable **Google Search Console API**, **Google Analytics Data API** and **Google Analytics Admin API**.
+2. Google Auth Platform → Get started: any app name, your email, audience **External**. Then Audience → **Publish app** ("In production"). In "Testing", Google ends the sign-in after 7 days.
+3. Clients → Create client → **Web application** → Authorized redirect URIs: `https://backlink-command-center.pages.dev/google-connect` (the dashboard's own address + `/google-connect`).
+4. Dashboard → ⚙ Settings → the Google field's **Connect Google** link (or open `/google-connect`). Paste the Client ID and Client secret → Sign in with Google → Google says it has not verified the app (it is your own): Advanced → Go to the app → tick both read-only checkboxes.
+5. The page saves the sign-in as the `GSC_SERVICE_ACCOUNT_JSON` secret (`type: authorized_user`, sealed with the repository's public key) and shows which of the 21 sites have a Search Console property and how many GA4 properties the account sees. The OAuth flow runs only in your browser; nothing passes through Cloudflare. Revoke it any time under Google Account → Third-party connections (the next cycle then reports `gsc_rejected`).
+
+**Or with a service account** (one service account serves both; each property must be shared with it):
 
 1. Google Cloud console (console.cloud.google.com) → create or select a project → APIs & Services → Library → enable **Google Search Console API**; for Analytics also **Google Analytics Data API** and **Google Analytics Admin API**.
 2. IAM & Admin → Service accounts → Create. Grant it no project roles.

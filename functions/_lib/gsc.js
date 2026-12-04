@@ -19,7 +19,7 @@ export function rankUrls(site,rows){
 }
 const READ_ONLY=['https://www.googleapis.com/auth/webmasters.readonly'];
 /**
- * OAuth access token for the service account. Defaults (read-only Search Console scope, the global fetch) are what the
+ * OAuth access token for the service account, or for the owner's Google sign-in (type authorized_user). Defaults (read-only Search Console scope, the global fetch) are what the
  * Pages function uses; the Autopilot passes its own fetch and, for Google Analytics, another scope. Errors never quote the
  * key: `code` 'invalid_key' for an unusable key, `status` and Google's short `reason` (e.g. invalid_grant) for an OAuth refusal.
  */
@@ -27,6 +27,14 @@ export async function getToken(env,{scopes=READ_ONLY,fetchImpl=fetch}={}){
  if(!env.GSC_SERVICE_ACCOUNT_JSON)throw Error('GSC service account not configured');
  const bad=m=>Object.assign(Error(m),{code:'invalid_key'});
  let account;try{account=JSON.parse(env.GSC_SERVICE_ACCOUNT_JSON)}catch{throw bad('Invalid service account JSON')}
+ // A Google sign-in ("Connect Google" in the dashboard) saves {type:'authorized_user',client_id,client_secret,refresh_token}: one
+ // consent covers every Search Console property and GA4 property the owner's Google account can see. Its scopes were fixed at
+ // consent (webmasters.readonly + analytics.readonly), so `scopes` does not apply to it.
+ if(account?.type==='authorized_user'){
+  if(!account.client_id||!account.client_secret||!account.refresh_token)throw bad('Invalid Google sign-in credential');
+  const reply=await fetchImpl('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:String(account.client_id),client_secret:String(account.client_secret),refresh_token:String(account.refresh_token)})});
+  return tokenFrom(reply);
+ }
  if(account?.type!=='service_account'||!account.private_key||!account.client_email)throw bad('Invalid service account');
  const raw=String(account.private_key).replace(/-----[^-]+-----|\s/g,'');
  let key;try{key=await crypto.subtle.importKey('pkcs8',Uint8Array.from(atob(raw),x=>x.charCodeAt(0)),{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign'])}catch{throw bad('Invalid service account private key')}
@@ -34,6 +42,10 @@ export async function getToken(env,{scopes=READ_ONLY,fetchImpl=fetch}={}){
  const claim=b64(JSON.stringify({iss:account.client_email,scope:[].concat(scopes).join(' '),aud:'https://oauth2.googleapis.com/token',iat:now,exp:now+3000}));
  const data=header+'.'+claim,signature=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,new TextEncoder().encode(data));
  const reply=await fetchImpl('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:data+'.'+b64(new Uint8Array(signature))})});
+ return tokenFrom(reply);
+}
+/** Google's token answer -> the access token; a refusal throws {status, reason} (Google's short error code only, never its text). */
+async function tokenFrom(reply){
  if(!reply.ok){const j=await reply.json().catch(()=>null),reason=typeof j?.error==='string'&&/^[a-z_]{1,40}$/.test(j.error)?j.error:undefined;throw Object.assign(Error('GSC OAuth HTTP '+reply.status),{status:reply.status,...(reason?{reason}:{})})}
  const result=await reply.json();if(!result.access_token)throw Object.assign(Error('Missing access token'),{status:reply.status});
  return result.access_token;

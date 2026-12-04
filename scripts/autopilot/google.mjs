@@ -1,5 +1,5 @@
 /**
- * One Google API session per cycle for the service account in GSC_SERVICE_ACCOUNT_JSON: the OAuth token is minted once
+ * One Google API session per cycle for the credential in GSC_SERVICE_ACCOUNT_JSON (a service account, or the owner's Google sign-in): the OAuth token is minted once
  * (shared by parallel calls) and every request goes through the injected fetch, so the whole path is testable and countable.
  * Failures become fixed codes (classifyGoogleError); response bodies, the key, its client_email and the token are never kept.
  *
@@ -9,6 +9,11 @@
 import {getToken} from '../../functions/_lib/gsc.js';
 
 export const GOOGLE_SCOPES={searchConsole:'https://www.googleapis.com/auth/webmasters.readonly',analytics:'https://www.googleapis.com/auth/analytics.readonly'};
+/** Which kind of Google credential GSC_SERVICE_ACCOUNT_JSON holds: 'user' (the dashboard's Google sign-in), 'service_account', or '' (none or unreadable). */
+export function googleAuthKind(raw){
+  if(!raw)return '';let j;try{j=JSON.parse(raw)}catch{return ''}
+  return j?.type==='authorized_user'?'user':j?.type==='service_account'?'service_account':'';
+}
 export const GOOGLE_ERROR_CODES=['invalid_key','oauth_rejected','api_disabled','no_permission','quota','unreachable'];
 
 /** A Google answer -> 'oauth_rejected' | 'api_disabled' | 'no_permission' | 'quota' | 'unreachable' | 'http_<n>'. */

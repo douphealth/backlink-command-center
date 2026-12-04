@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="robots" content="noindex,nofollow"><title>Connect Google</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/styles.css"></head><body class="gc-body">
+<main class="gc-main">
+<p class="gc-back"><a href="/">← Back to the dashboard</a></p>
+<h1>Connect Google</h1>
+<p class="gc-lead">One sign-in gives Autopilot <b>read-only</b> access to Search Console and Google Analytics for every site your Google account can see: real index status, clicks and impressions, sitemaps and GA4 visits for all your sites, with no service account to add to each property.</p>
+<p class="gc-status" id="gc-status" role="status" aria-live="polite" hidden></p>
+<p class="gc-warn" id="gc-token-missing" hidden>Your GitHub control token is not saved in this browser. Open the dashboard, ⚙ Settings, and save it first: it is what stores the sign-in as an encrypted repository secret.</p>
+<section class="gc-card" aria-labelledby="gc-once"><h2 id="gc-once">Once: create your own Google sign-in client (about 5 minutes)</h2>
+<ol class="gc-steps">
+<li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener noreferrer">Create a Google Cloud project</a> while signed in with the Google account that owns your Search Console properties.</li>
+<li>In that project, enable the <a href="https://console.cloud.google.com/apis/library/searchconsole.googleapis.com" target="_blank" rel="noopener noreferrer">Google Search Console API</a>, the <a href="https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com" target="_blank" rel="noopener noreferrer">Google Analytics Data API</a> and the <a href="https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com" target="_blank" rel="noopener noreferrer">Google Analytics Admin API</a>.</li>
+<li><a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener noreferrer">Google Auth Platform</a> → Get started: any app name, your email, audience <b>External</b>. Then <b>Audience → Publish app</b> (status “In production”); in “Testing” Google ends the sign-in after 7 days.</li>
+<li><a href="https://console.cloud.google.com/auth/clients/create" target="_blank" rel="noopener noreferrer">Clients → Create client</a>: type <b>Web application</b>, and under Authorized redirect URIs add exactly <code data-redirect></code> <button type="button" class="linklike" id="gc-copy">Copy</button></li>
+<li>Copy the Client ID and Client secret into the form below.</li>
+</ol></section>
+<form class="gc-card" id="gc-form" autocomplete="off"><h2>Sign in</h2>
+<label class="gc-field"><span>Client ID</span><input id="gc-client-id" name="client_id" inputmode="url" spellcheck="false" placeholder="1234567890-abc….apps.googleusercontent.com" required></label>
+<label class="gc-field"><span>Client secret</span><input id="gc-client-secret" name="client_secret" type="password" spellcheck="false" placeholder="GOCSPX-…" required></label>
+<p class="gc-note">Google then asks you to allow read-only Search Console and Analytics access. Because the client is your own and unverified, Google first shows “Google hasn’t verified this app”: choose Advanced → Go to (your app name). Tick both checkboxes.</p>
+<button type="submit" class="primary">Sign in with Google</button>
+</form>
+<p class="gc-card" id="gc-done" hidden><a class="primary" href="/">Back to the dashboard</a></p>
+<p class="gc-note">Privacy: the sign-in runs in this browser only. The client secret and the refresh token go nowhere but Google and, sealed with your repository’s public key, GitHub. To revoke access at any time: <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer">Google Account → Third-party connections</a>.</p>
+</main>
+<script type="module" src="/google-connect.js"></script>
+</body></html>
