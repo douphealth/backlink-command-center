@@ -97,6 +97,8 @@ test('no return link is offered from a page that is not about their article (str
 test('an organisation is never greeted by the first word of its name; a shouted or lower-case name is written as a name',()=>{
   for(const org of ['American Lung Association','National Geographic','The Editors','Royal Horticultural Society','Example Foundation','Staff Writer','Acme Marketing'])assert.equal(greetName(org),'',org);
   assert.equal(greetName('KRISHNA Kumar'),'Krishna');assert.equal(greetName("sam o'neil"),'Sam');assert.equal(greetName('jean-luc picard'),'Jean-Luc');
+  for(const [name,want] of [['LJ','LJ'],['Lj','LJ'],['lj','LJ'],['LJ Carter','LJ'],['AJ Smith','AJ'],['AJ','AJ'],['JRR Tolkien','JRR'],['ED SMITH','Ed'],['AMY','Amy'],['Jo March','Jo'],['Ty Cobb','Ty'],['al green','Al']])
+    assert.equal(greetName(name),want,`initials and short names: ${name}`);
   assert.equal(greetName('McKay Smith'),'McKay','mixed case is kept');assert.equal(greetName('Dr. Jane Doe'),'Jane');assert.equal(greetName('Agnes Csoka'),'Agnes');
 });
 

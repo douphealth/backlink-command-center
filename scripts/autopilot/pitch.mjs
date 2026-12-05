@@ -22,6 +22,10 @@ export function greetName(author){
   const s=String(author||'').replace(/\s+/g,' ').trim();if(!s||ORG_NAME.test(s))return '';
   const f=s.split(' ').find(w=>!HONORIFIC.test(w))||'';
   if(!/^\p{L}[\p{L}'-]{1,30}$/u.test(f)||NOT_A_NAME.test(f))return '';
+  // Initials are a name too ("LJ", "AJ Smith", "JRR"): a short token with no vowel is initials however it was typed, and two
+  // capitals stay as written unless the whole byline is in capitals ("ED SMITH" is Ed). Re-casing them gave "Hi Lj," (sent 2026-12-05).
+  if(/^\p{L}{2,3}$/u.test(f)&&!/[aeiouyáéíóúàèìòùäëïöü]/i.test(f))return f.toUpperCase();
+  if(/^\p{Lu}{2}$/u.test(f)&&(s===f||s!==s.toUpperCase()))return f;
   return f===f.toUpperCase()||f===f.toLowerCase()?f.toLowerCase().replace(/(^|[-'])(\p{L})/gu,(m,sep,c)=>sep+c.toUpperCase()):f;
 }
 const KIND={interactive_tool:'free interactive tool',methodology:'transparent methodology',research_candidate:'data-driven resource',reference:'reference guide',comparison:'side-by-side comparison',practical_guide:'practical guide'};
