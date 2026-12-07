@@ -107,7 +107,7 @@ try{
   });
   await step('no token: nothing requested; it says how to unlock automatically',async()=>{
     const {ctx,g}=await session(browser,'owner',{token:''});const p=await open(ctx);await prospects(p);
-    await p.waitForFunction(()=>/to unlock automatically/.test(document.body.innerText),null,{timeout:30000});
+    await p.waitForFunction(()=>/Unlock automatically: save your GitHub control token/.test(document.body.innerText),null,{timeout:30000});
     assert.equal(g.dispatches,0);await ctx.close();
   });
 }finally{await browser.close();server.close()}
