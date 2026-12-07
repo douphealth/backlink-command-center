@@ -1,0 +1,55 @@
+# Owner-only vault key recovery for the dashboard ("Unlock automatically", public/vault-recovery.js).
+# The dashboard dispatches this with a one-time RSA-3072 public key and a nonce. The job runs only on main, only when the
+# repository owner started it, and publishes one notice annotation: the vault key encrypted to that public key, bound to this
+# repository, run and nonce (scripts/autopilot/vault-bootstrap.mjs). Nothing in plain form is printed or stored; the dashboard
+# deletes the run once it has read the annotation.
+name: Vault access
+run-name: Vault access ${{ inputs.nonce }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      public_key:
+        description: One-time RSA-OAEP-3072 public key (SPKI, base64) made by the dashboard
+        required: true
+        type: string
+      nonce:
+        description: One-time request id (32 hex characters) made by the dashboard
+        required: true
+        type: string
+
+# No token permission at all (any one permission listed sets every other to none).
+permissions:
+  contents: none
+
+concurrency:
+  group: vault-access
+  cancel-in-progress: false
+
+jobs:
+  envelope:
+    # The owner (id and login), on main, in this repository, by a manual dispatch: anything else is skipped.
+    if: >-
+      github.repository_id == '1428103298' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+      && github.actor_id == '258463698' && github.actor == 'douphealth' && github.triggering_actor == 'douphealth'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: none
+    steps:
+      # No third-party action: the one script, at this exact commit of the public repository.
+      - name: Fetch the recovery script at this commit
+        env:
+          SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          curl -fsSL --proto '=https' --retry 3 -o "$RUNNER_TEMP/vault-bootstrap.mjs" "https://raw.githubusercontent.com/$REPOSITORY/$SHA/scripts/autopilot/vault-bootstrap.mjs"
+      - name: Encrypt the vault key for the requesting browser
+        env:
+          PRIVATE_PUBLIC_KEY: ${{ inputs.public_key }}
+          PRIVATE_NONCE: ${{ inputs.nonce }}
+          LINKFORGE_DATA_KEY: ${{ secrets.LINKFORGE_DATA_KEY }}
+          LINKFORGE_DATA_KEY_NEXT: ${{ secrets.LINKFORGE_DATA_KEY_NEXT }}
+        run: node "$RUNNER_TEMP/vault-bootstrap.mjs"

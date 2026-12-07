@@ -5,10 +5,30 @@
  */
 import * as control from './github-control.js';
 import {createKeystore} from './keystore.js';
-import {fetchBox} from './vault-open.js';
+import {fetchBox,openVault} from './vault-open.js';
+import {createRecovery,browserLocal} from './vault-recovery.js';
 const REPO='https://github.com/'+control.REPO;
 // The vault key as non-extractable keys, never as text in browser storage (DASH-P6, keystore.js).
 const vaultKey=createKeystore();
+// Automatic unlock for the repository owner (vault-recovery.js): started by itself once per page load in a browser, never in
+// Node (tests switch it on with setRecovery). A pasted key stays the manual fallback.
+const IN_BROWSER=typeof process==='undefined'||!globalThis.process?.versions?.node;
+let recovery=createRecovery({api:control.api,hasToken:()=>!!control.token.get(),keystore:vaultKey,fetchBox,openVault,local:browserLocal(),
+  onChange:()=>{if(reloadView)Promise.resolve(reloadView({soft:true})).catch(()=>{})}}),autoRecovery=IN_BROWSER,autoTried=false;
+/** Tests: a recovery controller with injected GitHub, store and clock, and whether it starts by itself. */
+export function setRecovery(r,{auto=false}={}){recovery=r;autoRecovery=auto;autoTried=false}
+/** The recovery line shown with the unlock form: what is happening, and what the owner can do. */
+export function recoveryLine(st,{e,busy=false,hasToken=true}={}){
+  const s=st?.state||'idle',msg=st?.message||'';
+  const btn=label=>`<button type="button" class="outline-btn" id="ap-recover-${label==='Retry'?'retry':'go'}" data-ap="recover">${label}</button>`;
+  if(s==='authenticating'||s==='recovering'||busy)return `<p class="ap-recovery ap-recovery-busy" role="status" aria-live="polite">${e(msg||'Recovering secure access…')}</p>`;
+  if(s==='unlocked')return `<p class="ap-recovery ap-recovery-ok" role="status">${e(msg)}</p>`;
+  if(s==='auth_required')return `<p class="ap-recovery ap-recovery-warn" role="status">${e(msg)} <button type="button" class="linklike" data-ap="open-connect" data-field="token">Open ⚙ Settings</button> · or paste the vault key below.</p>`;
+  if(s==='not_owner')return `<p class="ap-recovery ap-recovery-warn" role="status">${e(msg)} Paste the vault key below instead.</p>`;
+  if(s==='failed')return `<p class="ap-recovery ap-recovery-warn" role="alert">Recovery failed: ${e(msg)} ${btn('Retry')} or paste the vault key below.</p>`;
+  return hasToken?`<p class="ap-recovery">You are the owner? ${btn('Unlock automatically')} GitHub encrypts the vault key for this browser only; or paste it below.</p>`
+    :`<p class="ap-recovery">Save your GitHub control token (⚙ Settings, step 1) to unlock automatically, or paste the vault key below.</p>`;
+}
 // One-click unlock link: https://…pages.dev/#key=YOUR_KEY (hash is never sent to the server); kept like an unlock.
 if(location.hash.startsWith('#key=')){vaultKey.unlock(decodeURIComponent(location.hash.slice(5))).catch(()=>{});history.replaceState(null,'',location.pathname+'#autopilot')}
 
@@ -283,6 +303,11 @@ async function renderSummary(h,s){
       if(ui.vault&&here)ui.vaultAt=s.generated_at;
     }
   }
+  // Locked (no key here, or one that does not open the vault and is not waiting for a re-seal): the owner's browser recovers the
+  // key by itself, once per page load and not again within 30 minutes of a failure (Retry always works).
+  if(!ui.vault&&autoRecovery&&!autoTried&&!ui.pendingVault&&control.token.get()&&!recovery.busy&&!recovery.recentFailure()){
+    autoTried=true;recovery.start().catch(()=>{});
+  }
   const now=Date.now(),c=s.capabilities||{},f=s.funnel||{},t=s.totals||{};
   const ctl=ui.control||{};
   if(ctl.running)ui.settleUntil=now+150000; // keep refreshing until Pages has deployed the new results
@@ -358,7 +383,7 @@ async function renderSummary(h,s){
       :empty('No revenue paths yet','They appear once pages with affiliate or sponsored links are found next to pages that earn links (each page is read again within a few days).'))}</div>`:'';
   const internalPanel=`<div class="ap-gap">${panel('Internal link plan','Add these links on your own pages: highest-ROI, zero-cost ranking boost',internal.length?stacked(h,['On this page','Add anchor','Linking to'],internal):empty('No internal gaps found','Your best URLs are already well linked.'))}</div>`;
   const winsPanel=`<div class="ap-gap ap-anchor" id="ap-backlinks">${headed(backlinksPanel(s,h,{prospects:vp,ledger:ui.vault?.backlinks||null,filter:ui.blFilter}),'ap-backlinks-title')}</div>`;
-  const today=`<div class="today-grid"><div class="today-main">${todoPanel(todo,h,{vaultOpen:!!vp,token,lastActions:s.owner_actions,marks,now,unlockError:ui.error,stopped,keptAt})}</div>
+  const today=`<div class="today-grid"><div class="today-main">${todoPanel(todo,h,{vaultOpen:!!vp,token,lastActions:s.owner_actions,marks,now,unlockError:ui.error,stopped,keptAt,recoveryHtml:recoveryLine(recovery.state,{e:h.escapeHTML,busy:recovery.busy,hasToken:!!control.token.get()})})}</div>
     <div class="today-side">${progressPanel(s,h,{now})}${pipelinePanel(s,h,{now})}</div></div>`+engineRoom(s,h,{tasks:ny,control:ui.control,open:!!ui.open.engine,now,keyOpens});
   return `<h1 class="sr-only">Autopilot</h1>`+hero+msgs+banner+setup+attention+tabBar+
     pane('overview',today)+
@@ -756,7 +781,7 @@ const FORMS_NOTE='Optional: all of them count as one task in your to-do total.';
 const KIND_LABEL={decision:'Decision',reply:'Reply',link:'Return link',form:'Contact form',settings:'Settings',funding:'Discovery',alert:'Alert',index:'Indexation'};
 /** A stable element id from an item key (the in-place refresh restores focus by id, so it must not depend on list order). */
 const sid=k=>String(k).replace(/[^a-z0-9_-]/gi,'_');
-export function todoPanel(model,h,{vaultOpen=false,token=false,lastActions=null,marks={},now=Date.now(),unlockError='',stopped=false,keptAt=stopped?'stopped':'sending'}={}){
+export function todoPanel(model,h,{vaultOpen=false,token=false,lastActions=null,marks={},now=Date.now(),unlockError='',stopped=false,keptAt=stopped?'stopped':'sending',recoveryHtml=''}={}){
   const {escapeHTML:e,n}=h,{items}=model;
   const btn=(a,x,primary)=>{const cls=primary?'primary':'secondary',id=`td-${sid(x.key)}-${sid(a.a||a.ap||a.type+(a.part||''))}`;
     if(a.type==='link')return `<a class="${cls} td-btn" id="${id}" href="${e(a.href)}" target="_blank" rel="noopener noreferrer">${e(a.label)} ↗</a>`;
@@ -787,7 +812,7 @@ export function todoPanel(model,h,{vaultOpen=false,token=false,lastActions=null,
     failed.length?`<p class="td-note td-warn">${plural(failed.length,'action')} still not applied after ${MAX_TRIES} tries. <button type="button" class="linklike" id="td-resend-f" data-ap="resend">Send again</button></p>`:'',
     other.length?`<p class="td-note td-warn">${plural(other.length,'action')} not sent to Autopilot yet. <button type="button" class="linklike" id="td-resend-o" data-ap="resend">Send now</button></p>`:'',
     la?`<p class="td-note">The run ${e(agoAt(la.at,now))} applied ${plural(toInt(la.applied),'action')} you sent${toInt(la.rejected)?`; ${n(toInt(la.rejected))} could not be applied (${e(Object.keys(la.rejected_by||{}).map(k=>k.replaceAll('_',' ')).join(', ')||'see the run log')})`:''}.</p>`:''].join('');
-  const unlock=model.needsVault&&!vaultOpen?`<form class="td-unlock" data-unlock><label for="td-key">Unlock to see each one and act on it</label><div class="td-unlock-row"><input id="td-key" type="password" autocomplete="off" placeholder="Vault key (LINKFORGE_DATA_KEY)" minlength="16" required><button class="primary" type="submit">Unlock</button></div>${unlockError?`<p class="td-err" role="alert">${e(unlockError)}</p>`:'<small>Decrypted in this browser only; the key never leaves this device.</small>'}</form>`:'';
+  const unlock=model.needsVault&&!vaultOpen?`<form class="td-unlock" data-unlock><label for="td-key">Unlock to see each one and act on it</label>${recoveryHtml}<div class="td-unlock-row"><input id="td-key" type="password" autocomplete="off" placeholder="Vault key (LINKFORGE_DATA_KEY)" minlength="16" required><button class="primary" type="submit">Unlock</button></div>${unlockError?`<p class="td-err" role="alert">${e(unlockError)}</p>`:'<small>Decrypted in this browser only; the key never leaves this device.</small>'}</form>`:'';
   const open=items.filter(x=>!x.queued).length;
   // Locked: the first task comes first, then the unlock form, so a phone shows a real task without scrolling.
   const body=items.length?`<ol class="td-list">${items.slice(0,1).map(item).join('')}</ol>${unlock}${items.length>1?`<ol class="td-list" start="2">${items.slice(1).map(item).join('')}</ol>`:''}`
@@ -1828,7 +1853,7 @@ function privatePanel(h,s=null,tasks=ownerTasks(s),marks={},keptAt='stopped'){
     const waiting=[tasks.owed&&`${n(tasks.owed)} return link${tasks.owed===1?'':'s'} to add${tasks.overdue?` (${n(tasks.overdue)} overdue)`:''}`,tasks.forms&&`${n(tasks.forms)} contact-form message${tasks.forms===1?'':'s'} to paste`].filter(Boolean);
     return panel('Prospects & conversations','Encrypted in the public repo · unlocked only in your browser with the vault key',
     `${vaultInfo}${waiting.length?`<div class="ap-inset ap-unlock-why"><b>Unlock to see:</b> ${e(waiting.join(' and '))}, with the exact pages and text.</div>`:''}<div class="ap-inset ap-vault-help"><p>The <b>vault key</b> is not your GitHub token. It is the separate <code>LINKFORGE_DATA_KEY</code> created during setup (saved on the setup computer in <code>.linkforge/autopilot-unlock-key.txt</code>). Don't have it? Use <b>New key, keep my data</b>: this browser and GitHub get the same new key, and the next run re-seals your vault with it, so nothing is lost.</p></div>
-    <form class="inline-form ap-inset" id="ap-unlock" data-unlock><input id="ap-key" aria-label="Vault key" type="password" autocomplete="off" placeholder="Paste vault key (LINKFORGE_DATA_KEY)" minlength="16" required><button class="primary" type="submit">Unlock</button>
+    ${recoveryLine(recovery.state,{e,busy:recovery.busy,hasToken:!!control.token.get()})}<form class="inline-form ap-inset" id="ap-unlock" data-unlock><input id="ap-key" aria-label="Vault key" type="password" autocomplete="off" placeholder="Paste vault key (LINKFORGE_DATA_KEY)" minlength="16" required><button class="primary" type="submit">Unlock</button>
       <button class="outline-btn" type="button" data-ap="rekey" ${ui.busy?'disabled':''} ${canReset?'':'aria-disabled="true"'} title="${canReset?'':'Needs a GitHub control token that may write secrets (⚙ Settings, step 1)'}">${ui.busy==='rekey'?'Creating…':'New key, keep my data'}</button>
       <button class="outline-btn" type="button" data-ap="newvault" ${ui.busy?'disabled':''} ${canReset?'':'aria-disabled="true"'} title="${canReset?'':'Needs a GitHub control token that may write secrets (⚙ Settings, step 1)'}">${ui.busy==='newvault'?'Creating…':'Create a new vault key'}</button></form>${ui.error?`<div class="alert-warning ap-inset">${e(ui.error)}</div>`:''}`);
   }
@@ -2068,6 +2093,8 @@ export function bindAutopilot(reload){
     if(a==='forget'){control.token.set('');ui.configured=null;ui.diag=null;await reload();focusEl('ap-token');return}
     if(a==='recheck'){ui.msg='';ui.err='';ui.showConnect=true;ui.forceDiag=true;ui.probeActions=true;await reload();focusEl('ap-token-title');return}
     // The key text is kept in this tab's memory only, from an unlock in this session (DASH-P6), while the store still holds it.
+    // Unlock automatically / Retry: a manual start, whatever failed before (vault-recovery.js keeps one request at a time).
+    if(a==='recover'){ui.error='';recovery.reset();const p=recovery.start({manual:true});await reload({soft:true});await p.catch(()=>{});await reload();return}
     if(a==='copykey'){await vaultKey.keys();const pass=vaultKey.passphrase();if(!pass)ui.err=REENTER;else try{await navigator.clipboard.writeText(pass);ui.msg='Vault key copied. Paste it on your other devices to unlock there.'}catch{ui.err='Clipboard blocked by the browser.'}
       await reload();announce(ui.err||ui.msg);focusOutcome('copykey');return}
     // A new key with the data kept: saved as LINKFORGE_DATA_KEY_NEXT; the next run opens the vault with the key on GitHub

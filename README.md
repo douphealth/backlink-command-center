@@ -62,6 +62,8 @@ Open `https://backlink-command-center.pages.dev`. The sidebar opens the engine's
 
 Everything on the page comes from the public summary, which carries counts only. Names, addresses, pages and replies come from the vault, which is decrypted in the browser once the vault key (`LINKFORGE_DATA_KEY`) has been pasted on that device ("Unlock"). The key never leaves the device; a bookmark of `https://…pages.dev/#key=YOUR_KEY` unlocks too, because the part after `#` is never sent to a server.
 
+**Automatic unlock (owner only).** On a device where your GitHub control token is saved, a locked dashboard unlocks by itself: it proves you are the repository owner to GitHub, and a private workflow (`vault-bootstrap.yml`, script `vault-bootstrap`) returns the vault key encrypted to a one-time key that only this browser holds (details in `SECURITY.md`). It shows Authenticating, Recovering secure access, Vault unlocked, Authentication required, or Recovery failed with Retry; pasting the key always works too.
+
 Buttons that change something (▶ Run, ■ Stop, one-tap actions, Settings) need the GitHub control token, pasted once per device under ⚙ Settings, step 1. Without a token the page is read-only; contact-form messages can then only be hidden on that device.
 
 ### Today

@@ -53,9 +53,21 @@ Each workflow asks for nothing by default and each job only for what it uses.
 | `autopilot.yml` · `publish` | `contents: write` | The only job that may write. It runs on a fresh runner after a successful cycle whose guard passed, gets no secret, variable, dependency install or repository script, re-checks the two files and commits them. |
 | `autopilot.yml` · `alert` | `contents: read`, `issues: write` | Opens and closes the alert issues from a reduced file (codes, levels, messages and fixes, with addresses masked). It checks out only `scripts/autopilot/notify.mjs` and never sees the summary, the vault key or untrusted pages. |
 | `autopilot-waker.yml` · `wake` | `actions: write`, `contents: read` | Starts the next Autopilot cycle and its own successor; reads only the public summary. |
+| `vault-bootstrap.yml` · `envelope` | `contents: none` | Automatic vault unlock (see below). No repository token permission at all and no third-party action: it downloads its one script at the exact commit, runs only for the owner on `main`, and prints one encrypted annotation. |
 | `ci.yml` · `test` | `contents: read` | Builds and runs the tests on pushes and pull requests, with no secrets. |
 
 The cycle job's own secrets are in its environment either way; the split keeps code that runs during a cycle from persisting itself into `main`, which the dashboard origin (where the control token lives) is deployed from.
+
+## Automatic vault unlock (owner only)
+
+The dashboard can unlock the vault without the key being typed (`public/vault-recovery.js`, `.github/workflows/vault-bootstrap.yml`, `scripts/autopilot/vault-bootstrap.mjs`). The key text is never in plain form outside GitHub's secret store and the requesting tab's memory:
+
+1. **Authentication**: the control token saved on the device is checked with GitHub (`GET /user`, the repository): only the repository owner (account id and repository id pinned) goes on; a 401 asks for a new token.
+2. **Request**: the browser makes a one-time **RSA-OAEP-3072** (SHA-256) key pair with WebCrypto (the private key is non-extractable and kept in IndexedDB only for that one request) and a random 128-bit nonce, and dispatches the workflow on `main` with the public key. Only a token that may write Actions (the owner's control token) can dispatch.
+3. **Workflow**: the job runs only when repository id, `refs/heads/main`, `workflow_dispatch`, actor id/login and triggering actor are the owner's (the job `if`, then `ownerRequest()` again in the script). It encrypts the vault key (and `LINKFORGE_DATA_KEY_NEXT` during a rotation) with **AES-256-GCM** under a fresh key, wraps that key with RSA-OAEP to the browser's public key, binds both to repository, run id and nonce (OAEP label and GCM additional data) with the issue time inside, and publishes it as one job annotation. Nothing else is printed; a failure prints one generic line.
+4. **Browser checks**: the run must be this repository's `vault-bootstrap.yml` on `main`, a dispatch by the owner, created after the request, titled with the nonce; the envelope's nonce, run id and repository must match, it must decrypt (integrity) and be under 15 minutes old. A recovered key is accepted only when it opens the published vault; it then goes into the existing keystore like a pasted key. The request (with its private key) is deleted after one attempt, so a replayed envelope can never be opened, and the run (log and annotation) is deleted after a success.
+
+Anyone can read the encrypted annotation while the run exists; without the browser's private key it reveals nothing. One request at a time across tabs (Web Locks and the stored request); polling stops after 6 minutes; a failure is not retried by itself for 30 minutes. Pasting the key stays the manual fallback.
 
 ## The public summary and the leak guard
 
