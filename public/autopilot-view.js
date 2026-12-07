@@ -61,7 +61,7 @@ export const FIELDS=[
   {name:'OUTREACH_MODE',label:'Outreach mode',type:'select',kind:'setting',default:'draft',options:[['send','Hands-free: send pitches + 1 follow-up automatically'],['draft','Safe: write pitches into Gmail Drafts'],['off','Research only']]},
   {name:'OUTREACH_DAILY_LIMIT',label:'Max new pitches per day',type:'number',kind:'setting',help:'Starts at 5/day and ramps up by 2/day to this limit'},
   {name:'REPLY_MODE',label:'When a publisher replies',type:'select',kind:'setting',default:'draft',options:[['draft','Write an answer into Gmail Drafts for me (recommended)'],['send','Answer a plain yes automatically; drafts for everything else'],['off','Only alert me']]},
-  {name:'LINK_EXCHANGE',label:'Offer a 3-way link exchange',type:'select',kind:'setting',default:'abc',options:[['abc','Yes, proactively: first pitches, contact-form messages and answers offer a return link from a related page on one of my OTHER sites, never the site they link to; capped per site and page (Google\'s spam policies count excessive link exchanges as a link scheme)'],
+  {name:'LINK_EXCHANGE',label:'Offer a 3-way link exchange',type:'select',kind:'setting',default:'abc_replies',options:[['abc','Yes, proactively: first pitches, contact-form messages and answers offer a return link from a related page on one of my OTHER sites, never the site they link to; capped per site and page (Google\'s spam policies count excessive link exchanges as a link scheme)'],
     ['abc_replies','Only when a publisher asks for something in return: one of my OTHER related sites links to them, as a Gmail draft for me'],['off','No: ask for the link only, and no exchange answer either']]},
   {name:'EXCHANGE_REPLIES',label:'When a publisher asks for money (or a link back)',type:'select',kind:'setting',default:'send',options:[['send','Answer: no fee, a 3-way exchange from a related site of mine instead (and confirm a plain yes); it goes out by itself while proactive offers are on (the default), a draft with "Only when a publisher asks"'],['draft','Save that answer as a Gmail draft for me to send'],['off','Do nothing: show me the fee requests']]},
   {name:'EXCHANGE_PER_SITE_MONTH',label:'Exchange links per partner site per month',type:'number',kind:'setting',min:0,max:20,placeholder:'6 (default)',help:'Caps how many return links any one of your sites gives out, so no site looks like a link farm'},
@@ -1827,8 +1827,9 @@ function privatePanel(h,s=null,tasks=ownerTasks(s),marks={},keptAt='stopped'){
     const canReset=!!ui.diag?.secrets;
     const waiting=[tasks.owed&&`${n(tasks.owed)} return link${tasks.owed===1?'':'s'} to add${tasks.overdue?` (${n(tasks.overdue)} overdue)`:''}`,tasks.forms&&`${n(tasks.forms)} contact-form message${tasks.forms===1?'':'s'} to paste`].filter(Boolean);
     return panel('Prospects & conversations','Encrypted in the public repo · unlocked only in your browser with the vault key',
-    `${vaultInfo}${waiting.length?`<div class="ap-inset ap-unlock-why"><b>Unlock to see:</b> ${e(waiting.join(' and '))}, with the exact pages and text.</div>`:''}<div class="ap-inset ap-vault-help"><p>The <b>vault key</b> is not your GitHub token. It is the separate <code>LINKFORGE_DATA_KEY</code> created during setup (saved on the setup computer in <code>.linkforge/autopilot-unlock-key.txt</code>). Don't have it? Create a new one: this browser and GitHub get the same new key automatically.</p></div>
+    `${vaultInfo}${waiting.length?`<div class="ap-inset ap-unlock-why"><b>Unlock to see:</b> ${e(waiting.join(' and '))}, with the exact pages and text.</div>`:''}<div class="ap-inset ap-vault-help"><p>The <b>vault key</b> is not your GitHub token. It is the separate <code>LINKFORGE_DATA_KEY</code> created during setup (saved on the setup computer in <code>.linkforge/autopilot-unlock-key.txt</code>). Don't have it? Use <b>New key, keep my data</b>: this browser and GitHub get the same new key, and the next run re-seals your vault with it, so nothing is lost.</p></div>
     <form class="inline-form ap-inset" id="ap-unlock" data-unlock><input id="ap-key" aria-label="Vault key" type="password" autocomplete="off" placeholder="Paste vault key (LINKFORGE_DATA_KEY)" minlength="16" required><button class="primary" type="submit">Unlock</button>
+      <button class="outline-btn" type="button" data-ap="rekey" ${canReset&&!ui.busy?'':'disabled'} title="${canReset?'':'Needs a working GitHub token (step 1 above)'}">${ui.busy==='rekey'?'Creating…':'New key, keep my data'}</button>
       <button class="outline-btn" type="button" data-ap="newvault" ${canReset&&!ui.busy?'':'disabled'} title="${canReset?'':'Needs a working GitHub token (step 1 above)'}">${ui.busy==='newvault'?'Creating…':'Create a new vault key'}</button></form>${ui.error?`<div class="alert-warning ap-inset">${e(ui.error)}</div>`:''}`);
   }
   const all=Object.values(ui.vault.prospects||{}),shown=prospectView(all,ui.filter,ui.q);
@@ -2069,6 +2070,23 @@ export function bindAutopilot(reload){
     // The key text is kept in this tab's memory only, from an unlock in this session (DASH-P6), while the store still holds it.
     if(a==='copykey'){await vaultKey.keys();const pass=vaultKey.passphrase();if(!pass)ui.err=REENTER;else try{await navigator.clipboard.writeText(pass);ui.msg='Vault key copied. Paste it on your other devices to unlock there.'}catch{ui.err='Clipboard blocked by the browser.'}
       await reload();announce(ui.err||ui.msg);focusOutcome('copykey');return}
+    // A new key with the data kept: saved as LINKFORGE_DATA_KEY_NEXT; the next run opens the vault with the key on GitHub
+    // (LINKFORGE_DATA_KEY) and re-seals it with this one (run.mjs dataKeys). It unlocks here once that run has published.
+    if(a==='rekey'){
+      const stopped=isStopped();
+      if(!confirm('Create a new vault key and keep your data?\n\nThis browser and GitHub get a new key. The next run opens your vault with the key already saved on GitHub and re-seals it with the new one: prospects, conversations and backlinks are kept, and sending carries on. This browser unlocks once that run has finished.'
+        +(stopped?'\n\nAutopilot is stopped and stays stopped: the next run you start with ▶ Run re-seals the vault.':'\n\nA run starts right away to re-seal the vault.')))return;
+      ui.forceDiag=true;
+      return act('rekey',async()=>{
+        const key=[...crypto.getRandomValues(new Uint8Array(24))].map(b=>b.toString(16).padStart(2,'0')).join('');
+        await control.setSecret('LINKFORGE_DATA_KEY_NEXT',key);
+        await vaultKey.unlock(key);vaultResetAt.set(new Date().toISOString());ui.vault=null;ui.error='';
+        if(stopped)return;
+        try{await control.run();ui.settleUntil=Date.now()+600000}
+        catch(err){if(!err?.stopped&&!err?.unknown)throw err;return `New vault key saved in this browser and on GitHub. ${err.message} The next run re-seals the vault with it.`}
+      },stopped?'New vault key saved in this browser and on GitHub. Autopilot is still stopped: the next run you start with ▶ Run re-seals your vault with it, and it unlocks here automatically afterwards. Save the key in your password manager: Copy vault key.'
+        :'New vault key saved in this browser and on GitHub. The run that just started re-seals your vault with it; it unlocks here automatically afterwards. Save the key in your password manager: Copy vault key.');
+    }
     if(a==='newvault'){
       const stopped=isStopped();
       if(!confirm('Create a new vault key?\n\nThe current vault can no longer be opened, so the prospect list starts fresh on the next run. Who was emailed and who opted out are read back from Gmail first, and nothing is sent until that has finished. Only do this if you never had the old key.'
@@ -2076,7 +2094,7 @@ export function bindAutopilot(reload){
       ui.forceDiag=true;
       return act('newvault',async()=>{
         const key=[...crypto.getRandomValues(new Uint8Array(24))].map(b=>b.toString(16).padStart(2,'0')).join('');
-        await control.setSecret('LINKFORGE_DATA_KEY',key);
+        await control.setSecret('LINKFORGE_DATA_KEY',key);await control.setSecret('LINKFORGE_DATA_KEY_NEXT',key);
         const at=new Date().toISOString();
         await control.setSecret('LINKFORGE_VAULT_RESET_AT',at);
         await vaultKey.unlock(key);vaultResetAt.set(at);ui.vault=null;ui.error='';
@@ -2100,7 +2118,7 @@ export function bindAutopilot(reload){
         if(!v)return;if(!await vaultKey.matches(v)){ui.err='That is not the vault key this device unlocked with. Nothing was saved.';await reload();announce(ui.err);focusOutcome('savekey');return}key=v}
       const stopped=isStopped();
       if(!confirm('Save this device\'s vault key to GitHub?\n\nThe last run could not open the vault with the key saved on GitHub. The key on this device opens the published vault, so the next run can open it again with this key.'))return;
-      return act('savekey',async()=>{await control.setSecret('LINKFORGE_DATA_KEY',key);ui.forceDiag=true;if(stopped)return;
+      return act('savekey',async()=>{await control.setSecret('LINKFORGE_DATA_KEY',key);await control.setSecret('LINKFORGE_DATA_KEY_NEXT',key);ui.forceDiag=true;if(stopped)return;
         try{await control.run();ui.settleUntil=Date.now()+600000}catch(err){if(!err?.stopped&&!err?.unknown)throw err;return `Vault key saved on GitHub. ${err.message}`}},
         stopped?'Vault key saved on GitHub. Autopilot is stopped and stays stopped: the next run you start with ▶ Run opens the vault with it.':'Vault key saved on GitHub. A run started to open the vault with it.');
     }

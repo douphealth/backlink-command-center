@@ -144,17 +144,17 @@ test('the funnel card counts exchanges offered, accepted, owed (overdue in red) 
   assert.equal(view.exchangeFunnel(summary({funnel:{ready:2}}),h),'');assert.equal(view.exchangeFunnel({},h),'');
 });
 
-test('settings: the new fields default to 3-way exchanges on, Saturday mornings on and the List-Unsubscribe header off',()=>{
+test('settings: the new fields default to 3-way exchanges on answers only, Saturday mornings on and the List-Unsubscribe header off',()=>{
   const F=Object.fromEntries(view.FIELDS.map(f=>[f.name,f]));
   for(const s of [null,{},{sender:{reply_mode:'draft'}}]){
-    assert.equal(view.settingValue(F.LINK_EXCHANGE,{},s),'abc');assert.equal(view.settingValue(F.SATURDAY_SENDS,{},s),'YES');assert.equal(view.settingValue(F.LIST_UNSUBSCRIBE_HEADER,{},s),'off');
+    assert.equal(view.settingValue(F.LINK_EXCHANGE,{},s),'abc_replies');assert.equal(view.settingValue(F.SATURDAY_SENDS,{},s),'YES');assert.equal(view.settingValue(F.LIST_UNSUBSCRIBE_HEADER,{},s),'off');
   }
   const sel=f=>view.settingsField(f,{},h).match(/<option value="([^"]+)" selected>/)[1];
-  assert.equal(sel(F.LINK_EXCHANGE),'abc');assert.equal(sel(F.SATURDAY_SENDS),'YES');assert.equal(sel(F.LIST_UNSUBSCRIBE_HEADER),'off');
-  assert.match(view.settingsField(F.LINK_EXCHANGE,{},h),/<option value="abc" selected>Yes, proactively: first pitches, contact-form messages and answers offer a return link from a related page on one of my OTHER sites, never the site they link to/);
+  assert.equal(sel(F.LINK_EXCHANGE),'abc_replies');assert.equal(sel(F.SATURDAY_SENDS),'YES');assert.equal(sel(F.LIST_UNSUBSCRIBE_HEADER),'off');
+  assert.match(view.settingsField(F.LINK_EXCHANGE,{},h),/<option value="abc"(?! selected)[^>]*>Yes, proactively: first pitches, contact-form messages and answers offer a return link from a related page on one of my OTHER sites, never the site they link to/);
   assert.match(view.settingsField(F.FORM_QUEUE_DAILY,{},h),/<input name="FORM_QUEUE_DAILY" type="number" min="0" max="20"[^>]*placeholder="5 \(default\)"/);
   assert.match(view.settingsField(F.EXCHANGE_PER_SITE_MONTH,{},h),/min="0" max="20"[^>]*placeholder="6 \(default\)"/);
-  assert.equal(view.settingValue(F.LINK_EXCHANGE,{LINK_EXCHANGE:'paid'},null),'abc','an unknown value falls back to the default');
+  assert.equal(view.settingValue(F.LINK_EXCHANGE,{LINK_EXCHANGE:'paid'},null),'abc_replies','an unknown value falls back to the default');
 });
 
 test('the whole page: to-do and funnel from public counts, Exchanges and Contact forms only with the vault open',async()=>{

@@ -384,7 +384,7 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   const bl=signals.backlinks,blN=Number(bl?.lost_7d)||0;
   if(blN>0)add('warn','backlinks_lost',`${plural(blN,'backlink','backlinks')} lost in the last 7 days (${[['page_gone','page gone'],['link_removed','link removed'],['redirected','redirected']].filter(([k])=>Number(bl[k])>0).map(([k,l])=>`${Number(bl[k])} ${l}`).join(', ')||'reason not recorded'}).`,
     'Unlock the dashboard and open the Backlinks list to see each page and why. Any note to an editor goes through the normal outreach approval and suppression rules.');
-  // Proactive 3-way offers (LINK_EXCHANGE=abc, the default since the owner turned them on in Dec 2026) are the owner's choice:
+  // Proactive 3-way offers (LINK_EXCHANGE=abc, an owner opt-in; the default since 2026-12-07 is abc_replies) are the owner's choice:
   // an info line that says what is offered and how it is capped, not a warning.
   if(sender?.exchange_proactive===true&&sender?.link_exchange!=='off')add('info','exchange_offers_proactive','Proactive link-exchange offers are on: first pitches, contact-form messages and follow-ups may offer a return link from a related page on another site of yours (never the site they link to), and exchange answers may go out by themselves. Offers are capped per partner site per month and per partner page, and pause while promised return links are overdue, because Google\'s spam policies count excessive link exchanges as a link scheme.',
     'To offer an exchange only when a publisher asks for something in return (as a draft for you), open ⚙ Settings and set LINK_EXCHANGE to abc_replies, or to off for no exchange at all. Offers already made are still tracked and honoured.');

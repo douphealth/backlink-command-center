@@ -87,10 +87,10 @@ test('an offer drafted as an answer (not sent yet) holds its partner page while 
   assert.equal(sent.page.get(C_PAGE),1,'never counted twice once the offer is on record');
 });
 
-// Proactive offers are on by default (owner decision, Dec 2026): with no LINK_EXCHANGE, and with the 'abc' a dashboard saved in
-// LINKFORGE_SETTINGS, the first pitch and the form message each offer a return link from a related page on C (never A).
-test('proactive by default: the first pitch and the form message offer a return link from C, unset or with LINK_EXCHANGE=abc saved in LINKFORGE_SETTINGS',async()=>{
-  for(const settings of [undefined,{LINK_EXCHANGE:'abc'},{LINK_EXCHANGE:'abc_pitches'}]){
+// Proactive offers are an opt-in (answers only is the default since 2026-12-07): with the 'abc' a dashboard saved in
+// LINKFORGE_SETTINGS (or the legacy abc_pitches), the first pitch and the form message each offer a return link from a related page on C (never A).
+test('proactive with LINK_EXCHANGE=abc: the first pitch and the form message offer a return link from C when abc is saved in LINKFORGE_SETTINGS',async()=>{
+  for(const settings of [{LINK_EXCHANGE:'abc'},{LINK_EXCHANGE:'abc_pitches'}]){
     const dir=await mkdtemp(join(tmpdir(),'lf-exchange-pro-')),label=JSON.stringify(settings??null);
     const paths={vault:join(dir,'vault.json'),summary:join(dir,'autopilot.json'),cache:join(dir,'crawl.json')};
     try{
