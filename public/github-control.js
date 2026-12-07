@@ -58,6 +58,8 @@ async function gh(path,{method='GET',body,auth=true}={}){
  * cancelled, cron slots and one-tap dispatches that replaced each other, must not hide an older cycle that is still sending,
  * however many there are: R5C-3, R6C-2); `run` is then the live one, else the newest.
  */
+/** GitHub's REST API with this device's control token (vault-recovery.js): the same errors as every other call here. */
+export const api=(path,opts)=>gh(path,opts);
 export async function status(){
   // Read-only on a public repo: fall back to anonymous if the saved token is rejected.
   const read=path=>gh(path).catch(e=>e.status===401?gh(path,{auth:false}):Promise.reject(e));

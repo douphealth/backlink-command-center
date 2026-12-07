@@ -5,11 +5,12 @@
   "private": true,
   "description": "LinkForge Autopilot: autonomous best-URL discovery, link prospecting, outreach and backlink verification, published to Cloudflare Pages",
   "scripts": {
-    "build": "node scripts/build-pages.mjs && node --check public/app.js && node --check public/browser-store.js && node --check public/autopilot-view.js && node --check public/keystore.js && node --check public/vault-open.js && node --check public/vault-worker.js && node --check public/google-connect.js && node --check functions/api/[[path]].js && node --check scripts/autopilot/run.mjs",
+    "build": "node scripts/build-pages.mjs && node --check public/app.js && node --check public/browser-store.js && node --check public/autopilot-view.js && node --check public/keystore.js && node --check public/vault-open.js && node --check public/vault-worker.js && node --check public/google-connect.js && node --check public/vault-recovery.js && node --check scripts/autopilot/vault-bootstrap.mjs && node --check functions/api/[[path]].js && node --check scripts/autopilot/run.mjs",
     "test": "node --test tests/cloudflare/*.test.mjs tests/autopilot/*.test.mjs",
     "autopilot": "node scripts/autopilot/run.mjs",
     "autopilot:dry": "node scripts/autopilot/run.mjs --dry-run",
-    "autopilot:setup": "node scripts/autopilot/setup.mjs"
+    "autopilot:setup": "node scripts/autopilot/setup.mjs",
+    "e2e": "node tests/e2e/vault-recovery.e2e.mjs"
   },
   "engines": {
     "node": ">=22"

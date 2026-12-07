@@ -498,3 +498,7 @@ button.linklike,.hero-next{min-height:24px;padding-top:3px;padding-bottom:3px}.h
 .gc-status.gc-ok{border-color:#cfe8b8;background:#f1f9e9;color:#2f5317}.gc-status.gc-warn{border-color:#f3e6c5;background:#fff9eb;color:#7a5a18}.gc-status.gc-err{border-color:#f0cfcc;background:#fdf0ef;color:#8a2f2a}
 .gc-main .linklike{background:none;border:0;padding:0;color:var(--link);text-decoration:underline;cursor:pointer;font-size:13px}
 .outline-btn[aria-disabled="true"]{opacity:.6}
+.ap-recovery{margin:8px 0;font-size:.92rem;line-height:1.45}.ap-recovery .outline-btn{margin:0 4px;padding:4px 10px}
+.ap-recovery-busy::before{content:"";display:inline-block;width:.8em;height:.8em;margin-right:6px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-1px;animation:ap-spin 1s linear infinite}
+.ap-recovery-ok{color:#2f7d32}.ap-recovery-warn{color:#a15c00}
+@keyframes ap-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.ap-recovery-busy::before{animation:none}}
