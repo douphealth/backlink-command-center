@@ -106,6 +106,13 @@ export function parseSenderNames(value){
  * fixed here and no longer read from the environment: the cycle must fit the job's 35-minute timeout with the guard and
  * the hand-over to the publish job after it, and sending always waits for the recipient's business hours.
  */
+/** The vault keys: `dataKey` seals (and opens); `dataKeyPrevious` only opens a vault not yet re-sealed with LINKFORGE_DATA_KEY_NEXT. */
+export function dataKeys(env={}){
+  // Used exactly as saved (a vault sealed with a key that ends in a newline opens only with that newline).
+  const cur=env.LINKFORGE_DATA_KEY||'',next=env.LINKFORGE_DATA_KEY_NEXT||'';
+  if(String(next).trim().length<16)return {dataKey:cur,dataKeyPrevious:''};
+  return {dataKey:next,dataKeyPrevious:cur&&cur!==next?cur:''};
+}
 export function loadConfig(env=process.env,argv=process.argv){
   env=verifierDefaults(withDashboardSettings(env));
   // A whole number in [min,max], or the default when empty or unreadable; an amount is any number from `min` up.
@@ -118,7 +125,9 @@ export function loadConfig(env=process.env,argv=process.argv){
     // crawl: the page-fetch budget per site and per cycle (crawl.mjs CRAWL_BUDGET). maxUrlsPerSite is no longer read: the crawl
     // rotates through every sitemap URL instead of keeping the newest 300 (CC-1).
     minutes:22,crawl:CRAWL_BUDGET,maxUrlsPerSite:300,assetsPerSite:3,queriesPerAsset:3,maxNewProspects:60,
-    dataKey:env.LINKFORGE_DATA_KEY||'',vaultResetAt:env.LINKFORGE_VAULT_RESET_AT||'',
+    // LINKFORGE_DATA_KEY_NEXT ("New key, keep my data" in the dashboard) is the key the vault is sealed with from now on;
+    // LINKFORGE_DATA_KEY then only opens a vault still sealed with it, once, and the run re-seals it with the new key.
+    ...dataKeys(env),vaultResetAt:env.LINKFORGE_VAULT_RESET_AT||'',
     dfs:{login:env.DATAFORSEO_LOGIN||'',password:env.DATAFORSEO_PASSWORD||'',dailyUsd:amount(env.DATAFORSEO_DAILY_USD,0.5),monthlyUsd:amount(env.DATAFORSEO_MONTHLY_USD,10)},
     outreach:{mode,gmail,fromAddress:env.GMAIL_ADDRESS||(dryRun?'dry-run@linkforge.invalid':''),senderName:env.SENDER_NAME||'',postalAddress:String(env.SENDER_POSTAL_ADDRESS||'').trim(),senderNames:parseSenderNames(env.SENDER_NAMES),
       // Replies: 'draft' (default) saves an answer in Gmail Drafts for the owner; 'send' may auto-answer only unconditional replies; 'off' does neither.
@@ -424,8 +433,12 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const box=await readJson(P.vault,null);
   if(cfg.dataKey){
     if(box){try{state={...state,...await open(box,cfg.dataKey)};vaultOk=true}catch(e){
+      // A new key with the data kept (LINKFORGE_DATA_KEY_NEXT): the vault is still sealed with the previous key. Open it with that
+      // key once; this run seals it with the new key (vaultSealer always seals on its first call), so nothing is lost.
+      if(cfg.dataKeyPrevious&&await open(box,cfg.dataKeyPrevious).then(v=>{state={...state,...v};return true},()=>false)){vaultOk=true;
+        log('vault: opened with the previous key (LINKFORGE_DATA_KEY); this run re-seals it with the new key (LINKFORGE_DATA_KEY_NEXT)')}
       // The owner created a new key from the dashboard after this vault was sealed: start fresh.
-      if(cfg.vaultResetAt&&Date.parse(cfg.vaultResetAt)>Date.parse(box.sealed_at||0)){vaultOk=true;freshVault='dashboard_reset';log('vault: new key requested from the dashboard — starting a fresh vault')}
+      else if(cfg.vaultResetAt&&Date.parse(cfg.vaultResetAt)>Date.parse(box.sealed_at||0)){vaultOk=true;freshVault='dashboard_reset';log('vault: new key requested from the dashboard — starting a fresh vault')}
       else log('vault: '+e.message+' — private stages disabled, vault left untouched')}}
     else{vaultOk=true;freshVault='no_vault_file'}
   }
