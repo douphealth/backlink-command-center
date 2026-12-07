@@ -148,7 +148,7 @@ export function loadConfig(env=process.env,argv=process.argv){
     // the legacy 'abc_pitches', unset and any unknown value) offers the exchange in first pitches, contact-form messages and
     // follow-ups too (scope 'pitches'), using all of the owner's sites as partners under the caps below. 'abc_replies' is the
     // opt-out to answers only (scope 'replies': only when a publisher asks, outreach.mjs exchangeScope); 'off' makes no offer at all.
-    exchange:{mode:env.LINK_EXCHANGE==='off'?'off':'abc',scope:env.LINK_EXCHANGE==='abc_replies'?'replies':'pitches',replies:['send','draft','off'].includes(env.EXCHANGE_REPLIES)?env.EXCHANGE_REPLIES:'send',perPartnerSiteMonth:int(env.EXCHANGE_PER_SITE_MONTH,6,0,20),perPartnerPage:2,fulfilDays:7},
+    exchange:{mode:env.LINK_EXCHANGE==='off'?'off':'abc',scope:['abc','abc_pitches'].includes(env.LINK_EXCHANGE)?'pitches':'replies',replies:['send','draft','off'].includes(env.EXCHANGE_REPLIES)?env.EXCHANGE_REPLIES:'send',perPartnerSiteMonth:int(env.EXCHANGE_PER_SITE_MONTH,6,0,20),perPartnerPage:2,fulfilDays:7},
     // Contact-form-only publishers: messages prepared per day for the owner to paste (never submitted automatically). 0 = off.
     // `backlog`: at most this many wait unpasted at once (FORM_QUEUE_BACKLOG, default twice the daily number), since each one
     // retires its publisher for 90 days.

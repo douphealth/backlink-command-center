@@ -26,7 +26,7 @@ test('the engine publishes the numeric settings it uses, as numbers, and never a
   assert.doesNotMatch(JSON.stringify(s),/Secret|Alex|Bob|PO Box/);
   for(const [k,v] of Object.entries(s))assert.ok(['number','boolean'].includes(typeof v)||/^(draft|send|off|abc|abc_replies|pitches|replies)$/.test(v),`${k} is a number, a flag or a fixed mode`);
   const d=senderSummary(loadConfig({},[]));
-  assert.deepEqual([d.link_exchange,d.exchange_proactive,d.exchange_scope],['abc',true,'pitches'],'proactive offers by default');
+  assert.deepEqual([d.link_exchange,d.exchange_proactive,d.exchange_scope],['abc_replies',false,'replies'],'answers only by default');
   assert.equal(d.outreach_daily_limit,12);assert.equal(d.exchange_per_site_month,6);assert.equal(d.form_queue_daily,5);
 });
 
@@ -123,9 +123,9 @@ test('R2UX-3: the Settings form passes the fields the owner emptied to settingsP
   assert.match(submit,/const cleared=new Set\(/);assert.match(submit,/settingsPlan\(\{values,changed,cleared,/);
 });
 
-test('LINK_EXCHANGE: abc (proactive, the default), abc_replies (answers only) and off, each saying honestly when an offer is made',()=>{
+test('LINK_EXCHANGE: abc (proactive, opt-in), abc_replies (answers only, the default) and off, each saying honestly when an offer is made',()=>{
   const f=F.LINK_EXCHANGE,o=Object.fromEntries(f.options);
-  assert.deepEqual(f.options.map(([v])=>v),['abc','abc_replies','off']);assert.equal(f.default,'abc','the default makes proactive offers (owner decision)');
+  assert.deepEqual(f.options.map(([v])=>v),['abc','abc_replies','off']);assert.equal(f.default,'abc_replies','answers only by default; proactive offers are an opt-in');
   assert.match(o.abc,/first pitches/i);assert.match(o.abc,/contact-form/i);assert.match(o.abc,/OTHER sites, never the site they link to/);
   assert.match(o.abc,/capped per site and page/i);assert.match(o.abc,/excessive link exchanges as a link scheme/i,'names the Google spam-policy reason for the caps');
   assert.match(o.abc_replies,/only when a publisher asks/i);assert.match(o.abc_replies,/draft/i);assert.doesNotMatch(o.abc_replies,/first pitch/i);
@@ -134,7 +134,7 @@ test('LINK_EXCHANGE: abc (proactive, the default), abc_replies (answers only) an
   assert.equal(v({link_exchange:'abc'}),'abc');assert.equal(v({link_exchange:'abc',exchange_scope:'replies'}),'abc_replies');
   assert.equal(v({link_exchange:'abc',exchange_scope:'pitches'}),'abc');assert.equal(v({link_exchange:'abc_pitches'}),'abc','the legacy value shows as abc');
   assert.equal(v({link_exchange:'abc_replies',exchange_scope:'replies'}),'abc_replies');
-  assert.equal(v({link_exchange:'off',exchange_scope:'pitches'}),'off');assert.equal(v({}),'abc');
+  assert.equal(v({link_exchange:'off',exchange_scope:'pitches'}),'off');assert.equal(v({}),'abc_replies');
   assert.equal(view.settingValue(f,{LINK_EXCHANGE:'abc_replies'},{sender:{link_exchange:'abc'}}),'abc_replies','this browser\'s own copy wins');
   assert.equal(view.settingValue(f,{LINK_EXCHANGE:'abc_pitches'},{sender:{link_exchange:'abc_replies'}}),'abc','a stored legacy abc_pitches is accepted and shows as abc');
   assert.match(view.settingsField(f,{s:{sender:{link_exchange:'abc',exchange_scope:'pitches'}}},h),/<option value="abc" selected/);

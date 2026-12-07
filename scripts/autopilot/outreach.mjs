@@ -28,8 +28,8 @@ const bareSite=d=>String(d||'').trim().toLowerCase().replace(/^[a-z]+:\/\//,'').
 const CYCLE=new WeakMap();
 /**
  * Where a 3-way exchange may be offered: 'pitches' when the config says so (cfg.exchange.scope, or the flat exchangeScope a
- * stage config carries). run.mjs loadConfig sets it for every run: 'pitches' by default (the owner turned proactive offers on,
- * LINK_EXCHANGE=abc), 'replies' only with LINK_EXCHANGE=abc_replies. A stage called without a scope (a missing value
+ * stage config carries). run.mjs loadConfig sets it for every run: 'replies' by default (LINK_EXCHANGE unset or abc_replies),
+ * 'pitches' only with LINK_EXCHANGE=abc (proactive offers, an owner opt-in). A stage called without a scope (a missing value
  * included) falls back to 'replies': no first pitch, contact-form message or follow-up offers a return link, and the answers
  * that offer or confirm one (to a fee or link-back request, a yes to an earlier offer) are owner drafts.
  * Offers already made are still tracked, verified and honoured either way.

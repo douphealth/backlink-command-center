@@ -227,7 +227,7 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
   const queue=all.filter(p=>p?.status==='contact_form'&&p.contact_form&&p.domain&&(p.qv||1)>=QUALIFY_VERSION&&!p.form_message)
     .map(p=>({p,v:linkLikelihood(p,{assets:learned})})).sort((a,b)=>b.v-a.v||(b.p.score||0)-(a.p.score||0)).map(x=>x.p);
   // A 3-way offer is made only while proactive offers are on (exchange scope 'pitches', the rule of outreach.mjs exchangeScope;
-  // config.exchange.scope or config.exchangeScope; run.mjs sets it by default, LINK_EXCHANGE=abc). With abc_replies, or no
+  // config.exchange.scope or config.exchangeScope; run.mjs sets it only with LINK_EXCHANGE=abc). With abc_replies, or no
   // scope given, the message leads with its value alone.
   const proactive=(config.exchange?.scope??config.exchangeScope)==='pitches';
   const exchangeOn=proactive&&typeof exchangePartner==='function'&&(config.exchangeMode??'abc')==='abc',optOut=formOptOut();
