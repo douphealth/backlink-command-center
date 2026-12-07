@@ -1829,8 +1829,8 @@ function privatePanel(h,s=null,tasks=ownerTasks(s),marks={},keptAt='stopped'){
     return panel('Prospects & conversations','Encrypted in the public repo · unlocked only in your browser with the vault key',
     `${vaultInfo}${waiting.length?`<div class="ap-inset ap-unlock-why"><b>Unlock to see:</b> ${e(waiting.join(' and '))}, with the exact pages and text.</div>`:''}<div class="ap-inset ap-vault-help"><p>The <b>vault key</b> is not your GitHub token. It is the separate <code>LINKFORGE_DATA_KEY</code> created during setup (saved on the setup computer in <code>.linkforge/autopilot-unlock-key.txt</code>). Don't have it? Use <b>New key, keep my data</b>: this browser and GitHub get the same new key, and the next run re-seals your vault with it, so nothing is lost.</p></div>
     <form class="inline-form ap-inset" id="ap-unlock" data-unlock><input id="ap-key" aria-label="Vault key" type="password" autocomplete="off" placeholder="Paste vault key (LINKFORGE_DATA_KEY)" minlength="16" required><button class="primary" type="submit">Unlock</button>
-      <button class="outline-btn" type="button" data-ap="rekey" ${canReset&&!ui.busy?'':'disabled'} title="${canReset?'':'Needs a working GitHub token (step 1 above)'}">${ui.busy==='rekey'?'Creating…':'New key, keep my data'}</button>
-      <button class="outline-btn" type="button" data-ap="newvault" ${canReset&&!ui.busy?'':'disabled'} title="${canReset?'':'Needs a working GitHub token (step 1 above)'}">${ui.busy==='newvault'?'Creating…':'Create a new vault key'}</button></form>${ui.error?`<div class="alert-warning ap-inset">${e(ui.error)}</div>`:''}`);
+      <button class="outline-btn" type="button" data-ap="rekey" ${ui.busy?'disabled':''} ${canReset?'':'aria-disabled="true"'} title="${canReset?'':'Needs a GitHub control token that may write secrets (⚙ Settings, step 1)'}">${ui.busy==='rekey'?'Creating…':'New key, keep my data'}</button>
+      <button class="outline-btn" type="button" data-ap="newvault" ${ui.busy?'disabled':''} ${canReset?'':'aria-disabled="true"'} title="${canReset?'':'Needs a GitHub control token that may write secrets (⚙ Settings, step 1)'}">${ui.busy==='newvault'?'Creating…':'Create a new vault key'}</button></form>${ui.error?`<div class="alert-warning ap-inset">${e(ui.error)}</div>`:''}`);
   }
   const all=Object.values(ui.vault.prospects||{}),shown=prospectView(all,ui.filter,ui.q);
   // 50 rows at a time (a phone stacks each as a card), "Show 50 more" up to the 200-row cap (DASH-M5).
@@ -2072,6 +2072,12 @@ export function bindAutopilot(reload){
       await reload();announce(ui.err||ui.msg);focusOutcome('copykey');return}
     // A new key with the data kept: saved as LINKFORGE_DATA_KEY_NEXT; the next run opens the vault with the key on GitHub
     // (LINKFORGE_DATA_KEY) and re-seals it with this one (run.mjs dataKeys). It unlocks here once that run has published.
+    // Both key buttons write GitHub secrets: without a token that may, a click says why and lands on the token field, never nothing.
+    // A token whose access is not known yet goes ahead: GitHub's own refusal is then shown as the result (act).
+    if((a==='rekey'||a==='newvault')&&(!control.token.get()||ui.diag?.secrets===false)){
+      ui.showConnect=true;ui.err=!control.token.get()?'A new vault key is saved on GitHub, so this needs your GitHub control token: add it in step 1 below (once on this device), then press the button again.'
+        :'Your GitHub control token may not write secrets. Create a new token with the link in step 1 (it asks for Actions and Secrets: read and write), save it, then press the button again.';
+      ui.tokenWhy=ui.err;await reload();announce(ui.err);if(!focusEl('ap-token'))document.querySelector('.ap-connect')?.scrollIntoView({behavior:'smooth',block:'start'});return}
     if(a==='rekey'){
       const stopped=isStopped();
       if(!confirm('Create a new vault key and keep your data?\n\nThis browser and GitHub get a new key. The next run opens your vault with the key already saved on GitHub and re-seals it with the new one: prospects, conversations and backlinks are kept, and sending carries on. This browser unlocks once that run has finished.'

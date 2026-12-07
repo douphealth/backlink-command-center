@@ -234,3 +234,19 @@ test('the page follows another tab: its new key is used, the old text is not cop
   files['/data/autopilot.json']=summary();
   assert.doesNotMatch(await view.renderAutopilot(h),/theirspub\.example/,'Lock in another tab closes the vault here');
 });
+
+test('New key, keep my data: saves LINKFORGE_DATA_KEY_NEXT and the browser key; without a token a click says why and saves nothing',async()=>{
+  files['/data/autopilot.json']=summary();
+  for(const k of Object.keys(secrets))delete secrets[k];
+  control.token.set('');
+  await click('rekey');
+  assert.deepEqual(Object.keys(secrets),[],'nothing is written without a token');
+  assert.match(await view.renderAutopilot(h),/needs your GitHub control token/,'the click explains itself');
+  control.token.set('tok');
+  await click('rekey');
+  const made=secrets.LINKFORGE_DATA_KEY_NEXT;assert.match(made,/^[0-9a-f]{48}$/);
+  assert.equal(secrets.LINKFORGE_DATA_KEY,undefined,'the key that opens the vault today is left as it is');
+  neverStored(made,'new key, keep my data');assert.equal(await fingerprint(stored()),await fingerprint(made));
+  // The other two key buttons keep both secrets in step, so the next key can never override them.
+  await click('newvault');assert.equal(secrets.LINKFORGE_DATA_KEY,secrets.LINKFORGE_DATA_KEY_NEXT);
+});

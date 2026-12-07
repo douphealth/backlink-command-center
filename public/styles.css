@@ -497,3 +497,4 @@ button.linklike,.hero-next{min-height:24px;padding-top:3px;padding-bottom:3px}.h
 .gc-status{white-space:pre-line;border-radius:10px;padding:12px 14px;border:1px solid var(--line);background:var(--card)}
 .gc-status.gc-ok{border-color:#cfe8b8;background:#f1f9e9;color:#2f5317}.gc-status.gc-warn{border-color:#f3e6c5;background:#fff9eb;color:#7a5a18}.gc-status.gc-err{border-color:#f0cfcc;background:#fdf0ef;color:#8a2f2a}
 .gc-main .linklike{background:none;border:0;padding:0;color:var(--link);text-decoration:underline;cursor:pointer;font-size:13px}
+.outline-btn[aria-disabled="true"]{opacity:.6}
