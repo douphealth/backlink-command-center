@@ -7,7 +7,7 @@ import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wa
 import {QUALIFY_VERSION,mentionsUs,namesFor,placementSeller,siteKind,noteRejection} from './prospect.mjs';
 import {pitchFit} from './assets.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
-import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate,recheckPassRate} from './recipient-policy.mjs';
+import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate,recheckPassRate,deliveredProof} from './recipient-policy.mjs';
 import {checkDead,contentHtml} from './broken.mjs';
 import {blocks} from './html-blocks.mjs';
 import {deepdiveAllow} from './deepdive.mjs';
@@ -178,6 +178,16 @@ const ADDRESS_GONE=new Set(['no_email_published','only_non_editorial_inbox_publi
 export function retireFollowup(p,detail){
  const d=String(detail||'').slice(0,60);if(!PERMANENT_HOLD.test(d)&&!ADDRESS_GONE.has(d))return false;
  p.no_followup=true;p.no_followup_reason=`Recipient no longer verifiable (${d})`;p.no_followup_detail=d;return true;
+}
+/**
+ * Follow-ups retired only because a later check of the address could not pass (catch-all, a repeated "unknown", the address no
+ * longer found on their pages) come back when our first email to that exact address was delivered (deliveredProof): that
+ * delivery is now their proof. An invalid mailbox, a suppression, a bounce or a missing MX never comes back.
+ */
+const REVIVABLE=new Set(['catch_all_domain','mailbox_accept_all','mailbox_unknown_repeated','no_email_published','only_non_editorial_inbox_published']);
+export function reviveFollowup(p,state,now=Date.now()){
+ if(!p?.no_followup||!REVIVABLE.has(p.no_followup_detail)||!deliveredProof(p,{state,now}))return false;
+ delete p.no_followup;delete p.no_followup_reason;delete p.no_followup_detail;p.followup_revived_at=new Date(now).toISOString();return true;
 }
 /** How many days after the first email a follow-up may still go out: FOLLOWUP_MAX_DAYS (default 21), never under a week after it falls due. */
 export const followupMaxDays=(followupDays=6,configured)=>{const c=Number(configured);return Math.max(Math.max(0,Number(followupDays)||0)+7,Number.isFinite(c)&&c>0?c:21)};
@@ -859,6 +869,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  // Due follow-ups: the first email went out and the follow-up is due by the time its send window opens.
  const fmax=followupMaxDays(followupDays,maxFollowupDays);
  const fus=[];if(followups)for(const p of all){
+  if(reviveFollowup(p,state,nowMs))extra.followups_revived=(extra.followups_revived||0)+1;
   if(p.status!=='sent'||p.replied_at||p.no_followup||!p.email||(p.qv||1)<QUALIFY_VERSION||suppressed(state,p.email,p.domain))continue;
   if(linksUs(p)){extra.followups_linked=(extra.followups_linked||0)+1;continue} // no credit for a follow-up that never goes out
   const initial=(p.history||[]).find(h=>h.type==='initial'&&h.mode!=='draft'),first=Date.parse(initial?.at)||nowMs;
@@ -886,7 +897,8 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  const aRoom={},aLeft=(d,u)=>(aRoom[d+'|'+u]??=Math.max(0,PER_ASSET_DAILY-(assetOn[d+'|'+u]||0))),aTake=(d,u)=>{aRoom[d+'|'+u]=aLeft(d,u)-1};
  for(const x of fus)if(inH(x)&&proofUntil(x.p)>x.w)take(utcDay(x.w));
  for(const x of fresh)if(inH(x)&&proofUntil(x.p)>x.w){take(utcDay(x.w));aTake(utcDay(x.w),x.p.asset_url)}
- let reserved=0;for(const x of fus)if(!inH(x)&&utcDay(x.w)===today&&!proofUntil(x.p)&&!waiting(x.p)){reserved++;take(today)}
+ // A follow-up our first email proves (deliveredProof) costs no credit, so none is kept back for it.
+ let reserved=0;for(const x of fus)if(!inH(x)&&utcDay(x.w)===today&&!proofUntil(x.p)&&!waiting(x.p)&&!deliveredProof(x.p,{state,now:x.w})){reserved++;take(today)}
  // The window to plan for: the inbox's next window on a day that still has room (today's may already be full), within the horizon.
  const slot=x=>{let w=x.w;for(let i=0;i<2&&w&&left(utcDay(w))<=0;i++){const d=new Date(w);w=nextSendWindow(x.p.domain,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()+1)))?.getTime()}
   return w&&w-nowMs<=horizon&&left(utcDay(w))>0?w:null};
@@ -1069,6 +1081,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  const cycle={failing:failingSites,stuck:new Set()};CYCLE.set(state,cycle);
  if(config.mode==='send')for(const p of Object.values(state.prospects||{})){
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
+  if(reviveFollowup(p,state))stats.followups_revived=(stats.followups_revived||0)+1;
   if(p.status!=='sent'||p.replied_at||p.no_followup||(p.qv||1)<QUALIFY_VERSION||suppressed(state,p.email,p.domain))continue;
   if(linksUs(p)){stats.followups_linked=(stats.followups_linked||0)+1;continue} // an editor who already links to us is not chased
   const initial=p.history.find(h=>h.type==='initial'&&h.mode!=='draft');if(!initial||ageDays(initial.at)<config.followupDays)continue;

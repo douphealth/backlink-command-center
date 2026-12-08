@@ -200,8 +200,8 @@ test('contact finder follows the homepage menu and indie contact pages',async()=
   const fetched=[];
   const f=async u=>{fetched.push(u);const b=pages[u.replace(/\/$/,'')]??pages[u];return b?new Response(b,{headers:{'content-type':'text/html'}}):new Response('',{status:404})};
   const c=await findContact('https://plantmom.blog/watering','<main>no contact links here</main>',{fetchImpl:f});
-  // A first name with no editorial remit is held by the send rules (owner decision pending): found, never queued as ready.
-  assert.equal(c.email,null);assert.equal(c.held_email,'jess@plantmom.blog');
+  // A first-name address on the blogger's own contact page is a contact route (owner decision, Dec 2026).
+  assert.equal(c.email,'jess@plantmom.blog');
   assert.equal(fetched[1].replace(/\/$/,''),'https://plantmom.blog/contact-me','the homepage menu link is tried before guessed paths');
 });
 

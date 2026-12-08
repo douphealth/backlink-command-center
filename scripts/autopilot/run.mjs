@@ -22,7 +22,7 @@ import {rankPortfolio,internalLinkPlan,revenuePathPlan,demandBasisCounts} from '
 import {pageSignals} from './citation.mjs';
 import {measureLinkImpact,linkImpactSummary} from './impact.mjs';
 import {DataForSEO,trackExternalSpend} from './dataforseo.mjs';
-import {BraveSearch,WebclawSearch,WEBCLAW_CREDITS_PER_SEARCH,NOT_A_WEBCLAW_KEY} from './search.mjs';
+import {BraveSearch,WebclawSearch,NOT_A_WEBCLAW_KEY} from './search.mjs';
 import {unpublishedFlag} from './unpublished.mjs';
 import {pitchable,pitchableAssets,bestPitchAsset,pairingHolds} from './assets.mjs';
 import {gscDemand,dfsDemand} from './demand.mjs';
@@ -769,7 +769,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
       // Numbers and fixed codes only: blocked is one of WebclawSearch's stop codes, paused one of WebclawSearch.paused()'s; a
       // plan balance that could not be read is balance_read:false (purchased packs are then not excluded), said only when a read
       // was sent: a locked vault, a value that is not a key or a rate-limit wait sends none.
-      ...(webclaw?{webclaw:{credits_this_month:webclaw.used(),credits_today:webclaw.usedToday(),monthly_cap:webclaw.limit,credits_per_search:WEBCLAW_CREDITS_PER_SEARCH,credits_this_run:webclaw.credits,searches_this_run:webclaw.calls,
+      ...(webclaw?{webclaw:{credits_this_month:webclaw.used(),credits_today:webclaw.usedToday(),monthly_cap:webclaw.limit,credits_per_search:webclaw.perSearch,credits_this_run:webclaw.credits,searches_this_run:webclaw.calls,
         ...(webclaw.balance!=null?{plan_credits_left:webclaw.balance}:webclaw.balanceTried?{balance_read:false}:{}),...(webclaw.blocked?{blocked:webclaw.blocked}:{}),...(webclaw.paused()?{paused:webclaw.paused()}:{}),
         ...(wcTrouble&&['refused','bad_response'].includes(webclaw.blocked)?{stopped_cycles:wcTrouble}:{})}}:{}),
       balance_usd:Number.isFinite(dfs.balance)?Number(dfs.balance.toFixed(2)):null,...(externalSpend?{external:externalSpend}:previous.spend?.external?{external:previous.spend.external}:{})},
