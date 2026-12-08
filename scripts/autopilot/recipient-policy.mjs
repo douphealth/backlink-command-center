@@ -13,8 +13,10 @@ export const POLICY_VERSION=2;
  * POLICY_VERSION, stay valid and no verification credit is spent again. Always >= POLICY_VERSION.
  * v3 (Dec 2026): contact pages named /contacts/, /contact-form/, /contact-page/, /contact-info/, /say-hello/, and addresses
  * written out as "name (at) site (dot) com" ([at], {at}) on the publisher's own host.
+ * v4 (Dec 2026): a person's own address on the publisher's contact, about or author page (contact_page_person), so prospects
+ * retired with only such an address get their free re-screen.
  */
-export const PARSER_VERSION=3;
+export const PARSER_VERSION=4;
 const DAY=86400000;
 const HREF=/href=["']([^"']+)["']/gi;
 // Addresses in publisher text, exactly as /[local]+@[a-z0-9.-]+\.[a-z]{2,63}/gi finds them, in linear time. That regex retried
@@ -74,6 +76,15 @@ export function pageKind(url){
   return /\/(?:author|authors|writers?|contributors?)\/[^/]+/i.test(path)?'author':CONTACT_PAGE.test(path)?'contact':'page';
 }
 export const GENERIC_INBOX=/^(?:hello|hi|contact|info|team|mail|office|enquiries|enquiry|inquiries)$/;
+/**
+ * Owner decision (Dec 2026): a person's own address (sarah@, sarah.jenkins@, sjenkins@) on the publisher's own domain, published
+ * on its contact, about or author page, is a contact route (contact_page_person, ranked above a general inbox): on a one-person
+ * blog that is the editor. A local part shaped like a name, not a role; a page listing more than PERSON_MAX such addresses is a
+ * staff directory, where nothing says who handles the content, so none of them is used.
+ */
+export const PERSON_LOCAL=/^[a-z]{2,20}(?:[._-][a-z]{1,20})?$/;
+const ROLE_LOCAL=/^(?:admin\w*|webmaster|web|site|www|accounts?|accounting|finance|invoices?|orders?|bookings?|reservations?|events?|members(?:hip)?|subscriptions?|subscribe|shop|store|returns?|marketing|media|reception|admissions|customers?|customer[._-]?\w+|care|studio|design|dev|it|tech|security|compliance|office|enquir\w*|inquir\w*|hello|hi|contact|info|team|mail|editor\w*|submissions?|contribute|content|blog|news|social|community|events|wholesale|trade|team[._-]\w+|hello[._-]\w+|info[._-]\w+|contact[._-]\w+)$/;
+export const PERSON_MAX=2;
 const decode=s=>String(s||'').replace(/&#x([0-9a-f]+);/gi,(_,v)=>String.fromCodePoint(Math.min(0x10ffff,parseInt(v,16))))
  .replace(/&#([0-9]+);/g,(_,v)=>String.fromCodePoint(Math.min(0x10ffff,Number(v))))
  .replace(/&commat;/gi,'@').replace(/&period;/gi,'.').replace(/&amp;/gi,'&').replace(/&quot;/gi,'"').replace(/&nbsp;/gi,' ');
@@ -133,6 +144,7 @@ export function extractEditorialCandidates(html,url,{domain,author='',source='pa
     if(named&&(purpose||source==='author'||/\b(?:author|writer)\b/i.test(context))){rank=100;role='named_author'}
     else if(EDITOR.test(local)&&purpose){rank=official?95:85;role='editorial'}
     else if(official&&purpose){rank=70;role='published_editorial_route'}
+    else if(official&&PERSON_LOCAL.test(local)&&!ROLE_LOCAL.test(local)){rank=65;role='contact_page_person'}
     else if(source==='contact'&&GENERIC_INBOX.test(local)){rank=60;role='contact_page_inbox'}
     if(!rank)return;
     const c={email:e,rank,role,source:url,source_type:source,method,observed_at:new Date(now).toISOString(),context:context.slice(0,300)};
@@ -162,6 +174,8 @@ export function extractEditorialCandidates(html,url,{domain,author='',source='pa
       add(m[0],spelled.slice(Math.max(0,m.index-180),m.index+m[0].length+180),'written_out')}}
   // Structured data counts only for the publisher's own domain, and never on a page that asks not to be pitched.
   if(!denied(visible))for(const x of structuredEmails(html,domain))add(x.email,x.context,'structured_data');
+  // A staff directory (more than PERSON_MAX people's own addresses): nothing says who handles the content, so none of them is used.
+  if([...found.values()].filter(c=>c.role==='contact_page_person').length>PERSON_MAX)for(const [e,c] of found)if(c.role==='contact_page_person')found.delete(e);
   return [...found.values()].sort((a,b)=>b.rank-a.rank||a.email.localeCompare(b.email));
 }
 export function isSuppressed(state,email,domain){
@@ -171,7 +185,31 @@ export function isSuppressed(state,email,domain){
 /** A screen-only answer (weekend screening with credits that would expire) is never a send proof, whatever it says. */
 export function usableVerification(v,email,now=Date.now()){
   const checked=Date.parse(v?.checked_at||''),expires=Date.parse(v?.expires_at||'');
+  if(v?.provider==='delivery_history'&&!(typeof v.message_id==='string'&&v.message_id&&Number.isFinite(Date.parse(v.delivered_at||''))))return false;
   return !!v&&v.policy_version===POLICY_VERSION&&v.email===normalizeEmail(email)&&v.status==='valid'&&v.smtp_check===true&&v.accept_all===false&&v.block===false&&v.disposable===false&&v.screen_only!==true&&checked<=now&&now-checked<=DAY&&expires>now&&expires<=checked+DAY;
+}
+/**
+ * Owner decision (Dec 2026): a follow-up is proven by our own first email. When the first pitch went to this exact address,
+ * backed by its own positive verification, at least DELIVERED_MIN_DAYS ago, and nothing has bounced, opted out or been
+ * suppressed since, that delivery is the proof: no credit is spent and the publisher's pages are not read again (an address
+ * that took our email last week does not need a provider's guess this week). Valid for a day, like any proof, and checked
+ * again at SMTP (usableVerification). Returns the proof, or null when a regular check is needed.
+ */
+export const DELIVERED_MIN_DAYS=2,DELIVERED_MAX_DAYS=30;
+export function deliveredProof(p,{state,now=Date.now()}={}){
+  const e=normalizeEmail(String(p?.email||'').toLowerCase());
+  if(!e||p.status!=='sent'||p.replied_at||!samePublisher(p.email_source,p.domain)||!samePublisher(p.page_url,p.domain)||isSuppressed(state||{},e,p.domain))return null;
+  const sent=(p.history||[]).filter(h=>(h.type==='initial'||h.type==='followup')&&h.mode!=='draft');
+  const first=sent.find(h=>h.type==='initial');
+  if(!first||sent.length!==1||normalizeEmail(String(first.to||'').toLowerCase())!==e||first.verified===false||typeof first.message_id!=='string'||!first.message_id)return null;
+  const age=now-Date.parse(first.at);
+  if(!(age>=DELIVERED_MIN_DAYS*DAY&&age<=DELIVERED_MAX_DAYS*DAY))return null;
+  if((p.history||[]).some(h=>/bounce|failure|refused|opt.?out/i.test(String(h.type||''))))return null;
+  const at=new Date(now).toISOString();
+  return {ok:true,email:e,
+    evidence:{email:e,rank:Number(p.email_rank)||0,role:'delivered',source:p.email_source,source_type:'delivery',method:'delivery_history',observed_at:at,context:''},
+    verification:{policy_version:POLICY_VERSION,email:e,status:'valid',provider:'delivery_history',provider_status:'Delivered',checked_at:at,expires_at:new Date(now+DAY).toISOString(),
+      smtp_check:true,accept_all:false,block:false,disposable:false,catch_all:false,delivered_at:new Date(Date.parse(first.at)).toISOString(),message_id:first.message_id}};
 }
 export function hunterVerdict(data,email,now=Date.now()){
   const d=data?.data,valid=d?.email?.toLowerCase()===email&&d.status==='valid'&&d.regexp===true&&d.mx_records===true&&d.smtp_server===true&&d.smtp_check===true&&d.accept_all===false&&d.block===false&&d.disposable===false&&d.gibberish===false;
@@ -229,7 +267,8 @@ export function verifyLedger(state,{now=Date.now(),keep=30,publish=14}={}){
   for(const p of Object.values(state.prospects||{})){
     const v=p?.recipient_proof?.verification,exp=Date.parse(v?.expires_at||'');if(!p?.recipient_proof||!(exp<now))continue;
     const to=String(v?.email||p.email||'').toLowerCase(),at=Date.parse(v?.checked_at||'')||0;
-    if(!(p.history||[]).some(h=>real(h)&&String(h.to||p.email||'').toLowerCase()===to&&Date.parse(h.at||'')>=at)){const d=day(exp);unused[d]=(unused[d]||0)+1}
+    // A delivery-history proof bought no credit, so it is never an unused credit.
+    if(v?.provider!=='delivery_history'&&!(p.history||[]).some(h=>real(h)&&String(h.to||p.email||'').toLowerCase()===to&&Date.parse(h.at||'')>=at)){const d=day(exp);unused[d]=(unused[d]||0)+1}
     delete p.recipient_proof;
   }
   // Catch-all answers are trusted for 90 days (verify() skips the domain): older ones are forgotten.
@@ -487,6 +526,8 @@ export class RecipientVerifier{
   async verify(p,{followup=false,deadline=Infinity,screenOnly=false,prescreen=false}={}){
     // `detail` says exactly why (no addresses): it is aggregated on the dashboard to tune the pipeline.
     const fail=(reason,detail,extra)=>({ok:false,reason,...(detail?{detail}:{}),...(extra||{})}),published=new Set();let fetched=0;if(isSuppressed(this.state,p.email,p.domain))return fail('suppressed');
+    // A follow-up to an address our first email reached: that delivery is its proof (deliveredProof), no credit and no page read.
+    if(followup&&!screenOnly&&!prescreen){const d=deliveredProof(p,{state:this.state,now:this.now()});if(d)return d}
     if(!this.enabled&&!screenOnly)return fail('verifier_not_configured');if(!samePublisher(p.page_url,p.domain))return fail('publisher_mismatch','publisher_mismatch');
     // DE/AT/CH publishers and Impressum-sourced addresses: held before any page fetch or credit unless the owner opted in.
     if(!screenOnly&&!this.allowDach&&jurisdictionHold({domain:p.domain,source:p.email_source}))return fail('jurisdiction_consent_required','jurisdiction_consent_required');

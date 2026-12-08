@@ -87,7 +87,7 @@ test('sites with no sends are seeded from the pages our own articles cite; the p
     if(u.hostname==='thinpage.net')return html('<p>Plants.</p>');
     if(u.hostname==='downsite.net')return new Response('down',{status:503});
     if(u.hostname==='heldblog.net'&&u.pathname.startsWith('/houseplant-care-guide'))return html(article('Houseplant Care Guide'));
-    if(u.hostname==='heldblog.net'&&u.pathname==='/about')return html('<p>Me: sam@heldblog.net</p>');
+    if(u.hostname==='heldblog.net'&&u.pathname==='/about')return html('<p>Me: sam.heldblog@gmail.com</p>');
     return nf()};
   const stats=await discoverProspects({assets:[],pairPool:[general,snake,mouse],sites:[site,mice],state,dfs:noFunds,fetchImpl:f,perAsset:0,linkGapCalls:0,neighborPages:0,crawl});
   assert.equal(stats.cited_candidates,5,'platforms and our own sites are dropped; a site that already sends is seeded too (v8 ACQ-CI-1)');

@@ -91,8 +91,20 @@ export function carryCounts(usage,days,{month,today},at,now){
 const WEBCLAW_API='https://api.webclaw.io/v1';
 /** Results asked for per search: 10 is valid under every Webclaw source (REST reference and MCP tool: num_results 1-10; search page: default 10). */
 export const WEBCLAW_RESULTS=10;
-/** Credits one search is counted at: 10 results at the highest documented rate (1 credit per result; the search page says 2 per 10). Over-counting can only under-use the cap. */
+/** Credits one search is counted at until its real cost is measured: 10 results at the highest documented rate (1 credit per result; the search page says 2 per 10). Over-counting can only under-use the cap. */
 export const WEBCLAW_CREDITS_PER_SEARCH=10;
+/** Searches between two balance reads before their cost is measured (webclawRate): fewer would let one stray charge skew it. */
+export const WEBCLAW_CALIBRATE_AFTER=5;
+/**
+ * Credits per search as Webclaw actually charged them: the plan balance's drop between two reads divided by the searches sent
+ * in between, rounded up, within [1, WEBCLAW_CREDITS_PER_SEARCH]. Anything else spending from the same key only raises it (so it
+ * can only under-use the cap); a balance that went up (monthly reset, top-up) measures nothing. null when nothing can be measured.
+ */
+export function webclawRate(before,after,searches){
+  const b=Number(before),a=Number(after),n=Number(searches);
+  if(!Number.isFinite(b)||!Number.isFinite(a)||!Number.isInteger(n)||n<WEBCLAW_CALIBRATE_AFTER||a>b)return null;
+  return Math.max(1,Math.min(WEBCLAW_CREDITS_PER_SEARCH,Math.ceil((b-a)/n)));
+}
 /** Days in the rolling window WEBCLAW_MONTHLY_CREDITS also holds over: the longest billing month, whatever day the plan renews on. */
 export const WEBCLAW_WINDOW_DAYS=31;
 /** A key HTTP can carry: printable ASCII with no space. Anything else (an invisible character, a typographic dash) fails every request before it is sent. */
@@ -127,6 +139,18 @@ export class WebclawSearch{
     if(this.key&&!WEBCLAW_KEY_CHARS.test(this.key))this.stop('not_a_key','the saved Webclaw API key holds a character no API key has (a space, a typographic dash or an invisible character copied with it), so it is not a Webclaw key and nothing is sent to Webclaw; copy the key again from your Webclaw dashboard and save it under ⚙ Settings');
   }
   get enabled(){return !!this.key}
+  /** Credits a search is counted at: the measured cost (state.webclaw_rate, webclawRate) once known, else WEBCLAW_CREDITS_PER_SEARCH. */
+  get perSearch(){const v=Number(this.state.webclaw_rate?.credits);return Number.isInteger(v)&&v>=1&&v<=WEBCLAW_CREDITS_PER_SEARCH?v:WEBCLAW_CREDITS_PER_SEARCH}
+  /**
+   * Measure what a search really costs from two plan-balance reads (raw credits_remaining, packs included, so buying a pack
+   * reads as a rise and measures nothing). The reference point moves on once a measurement is made or the balance rose.
+   */
+  calibrate(left){
+    const done=Number(this.state.webclaw_searches)||0,c=this.state.webclaw_calib,n=done-(Number(c?.searches)||0);
+    const r=c?webclawRate(c.left,left,n):null;
+    if(r){this.state.webclaw_rate={credits:r,searches:n,measured_at:new Date(this.now()).toISOString()};this.log(`webclaw: a search costs ${r} credit${r===1?'':'s'} (measured over ${n} searches)`)}
+    if(!c||r||!Number.isFinite(Number(c.left))||left>Number(c.left))this.state.webclaw_calib={left,searches:done};
+  }
   day(){return new Date(this.now()).toISOString().slice(0,10)}
   used(){return this.state.webclaw_usage[this.day().slice(0,7)]||0}
   usedToday(){return this.state.webclaw_days[this.day()]||0}
@@ -148,7 +172,7 @@ export class WebclawSearch{
    */
   dailyAllowance(){
     const d=new Date(this.now()),days=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate(),left=days-d.getUTCDate()+1;
-    return Math.max(0,Math.min(Math.ceil((this.limit-Math.max(0,this.used()-this.usedToday()))/left),Math.max(WEBCLAW_CREDITS_PER_SEARCH,Math.ceil(this.limit/days))));
+    return Math.max(0,Math.min(Math.ceil((this.limit-Math.max(0,this.used()-this.usedToday()))/left),Math.max(this.perSearch,Math.ceil(this.limit/days))));
   }
   waiting(){const t=Date.parse(this.state.webclaw_retry_at||'');return Number.isFinite(t)&&t>this.now()}
   /**
@@ -158,11 +182,11 @@ export class WebclawSearch{
   remaining(){
     if(!this.enabled||this.blocked||this.waiting())return 0;
     const credits=Math.min(this.limit-this.used(),this.limit-this.usedWindow(),this.dailyAllowance()-this.usedToday(),this.balance??Infinity);
-    return Math.max(0,Math.min(Math.floor(credits/WEBCLAW_CREDITS_PER_SEARCH),this.maxSearches-this.calls));
+    return Math.max(0,Math.min(Math.floor(credits/this.perSearch),this.maxSearches-this.calls));
   }
   canSearch(){return this.remaining()>0}
   /** WEBCLAW_MONTHLY_CREDITS under one search (0 included) turns Webclaw off: no search and no balance read, every month. */
-  off(){return this.limit<WEBCLAW_CREDITS_PER_SEARCH}
+  off(){return this.limit<this.perSearch}
   /**
    * Why Webclaw cannot search for the rest of this period although nothing stopped it this cycle (a fixed code, published as
    * spend.webclaw.paused), or null. Today's paced share being used up is not a pause: it renews tomorrow.
@@ -171,8 +195,8 @@ export class WebclawSearch{
     if(!this.enabled||this.blocked)return null;
     if(this.off())return 'off';
     if(this.waiting())return 'rate_limited';
-    if(this.limit-this.used()<WEBCLAW_CREDITS_PER_SEARCH)return 'monthly_cap';
-    if(this.balance!=null&&this.balance<WEBCLAW_CREDITS_PER_SEARCH)return 'plan_credits';
+    if(this.limit-this.used()<this.perSearch)return 'monthly_cap';
+    if(this.balance!=null&&this.balance<this.perSearch)return 'plan_credits';
     return null;
   }
   /** The last published counts (spend.webclaw), so a new or out-of-date vault never restarts the cap or today's pacing. */
@@ -220,9 +244,10 @@ export class WebclawSearch{
     if(res.status===429)return this.rateLimited(res,' on the balance read');
     const left=b?.credits_remaining==null?NaN:Number(b.credits_remaining);
     if(!Number.isFinite(left))return unread(` (HTTP ${res.status}${res.status===401?': the search itself decides whether the key works':''})`);
+    this.calibrate(left);
     const bought=Math.max(0,Number(b.purchased_credits)||0);
     this.balance=Math.max(0,Math.floor(left-Math.min(bought,left)));this.balanceRead=true;
-    if(left>0&&this.balance<WEBCLAW_CREDITS_PER_SEARCH)this.log('webclaw: the credits left are purchased credit packs, which are never spent; Webclaw searches wait for the plan\'s monthly credits');
+    if(left>0&&this.balance<this.perSearch)this.log('webclaw: the credits left are purchased credit packs, which are never spent; Webclaw searches wait for the plan\'s monthly credits');
     return this.balance;
   }
   /** Same shape as DataForSEO.serp: [{url,domain,title,description,rank}], [] for a real empty answer, null when the search could not run. */
@@ -236,7 +261,7 @@ export class WebclawSearch{
     const wait=this.last+this.gapMs-Date.now();if(wait>0)await sleep(wait);
     if(!this.canSearch())return null;
     const num=Math.max(1,Math.min(WEBCLAW_RESULTS,Math.floor(Number(depth))||WEBCLAW_RESULTS));
-    this.charge(WEBCLAW_CREDITS_PER_SEARCH);this.calls++;this.last=Date.now();
+    this.charge(this.perSearch);this.calls++;this.state.webclaw_searches=(Number(this.state.webclaw_searches)||0)+1;this.last=Date.now();
     const lang=/^[a-z]{2}$/i.test(String(language||''))?String(language).toLowerCase():'en';
     const body={query:String(keyword||''),num_results:num,scrape:false,country:COUNTRY[location]||'us',lang};
     // The body is read inside the try and parsed after it: an answer cut off mid-body (the timeout firing while it streams, a

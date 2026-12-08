@@ -64,14 +64,15 @@ test('one page-kind rule for the send gate and contact discovery, with the extra
   assert.ok(CONTACT_PAGE.test('/meet-the-team/'));
 });
 
-test('second-look fixtures: the structured-data address now reaches ready; first-name and impressum addresses stay held',async()=>{
+test('second-look fixtures: the structured-data address now reaches ready; a first-name address on the author page is a contact route, impressum addresses stay held',async()=>{
   const org=ld({'@type':'Organization',name:'Trail Blog',email:'editor@trailblog.com'});
   const fetched=[];
   const c=await findContact('https://trailblog.com/best-trail-shoes',article(org),{fetchImpl:async u=>{fetched.push(u);return resp('<html><body><h1>Trail Blog</h1></body></html>')}});
   assert.equal(c.email,'editor@trailblog.com');assert.equal(c.email_rank,85);assert.equal(contactStatus(c),'ready');
   assert.equal(fetched.length,1,'an editorial address on the article itself ends the search after the homepage');
-  // First name only (owner decision pending) and a German role address on an impressum page: not relaxed by this change.
-  assert.deepEqual(extractEditorialCandidates('<h1>Maria Lopez</h1><p>Write to me: maria@trailblog.com</p>','https://trailblog.com/author/maria-lopez/',{domain:'trailblog.com',source:'author',author:'Maria Lopez'}),[]);
+  // Owner decision (Dec 2026): a person's own first-name address on their author page is a contact route (contact_page_person).
+  // A German role address on an impressum page is not relaxed (DE/AT/CH need the owner's opt-in).
+  assert.deepEqual(extractEditorialCandidates('<h1>Maria Lopez</h1><p>Write to me: maria@trailblog.com</p>','https://trailblog.com/author/maria-lopez/',{domain:'trailblog.com',source:'author',author:'Maria Lopez'}).map(c=>[c.email,c.role,c.rank]),[['maria@trailblog.com','contact_page_person',65]]);
   assert.deepEqual(extractEditorialCandidates('<h1>Impressum</h1><p>E-Mail: redaktion@laufblog.de</p>','https://laufblog.de/impressum/',{domain:'laufblog.de',source:pageKind('https://laufblog.de/impressum/')}),[]);
 });
 
@@ -101,11 +102,8 @@ test('contact discovery picks the address through the send gate: ready always me
   }
   assert.equal(out['a.example'].email,'editor@a.example');
   assert.equal(out['b.example'].email,null);assert.equal(out['b.example'].held_email,'info@b.example','a general inbox on an article page is held, not queued');
-  assert.equal(out['c.example'].email,'hello@c.example','a general inbox on the contact page is the last resort');
-  assert.equal(out['d.example'].email,null);assert.equal(contactStatus(out['d.example']),'contact_unverifiable');
-  const f=contactFields(out['d.example'],'2026-11-27T09:00:00.000Z');
-  assert.equal(f.email,'sam@d.example');assert.equal(f.contact_quality.detail,'only_non_editorial_inbox_published');assert.equal(f.screen_v,PARSER_VERSION);
-  assert.ok(!('held_email' in f));
+  assert.equal(out['c.example'].email,'kim.park@c.example','a person\'s own address on the about page comes before a general inbox (owner decision, Dec 2026)');
+  assert.equal(out['d.example'].email,'sam@d.example','a first-name address on the about page is a contact route');assert.equal(contactStatus(out['d.example']),'ready');
 });
 
 test('the address source page failing to load is our side; a removed page is the publisher\'s',async()=>{

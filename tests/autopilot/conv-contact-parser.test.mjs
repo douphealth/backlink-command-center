@@ -102,7 +102,7 @@ test('Step 0: a held address is classified by its shape, kept in the vault and c
   assert.equal(shape('hello@site.example','https://site.example/contact/'),'other');
   assert.equal(shape('kim.park@site.example','https://site.example/about/'),'personal_name');
   assert.equal(shape('editor@site.example'),'other');
-  const w=web({'held.example':{'/post':'<p>x</p>','/about':'<p>Founder: Kim Park, kim.park@held.example</p>'}});
+  const w=web({'held.example':{'/post':'<p>Founder: Kim Park, kim.park@held.example</p>','/about':'<p>x</p>'}});
   const c=await findContact('https://held.example/post',w.page('https://held.example/post'),{fetchImpl:w.fetchImpl});
   assert.equal(c.email,null);assert.equal(c.held_email,'kim.park@held.example');assert.equal(c.held_shape,'personal_name');
   const f=contactFields(c,'2026-12-01T09:00:00.000Z');
