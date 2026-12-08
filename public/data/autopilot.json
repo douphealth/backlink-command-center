@@ -1,7 +1,7 @@
 {
  "schema": "linkforge-autopilot/1",
- "generated_at": "2026-12-08T07:04:00.661Z",
- "duration_s": 216,
+ "generated_at": "2026-12-08T09:06:35.192Z",
+ "duration_s": 134,
  "dry_run": false,
  "schedule": "Send-window waker: a cycle when a recipient send window opens (at least 2 h after the last cycle, or 15 min when the window opens after it), otherwise 5 h after the last cycle; Sunday verification cycles at 11, 15, 19 UTC. GitHub's schedule (3 slots an hour) is the backup. Sends only in recipients' business hours",
  "capabilities": {
@@ -58,12 +58,12 @@
    "key": true,
    "enabled": true,
    "daily_limit": 25,
-   "used_today": 7,
+   "used_today": 8,
    "balance": {
     "provider": "verifalia",
-    "free_credits": 18,
-    "reset_in": "19:35:38",
-    "checked_at": "2026-12-08T04:24:21.833Z"
+    "free_credits": 17,
+    "reset_in": "14:53:41",
+    "checked_at": "2026-12-08T09:06:18.594Z"
    },
    "catch_all_domains_skipped": 115,
    "catch_all_domains_known": 115,
@@ -300,9 +300,9 @@
     },
     {
      "date": "2026-12-08",
-     "checks": 7,
-     "credits": 7,
-     "valid": 4,
+     "checks": 8,
+     "credits": 8,
+     "valid": 5,
      "invalid": 2,
      "catch_all": 0,
      "unknown": 1,
@@ -318,7 +318,7 @@
      "server_skipped": 0
     }
    ],
-   "credits_per_email": 3.13,
+   "credits_per_email": 3.15,
    "by_mx_class": {
     "google": {
      "n": 116,
@@ -341,8 +341,8 @@
      "catch_all": 2
     },
     "zoho": {
-     "n": 12,
-     "valid": 10,
+     "n": 13,
+     "valid": 11,
      "catch_all": 0
     },
     "gateway": {
@@ -363,7 +363,7 @@
    }
   },
   "asset_baselines": 3,
-  "vault_bytes": 2662278,
+  "vault_bytes": 2658102,
   "vault_format": "v2-gzip",
   "rebuild_required": false
  },
@@ -483,15 +483,15 @@
   },
   "crawl": {
    "ok": true,
-   "ms": 89022,
+   "ms": 34183,
    "result": {
     "sites": 21,
-    "pages": 10942,
-    "fetched": 264
+    "pages": 11153,
+    "fetched": 216
    },
    "http": {
-    "requests": 326,
-    "ok": 323,
+    "requests": 278,
+    "ok": 275,
     "redirect": 1,
     "client_error": 2,
     "server_error": 0,
@@ -500,7 +500,7 @@
   },
   "demand": {
    "ok": true,
-   "ms": 2,
+   "ms": 1,
    "result": {
     "gsc_pages": 0,
     "dataforseo_pages": 159
@@ -554,14 +554,14 @@
      {
       "site": "plantastichaven.com",
       "pages": 155,
-      "readiness_measured": 11,
-      "missing_answer_first": 9,
+      "readiness_measured": 13,
+      "missing_answer_first": 11,
       "missing_author": 0,
       "missing_dates": 0,
       "missing_citations": 2,
-      "monetization_measured": 11,
-      "monetized_pages": 9,
-      "affiliate_links": 71,
+      "monetization_measured": 13,
+      "monetized_pages": 11,
+      "affiliate_links": 94,
       "basis": {
        "readiness": "heuristic",
        "monetization": "observed"
@@ -618,14 +618,14 @@
      {
       "site": "frenchyfab.com",
       "pages": 145,
-      "readiness_measured": 2,
-      "missing_answer_first": 2,
+      "readiness_measured": 3,
+      "missing_answer_first": 3,
       "missing_author": 0,
       "missing_dates": 0,
       "missing_citations": 0,
-      "monetization_measured": 2,
-      "monetized_pages": 2,
-      "affiliate_links": 11,
+      "monetization_measured": 3,
+      "monetized_pages": 3,
+      "affiliate_links": 13,
       "basis": {
        "readiness": "heuristic",
        "monetization": "observed"
@@ -697,13 +697,13 @@
      },
      {
       "site": "tenderatlas.shop",
-      "pages": 7658,
-      "readiness_measured": 7394,
-      "missing_answer_first": 7367,
-      "missing_author": 7394,
-      "missing_dates": 7394,
-      "missing_citations": 4920,
-      "monetization_measured": 7394,
+      "pages": 7869,
+      "readiness_measured": 7605,
+      "missing_answer_first": 7503,
+      "missing_author": 7605,
+      "missing_dates": 7605,
+      "missing_citations": 5131,
+      "monetization_measured": 7605,
       "monetized_pages": 0,
       "affiliate_links": 0,
       "basis": {
@@ -886,36 +886,36 @@
   },
   "second_look": {
    "ok": true,
-   "ms": 9961,
+   "ms": 5617,
    "result": {
-    "checked": 3,
+    "checked": 1,
     "found": 0,
     "unreachable": 0,
     "waiting": 0
    },
    "http": {
-    "requests": 44,
-    "ok": 22,
-    "redirect": 11,
-    "client_error": 11,
+    "requests": 21,
+    "ok": 2,
+    "redirect": 10,
+    "client_error": 9,
     "server_error": 0,
     "failed": 0
    }
   },
   "prospects": {
    "ok": true,
-   "ms": 18862,
+   "ms": 19082,
    "result": {
     "queries": 0,
     "paid_queries": 0,
     "paid_new_domains": 0,
     "mention_queries": 0,
     "serp_results": 0,
-    "candidates": 22,
+    "candidates": 17,
     "qualified": 1,
     "mentions": 0,
     "already_linked": 0,
-    "rejected": 21,
+    "rejected": 16,
     "with_email": 0,
     "held_address": 0,
     "contact_form": 0,
@@ -923,28 +923,28 @@
     "rejections_expired": 0,
     "sources": {
      "neighbour": {
-      "candidates": 1,
+      "candidates": 0,
       "qualified": 0,
       "with_email": 0
      },
      "cited": {
-      "candidates": 11,
-      "qualified": 0,
+      "candidates": 9,
+      "qualified": 1,
       "with_email": 0
      },
      "deepdive": {
-      "publishers": 14,
-      "sitemaps": 22,
-      "pages_checked": 17,
-      "candidates": 10,
-      "qualified": 1,
+      "publishers": 15,
+      "sitemaps": 16,
+      "pages_checked": 14,
+      "candidates": 8,
+      "qualified": 0,
       "with_email": 0,
       "robots_unreachable": 0,
-      "robots_skipped": 0,
-      "moved": 0,
-      "urls": 4715,
-      "fetches": 59,
-      "starved": 2
+      "robots_skipped": 4,
+      "moved": 1,
+      "urls": 1671,
+      "fetches": 55,
+      "starved": 1
      },
      "hn": {
       "queries": 0,
@@ -970,7 +970,7 @@
     "from_queue": 0,
     "linkgap_calls": 0,
     "linkgap_candidates": 0,
-    "cited_candidates": 11,
+    "cited_candidates": 9,
     "filtered": {
      "already_evaluated": 220,
      "gov_or_edu": 106,
@@ -981,17 +981,19 @@
      "forum_or_ugc": 3,
      "zero_relevance": 8
     },
-    "neighbor_pages": 4,
-    "neighbor_candidates": 1,
-    "deferred": 0
+    "neighbor_pages": 2,
+    "neighbor_candidates": 0,
+    "bylines": 1,
+    "deferred": 0,
+    "cited_qualified": 1
    },
    "http": {
-    "requests": 111,
-    "ok": 64,
+    "requests": 115,
+    "ok": 68,
     "redirect": 23,
-    "client_error": 23,
+    "client_error": 24,
     "server_error": 0,
-    "failed": 1
+    "failed": 0
    }
   },
   "bing_submit": {
@@ -1000,7 +1002,7 @@
   },
   "broken_links": {
    "ok": true,
-   "ms": 4,
+   "ms": 3,
    "result": {
     "checked": 0,
     "found": 0
@@ -1008,9 +1010,9 @@
   },
   "replies": {
    "ok": true,
-   "ms": 32059,
+   "ms": 3027,
    "result": {
-    "scanned": 8,
+    "scanned": 6,
     "replies": 0,
     "positive": 0,
     "negative": 0,
@@ -1020,7 +1022,7 @@
   },
   "sent_check": {
    "ok": true,
-   "ms": 7667,
+   "ms": 2031,
    "result": {
     "restored": 0,
     "duplicates": 0
@@ -1028,20 +1030,20 @@
   },
   "screen": {
    "ok": true,
-   "ms": 4,
+   "ms": 26553,
    "result": {
     "screened": 0,
     "kept": 0,
     "held": 0,
     "retired": 0,
     "address_updated": 0,
-    "rescreened": 0,
-    "recovered": 0
+    "rescreened": 30,
+    "recovered": 9
    }
   },
   "reply_drafts": {
    "ok": true,
-   "ms": 4,
+   "ms": 3,
    "result": {
     "drafted": 0,
     "sent": 0,
@@ -1051,7 +1053,7 @@
   },
   "forms": {
    "ok": true,
-   "ms": 5,
+   "ms": 3,
    "result": {
     "prepared": 0,
     "expired": 0,
@@ -1062,15 +1064,17 @@
   },
   "outreach": {
    "ok": true,
-   "ms": 29,
+   "ms": 375,
    "result": {
     "followups": 0,
     "sent": 0,
     "drafted": 0,
     "skipped": 0,
-    "deferred": 9,
+    "deferred": 19,
     "cap": 12,
     "verification_held": 0,
+    "followups_revived": 2,
+    "followups_off_topic": 1,
     "no_pitchable_page": 1
    },
    "writer": {
@@ -1081,35 +1085,31 @@
   },
   "preverify": {
    "ok": true,
-   "ms": 13,
+   "ms": 2856,
    "result": {
-    "checked": 0,
-    "verified": 0,
+    "checked": 2,
+    "verified": 2,
     "held": 0,
+    "credits": 1,
+    "followups_checked": 1,
+    "followups_verified": 1,
+    "capacity_full": 8,
     "not_sendable": 1
    }
   },
   "link_checks": {
    "ok": true,
-   "ms": 2215,
+   "ms": 6,
    "result": {
-    "checked": 5,
+    "checked": 0,
     "won": 0,
     "lost": 0,
     "unverifiable": 0
-   },
-   "http": {
-    "requests": 6,
-    "ok": 5,
-    "redirect": 1,
-    "client_error": 0,
-    "server_error": 0,
-    "failed": 0
    }
   },
   "backlink_recheck": {
    "ok": true,
-   "ms": 20010,
+   "ms": 13893,
    "result": {
     "seeded": 0,
     "fetched": 0,
@@ -1135,7 +1135,7 @@
   },
   "link_impact": {
    "ok": true,
-   "ms": 4,
+   "ms": 3,
    "result": {
     "links": 9,
     "observed": 0,
@@ -1165,18 +1165,18 @@
   }
  },
  "http_total": {
-  "requests": 516,
-  "ok": 430,
-  "redirect": 46,
-  "client_error": 39,
+  "requests": 443,
+  "ok": 361,
+  "redirect": 44,
+  "client_error": 38,
   "server_error": 0,
-  "failed": 1,
+  "failed": 0,
   "outside_stages": 2
  },
  "totals": {
   "sites": 21,
-  "pages_crawled": 10942,
-  "crawl_fetched": 264,
+  "pages_crawled": 11153,
+  "crawl_fetched": 216,
   "urls_discovered": 11153,
   "promotable": 555,
   "internal_suggestions": 652,
@@ -1206,9 +1206,9 @@
  },
  "outreach": {
   "mode": "send",
-  "ready": 10,
-  "verified_ready": 3,
-  "pending_verification": 7,
+  "ready": 19,
+  "verified_ready": 4,
+  "pending_verification": 15,
   "holds": {
    "mailbox_recently_inconclusive": 2,
    "mailbox_unknown_server": 3,
@@ -1225,15 +1225,15 @@
    "last_60d": 0,
    "by_tie": {}
   },
-  "sendable_now": 3,
+  "sendable_now": 12,
   "retry_later": 6,
   "held_permanent": 1,
   "held_owner": 0,
-  "to_verify": 0,
+  "to_verify": 8,
   "retired_by_reason": {
-   "only_non_editorial_inbox_published": 222,
+   "only_non_editorial_inbox_published": 215,
    "catch_all_domain": 46,
-   "no_email_published": 97,
+   "no_email_published": 95,
    "mailbox_unknown_repeated": 30,
    "mailbox_accept_all": 61,
    "publisher_pages_unreachable": 1,
@@ -1247,7 +1247,7 @@
    "only_non_editorial_inbox_published": 14,
    "catch_all_domain": 6,
    "mailbox_unknown": 1,
-   "no_email_published": 8
+   "no_email_published": 6
   },
   "by_writer": {
    "template": {
@@ -1439,7 +1439,7 @@
      0.009,
      0.115
     ],
-    "exposure_days": 7
+    "exposure_days": 8
    },
    "2026-W50": {
     "sent": 9,
@@ -1575,18 +1575,18 @@
   "sent_today": 0,
   "drafted_today": 0,
   "cap_today": 12,
-  "next_send_at": "2026-12-08T07:04:00.631Z",
+  "next_send_at": "2026-12-08T09:06:35.162Z",
   "sending_now": true,
   "reply_health": "ok"
  },
  "funnel": {
-  "prospects_evaluated": 9866,
-  "qualified": 1403,
-  "ready": 10,
-  "broken_link_ready": 1,
+  "prospects_evaluated": 9875,
+  "qualified": 1404,
+  "ready": 19,
+  "broken_link_ready": 2,
   "contact_form_only": 206,
   "contact_form_usable": 190,
-  "no_contact": 533,
+  "no_contact": 534,
   "contacted": 154,
   "replied": 8,
   "positive": 1,
@@ -2839,13 +2839,13 @@
   },
   {
    "date": "2026-12-08",
-   "prospects_evaluated": 9866,
-   "qualified": 1403,
-   "ready": 10,
-   "broken_link_ready": 1,
+   "prospects_evaluated": 9875,
+   "qualified": 1404,
+   "ready": 19,
+   "broken_link_ready": 2,
    "contact_form_only": 206,
    "contact_form_usable": 190,
-   "no_contact": 533,
+   "no_contact": 534,
    "contacted": 154,
    "replied": 8,
    "positive": 1,
@@ -2865,16 +2865,16 @@
    "exchanges_overdue": 0,
    "exchanges_fulfilled": 0,
    "spend_usd": 0,
-   "crawl_coverage_pct": 98.1,
+   "crawl_coverage_pct": 100,
    "first_pitches_with_offer": 0,
    "first_pitches": 0,
    "followups": 0,
    "sent": 0,
-   "verifier_used": 7,
+   "verifier_used": 8,
    "new_with_email": 1,
-   "ready_sendable": 3,
-   "cycles": 2,
-   "in_window_cycles": 1,
+   "ready_sendable": 12,
+   "cycles": 3,
+   "in_window_cycles": 2,
    "cap": 12,
    "sources": {
     "neighbour": {
@@ -2883,12 +2883,12 @@
      "with_email": 0
     },
     "cited": {
-     "candidates": 20,
-     "qualified": 1,
+     "candidates": 29,
+     "qualified": 2,
      "with_email": 0
     },
     "deepdive": {
-     "candidates": 17,
+     "candidates": 25,
      "qualified": 2,
      "with_email": 0,
      "competitor_cited": 1
@@ -2909,7 +2909,7 @@
      "with_email": 0
     },
     "second_look": {
-     "candidates": 6,
+     "candidates": 7,
      "qualified": 0,
      "with_email": 0
     }
@@ -2921,8 +2921,8 @@
    {
     "footprint": "link_gap",
     "queries": 20,
-    "ready": 24,
-    "rate": 1.087
+    "ready": 26,
+    "rate": 1.174
    },
    {
     "footprint": "statistics",
@@ -2957,8 +2957,8 @@
    {
     "footprint": "intent",
     "queries": 102,
-    "ready": 27,
-    "rate": 0.267
+    "ready": 28,
+    "rate": 0.276
    },
    {
     "footprint": "recommended_tools",
@@ -3052,15 +3052,15 @@
    },
    {
     "footprint": "neighbor",
-    "queries": 1088,
+    "queries": 1090,
     "ready": 13,
     "rate": 0.013
    },
    {
     "footprint": "cited_by_us",
-    "queries": 708,
-    "ready": 5,
-    "rate": 0.008
+    "queries": 717,
+    "ready": 8,
+    "rate": 0.013
    }
   ],
   "assets": [
@@ -3883,8 +3883,8 @@
     "known": 525,
     "fresh_14d": 525,
     "never": 0,
-    "fetched_now": 6,
-    "oldest_days": 6.2
+    "fetched_now": 0,
+    "oldest_days": 6.3
    },
    "robots": {
     "status": "ok",
@@ -3911,8 +3911,8 @@
     "known": 156,
     "fresh_14d": 156,
     "never": 0,
-    "fetched_now": 2,
-    "oldest_days": 7.4
+    "fetched_now": 3,
+    "oldest_days": 7.5
    },
    "sitemap_failed": 1,
    "robots": {
@@ -3940,8 +3940,8 @@
     "known": 79,
     "fresh_14d": 79,
     "never": 0,
-    "fetched_now": 3,
-    "oldest_days": 7.4
+    "fetched_now": 0,
+    "oldest_days": 7.5
    },
    "robots": {
     "status": "ok",
@@ -3968,8 +3968,8 @@
     "known": 88,
     "fresh_14d": 88,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 7.4
+    "fetched_now": 1,
+    "oldest_days": 7.5
    },
    "robots": {
     "status": "ok",
@@ -3997,7 +3997,7 @@
     "fresh_14d": 445,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 7.4
+    "oldest_days": 7.5
    },
    "robots": {
     "status": "ok",
@@ -4024,8 +4024,8 @@
     "known": 145,
     "fresh_14d": 145,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 7.4
+    "fetched_now": 1,
+    "oldest_days": 7.5
    },
    "robots": {
     "status": "ok",
@@ -4053,7 +4053,7 @@
     "fresh_14d": 41,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 7.2
+    "oldest_days": 7.3
    },
    "robots": {
     "status": "ok",
@@ -4080,8 +4080,8 @@
     "known": 487,
     "fresh_14d": 487,
     "never": 0,
-    "fetched_now": 3,
-    "oldest_days": 7.4
+    "fetched_now": 0,
+    "oldest_days": 7.5
    },
    "robots": {
     "status": "ok",
@@ -4109,7 +4109,7 @@
     "fresh_14d": 97,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 5.5
+    "oldest_days": 5.6
    },
    "robots": {
     "status": "ok",
@@ -4137,7 +4137,7 @@
     "fresh_14d": 28,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 6.2
+    "oldest_days": 6.3
    },
    "robots": {
     "status": "ok",
@@ -4156,16 +4156,16 @@
   },
   {
    "domain": "tenderatlas.shop",
-   "pages": 7658,
+   "pages": 7869,
    "discovered": 7869,
    "sitemaps": 1,
    "coverage": {
     "discovered": 7869,
-    "known": 7658,
-    "fresh_14d": 7658,
-    "never": 211,
-    "fetched_now": 250,
-    "oldest_days": 4.9
+    "known": 7869,
+    "fresh_14d": 7869,
+    "never": 0,
+    "fetched_now": 211,
+    "oldest_days": 5
    },
    "robots": {
     "status": "ok",
@@ -4193,7 +4193,7 @@
     "fresh_14d": 142,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 6.2
+    "oldest_days": 6.3
    },
    "robots": {
     "status": "ok",
@@ -4221,7 +4221,7 @@
     "fresh_14d": 67,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 6.2
+    "oldest_days": 6.3
    },
    "robots": {
     "status": "ok",
@@ -4249,7 +4249,7 @@
     "fresh_14d": 574,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 6.2
+    "oldest_days": 6.3
    },
    "robots": {
     "status": "ok",
@@ -4277,7 +4277,7 @@
     "fresh_14d": 125,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 6.2
+    "oldest_days": 6.3
    },
    "robots": {
     "status": "ok",
@@ -4305,7 +4305,7 @@
     "fresh_14d": 44,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 6.2
+    "oldest_days": 6.3
    },
    "robots": {
     "status": "ok",
@@ -4333,7 +4333,7 @@
     "fresh_14d": 84,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 6.2
+    "oldest_days": 6.3
    },
    "robots": {
     "status": "ok",
@@ -4361,7 +4361,7 @@
     "fresh_14d": 27,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 6.2
+    "oldest_days": 6.3
    },
    "robots": {
     "status": "ok",
@@ -4389,7 +4389,7 @@
     "fresh_14d": 48,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 6.2
+    "oldest_days": 6.3
    },
    "robots": {
     "status": "ok",
@@ -4417,7 +4417,7 @@
     "fresh_14d": 71,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 6.2
+    "oldest_days": 6.3
    },
    "robots": {
     "status": "ok",
@@ -4445,7 +4445,7 @@
     "fresh_14d": 11,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 6.2
+    "oldest_days": 6.3
    },
    "robots": {
     "status": "ok",
@@ -4702,7 +4702,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 46,
+   "prospects": 47,
    "internal_link_suggestions": 0,
    "promoting": false
   },
@@ -5922,7 +5922,7 @@
     "sponsored": 0,
     "basis": "observed"
    },
-   "internal_inlinks": 7658,
+   "internal_inlinks": 7869,
    "words": 1053,
    "interactive": false,
    "modified": null,
@@ -7676,7 +7676,8 @@
    "to_title": "Yellow House Plants: 10 Golden Indoor Plants and Their Light",
    "anchor": "house plants",
    "relevance": 4,
-   "from_strength": 56
+   "from_strength": 56,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "plantastichaven.com",
@@ -7686,7 +7687,8 @@
    "to_title": "Yellow House Plants: 10 Golden Indoor Plants and Their Light",
    "anchor": "house plants",
    "relevance": 4,
-   "from_strength": 0
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "plantastichaven.com",
@@ -7696,7 +7698,8 @@
    "to_title": "Yellow House Plants: 10 Golden Indoor Plants and Their Light",
    "anchor": "house plants",
    "relevance": 4,
-   "from_strength": 0
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "plantastichaven.com",
@@ -7706,7 +7709,8 @@
    "to_title": "Yellow House Plants: 10 Golden Indoor Plants and Their Light",
    "anchor": "house plants",
    "relevance": 4,
-   "from_strength": 0
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "plantastichaven.com",
@@ -7716,7 +7720,8 @@
    "to_title": "Yellow House Plants: 10 Golden Indoor Plants and Their Light",
    "anchor": "house plants",
    "relevance": 4,
-   "from_strength": 0
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "plantastichaven.com",
@@ -9490,7 +9495,8 @@
    "to_title": "French Bulldog Breeding: Health Screening, Ethics and Costs",
    "anchor": "french bulldog",
    "relevance": 5,
-   "from_strength": 49
+   "from_strength": 49,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -9500,7 +9506,8 @@
    "to_title": "French Bulldog Breeding: Health Screening, Ethics and Costs",
    "anchor": "french bulldog",
    "relevance": 5,
-   "from_strength": 0
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -9510,7 +9517,8 @@
    "to_title": "French Bulldog Breeding: Health Screening, Ethics and Costs",
    "anchor": "french bulldog",
    "relevance": 5,
-   "from_strength": 0
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -9520,7 +9528,8 @@
    "to_title": "French Bulldog Breeding: Health Screening, Ethics and Costs",
    "anchor": "french bulldog",
    "relevance": 5,
-   "from_strength": 0
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -9530,7 +9539,8 @@
    "to_title": "French Bulldog Breeding: Health Screening, Ethics and Costs",
    "anchor": "french bulldog",
    "relevance": 4,
-   "from_strength": 54
+   "from_strength": 54,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10046,10 +10056,36 @@
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
    "from_title": "French Bulldog Socialization Training: A Practical Plan",
+   "to": "https://frenchyfab.com/french-bulldog-heat-cycle-guide/",
+   "to_title": "French Bulldog Heat Cycle: How Long, How Often & Signs",
+   "anchor": "french bulldog heat cycle",
+   "relevance": 2,
+   "affiliate_links": 2,
+   "kind": "revenue_path",
+   "basis": "prediction",
+   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
+   "from_title": "French Bulldog Socialization Training: A Practical Plan",
    "to": "https://frenchyfab.com/nutritious-dog-food-toppers-french-bulldogs/",
    "to_title": "French Bulldog Nutrition for Picky Eaters: Food Toppers",
    "anchor": "french bulldog nutrition picky eaters",
    "relevance": 2,
+   "affiliate_links": 2,
+   "kind": "revenue_path",
+   "basis": "prediction",
+   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "to": "https://frenchyfab.com/french-bulldog-heat-cycle-guide/",
+   "to_title": "French Bulldog Heat Cycle: How Long, How Often & Signs",
+   "anchor": "french bulldog heat cycle",
+   "relevance": 3,
    "affiliate_links": 2,
    "kind": "revenue_path",
    "basis": "prediction",
@@ -10085,6 +10121,19 @@
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/are-french-bulldogs-hypoallergenic/",
    "from_title": "Are French Bulldogs Hypoallergenic? The Honest Answer | Frenchy Fab",
+   "to": "https://frenchyfab.com/french-bulldog-heat-cycle-guide/",
+   "to_title": "French Bulldog Heat Cycle: How Long, How Often & Signs",
+   "anchor": "french bulldog heat cycle",
+   "relevance": 2,
+   "affiliate_links": 2,
+   "kind": "revenue_path",
+   "basis": "prediction",
+   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/are-french-bulldogs-hypoallergenic/",
+   "from_title": "Are French Bulldogs Hypoallergenic? The Honest Answer | Frenchy Fab",
    "to": "https://frenchyfab.com/nutritious-dog-food-toppers-french-bulldogs/",
    "to_title": "French Bulldog Nutrition for Picky Eaters: Food Toppers",
    "anchor": "french bulldog nutrition picky eaters",
@@ -10111,49 +10160,10 @@
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/french-bulldog-mixes-guide/",
    "from_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
-   "to": "https://frenchyfab.com/nutritious-dog-food-toppers-french-bulldogs/",
-   "to_title": "French Bulldog Nutrition for Picky Eaters: Food Toppers",
-   "anchor": "french bulldog nutrition picky eaters",
+   "to": "https://frenchyfab.com/french-bulldog-heat-cycle-guide/",
+   "to_title": "French Bulldog Heat Cycle: How Long, How Often & Signs",
+   "anchor": "french bulldog heat cycle",
    "relevance": 2,
-   "affiliate_links": 2,
-   "kind": "revenue_path",
-   "basis": "prediction",
-   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-hydration-tips/",
-   "from_title": "How Much Water Should a French Bulldog Drink? Hydration Guide",
-   "to": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "to_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "anchor": "french bulldog care",
-   "relevance": 2,
-   "affiliate_links": 9,
-   "kind": "revenue_path",
-   "basis": "prediction",
-   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-hydration-tips/",
-   "from_title": "How Much Water Should a French Bulldog Drink? Hydration Guide",
-   "to": "https://frenchyfab.com/nutritious-dog-food-toppers-french-bulldogs/",
-   "to_title": "French Bulldog Nutrition for Picky Eaters: Food Toppers",
-   "anchor": "french bulldog nutrition picky eaters",
-   "relevance": 2,
-   "affiliate_links": 2,
-   "kind": "revenue_path",
-   "basis": "prediction",
-   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/frenchie-homemade-dog-food-recipes/",
-   "from_title": "Homemade Dog Food for French Bulldogs: How to Do It Safely",
-   "to": "https://frenchyfab.com/nutritious-dog-food-toppers-french-bulldogs/",
-   "to_title": "French Bulldog Nutrition for Picky Eaters: Food Toppers",
-   "anchor": "french bulldog nutrition picky eaters",
-   "relevance": 3,
    "affiliate_links": 2,
    "kind": "revenue_path",
    "basis": "prediction",
@@ -10398,9 +10408,9 @@
    },
    {
     "site": "tenderatlas.shop",
-    "checked": 7658,
-    "healthy": 6691,
-    "problems": 967,
+    "checked": 7869,
+    "healthy": 6871,
+    "problems": 998,
     "critical": 2,
     "review": 0,
     "not_found": 0,
@@ -10412,7 +10422,7 @@
     "unreachable": 0,
     "bot_blocked": 0,
     "missing_canonical": 0,
-    "thin": 965,
+    "thin": 996,
     "stale": 0,
     "ai_search_blocked": 0,
     "bingbot_blocked": 0,
@@ -10678,7 +10688,7 @@
     "fix": "Confirm Googlebot is allowed in the firewall/CDN bot rules and use URL Inspection in Search Console.",
     "severity": 6,
     "status": 403,
-    "checked_at": "2026-12-08T07:00:52.564Z"
+    "checked_at": "2026-12-08T09:04:42.307Z"
    },
    {
     "site": "bordercover.shop",
@@ -11430,10 +11440,10 @@
    }
   ],
   "stale_issues": [],
-  "total_issues": 1044,
+  "total_issues": 1075,
   "blocking": 3,
   "review": 1,
-  "thin": 1040,
+  "thin": 1071,
   "stale": 0,
   "robots_blocked": 0,
   "ai_search_blocked": 0,
@@ -11446,7 +11456,7 @@
  "bing": null,
  "tuning": {
   "max_queries": 16,
-  "updated_at": "2026-12-08T07:02:56.526Z"
+  "updated_at": "2026-12-08T09:05:45.699Z"
  },
  "backlinks": {
   "won": 0,
@@ -11509,60 +11519,60 @@
   "note": "observed change around the link date; not proof the link caused it"
  },
  "log": [
-  "07:00:51 connection dataforseo: connected",
-  "07:00:51 connection gmail: connected",
-  "07:00:51 connection search_console: missing",
-  "07:00:52 crawl plantastichaven.com: sitemap answered HTTP 403; 20 URLs known from earlier cycles are checked instead",
-  "07:00:52 crawl plantastichaven.com: 156/156 urls known, 156 checked within 14 days; fetched 2, 304 0, reused 154",
-  "07:00:54 crawl gearuptogrow.com: 79/79 urls known, 79 checked within 14 days; fetched 3, 304 0, reused 76",
-  "07:00:55 crawl frenchyfab.com: 145/145 urls known, 145 checked within 14 days; fetched 0, 304 0, reused 145",
-  "07:00:56 crawl micegoneguide.com: 41/41 urls known, 41 checked within 14 days; fetched 0, 304 0, reused 41",
-  "07:00:57 crawl mysticaldigits.com: 445/445 urls known, 445 checked within 14 days; fetched 0, 304 0, reused 445",
-  "07:00:57 crawl openclaw-skillshub.com: 97/97 urls known, 97 checked within 14 days; fetched 0, 304 0, reused 97",
-  "07:00:58 crawl imagealchemy.app: 28/28 urls known, 28 checked within 14 days; fetched 0, 304 0, reused 28",
-  "07:01:01 crawl efficientgptprompts.com: 487/487 urls known, 487 checked within 14 days; fetched 3, 304 0, reused 484",
-  "07:01:01 crawl signalroom.store: 142/142 urls known, 142 checked within 14 days; fetched 0, 304 0, reused 142",
-  "07:01:01 crawl stainsolver.shop: 67/67 urls known, 67 checked within 14 days; fetched 0, 304 0, reused 67",
-  "07:01:01 crawl gearuptofit.com: 525/525 urls known, 525 checked within 14 days; fetched 6, 304 0, reused 519",
-  "07:01:02 crawl checkthetag.shop: 125/125 urls known, 125 checked within 14 days; fetched 0, 304 0, reused 125",
-  "07:01:02 crawl borderwise.online: 574/574 urls known, 574 checked within 14 days; fetched 0, 304 0, reused 574",
-  "07:01:02 crawl solarpayback.shop: 44/44 urls known, 44 checked within 14 days; fetched 0, 304 0, reused 44",
-  "07:01:02 crawl stopthat.shop: 84/84 urls known, 84 checked within 14 days; fetched 0, 304 0, reused 84",
-  "07:01:02 crawl buyonce.site: 27/27 urls known, 27 checked within 14 days; fetched 0, 304 0, reused 27",
-  "07:01:03 crawl cabinvolt.shop: 48/48 urls known, 48 checked within 14 days; fetched 0, 304 0, reused 48",
-  "07:01:03 crawl bordercover.shop: 71/71 urls known, 71 checked within 14 days; fetched 0, 304 0, reused 71",
-  "07:01:03 crawl fixorrefund.shop: 11/11 urls known, 11 checked within 14 days; fetched 0, 304 0, reused 11",
-  "07:01:05 crawl affiliatemarketingforsuccess.com: 88/88 urls known, 88 checked within 14 days; fetched 0, 304 0, reused 88",
-  "07:02:20 crawl tenderatlas.shop: 7658/7869 urls known, 7658 checked within 14 days; fetched 250, 304 0, reused 7408",
-  "07:02:21 - index_monitor: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "07:02:21 - search_performance: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "07:02:21 - gsc_sitemaps: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "07:02:21 - analytics: skipped (Google Analytics key not set (GSC_SERVICE_ACCOUNT_JSON, the same service account))",
-  "07:02:27 pitch policy: 134 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
-  "07:02:27 indexation: 3 sitemap URLs cannot be indexed, 1 need a look, 1040 are thin (1044 in all)",
-  "07:02:27 indexation: plantastichaven.com: the sitemap answered HTTP 403, so 20 URLs known from earlier cycles were checked instead.",
-  "07:02:37 second look: 3 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
-  "07:02:37 our own citations (free): 11 pages our articles link to, for 4 sites",
-  "07:02:38 link neighbourhood (free): 4 qualified pages mined, 1 recommended sites to evaluate",
-  "07:02:56 publisher deep-dive (free): 14 publishers already evaluated, 22 sitemaps read, 4715 URLs scored, 10 pages to evaluate; 17 pages checked, 1 qualified, 0 with a usable email",
-  "07:02:56 hacker news (free): 0 searches, 0 stories, 0 candidates, 0 qualified, 0 with a usable email, 14 sites resting after 6 searches with no result",
-  "07:02:56 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 11 from our own citations; 1 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 22 candidates, 1 qualified (0 unlinked mentions), 0 with a usable email, 0 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
-  "07:02:56 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
-  "07:02:56 self-tuning: next cycle runs up to 16 searches",
-  "07:02:56 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
-  "07:03:29 replies: 8 scanned, 0 replies, 0 failures, 0 delays; ok",
-  "07:03:36 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
-  "07:03:36 queue screening (free, nothing sent): 0 checked, 0 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
-  "07:03:36 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
-  "07:03:36 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 20 waiting for you to paste, none prepared until you mark some sent or skipped",
-  "07:03:36 quality gates: 1 held: no page of ours matches theirs",
-  "07:03:36 outreach: 0 sent, 0 follow-ups, 0 drafts, 0 held for verification",
-  "07:03:36 pre-verify (nothing sent): 0 inboxes visited, 0 verified, 0 held, 1 skipped (their page or site cannot be pitched now)",
-  "07:03:40 link checks: 5 pages, 0 new links won, 0 lost",
-  "07:03:40 backlink re-check: 0 of 0 due pages read (0 unchanged), 0 links confirmed, 0 recovered, 0 missing, 0 lost",
-  "07:04:00 link impact: 9 links: 0 observed, 0 pending, 0 without data, 9 not attributable (0 Search Console queries, 0 GA4 reports)",
-  "07:04:00 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined",
-  "07:04:00 vault: 33 rejected prospects older than 7 days removed (their domains stay deduplicated)"
+  "09:04:41 connection dataforseo: connected",
+  "09:04:41 connection gmail: connected",
+  "09:04:41 connection search_console: missing",
+  "09:04:42 crawl gearuptofit.com: 525/525 urls known, 525 checked within 14 days; fetched 0, 304 0, reused 525",
+  "09:04:42 crawl plantastichaven.com: sitemap answered HTTP 403; 20 URLs known from earlier cycles are checked instead",
+  "09:04:42 crawl plantastichaven.com: 156/156 urls known, 156 checked within 14 days; fetched 3, 304 0, reused 153",
+  "09:04:44 crawl gearuptogrow.com: 79/79 urls known, 79 checked within 14 days; fetched 0, 304 0, reused 79",
+  "09:04:44 crawl frenchyfab.com: 145/145 urls known, 145 checked within 14 days; fetched 1, 304 0, reused 144",
+  "09:04:46 crawl mysticaldigits.com: 445/445 urls known, 445 checked within 14 days; fetched 0, 304 0, reused 445",
+  "09:04:46 crawl openclaw-skillshub.com: 97/97 urls known, 97 checked within 14 days; fetched 0, 304 0, reused 97",
+  "09:04:47 crawl imagealchemy.app: 28/28 urls known, 28 checked within 14 days; fetched 0, 304 0, reused 28",
+  "09:04:47 crawl micegoneguide.com: 41/41 urls known, 41 checked within 14 days; fetched 0, 304 0, reused 41",
+  "09:04:48 crawl signalroom.store: 142/142 urls known, 142 checked within 14 days; fetched 0, 304 0, reused 142",
+  "09:04:48 crawl stainsolver.shop: 67/67 urls known, 67 checked within 14 days; fetched 0, 304 0, reused 67",
+  "09:04:48 crawl borderwise.online: 574/574 urls known, 574 checked within 14 days; fetched 0, 304 0, reused 574",
+  "09:04:49 crawl checkthetag.shop: 125/125 urls known, 125 checked within 14 days; fetched 0, 304 0, reused 125",
+  "09:04:49 crawl solarpayback.shop: 44/44 urls known, 44 checked within 14 days; fetched 0, 304 0, reused 44",
+  "09:04:50 crawl stopthat.shop: 84/84 urls known, 84 checked within 14 days; fetched 0, 304 0, reused 84",
+  "09:04:50 crawl buyonce.site: 27/27 urls known, 27 checked within 14 days; fetched 0, 304 0, reused 27",
+  "09:04:50 crawl efficientgptprompts.com: 487/487 urls known, 487 checked within 14 days; fetched 0, 304 0, reused 487",
+  "09:04:50 crawl cabinvolt.shop: 48/48 urls known, 48 checked within 14 days; fetched 0, 304 0, reused 48",
+  "09:04:51 crawl affiliatemarketingforsuccess.com: 88/88 urls known, 88 checked within 14 days; fetched 1, 304 0, reused 87",
+  "09:04:51 crawl bordercover.shop: 71/71 urls known, 71 checked within 14 days; fetched 0, 304 0, reused 71",
+  "09:04:51 crawl fixorrefund.shop: 11/11 urls known, 11 checked within 14 days; fetched 0, 304 0, reused 11",
+  "09:05:15 crawl tenderatlas.shop: 7869/7869 urls known, 7869 checked within 14 days; fetched 211, 304 0, reused 7658",
+  "09:05:16 - index_monitor: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "09:05:16 - search_performance: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "09:05:16 - gsc_sitemaps: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "09:05:16 - analytics: skipped (Google Analytics key not set (GSC_SERVICE_ACCOUNT_JSON, the same service account))",
+  "09:05:20 pitch policy: 134 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
+  "09:05:20 indexation: 3 sitemap URLs cannot be indexed, 1 need a look, 1071 are thin (1075 in all)",
+  "09:05:20 indexation: plantastichaven.com: the sitemap answered HTTP 403, so 20 URLs known from earlier cycles were checked instead.",
+  "09:05:26 second look: 1 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
+  "09:05:26 our own citations (free): 9 pages our articles link to, for 3 sites",
+  "09:05:27 link neighbourhood (free): 2 qualified pages mined, 0 recommended sites to evaluate",
+  "09:05:45 publisher deep-dive (free): 15 publishers already evaluated, 16 sitemaps read, 1671 URLs scored, 8 pages to evaluate; 14 pages checked, 0 qualified, 0 with a usable email",
+  "09:05:45 hacker news (free): 0 searches, 0 stories, 0 candidates, 0 qualified, 0 with a usable email, 14 sites resting after 6 searches with no result",
+  "09:05:45 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 9 from our own citations; 0 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 17 candidates, 1 qualified (0 unlinked mentions), 0 with a usable email, 0 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 0 old rejections expired",
+  "09:05:45 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
+  "09:05:45 self-tuning: next cycle runs up to 16 searches",
+  "09:05:45 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
+  "09:05:49 replies: 6 scanned, 0 replies, 0 failures, 0 delays; ok",
+  "09:05:51 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
+  "09:06:17 queue screening (free, nothing sent): 0 checked, 0 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address; 30 retired prospects re-screened under the improved address rules, 9 back in the queue",
+  "09:06:17 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
+  "09:06:17 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 20 waiting for you to paste, none prepared until you mark some sent or skipped",
+  "09:06:17 quality gates: 1 held: no page of ours matches theirs; 1 follow-ups dropped: the first email was off-topic",
+  "09:06:17 outreach: 0 sent, 0 follow-ups, 0 drafts, 0 held for verification",
+  "09:06:20 pre-verify (nothing sent): 2 inboxes visited, 1 credits spent (1 due follow-ups first), 2 verified, 0 held, 8 skipped (the day's sends are already covered), 1 skipped (their page or site cannot be pitched now)",
+  "09:06:21 link checks: 0 pages, 0 new links won, 0 lost",
+  "09:06:21 backlink re-check: 0 of 0 due pages read (0 unchanged), 0 links confirmed, 0 recovered, 0 missing, 0 lost",
+  "09:06:35 link impact: 9 links: 0 observed, 0 pending, 0 without data, 9 not attributable (0 Search Console queries, 0 GA4 reports)",
+  "09:06:35 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined",
+  "09:06:35 vault: 61 rejected prospects older than 7 days removed (their domains stay deduplicated)"
  ],
  "exchanges": {
   "by_partner_site_count": 15,
@@ -11576,13 +11586,13 @@
    "with_email": 16
   },
   "cited": {
-   "candidates": 692,
-   "qualified": 72,
+   "candidates": 701,
+   "qualified": 73,
    "with_email": 9,
    "competitor_cited": 1
   },
   "deepdive": {
-   "candidates": 387,
+   "candidates": 395,
    "qualified": 62,
    "with_email": 8,
    "competitor_cited": 1
@@ -11603,7 +11613,7 @@
    "with_email": 0
   },
   "second_look": {
-   "candidates": 745,
+   "candidates": 746,
    "qualified": 0,
    "with_email": 7
   }
@@ -11618,7 +11628,7 @@
   {
    "level": "warn",
    "code": "prospect_inflow_low",
-   "message": "Only 0 queued inboxes are left to verify, under 2 days of verification credits (25 a day).",
+   "message": "Only 8 queued inboxes are left to verify, under 2 days of verification credits (25 a day).",
    "fix": "Free sources (the link neighbourhood and second-look checks) keep running by themselves. More inflow needs your decision on funding discovery: a Webclaw API key (or a higher WEBCLAW_MONTHLY_CREDITS within your Webclaw plan), a DataForSEO top-up within the existing caps, or a Brave Search key."
   },
   {
