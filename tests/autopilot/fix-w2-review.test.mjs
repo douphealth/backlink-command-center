@@ -28,7 +28,7 @@ const sentProspect=()=>({id:'a',status:'sent',qv:99,site:'gearuptofit.com',domai
   asset_url:'https://gearuptofit.com/shoe-finder/',asset_title:'Shoe Finder',title:'Best running shoes',next_link_check:ago(0.001),
   history:[{type:'initial',at:ago(7),mode:'send',message_id:'<m1@x>',to:'ed@runblog.example',subject:'Shoe Finder',sender_name:'Ann'}]});
 test('W2S-1: an editor who linked to us only in the sidebar after the pitch gets no follow-up (it is not counted as won either)',async()=>{
-  const state={contacted:{},suppression:{},reply_health:{status:'ok',checked_at:new Date().toISOString()},prospects:{a:sentProspect()}};
+  const state={contacted:{},suppression:{},reply_health:{status:'ok',checked_at:new Date().toISOString()},sent_reconciled_at:new Date().toISOString(),prospects:{a:sentProspect()}};
   const stats=await checkLinks({state,ourDomains:['gearuptofit.com'],fetchImpl:page(sidebarPage)});
   const p=state.prospects.a;
   assert.equal(stats.won,0,'a link in the furniture is not an editorial win');assert.equal(p.status,'sent');assert.equal(p.link_check.placement,'boilerplate');

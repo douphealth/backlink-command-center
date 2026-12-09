@@ -91,7 +91,7 @@ test('suppressed, recently contacted, email-route, DE/AT/CH and no-solicitation 
 
 test('no new message without a current reply scan and Sent check, or while a hold applies; expiry still runs',async()=>{
   const old={...mk('old','expired.com'),status:'form_ready',form_message:{subject:'s',body:'b',form_url:'https://expired.com/contact/',at:iso(T0-30*DAY),variant:'template:form',writer:'template'}};
-  for(const [patch,why] of [[{reply_health:{status:'backlog',checked_at:iso(T0)}},'reply_scan_not_current'],[{reply_health:{status:'ok',checked_at:iso(T0-2*36e5)}},'reply_scan_not_current'],
+  for(const [patch,why] of [[{reply_health:{status:'backlog',checked_at:iso(T0)}},'reply_scan_not_current'],[{reply_health:{status:'ok',checked_at:iso(T0-2*36e5)},sent_reconciled_at:iso(T0-2*36e5)},'reply_scan_not_current'],
     [{sent_reconciled_at:undefined},'sent_check_not_current'],[{},'outreach_off']]){
     const state={...fresh({a:mk('a','pub.com'),old:structuredClone(old)}),...patch},fetchImpl=web();
     const {stats}=await run(state,{fetchImpl,config:why==='outreach_off'?{hold:'outreach_off'}:{}});

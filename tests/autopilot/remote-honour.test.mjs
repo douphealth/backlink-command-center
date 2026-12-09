@@ -30,7 +30,7 @@ const hunterProof=p=>{const t=Date.now();return {ok:true,email:p.email,evidence:
 const act=(state,list)=>applyOwnerActions(state,keyed(list),{key:TKEY,sites:OURS,now:()=>new Date()});
 
 function outreachFixture(prospects){
-  const sent=[],checked=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{},first_send_at:older(30)};
+  const sent=[],checked=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{},first_send_at:older(30)};
   const writer={write:async(p,a,s,o={})=>o.situation==='followup'?{subject:'x',body:'Hi, just checking. '+a.url,writer:'template',variant:'template:followup_nudge',facts_used:[]}:templatePitch(p,a,{senderName:o.senderName,site:s})};
   return {sent,checked,state,args:{state,assets:[FINDER,GROW],sites:OURS,writer,
     mailer:{authorizeRecipient:async p=>{checked.push(p.id);return hunterProof(p)},send:async m=>sent.push(m.to),draft:async()=>{}},

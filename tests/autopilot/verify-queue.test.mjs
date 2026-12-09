@@ -187,7 +187,7 @@ test('CV-1 runOutreach: while a verified sibling waits (its page has its emails 
   const v=pr('v','pub.com',A,{score:90}),w=pr('w','blog.pub.com',B,{score:95,email:'news@blog.pub.com',email_source:'https://blog.pub.com/contact/'});v.recipient_proof=proofFor(v);
   // the page of the verified sibling already has its PER_ASSET_DAILY first emails today
   const done=id=>({id,domain:`${id}.org`,status:'sent',asset_url:A.url,history:[{type:'initial',at:now,mode:'send',to:`x@${id}.org`,message_id:`<${id}@x>`}]});
-  const state={prospects:{v,w,d1:done('d1'),d2:done('d2')},reply_health:{status:'ok',checked_at:now},suppression:{},contacted:{}};
+  const state={prospects:{v,w,d1:done('d1'),d2:done('d2')},reply_health:{status:'ok',checked_at:now},sent_reconciled_at:now,suppression:{},contacted:{}};
   const asked=[],sent=[];
   const r=await runOutreach({state,assets:[A,B],sites:[site],writer:new PitchWriter({senderName:'Alex'}),log:()=>{},
     mailer:{authorizeRecipient:async q=>{asked.push(q.id);return q.id==='v'?q.recipient_proof&&{ok:true,...q.recipient_proof}:proofFor(q)},send:async m=>sent.push(m),draft:async()=>{}},
@@ -235,7 +235,7 @@ const spr=(id,domain,site,asset,x={})=>({id,domain,site:site.domain,page_url:`ht
 const starve=({stuck='no_pitchable_page',qProof=true}={})=>{const now=new Date().toISOString();
   const q=spr('q','pub.com',stuck==='stale_asset'?{domain:'gone.com'}:NP,SN,{score:99}),p=spr('p','blog.pub.com',SH,SA,{score:50,email:'news@blog.pub.com',email_source:'https://blog.pub.com/contact/'});
   if(qProof)q.recipient_proof=proofFor(q);
-  const state={prospects:{q,p},reply_health:{status:'ok',checked_at:now},suppression:{},contacted:{},...(stuck==='owner_held'?{paused_sites:{'nopitch.com':{at:now}}}:{})};
+  const state={prospects:{q,p},reply_health:{status:'ok',checked_at:now},sent_reconciled_at:now,suppression:{},contacted:{},...(stuck==='owner_held'?{paused_sites:{'nopitch.com':{at:now}}}:{})};
   const asked=[],sent=[],config={mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,
     pickAsset:(x,site)=>stuck==='no_pitchable_page'&&site.domain==='nopitch.com'?null:undefined,
     ...(stuck==='asset_not_indexable'?{blockedAssets:new Set([normUrl(SN.url)])}:{}),...(stuck==='asset_site_failing'?{failingSites:new Set(['nopitch.com'])}:{})};

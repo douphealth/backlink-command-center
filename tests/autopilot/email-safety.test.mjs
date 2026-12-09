@@ -8,7 +8,7 @@ const older=()=>new Date(Date.now()-8*86400000).toISOString();
 const p=(id='one')=>({id,domain:id+'.example',site:'owned.example',page_url:'https://'+id+'.example/resources/',asset_url:'https://owned.example/tool',email:'editor@'+id+'.example',qv:2,status:'ready',history:[]});
 function proof(p){const time=Date.now();return {ok:true,email:p.email,evidence:{source:'https://'+p.domain+'/contact/',email:p.email,rank:95,observed_at:new Date(time).toISOString()},verification:hunterVerdict({data:{email:p.email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},p.email,time)}}
 function fixture(prospects={a:p()}){
- const sent=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}};
+ const sent=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
  return {sent,state,args:{state,assets:[{url:'https://owned.example/tool',title:'Tool'}],sites:[{domain:'owned.example',topic:'tools'}],
   mailer:{authorizeRecipient:async p=>proof(p),send:async m=>sent.push(m),draft:async()=>{}},writer:{write:async()=>({subject:'Resource suggestion',body:'A useful resource'})},
   config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@owned.example',senderName:'Owner',gapMs:()=>0}}};

@@ -21,7 +21,7 @@ async function cycle({prospects,contacted,msg}){
   const state={prospects:Object.fromEntries(prospects.map(p=>[p.id,p])),contacted,suppression:{}};
   const imap={recentHeaders:async()=>Object.assign([{uid:'1',messageId:`<m1@${msg.from.split('@')[1]}>`,date:new Date().toUTCString(),inReplyTo:'',references:'',autoSubmitted:'',...msg}],{complete:true})};
   const stats=await processReplies({state,imap,self:ME});
-  state.reply_health={status:'ok',checked_at:iso()};
+  state.reply_health={status:'ok',checked_at:iso()};state.sent_reconciled_at=iso();
   const sent=[];
   await runOutreach({state,assets:[{url:`https://${SITE}/g/`,title:'G'}],sites:[{domain:SITE,topic:'g'}],writer:{write:async()=>({subject:'s',body:'hello'})},
     mailer:{send:async m=>sent.push(m.to),draft:async()=>{}},config:{mode:'send',dailyLimit:20,followupDays:6,fromAddress:ME,senderName:'Sam',gapMs:()=>0,sendWindow:false}});

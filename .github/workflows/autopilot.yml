@@ -361,6 +361,11 @@ jobs:
           const s=fs.readFileSync(dir+'/autopilot.json','utf8');JSON.parse(s);
           if(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(s))throw Error('Public summary contains an email address');
           if(fs.existsSync(dir+'/vault.json')){const v=JSON.parse(fs.readFileSync(dir+'/vault.json','utf8'));if(v.alg!=='AES-256-GCM'||!v.ct)throw Error('Vault is not sealed')}"
+      # Optimistic concurrency (audit Dec 2026): the sealed state is published only if the state on main is still the one
+      # this cycle started from (compare-and-swap on the vault's blob id). A state file changed by anything else is never
+      # overwritten (the old `pull --rebase -X theirs` kept this cycle's file silently): the job fails, nothing is published,
+      # and the next cycle starts from main's state. No email is lost or repeated: every cycle must complete the Sent-folder
+      # check before it may send (run.mjs sentCheckPassed), which restores send records from Gmail.
       - name: Commit results (redeploys Cloudflare Pages)
         env:
           START_VAULT: ${{ needs.autopilot.outputs.start_vault }}
@@ -368,17 +373,30 @@ jobs:
           R="$RUNNER_TEMP/cycle-results"
           git config user.name "linkforge-autopilot[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The state on main must be the state this cycle started from (both empty when there was none).
+          same_state() {
+            NOW_VAULT="$(git rev-parse -q --verify "$1:public/data/vault.json" || true)"
+            if [ "$NOW_VAULT" != "$START_VAULT" ]; then
+              echo "::error::The sealed state on main changed while this cycle ran (started from ${START_VAULT:-no state file}, main has ${NOW_VAULT:-no state file}). Nothing was published, so neither state overwrites the other. The next cycle starts from main's state and restores send records from the Gmail Sent folder."
+              exit 1
+            fi
+          }
+          same_state HEAD
           cp "$R/autopilot.json" public/data/autopilot.json
           [ -f "$R/vault.json" ] && cp "$R/vault.json" public/data/vault.json
           git add public/data/autopilot.json
           [ -f public/data/vault.json ] && git add public/data/vault.json
           if git diff --cached --quiet; then echo "No changes"; exit 0; fi
           git commit -m "autopilot: $(date -u +%Y-%m-%dT%H:%MZ) cycle"
-          git fetch -q origin main
-          # The vault this cycle started from (<start SHA>:public/data/vault.json) against the one on main now.
-          NOW_VAULT="$(git rev-parse -q --verify origin/main:public/data/vault.json || true)"
-          if [ -n "$START_VAULT" ] && [ "$NOW_VAULT" != "$START_VAULT" ]; then echo "::warning::The state file on main changed while this cycle ran. This cycle's state is kept; the Sent-folder check restores any send record the other change held."; fi
-          for i in 1 2 3; do git pull --rebase -X theirs origin main && git push && exit 0; sleep 5; done
+          # A plain push is itself a compare-and-swap on main: rejected if main moved. Then re-check the state and replay this
+          # commit on the new main without any conflict strategy (a conflict fails the job instead of picking a side).
+          for i in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            sleep 5
+            git fetch -q origin main
+            same_state origin/main
+            if ! git rebase -q origin/main; then git rebase --abort; echo "::error::This cycle's results conflict with a change on main. Nothing was published."; exit 1; fi
+          done
           exit 1
   # GitHub emails the owner about new issues, so a stall or a decision the owner owes reaches them within a cycle.
   # One issue per 'action' code (plus the early warnings in notify.mjs WARN_CODES); updated in place, closed when it clears.

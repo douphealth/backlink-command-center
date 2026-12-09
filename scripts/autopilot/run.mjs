@@ -151,13 +151,12 @@ export function loadConfig(env=process.env,argv=process.argv){
     brave:{apiKey:env.BRAVE_SEARCH_API_KEY||'',monthlyRequests:int(env.BRAVE_MONTHLY_REQUESTS,900,0,Infinity)},neighborPages:int(env.AUTOPILOT_NEIGHBOR_PAGES,12,0,40),
     claude:{apiKey:env.ANTHROPIC_API_KEY||'',model:env.LINKFORGE_CLAUDE_MODEL||'claude-opus-5-5',
       providers:aiProviders(env)},
-    // 3-way (ABC) link exchange: publisher B links to our site A; in return one of our OTHER sites (C, never A) links to B
-    // from a genuinely related page. Capped per partner site and page so no site turns into a link farm. 'off' disables it.
-    // The owner turned proactive offers on (Dec 2026, overriding the v8 ACQ-EX-1 value-first default): 'abc' (the default; also
-    // the legacy 'abc_pitches', unset and any unknown value) offers the exchange in first pitches, contact-form messages and
-    // follow-ups too (scope 'pitches'), using all of the owner's sites as partners under the caps below. 'abc_replies' is the
-    // opt-out to answers only (scope 'replies': only when a publisher asks, outreach.mjs exchangeScope); 'off' makes no offer at all.
-    exchange:{mode:env.LINK_EXCHANGE==='off'?'off':'abc',scope:['abc','abc_pitches'].includes(env.LINK_EXCHANGE)?'pitches':'replies',replies:['send','draft','off'].includes(env.EXCHANGE_REPLIES)?env.EXCHANGE_REPLIES:'send',perPartnerSiteMonth:int(env.EXCHANGE_PER_SITE_MONTH,6,0,20),perPartnerPage:2,fulfilDays:7},
+    // 3-way (ABC) link exchanges are RETIRED as an acquisition strategy (Dec 2026 audit): Google's spam policies name excessive
+    // link exchanges as a link scheme, and the system optimises verified editorial outcomes, not traded links. No pitch,
+    // contact-form message, follow-up or answer offers one (exchangePartner is null whatever LINK_EXCHANGE says). Deals a
+    // publisher accepted earlier are still tracked and honoured (mode 'abc', scope 'replies'); their confirmations are only
+    // ever Gmail drafts for the owner. LINK_EXCHANGE=off also stops that tracking; the legacy 'abc'/'abc_pitches' read as retired.
+    exchange:{mode:env.LINK_EXCHANGE==='off'?'off':'abc',scope:'replies',replies:env.EXCHANGE_REPLIES==='off'?'off':'draft',retired:true,perPartnerSiteMonth:int(env.EXCHANGE_PER_SITE_MONTH,6,0,20),perPartnerPage:2,fulfilDays:7},
     // Contact-form-only publishers: messages prepared per day for the owner to paste (never submitted automatically). 0 = off.
     // `backlog`: at most this many wait unpasted at once (FORM_QUEUE_BACKLOG, default twice the daily number), since each one
     // retires its publisher for 90 days.
@@ -173,6 +172,8 @@ export function loadConfig(env=process.env,argv=process.argv){
   };
 }
 /** Automatic sending (OUTREACH_MODE=send) without the CAN-SPAM postal address: nothing is sent until it is set. */
+/** The Sent-folder reconciliation ran and completed this cycle: the only state that allows automatic delivery. */
+export const sentCheckPassed=st=>st?.ok===true;
 export const postalAddressMissing=cfg=>cfg?.outreach?.mode==='send'&&!String(cfg.outreach.postalAddress||'').trim();
 export const POSTAL_WHY='SENDER_POSTAL_ADDRESS not set: automatic sending is paused until a postal address is in ⚙ Settings (CAN-SPAM)';
 const verifierReady=cfg=>cfg.verifier.providers.length>0&&cfg.verifier.enabled&&cfg.verifier.dailyLimit>0;
@@ -185,7 +186,7 @@ const verifierReady=cfg=>cfg.verifier.providers.length>0&&cfg.verifier.enabled&&
 export function senderSummary(cfg,{hold=false,configuredMode=null}={}){
   const o=cfg.outreach;
   return {sender_name:!!o.senderName,postal_address:!!o.postalAddress,per_site_names:Object.keys(o.senderNames||{}).length,reply_mode:o.replyMode,allow_dach:o.allowDach,
-    list_unsubscribe:o.listUnsubscribe,saturday:o.saturday,link_exchange:cfg.exchange.mode==='off'?'off':cfg.exchange.scope==='pitches'?'abc':'abc_replies',exchange_proactive:cfg.exchange.scope==='pitches',exchange_scope:cfg.exchange.scope,exchange_replies:cfg.exchange.replies,form_queue_daily:cfg.forms.daily,form_queue_backlog:cfg.forms.backlog,
+    list_unsubscribe:o.listUnsubscribe,saturday:o.saturday,link_exchange:cfg.exchange.mode==='off'?'off':cfg.exchange.scope==='pitches'?'abc':'abc_replies',exchange_proactive:cfg.exchange.scope==='pitches',exchange_retired:!!cfg.exchange.retired,exchange_scope:cfg.exchange.scope,exchange_replies:cfg.exchange.replies,form_queue_daily:cfg.forms.daily,form_queue_backlog:cfg.forms.backlog,
     // The configured values next to the effective ones (R1UX-6), so Settings never saves what the engine only derived: the outreach
     // mode the owner chose (OUTREACH_HOLD forces the effective one, capabilities.outreach_mode, to off) and whether the backlog
     // was set or is twice the daily number.
@@ -229,7 +230,7 @@ export function backlinkCounts(state,sites=SITES){
   return {...out,live:c.live,live_follow:c.followed,live_nofollow:live.filter(e=>e.nofollow||e.sponsored||e.ugc).length,
     referring_domains_live:new Set(live.map(e=>String(e.source_domain||'').replace(/^www\./,'')).filter(Boolean)).size,
     lost_30d:Object.values(L).filter(e=>e?.state==='lost'&&recent(e.lost_at)).length,recovered_30d:Object.values(L).filter(e=>e?.recovered_at&&recent(e.recovered_at)).length,
-    degraded:live.filter(e=>Array.isArray(e.flags)&&e.flags.length).length,unverifiable:c.unverifiable,verified_14d:c.verified_14d,broken_targets:c.broken_targets};
+    degraded:live.filter(e=>Array.isArray(e.flags)&&e.flags.length).length,unverifiable:c.unverifiable,verified_14d:c.verified_14d,broken_targets:c.broken_targets,redirected_targets:c.redirected_targets};
 }
 
 /** Links the ledger confirmed lost in the last 7 days, by reason (counts only; BL-7's backlinks_lost alert). */
@@ -400,11 +401,67 @@ export function dryRunKeyCheck(w,vaultOk){
 export function httpCounter(fetchImpl){
   const als=new AsyncLocalStorage(),by={};
   const kind=s=>s>=200&&s<300?'ok':s>=300&&s<400?'redirect':s>=400&&s<500?'client_error':s>=500&&s<600?'server_error':'failed';
-  return {by,run:(name,fn)=>als.run(name,fn),
-    fetch:async(...args)=>{
-      const c=by[als.getStore()||'other']??={requests:0,ok:0,redirect:0,client_error:0,server_error:0,failed:0};c.requests++;
-      let res;try{res=await fetchImpl(...args)}catch(e){c.failed++;throw e}
+  // Cooperative cancellation (audit Dec 2026): a stage runs with its own AbortSignal in the async context. Once the stage is
+  // stopped at its time budget, no new request starts from its work (StageCancelled), and its requests in flight are aborted.
+  const guard=()=>{const st=als.getStore();if(st?.signal?.aborted)throw new StageCancelled(st.name)};
+  return {by,guard,run:(name,fn,signal)=>als.run({name,signal},fn),
+    fetch:async(url,opts)=>{
+      guard();const st=als.getStore(),sig=st?.signal;
+      const c=by[st?.name||'other']??={requests:0,ok:0,redirect:0,client_error:0,server_error:0,failed:0};c.requests++;
+      const o=sig?{...(opts||{}),signal:opts?.signal?AbortSignal.any([opts.signal,sig]):sig}:opts;
+      let res;try{res=await (o===undefined?fetchImpl(url):fetchImpl(url,o))}catch(e){c.failed++;throw e}
       c[kind(Number(res?.status))]++;return res}};
+}
+/** Thrown by any guarded call made from a stage after it was stopped: the stage's work unwinds instead of acting late. */
+export class StageCancelled extends Error{constructor(stage){super(`${stage||'stage'} was stopped at its time budget; nothing more is started`);this.name='StageCancelled'}}
+/**
+ * The mail transport with every method (and the IMAP client's) guarded: once the calling stage is cancelled, no email,
+ * draft, verification or mailbox read starts from it. A call already under way finishes and its result is recorded.
+ * Properties that are not functions, and missing ones, read through unchanged.
+ */
+export function guardMailer(mailer,guard){
+  if(!mailer)return mailer;
+  const wrap=(obj,deep)=>new Proxy(obj,{get(t,k,r){const v=Reflect.get(t,k,r);
+    if(deep&&k==='imap'&&v&&typeof v==='object')return wrap(v,false);
+    // A refused call is a rejected promise, as the transport's own failures are: callers' .catch() handles it.
+    return typeof v==='function'?function(...a){try{guard()}catch(e){return Promise.reject(e)}return v.apply(t,a)}:v}});
+  return wrap(mailer,true);
+}
+/** How long a stopped stage may take to unwind before the cycle stops waiting for it (it is then held: see `stage`). */
+export const STAGE_GRACE_MS=45e3;
+/**
+ * Runs cycle stages (audit Dec 2026: cooperative cancellation instead of a Promise.race that left the work running). Each
+ * stage gets an AbortSignal (fn receives {signal}) in the async context of `http`, so its fetches and guarded mail calls stop
+ * starting once it is cancelled. A stage past its `until` is cancelled and awaited for up to `graceMs`; one still unwinding
+ * then is kept in `unsettled`, which holds delivery for the rest of the cycle and is awaited before the vault is sealed.
+ */
+export function stageRunner({http,stages,log=()=>{},graceMs=STAGE_GRACE_MS}){
+ // Stages that were stopped and had not finished unwinding within STAGE_GRACE_MS: while any is left, nothing is delivered
+ // (outreach, verification, automatic answers) and the vault is sealed only after they settle (or the final wait ends).
+ const unsettled=new Set();
+ const stage=async(name,enabled,fn,why='',{until}={})=>{
+   if(!enabled){stages[name]={ok:null,skipped:why};log(`- ${name}: skipped (${why})`);return null}
+   const t=Date.now(),ac=new AbortController();let timer;
+   const work=http.run(name,()=>fn({signal:ac.signal}),ac.signal);
+   try{
+     let r;
+     if(!until)r=await work;
+     else{
+       const TIMEOUT=Symbol('timeout');
+       // Referenced timers (not unref'd): a hung stage must keep the process alive until it is cancelled, not let it exit.
+   r=await Promise.race([work,new Promise(res=>{timer=setTimeout(()=>res(TIMEOUT),Math.max(1000,until-Date.now()))})]);clearTimeout(timer);
+       if(r===TIMEOUT){
+         // Cancel, then wait for the work to unwind: it starts nothing new (guarded fetch and mail calls), so it settles quickly.
+         ac.abort();const budget=Math.round((Date.now()-t)/1000);
+         let g;const done=await Promise.race([work.then(()=>true,()=>true),new Promise(res=>{g=setTimeout(()=>res(false),graceMs)})]);clearTimeout(g);
+         if(!done){const p=work.catch(()=>{}).finally(()=>unsettled.delete(p));unsettled.add(p)}
+         stages[name]={ok:false,ms:Date.now()-t,cancelled:true,...(done?{}:{unsettled:true}),error:`stopped at its time budget (${budget} s); continues next cycle`};
+         log(`! ${name} stopped at its time budget (${budget} s)${done?'':'; still unwinding, so nothing is delivered for the rest of this cycle'}`);return null}
+     }
+     clearTimeout(timer);stages[name]={ok:true,ms:Date.now()-t,...(r&&typeof r==='object'&&!Array.isArray(r)?{result:r}:{})};return r}
+   catch(e){clearTimeout(timer);ac.abort();stages[name]={ok:false,ms:Date.now()-t,error:String(e?.message||e).slice(0,200)};log(`! ${name} failed: ${e?.message}`);return null}
+ };
+ return {stage,unsettled};
 }
 export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=fetch,mailer:injectedMailer,write=true,useCache=true,paths={}}={}){
   const cfg=loadConfig(env,argv),started=Date.now(),deadline=started+cfg.minutes*60e3;
@@ -422,14 +479,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const stages={};
   // `until`: a hard end time for stages that only read or enrich state. The cycle always reaches
   // the output step, so one slow publisher or provider can never cost the whole run's results.
-  const stage=async(name,enabled,fn,why='',{until}={})=>{
-    if(!enabled){stages[name]={ok:null,skipped:why};log(`- ${name}: skipped (${why})`);return null}
-    const t=Date.now();let timer;
-    try{const work=http.run(name,fn);
-      const r=until?await Promise.race([work,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(`stopped at its time budget (${Math.round((Date.now()-t)/1000)} s); continues next cycle`)),Math.max(1000,until-Date.now()));timer.unref?.()})]):await work;
-      clearTimeout(timer);stages[name]={ok:true,ms:Date.now()-t,...(r&&typeof r==='object'&&!Array.isArray(r)?{result:r}:{})};return r}
-    catch(e){clearTimeout(timer);stages[name]={ok:false,ms:Date.now()-t,error:String(e?.message||e).slice(0,200)};log(`! ${name} failed: ${e?.message}`);return null}
-  };
+  const {stage,unsettled}=stageRunner({http,stages,log});
   const previous=await readJson(P.summary,{});
   // ---- Private state ----
   let state={v:1,created_at:NOW(),prospects:{},domains:{},suppression:{},contacted:{},queries:{},ledger:[]},vaultOk=false,freshVault='';
@@ -491,7 +541,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     if(brave)log(`brave: ${why}, so the rest of today's share (${brave.assumeTodaySpent()} requests) is counted as spent`);
   }
   // ---- 0. Connections: free checks that saved credentials really work (nothing is charged or sent) ----
-  const mailer=injectedMailer||(cfg.dryRun?dryMailer(log):gmailTransport(env));
+  const mailer=guardMailer(injectedMailer||(cfg.dryRun?dryMailer(log):gmailTransport(env)),http.guard);
   const connections={
     dataforseo:cfg.dfs.login&&cfg.dfs.password?await dfs.verify():{status:'missing'},
     gmail:!mailer?{status:'missing'}:mailer.check?await mailer.check():{status:'connected'}};
@@ -628,7 +678,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Never for a prospect the owner holds (its site paused, or its publisher skipped): no stage offers it an exchange.
   // Our sites in an outage this cycle (exchange.mjs failingSites): no first pitch, follow-up, form message or proof links to one.
   const failing=failingSites(indexation);
-  const exchangePartner=vaultOk&&cfg.exchange.mode==='abc'?(p,site,o={})=>ownerHold(state,p)?null:pickPartner(p,site,{index:partnerIndex,state,cfg:cfg.exchange,now:new Date(),loose:cfg.exchange.scope==='pitches'&&!!o?.loose}):null; // the wider match only with proactive offers on
+  // Link exchanges are retired as an acquisition strategy (owner decision, Dec 2026 audit; Google's link-spam policy names
+  // excessive link exchanges): no partner is ever picked, so no pitch, form message or answer proposes a new exchange. Deals a
+  // publisher already accepted are still tracked and honoured (stage 'exchanges'); their confirmations are drafts for the owner.
+  const exchangePartner=vaultOk&&cfg.exchange.mode==='abc'&&!cfg.exchange.retired?(p,site,o={})=>ownerHold(state,p)?null:pickPartner(p,site,{index:partnerIndex,state,cfg:cfg.exchange,now:new Date(),loose:cfg.exchange.scope==='pitches'&&!!o?.loose}):null; // the wider match only with proactive offers on
   // ---- 5. Mail ----
   // The production transport demands verified-mailbox proof for every recipient: without a verifier nothing could go out.
   const noVerifier=typeof mailer?.authorizeRecipient==='function'&&!verifierReady(cfg);
@@ -652,8 +705,12 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // sentIndex (in memory only, never published or sealed): every address in the last 90 days of Sent mail, so an address
     // chosen later this cycle (a better published inbox, the verified one) is checked against it too.
     const canReadSent=typeof mailer?.imap?.sentRecipients==='function';
+    // Fail closed (audit Dec 2026): a previous cycle's reconciliation must never pass for this one. reconcileSent sets the
+    // timestamp only after a complete read; a skipped or failed check leaves it unset, so automatic answers and pitches wait.
+    if(vaultOk)delete state.sent_reconciled_at;
     await stage('sent_check',vaultOk&&gmailOk&&canReadSent,()=>reconcileSent({state,imap:mailer.imap,index:sentIndex,log}),!vaultOk?privateWhy:!canReadSent?'transport cannot read the Sent folder':mailWhy||'Gmail not set');
-    const sentUnknown=stages.sent_check?.ok===false;
+    // Only a check that ran and completed allows delivery: failed (ok false) and skipped (ok null) both block it.
+    const sentUnknown=!sentCheckPassed(stages.sent_check);
     await stage('screen',vaultOk&&!!mailer,()=>screenQueue({state,mailer,deadline:deadline-4*60e3,log}),privateWhy,{until:deadline-3.5*60e3});
     // Screening may have switched addresses or returned retired prospects to the queue: link them to emails sent before the vault was replaced.
     if(vaultOk){const n=linkRestoredSends(state);if(n)log(`rebuild: ${n} more prospects matched to emails sent before the vault was replaced after screening`)}
@@ -661,10 +718,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // too, before any answer, form, pitch or verification this cycle (R6E-2).
     if(vaultOk)syncOwnerSkippedEmails(state);
     const writer=new PitchWriter({...cfg.claude,senderName:cfg.outreach.senderName||'The editorial team',fetchImpl,log});
-    await stage('reply_drafts',vaultOk&&gmailOk&&cfg.outreach.replyMode!=='off'&&typeof mailer?.draft==='function',()=>answerReplies({state,writer,mailer,config:{...cfg.outreach,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,failingSites:failing,sentIndex},exchangePartner,assets:ranked,deadline:deadline-4*60e3,log}),!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error:cfg.outreach.replyMode==='off'?'REPLY_MODE=off':'transport cannot save drafts',{until:deadline-3.5*60e3});
+    await stage('reply_drafts',vaultOk&&gmailOk&&cfg.outreach.replyMode!=='off'&&typeof mailer?.draft==='function',()=>answerReplies({state,writer,mailer,config:{...cfg.outreach,replyMode:unsettled.size?'draft':cfg.outreach.replyMode,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,failingSites:failing,sentIndex},exchangePartner,assets:ranked,deadline:deadline-4*60e3,log}),!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error:cfg.outreach.replyMode==='off'?'REPLY_MODE=off':'transport cannot save drafts',{until:deadline-3.5*60e3});
     // Contact-form-only publishers: messages for the owner to paste by hand (never submitted), counted as contacted (forms.mjs).
     await stage('forms',vaultOk,()=>import('./forms.mjs').then(m=>m.prepareForms({state,writer,exchangePartner,sites:SITES,assets:ranked,fetchImpl,log,deadline:deadline-3.5*60e3,config:{...cfg.outreach,daily:cfg.forms.daily,backlog:cfg.forms.backlog,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,pickAsset,blockedAssets,failingSites:failing,hold:!gmailOk?'gmail_not_connected':cfg.outreach.mode==='off'?'outreach_off':env.OUTREACH_HOLD==='YES'?'outreach_hold':sentUnknown?'sent_check_failed':state.rebuild_required?'mailbox_rebuild_pending':''}})),privateWhy,{until:deadline-3*60e3});
-    await stage('outreach',vaultOk&&gmailOk&&cfg.outreach.mode!=='off'&&!noVerifier&&!postalMissing&&!!cfg.outreach.senderName&&!sentUnknown&&!state.rebuild_required,()=>runOutreach({state,assets:ranked,sites:SITES,writer,mailer,config:{...cfg.outreach,blockedAssets,pickAsset,sentIndex,demand,exchange:cfg.exchange,exchangePartner,exchangeRelated:p=>offerStillRelated(p,partnerIndex),failingSites:failing,fetchImpl},deadline:deadline-2*60e3,log}),mailWhy||rebuildHold(state,stages.rebuild)||(sentUnknown?'Sent-folder check failed, so nothing is sent this cycle (prevents duplicate emails)':'SENDER_NAME not set'));
+    await stage('outreach',vaultOk&&gmailOk&&cfg.outreach.mode!=='off'&&!noVerifier&&!postalMissing&&!!cfg.outreach.senderName&&!sentUnknown&&!unsettled.size&&!state.rebuild_required,()=>runOutreach({state,assets:ranked,sites:SITES,writer,mailer,config:{...cfg.outreach,blockedAssets,pickAsset,sentIndex,demand,exchange:cfg.exchange,exchangePartner,exchangeRelated:p=>offerStillRelated(p,partnerIndex),failingSites:failing,fetchImpl},deadline:deadline-2*60e3,log}),mailWhy||rebuildHold(state,stages.rebuild)||(sentUnknown?'Sent-folder check did not complete (failed or skipped), so nothing is sent this cycle (prevents duplicate emails)':'SENDER_NAME not set'));
     if(stages.outreach?.ok)stages.outreach.writer={claude:writer.used,free_ai:writer.usedAi,template_fallbacks:writer.fallbacks,...(writer.aiModel?{ai_provider:writer.aiProvider,ai_model:writer.aiModel}:{}),...(Object.keys(writer.reasons||{}).length?{fallback_reasons:writer.reasons}:{})};
     aiWriter=writer.ai;
     if(stages.outreach?.ok&&(writer.used+writer.usedAi+writer.fallbacks)>0){const why=Object.entries(writer.reasons||{}).map(([k,n])=>`${k} x${n}`).join(', ');
@@ -680,7 +737,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // Parity with the send loop (v8 CV-3): only prospects of a site of ours, paired with a page Google may index, on a site with a
     // page worth pitching this cycle, get a proof. And none while the send stage cannot run this cycle (CV-7): a proof lasts 24 h.
     const eligible=p=>siteByDomain.has(p.site)&&!blockedAssets.has(normUrl(p.asset_url))&&(!crawl.length||(pitchBySite.get(p.site)||[]).length>0);
-    const sendBlocked=!gmailOk||!cfg.outreach.senderName||postalMissing||sentUnknown;
+    const sendBlocked=!gmailOk||!cfg.outreach.senderName||postalMissing||sentUnknown||unsettled.size>0;
     await stage('preverify',vaultOk&&!braked&&!noVerifier&&typeof mailer?.authorizeRecipient==='function'&&!state.rebuild_required,
       ()=>preverify({state,mailer,max:cfg.preverifyMax,followups:cfg.outreach.mode==='send',followupDays:cfg.outreach.followupDays,maxFollowupDays:cfg.outreach.followupMaxDays,drafts:cfg.outreach.mode==='draft',sentIndex,
         eligible,sendBlocked,failingSites:failing,
@@ -826,6 +883,9 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // The vault's size and format are published (numbers only): the sealed file written this cycle, else the one on disk.
   // Replies read this cycle reach the dashboard with this summary: stamped so a "Mark handled" tapped before then settles none.
   if(write&&!cfg.dryRun&&vaultOk)markRepliesShown(state,summary.generated_at,{since:new Date(started).toISOString()});
+  // A stopped stage still unwinding may record an email it had already started: seal only after it settles (bounded).
+  if(unsettled.size){let g;await Promise.race([Promise.allSettled([...unsettled]),new Promise(res=>{g=setTimeout(res,STAGE_GRACE_MS)})]);clearTimeout(g);
+    if(unsettled.size)log(`! ${unsettled.size} stopped stage(s) still running at seal time; their later changes are not saved this cycle`)}
   const sealer=write&&!cfg.dryRun&&vaultOk?vaultSealer(state,cfg.dataKey):null,sealed=sealer?await sealer.seal():null;
   Object.assign(summary.capabilities,{vault_bytes:sealed?sealed.bytes:await stat(P.vault).then(s=>s.size,()=>null),vault_format:vaultFormat(sealed?.box||box),rebuild_required:vaultOk&&!!state.rebuild_required});
   // Self-diagnosis: what Autopilot cannot fix by itself, with the exact fix.

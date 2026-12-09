@@ -245,49 +245,36 @@ test('README: names the sidebar, every one-tap action and every engine module; l
 });
 
 // ---- R4X-10, R4R1-E2E-4: when an answer goes out by itself, as loadConfig's defaults decide ----
-test('RECIPIENT-SAFETY and README: every statement of when an answer goes out automatically names EXCHANGE_REPLIES, whose default sends',()=>{
-  const cfg=loadConfig({},[]);assert.equal(cfg.outreach.replyMode,'draft');assert.equal(cfg.exchange.replies,'send');
+test('RECIPIENT-SAFETY and README: every statement of when an answer goes out automatically names EXCHANGE_REPLIES, which no longer sends',()=>{
+  const cfg=loadConfig({},[]);assert.equal(cfg.outreach.replyMode,'draft');assert.equal(cfg.exchange.replies,'draft');
   const rs=doc['RECIPIENT-SAFETY.md'],readme=read('README.md');
-  // A sentence that says REPLY_MODE=send lets an answer go out automatically also says what EXCHANGE_REPLIES (default send) does.
   const said=rs.split(/(?<=[.!?])\s+/).filter(s=>/REPLY_MODE=send/.test(s)&&/automatic/i.test(s));
   assert.ok(said.length>=2,'the policy says when answers go out automatically');
   for(const s of said)assert.match(s,/EXCHANGE_REPLIES/,s.slice(0,200));
-  assert.doesNotMatch(rs,/Paid-placement offers \([^)]*\) get no draft, only the owner flag/,'the first fee request is answered under EXCHANGE_REPLIES');
   assert.match(rs,/`REPLY_MODE=off` writes and sends no answer at all, the `EXCHANGE_REPLIES` ones included/);
-  assert.doesNotMatch(readme,/Paid offers always go to the owner\./);assert.match(readme,/first fee request in a conversation gets the owner's standing no-fee 3-way answer \(`EXCHANGE_REPLIES=send`, the default: it goes out by itself under the automatic-answer gates while proactive exchange offers are on, `LINK_EXCHANGE=abc`, opt-in; with `LINK_EXCHANGE=abc_replies`, the default, it is a Gmail draft for you to review/);
-  // Automatic answers keep the send window (RECIPIENT-SAFETY says every rule holds for them alike).
+  assert.match(rs,/no exchange answer goes out automatically any more/);
+  assert.match(readme,/Link exchanges are retired: a fee request or a link-back request is left to you/);
   assert.match(rs,/Automatic answers keep the same hours/);
 });
 
-// ---- 3-way exchange scope: answers only by default (2026-12-07), proactive offers with abc. The docs say what the code does ----
-test('RECIPIENT-SAFETY and README: answers only by default with drafts, proactive offers (abc) within the caps, and offers already made are honoured',async()=>{
+// ---- Link exchanges retired (Dec 2026 audit). The docs say what the code does ----
+test('RECIPIENT-SAFETY and README: link exchanges are retired, no value of LINK_EXCHANGE brings them back, offers already made are honoured',async()=>{
   const {exchangeScope}=await import('../../scripts/autopilot/outreach.mjs');
-  // The production config sets the scope "replies" unless the owner opts in with abc.
-  assert.equal(exchangeScope({exchange:loadConfig({},[]).exchange}),'replies');
-  assert.equal(exchangeScope({exchange:loadConfig({LINK_EXCHANGE:'abc'},[]).exchange}),'pitches');
-  assert.equal(exchangeScope({exchange:loadConfig({LINK_EXCHANGE:'abc_replies'},[]).exchange}),'replies');
-  const rs=doc['RECIPIENT-SAFETY.md'],readme=read('README.md');
-  assert.match(rs,/\*\*Answers only is the default again\*\*/);
-  assert.match(rs,/count \*excessive\* link exchanges .* as a link scheme, which is why every offer is capped per partner site and page/);
-  assert.match(rs,/\*\*Answers only: no proactive exchange offers\*\* \(`LINK_EXCHANGE=abc_replies`, the default/);
-  assert.match(rs,/No first pitch, contact-form message or follow-up offers or restates a return link/);
-  assert.match(rs,/only ever Gmail drafts for the owner to review, never sent automatically: `EXCHANGE_REPLIES=send` acts as `draft`/);
-  assert.match(rs,/Offers already made stay on record and are tracked, verified and honoured/);
-  // Every sentence that still says an exchange answer goes out by itself names the scope it needs.
-  for(const s of rs.split(/(?<=[.!?])\s+/).filter(s=>/EXCHANGE_REPLIES=send/.test(s)&&/(?:go(?:es)? out|sent) (?:by itself|automatically)/i.test(s)))
-    assert.match(s,/scope `pitches`|acts as `draft`/,s.slice(0,200));
-  const row=r=>section(readme,'Configuration reference').split('\n').find(l=>l.startsWith(`| \`${r}\``))||'';
-  assert.match(row('LINK_EXCHANGE'),/\| `abc_replies` \| `abc_replies`, `abc`, `off` \|/);
-  assert.match(row('LINK_EXCHANGE'),/first pitches, contact-form messages, follow-ups and answers may offer a return link/);
-  assert.match(row('LINK_EXCHANGE'),/`abc_replies` \(the default, exchange scope `replies`\)/);
-  assert.match(row('LINK_EXCHANGE'),/first pitches, contact-form messages and follow-ups never offer one/);
-  assert.match(row('LINK_EXCHANGE'),/The legacy value `abc_pitches` reads as `abc`/);
-  assert.match(row('EXCHANGE_REPLIES'),/with `LINK_EXCHANGE=abc_replies` \(the default\), `send` and `draft` both save them in Gmail Drafts/);
-  assert.match(row('EXCHANGE_REPLIES'),/`send` lets them go out by themselves under every automatic-answer gate while proactive offers are on/);
-  assert.doesNotMatch(readme+rs,/abc_pitches` is the explicit opt-in|Value first: no proactive exchange offers/);
-  // The values the docs name are the values the engine reads.
-  assert.equal(loadConfig({LINK_EXCHANGE:'abc_pitches'},[]).exchange.scope,'pitches');
+  for(const v of [undefined,'abc','abc_pitches','abc_replies'])
+    {const x=loadConfig(v?{LINK_EXCHANGE:v}:{},[]).exchange;assert.equal(exchangeScope({exchange:x}),'replies',String(v));assert.equal(x.retired,true);}
   assert.equal(loadConfig({LINK_EXCHANGE:'off'},[]).exchange.mode,'off');
+  const rs=doc['RECIPIENT-SAFETY.md'],readme=read('README.md');
+  assert.match(rs,/\*\*Link exchanges are retired as an acquisition strategy\*\*/);
+  assert.match(rs,/count \*excessive\* link exchanges/);
+  assert.match(rs,/No first pitch, contact-form message, follow-up or answer proposes a new exchange/);
+  assert.match(rs,/only ever a Gmail draft for the owner to review, never sent automatically: `EXCHANGE_REPLIES=send` acts as `draft`/);
+  assert.match(rs,/Offers already made stay on record and are tracked, verified and honoured/);
+  for(const s of rs.split(/(?<=[.!?])\s+/).filter(s=>/EXCHANGE_REPLIES=send/.test(s)&&/(?:go(?:es)? out|sent) (?:by itself|automatically)/i.test(s)))
+    assert.match(s,/acts as `draft`|while exchanges were offered|no longer/,s.slice(0,200));
+  const row=r=>section(readme,'Configuration reference').split('\n').find(l=>l.startsWith(`| \`${r}\``))||'';
+  assert.match(row('LINK_EXCHANGE'),/\*\*Retired\*\*/);assert.match(row('LINK_EXCHANGE'),/Offers made before the retirement are still tracked and honoured/);
+  assert.match(row('EXCHANGE_REPLIES'),/\| `draft` \|/);assert.match(row('EXCHANGE_REPLIES'),/`send` acts as `draft`/);
+  assert.doesNotMatch(readme+rs,/abc_pitches` is the explicit opt-in|Answers only is the default again/);
 });
 
 // ---- Webclaw (W1INT-3, W1PRI-2, W1SPE-1): the spend promises say exactly when they hold ----

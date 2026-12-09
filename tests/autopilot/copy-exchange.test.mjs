@@ -139,7 +139,7 @@ function proof(q){const t=Date.now();return {ok:true,email:q.email,evidence:{sou
 function fixture({cfg={},partner=()=>offer,send,writer,prospect={}}={}){
   const pr={id:'a',domain:'pub.example',site:'gearuptofit.com',page_url:'https://pub.example/resources/',title:'Resources for New Runners',asset_url:asset.url,
     email:'editor@pub.example',email_source:'https://pub.example/contact/',qv:2,status:'ready',history:[],...prospect};
-  const sent=[],drafts=[],calls=[],logs=[],state={prospects:{a:pr},reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}};
+  const sent=[],drafts=[],calls=[],logs=[],state={prospects:{a:pr},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
   return {sent,drafts,calls,logs,state,pr,args:{state,assets:[asset],sites:[site,partnerSite],writer:writer||new PitchWriter({senderName:'Alex'}),log:m=>logs.push(m),
     mailer:{authorizeRecipient:async q=>proof(q),send:send||(async m=>sent.push(m)),draft:async raw=>drafts.push(raw)},
     config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,

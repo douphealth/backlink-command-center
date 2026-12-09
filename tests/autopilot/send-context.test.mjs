@@ -13,7 +13,7 @@ const mk=(id,o={})=>({id,domain:id+'.example',site:'gearuptofit.com',page_url:`h
   email:`editor@${id}.example`,email_source:`https://www.${id}.example/contact/`,qv:2,status:'ready',history:[],...o});
 function proof(p){const t=Date.now();return {ok:true,email:p.email,evidence:{source:`https://${p.domain}/contact/`,email:p.email,rank:95,observed_at:new Date(t).toISOString()},
   verification:hunterVerdict({data:{email:p.email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},p.email,t)}}
-const fixture=prospects=>{const sent=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}};
+const fixture=prospects=>{const sent=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
   const writer={write:async(p,a,s,o={})=>templatePitch(p,a,{senderName:o.senderName,site:s})};
   return {sent,state,args:{state,assets:[finder],sites:[site],writer,mailer:{authorizeRecipient:async p=>proof(p),send:async m=>sent.push(m),draft:async()=>{}},
     config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Owner Name',gapMs:()=>0,sendWindow:false}}}};

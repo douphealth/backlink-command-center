@@ -15,7 +15,7 @@ function proof(p){const t=Date.now();return {ok:true,email:p.email,evidence:{sou
   verification:hunterVerdict({data:{email:p.email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},p.email,t)}}
 const decode=raw=>{const [head,body]=raw.split('\r\n\r\n');return {head,text:Buffer.from(body.replace(/\r\n/g,''),'base64').toString('utf8').replace(/\r\n/g,'\n')}};
 function fixture(prospects,cfg={}){
-  const sent=[],written=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}};
+  const sent=[],written=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
   const writer={write:async(p,a,s,o={})=>{written.push({id:p.id,asset:a.url,broken:!!p.broken_link,...o});return o.situation==='followup'?{subject:'ignored',body:'Hi, just checking. '+a.url,writer:'template',variant:'template:followup_nudge',facts_used:[]}:templatePitch(p,a,{senderName:o.senderName,site:s})}};
   return {sent,written,state,args:{state,assets:[finder,pace],sites:[site],writer,
     mailer:{authorizeRecipient:async p=>proof(p),send:async m=>sent.push(m),draft:async()=>{}},

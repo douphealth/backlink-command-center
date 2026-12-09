@@ -51,7 +51,7 @@ const iso=()=>new Date().toISOString();
 const mk=id=>({id,domain:id+'.example',site:'s.com',page_url:`https://${id}.example/r`,title:'Resources',asset_url:'https://s.com/tool',email:`editor@${id}.example`,qv:2,status:'ready',history:[],score:id==='a'?90:50});
 function fixture(sendImpl){
   const attempts=[],logs=[];
-  const state={prospects:{a:mk('a'),b:mk('b')},reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}};
+  const state={prospects:{a:mk('a'),b:mk('b')},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
   return {attempts,logs,state,args:{state,assets:[{url:'https://s.com/tool',title:'Tool'}],sites:[{domain:'s.com',topic:'tools'}],log:m=>logs.push(m),
     writer:{write:async()=>({subject:'A suggestion for you',body:'Hello https://s.com/tool',writer:'template',variant:'template:resource_suggestion',facts_used:[]})},
     mailer:{send:async m=>{attempts.push(m.to);return sendImpl(m,attempts.length)},draft:async()=>{}},

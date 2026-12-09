@@ -60,7 +60,7 @@ const now=()=>new Date().toISOString();
 function fixture(pickAsset){
   const sent=[],written=[];
   const p={id:'p1',domain:'pub.example',site:'gearuptofit.com',page_url:'https://pub.example/resources',title:'Running resources',asset_url:'https://gearuptofit.com/review/best-shoes/',email:'ed@pub.example',qv:2,status:'ready',history:[]};
-  const state={prospects:{p1:p},reply_health:{status:'ok',checked_at:now()},suppression:{},contacted:{}};
+  const state={prospects:{p1:p},reply_health:{status:'ok',checked_at:now()},sent_reconciled_at:now(),suppression:{},contacted:{}};
   return {sent,written,p,args:{state,assets:[a('https://gearuptofit.com/shoe-finder/',{title:'Running Shoe Finder'})],sites:[site],
     writer:{write:async(pp,asset)=>{written.push(asset.url);return {subject:'s',body:'b'}}},mailer:{send:async m=>sent.push(m),draft:async()=>{}},
     config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'me@gearuptofit.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,pickAsset}}};

@@ -237,6 +237,7 @@ export async function crawlPortfolio(sites,{cache={},fetchImpl=fetch,perHost=4,d
       }
       const tech=evaluatePublicPage(res.url,{status:res.status,contentType:res.type||'',headers:res.headers||{},body:res.body||''});
       const rec={site:site.domain,url:item.url,final_url:res.url,status:res.status,technical_status:res.redirected&&res.status===200?'redirect_requires_review':tech.technical_status,
+        ...(res.redirected&&res.redirect_codes?.length?{redirect_codes:res.redirect_codes.slice(0,5)}:{}),
         canonical:tech.canonical,noindex:tech.noindex,lastmod:item.lastmod,configured:item.configured,fetched_at:NOW(),etag:res.etag||'',last_modified:res.lastModified||'',
         ...(item.known?(prev?.last_listed?{last_listed:prev.last_listed}:{}):{last_listed:listedAt})};
       if(res.status>=500||res.status===429){const hint=serverHint(res),after=res.headers?.get?.('retry-after');if(hint)rec.server_hint=hint;if(after)rec.retry_after=String(after).slice(0,40)}

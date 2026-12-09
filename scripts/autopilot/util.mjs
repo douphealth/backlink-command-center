@@ -61,7 +61,7 @@ const UA='Mozilla/5.0 (compatible; LinkForgeAutopilot/7.0; +https://backlink-com
  * looked for past the cap was not read, so its absence proves nothing.
  */
 export async function fetchPage(url,{timeout=12000,maxBytes=400000,etag,lastModified,accept='text/html,application/xhtml+xml',fetchImpl=fetch,redirects=4,allow=null}={}){
-  let current=url;
+  let current=url;const codes=[];
   for(let hop=0;hop<=redirects;hop++){
     if(!safePublicUrl(current))return {url:current,status:0,error:'unsafe_url'};
     if(typeof allow==='function'&&!allow(current))return {url:current,requested:url,status:0,error:'robots_disallowed'};
@@ -74,7 +74,7 @@ export async function fetchPage(url,{timeout=12000,maxBytes=400000,etag,lastModi
     if(res.status>=300&&res.status<400&&res.status!==304){
       const loc=res.headers.get('location');try{await res.body?.cancel()}catch{}
       if(!loc)return {url:current,status:res.status,error:'redirect_without_location'};
-      current=new URL(loc,current).href;continue;
+      codes.push(res.status);current=new URL(loc,current).href;continue;
     }
     const type=res.headers.get('content-type')||'';
     let body='',whole=false;
@@ -88,10 +88,12 @@ export async function fetchPage(url,{timeout=12000,maxBytes=400000,etag,lastModi
         }else{const t=await res.text();whole=t.length<=maxBytes;body=t.slice(0,maxBytes)}
       }catch(e){return {url:current,requested:url,status:0,error:e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':'network'}}
     }else{try{await res.body?.cancel()}catch{}}
-    return {url:current,requested:url,redirected:normUrl(current)!==normUrl(url),status:res.status,type,body,...(res.status===200&&body&&!whole?{truncated:true}:{}),headers:res.headers,
+    // redirect_codes: the 3xx status of each hop followed (only when there was one), so a permanent 301/308 move can be told
+    // from a temporary 302/303/307 one.
+    return {url:current,requested:url,redirected:normUrl(current)!==normUrl(url),...(codes.length?{redirect_codes:codes}:{}),status:res.status,type,body,...(res.status===200&&body&&!whole?{truncated:true}:{}),headers:res.headers,
       etag:res.headers.get('etag')||'',lastModified:res.headers.get('last-modified')||''};
   }
-  return {url:current,status:0,error:'too_many_redirects'};
+  return {url:current,status:0,error:'too_many_redirects',redirect_codes:codes};
 }
 
 /* ---------- robots.txt (RFC 9309) and XML sitemaps ---------- */

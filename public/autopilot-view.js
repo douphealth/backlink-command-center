@@ -7,6 +7,7 @@ import * as control from './github-control.js';
 import {createKeystore} from './keystore.js';
 import {fetchBox,openVault} from './vault-open.js';
 import {createRecovery,browserLocal} from './vault-recovery.js';
+import {recoveryQueue} from './recovery-queue.js';
 const REPO='https://github.com/'+control.REPO;
 // The vault key as non-extractable keys, never as text in browser storage (DASH-P6, keystore.js).
 const vaultKey=createKeystore();
@@ -81,9 +82,10 @@ export const FIELDS=[
   {name:'OUTREACH_MODE',label:'Outreach mode',type:'select',kind:'setting',default:'draft',options:[['send','Hands-free: send pitches + 1 follow-up automatically'],['draft','Safe: write pitches into Gmail Drafts'],['off','Research only']]},
   {name:'OUTREACH_DAILY_LIMIT',label:'Max new pitches per day',type:'number',kind:'setting',help:'Starts at 5/day and ramps up by 2/day to this limit'},
   {name:'REPLY_MODE',label:'When a publisher replies',type:'select',kind:'setting',default:'draft',options:[['draft','Write an answer into Gmail Drafts for me (recommended)'],['send','Answer a plain yes automatically; drafts for everything else'],['off','Only alert me']]},
-  {name:'LINK_EXCHANGE',label:'Offer a 3-way link exchange',type:'select',kind:'setting',default:'abc_replies',options:[['abc','Yes, proactively: first pitches, contact-form messages and answers offer a return link from a related page on one of my OTHER sites, never the site they link to; capped per site and page (Google\'s spam policies count excessive link exchanges as a link scheme)'],
-    ['abc_replies','Only when a publisher asks for something in return: one of my OTHER related sites links to them, as a Gmail draft for me'],['off','No: ask for the link only, and no exchange answer either']]},
-  {name:'EXCHANGE_REPLIES',label:'When a publisher asks for money (or a link back)',type:'select',kind:'setting',default:'send',options:[['send','Answer: no fee, a 3-way exchange from a related site of mine instead (and confirm a plain yes); it goes out by itself while proactive offers are on (the default), a draft with "Only when a publisher asks"'],['draft','Save that answer as a Gmail draft for me to send'],['off','Do nothing: show me the fee requests']]},
+  // Link exchanges are retired as an acquisition strategy (Dec 2026 audit): the engine never proposes one, whatever is saved.
+  {name:'LINK_EXCHANGE',label:'3-way link exchanges (retired)',type:'select',kind:'setting',default:'abc_replies',options:[['abc_replies','Retired: never offered in pitches, form messages or answers; deals a publisher accepted earlier are still tracked and honoured'],
+    ['off','Off: also stop tracking deals made earlier']]},
+  {name:'EXCHANGE_REPLIES',label:'A yes to an exchange offered before the retirement',type:'select',kind:'setting',default:'draft',options:[['draft','Save its confirmation as a Gmail draft for me to send'],['off','Do nothing: show it to me']]},
   {name:'EXCHANGE_PER_SITE_MONTH',label:'Exchange links per partner site per month',type:'number',kind:'setting',min:0,max:20,placeholder:'6 (default)',help:'Caps how many return links any one of your sites gives out, so no site looks like a link farm'},
   {name:'SATURDAY_SENDS',label:'Saturday morning sending',type:'select',kind:'setting',default:'YES',options:[['YES','Yes: also send Saturday mornings (recipient\'s time)'],['NO','Weekdays only']]},
   {name:'LIST_UNSUBSCRIBE_HEADER',label:'Bulk-mail unsubscribe header',type:'select',kind:'setting',default:'off',options:[['off','Off: plain 1-to-1 email (each email still says one reply stops all email)'],['on','On: add the List-Unsubscribe header']]},
@@ -994,7 +996,10 @@ export function pipelinePanel(s,h,{now=Date.now()}={}){
 const BL_CADENCE='Linked pages are re-checked every 14 days; pitched pages every 4 days for 150 days.';
 const BL_REASON={page_gone:'page gone',link_removed:'link removed',redirected:'page now redirects elsewhere'};
 const BL_UNVERIFIABLE={challenge:'bot challenge page',truncated:'page too large to read to the end',empty_body:'empty page',robots_disallowed:'blocked by robots.txt'};
-const BL_TARGET={not_found:'your page answers 404',server_error:'your page has a server error',redirect:'your page redirects',noindex:'your page is noindex',canonical_elsewhere:'your page is canonical elsewhere'};
+// Failures are shown in red; a redirect to a healthy page of yours is not a failure and is shown plainly (BL_TARGET_OK).
+const BL_TARGET={not_found:'your page answers 404',server_error:'your page has a server error',redirect:'your page redirects (re-checking where it ends)',noindex:'your page is noindex',
+  canonical_elsewhere:'your page is canonical elsewhere',redirect_offsite:'your page redirects off your sites',redirect_loop:'your page\'s redirects loop'};
+const BL_TARGET_OK={redirect_ok:'301 to a healthy page of yours',redirect_review:'temporary redirect to a healthy page of yours'};
 const BL_FLAG={rel_degraded:'was followed, now is not',moved_to_boilerplate:'moved out of the article',noindexed:'',canonicalized:'',target_changed:'now points to another page of yours'};
 const BL_ORDER={missing:0,lost:1,unverifiable:2,live:3};
 export const BL_ROWS=200;
@@ -1058,7 +1063,7 @@ function backlinkRow(w,h){
   const {escapeHTML:e,external}=h,d=t=>utcDay(t);
   const src=httpUrl(w.source_url),tgt=httpUrl(w.target);
   const page=`<strong>${e(w.publisher||'—')}</strong>${src?external(src,w.title||blPath(src)):`<small>${e(w.source_url||'—')}</small>`}`;
-  const to=`${tgt?external(tgt,blPath(tgt)):e(w.target||'—')}${w.anchor?`<small>“${e(w.anchor)}”</small>`:''}<small>${e(w.site)}</small>${own(BL_TARGET,w.target_issue)?`<small class="st-bad">${e(own(BL_TARGET,w.target_issue))}</small>`:''}`;
+  const to=`${tgt?external(tgt,blPath(tgt)):e(w.target||'—')}${w.anchor?`<small>“${e(w.anchor)}”</small>`:''}<small>${e(w.site)}</small>${own(BL_TARGET,w.target_issue)?`<small class="st-bad">${e(own(BL_TARGET,w.target_issue))}</small>`:own(BL_TARGET_OK,w.target_issue)?`<small>${e(own(BL_TARGET_OK,w.target_issue))}</small>`:''}`;
   const attrs=[...(w.nofollow||w.sponsored||w.ugc?[w.nofollow&&'nofollow',w.sponsored&&'sponsored',w.ugc&&'ugc'].filter(Boolean):['follow'])].map(x=>`<span class="tag ${x==='follow'?'green':''}">${e(x)}</span>`).join(' ')
     +`<small>${w.placement==='content'?'in content':w.placement==='boilerplate'?'boilerplate (navigation, sidebar or footer)':'placement not checked yet'}</small>`;
   const flags=w.flags?.map(f=>own(BL_FLAG,f)).filter(Boolean)||[];
@@ -1079,7 +1084,7 @@ function ledgerLine(b,{escapeHTML:e,n}){
   const first=`${n(k('live'))} live${has('live_follow')?`: ${n(k('live_follow'))} followed, ${n(k('live_nofollow'))} nofollow / sponsored / ugc`:''}${has('referring_domains_live')?`, from ${n(k('referring_domains_live'))} referring domain${k('referring_domains_live')===1?'':'s'}`:''}`;
   const rest=[k('recovered_30d')&&`${n(k('recovered_30d'))} recovered in 30 days`,k('degraded')&&`${n(k('degraded'))} changed for the worse (rel, noindex, canonical, placement or target)`,
     k('unverifiable')&&`${n(k('unverifiable'))} unverifiable (the page did not load)`,has('verified_14d')&&`${n(k('verified_14d'))} verified in the last 14 days`,
-    k('broken_targets')&&`${n(k('broken_targets'))} point at a page of yours that is broken`].filter(Boolean);
+    k('broken_targets')&&`${n(k('broken_targets'))} point at a page of yours that is broken`,k('redirected_targets')&&`${n(k('redirected_targets'))} reach a healthy page of yours through a redirect (not broken)`].filter(Boolean);
   return `<p class="ap-note">${e(first+(rest.length?'; '+rest.join('; '):'')+'.')}</p>`;
 }
 /** GA-4 counts (summary.link_impact, counts only): how many links were measured, and the note that this is no proof. */
@@ -1096,6 +1101,21 @@ function impactCounts(c,{escapeHTML:e,n}){
  * our page and anchor, its attributes, first and last seen, Live, Missing, Lost or Unverifiable, and whether the page is indexable;
  * Live, Lost and All filter the rows.
  */
+/**
+ * The private recovery queue (recovery-queue.js) from the unlocked ledger: one row per page of yours that live links point at and
+ * whose last check found a problem, genuine failures first, each with the links it affects and the fix. '' when there is none.
+ */
+export function recoverySection(ledger,h,{max=25}={}){
+  const q=recoveryQueue(ledger);if(!q.length)return '';
+  const {escapeHTML:e,external,n}=h,fail=q.filter(r=>r.kind==='failure').length,shown=q.slice(0,max);
+  const rows=shown.map(r=>{const t=httpUrl(r.target_url),fin=httpUrl(r.final_url);
+    return `<tr class="rq-${r.kind}"><td>${t?external(t,blPath(t)):e(r.target_url)}<small>${e(r.site)}</small></td>`
+      +`<td><span class="tag ${r.kind==='failure'?'red':'blue'}">${e(r.label)}</span>${r.status!=null&&r.status!==200?`<small>HTTP ${toInt(r.status)||'—'}</small>`:''}${fin?`<small>ends at ${e(blPath(fin))}</small>`:''}${utcDay(r.checked_at)?`<small>checked ${utcDay(r.checked_at)}</small>`:''}</td>`
+      +`<td>${n(r.links)} link${r.links===1?'':'s'}<small>${n(r.referring_domains)} referring domain${r.referring_domains===1?'':'s'}, ${n(r.followed_editorial_domains)} followed in content</small></td>`
+      +`<td>${e(r.action)}${r.sources.length?`<small>linked from ${r.sources.slice(0,3).map(u=>e(hostOf(u))).join(', ')}${r.sources.length>3?' …':''}</small>`:''}</td></tr>`});
+  return `<div class="panel-pad rq"><h3 class="ap-sub">Recovery queue</h3><p class="ap-note">${n(fail)} page${fail===1?'':'s'} of yours with a genuine failure${q.length>fail?`, ${n(q.length-fail)} reached through a redirect to a healthy page (not broken)`:''}. Most valuable first: followed in-content referring domains, then all referring domains. Private: built here from the vault.</p></div>`
+    +stacked(h,['Your page','Problem','Links affected','Fix'],rows)+(q.length>max?`<p class="ap-note ap-pad" role="status">Showing ${max} of ${n(q.length)} pages.</p>`:'');
+}
 export function backlinksPanel(s,h,{prospects=null,ledger=null,filter='all'}={}){
   const {escapeHTML:e,n,panel,empty}=h,b=s?.backlinks&&typeof s.backlinks==='object'?s.backlinks:null,f=s?.funnel||{};
   const won=toInt(b?b.won:f.won),already=toInt(b?b.already_linking:f.existing_links),has=k=>!!b&&b[k]!=null;
@@ -1111,7 +1131,7 @@ export function backlinksPanel(s,h,{prospects=null,ledger=null,filter='all'}={})
       :`${n(w)} won after outreach, ${n(list.length-w)} already linking to you${c.lost?` (${n(c.lost)} lost since)`:''}${missing?`, ${n(missing)} missing`:''}. Won links are re-checked every 14 days; ${list.some(x=>x.recheck)?'pages that already linked are re-checked every 30 days':'a page that already linked is checked when found'}.`;
     const cap=shown.length>BL_ROWS?`<p class="ap-note ap-pad" role="status">Showing ${BL_ROWS} of ${n(shown.length)} links.</p>`:'';
     const rows=shown.slice(0,BL_ROWS).map(x=>backlinkRow(x,h));
-    return panel('Backlinks',`${sub} Decrypted locally.`,`<div class="panel-pad bl-bar">${chips}</div>`+(rows.length?stacked(h,['Source page','Links to','Attributes','First seen','Last seen','Status','Source indexable'],rows)+cap
+    return panel('Backlinks',`${sub} Decrypted locally.`,(fromLedger?recoverySection(ledger,h):'')+`<div class="panel-pad bl-bar">${chips}</div>`+(rows.length?stacked(h,['Source page','Links to','Attributes','First seen','Last seen','Status','Source indexable'],rows)+cap
       :empty(pick==='lost'?'No lost links':'No live links',pick==='lost'?'None of the links on record is lost.':'None of the links on record is live right now.')));
   }
   const sub=ledgerOn?`Won after outreach, or already linking to you. ${BL_CADENCE}`:'Won after outreach, or already linking to you when it was found.';
@@ -1397,9 +1417,9 @@ export function exchangeFunnel(s,{escapeHTML:e,n}){
   const int=x=>Math.max(0,Math.floor(Number(x)||0)),over=int(f.exchanges_overdue),owed=Math.max(over,int(f.exchanges_owed)),sites=int(s?.exchanges?.by_partner_site_count);
   const items=[['Offered',f.exchanges_offered,''],['Accepted',f.exchanges_accepted,''],[over?`Owed by you · ${n(over)} overdue`:'Owed by you',owed,over?'bad':owed?'warn':''],['Fulfilled',f.exchanges_fulfilled,'good']];
   const mode=LIVE_SETTING.LINK_EXCHANGE(s);
-  const note=[mode==='off'?'New offers are off (setting: Offer a 3-way link exchange).':s?.exchanges?.paused?'New offers are paused until the overdue return links are added.'
-    :mode==='abc_replies'?'A return link from a related page on another of your sites, never from the site they link to, is offered only when a publisher asks for something in return, as a Gmail draft for you; first pitches lead with their value alone. Offers already made are still tracked.'
-    :'First pitches and contact-form messages offer a return link from a related page on another of your sites, never from the site they link to, capped per site and page.',
+  // Retired (Dec 2026 audit): no new offer is made in any case; only deals made earlier are tracked (none with 'off').
+  const note=[mode==='off'?'Link exchanges are retired and tracking is off (setting: 3-way link exchanges).'
+    :'Link exchanges are retired: no pitch, form message or answer offers one. Deals publishers accepted earlier are still tracked and honoured.',
     sites?`${n(sites)} of your sites ${sites===1?'gives or owes':'give or owe'} return links.`:'',offerWeek(s,n)].filter(Boolean).join(' ');
   return `<div class="panel-pad ap-xfunnel"><h3 class="ap-sub">3-way link exchanges</h3><div class="ap-split ap-split-4">${items.map(([l,x,t])=>`<div class="ap-split-item ${t}"><strong>${n(int(x))}</strong><span>${e(l)}</span></div>`).join('')}</div><p class="ap-note">${e(note)}</p></div>`;
 }
@@ -1537,12 +1557,11 @@ const LIVE_SETTING={OUTREACH_MODE:s=>s?.sender?.outreach_mode??(s?.sender?.hold?
   // The engine publishes link_exchange 'abc' (proactive, the default) | 'abc_replies' | 'off', plus exchange_proactive and
   // exchange_scope. An older engine published 'abc' for both scopes: its exchange_proactive false (or scope 'replies') is
   // answers-only. The legacy 'abc_pitches' is today's 'abc'.
-  LINK_EXCHANGE:s=>{const x=s?.sender?.link_exchange,sc=s?.sender?.exchange_scope,pro=s?.sender?.exchange_proactive;
-   return x==='off'||x==='abc_replies'?x:x==='abc_pitches'?'abc':x==='abc'?(pro===true||sc==='pitches'?'abc':pro===false||sc==='replies'?'abc_replies':'abc'):x},EXCHANGE_REPLIES:s=>s?.sender?.exchange_replies,SATURDAY_SENDS:s=>yesNo(s?.sender?.saturday,'YES','NO'),LIST_UNSUBSCRIBE_HEADER:s=>yesNo(s?.sender?.list_unsubscribe,'on','off'),
+  LINK_EXCHANGE:s=>{const x=s?.sender?.link_exchange;return x==='off'?'off':x?'abc_replies':x},EXCHANGE_REPLIES:s=>{const x=s?.sender?.exchange_replies;return x==='off'?'off':x?'draft':x},SATURDAY_SENDS:s=>yesNo(s?.sender?.saturday,'YES','NO'),LIST_UNSUBSCRIBE_HEADER:s=>yesNo(s?.sender?.list_unsubscribe,'on','off'),
   OUTREACH_DAILY_LIMIT:s=>whole(s?.sender?.outreach_daily_limit),EXCHANGE_PER_SITE_MONTH:s=>whole(s?.sender?.exchange_per_site_month),FORM_QUEUE_DAILY:s=>whole(s?.sender?.form_queue_daily),FORM_QUEUE_BACKLOG:s=>s?.sender?.form_queue_backlog_set===false?undefined:whole(s?.sender?.form_queue_backlog),
   EMAIL_VERIFY_DAILY_LIMIT:verifyLimit,HUNTER_DAILY_LIMIT:s=>whole(s?.capabilities?.verifier?.hunter_daily_limit)};
-// Stored values an older dashboard saved that now have another name: LINK_EXCHANGE=abc_pitches is today's 'abc' (the engine reads both).
-const LEGACY_VALUE={LINK_EXCHANGE:{abc_pitches:'abc'}};
+// Stored values an older dashboard saved that now read as another option: the exchange values from before the retirement.
+const LEGACY_VALUE={LINK_EXCHANGE:{abc_pitches:'abc_replies',abc:'abc_replies'},EXCHANGE_REPLIES:{send:'draft'}}; // exchanges retired (Dec 2026)
 const SENDER_SET={SENDER_NAME:x=>!!x.sender_name,SENDER_POSTAL_ADDRESS:x=>!!x.postal_address,SENDER_NAMES:x=>Number(x.per_site_names)>0};
 /** How long before a cycle's own start its job may already have read the settings (checkout, install): the margin for R1UX-2. */
 const SETTINGS_MARGIN=10*60e3;

@@ -90,7 +90,7 @@ const fuPros=()=>({id:'g1',domain:'blog.co.uk',site:'owned.example',page_url:'ht
   email:'editor@blog.co.uk',email_source:'https://blog.co.uk/contact/',qv:QUALIFY_VERSION,status:'sent',score:70,
   history:[{type:'initial',at:older(6.5),mode:'send',to:'editor@blog.co.uk',subject:'Garden Planner',message_id:'<lf-g1@owned.example>'}]});
 function fuFixture(state={prospects:{g1:fuPros()},suppression:{},contacted:{}},config={}){
-  state.reply_health={status:'ok',checked_at:iso()};
+  state.reply_health={status:'ok',checked_at:iso()};state.sent_reconciled_at=iso();
   const raws=[],sent=[],checks=[],writer={write:async(p,a,s,o={})=>templatePitch(p,a,{senderName:o.senderName,site:s})};
   return {raws,sent,checks,state,args:{state,assets:[asset],sites:[site],writer,
     mailer:{authorizeRecipient:async q=>{checks.push(q.id);return proof(q)},send:async m=>{sent.push(m.to);raws.push(m.raw)},draft:async()=>{}},
@@ -251,7 +251,7 @@ test('R4R2-P-2: a provider error that quotes the request (401, 403, 400, 404, 42
 
 // ---------- R4X2: the owner's standing 3-way answers ----------
 const {buildPartnerIndex,pickPartner}=await import('../../scripts/autopilot/exchange.mjs');
-const answerAt=(state,m,later,{config={},exchangePartner=partner()}={})=>{state.reply_health={status:'ok',checked_at:iso(later)};state.sent_reconciled_at=iso(later);
+const answerAt=(state,m,later,{config={},exchangePartner=partner()}={})=>{state.reply_health={status:'ok',checked_at:iso(later)};state.sent_reconciled_at=iso(later);state.sent_reconciled_at=iso(later);
   return answerReplies({state,mailer:m,writer:null,assets:[ASSET],config:{...CFG,...config,exchange:{...CFG.exchange,...config.exchange}},exchangePartner,now:()=>later})};
 test('R4X2-1: no standing answer steps into a conversation the owner answered in Gmail: a link-back request gets a draft',async()=>{
   const p=pros(),state=stateOf(p);

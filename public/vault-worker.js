@@ -8,7 +8,7 @@ import {fetchBox,openVault} from './vault-open.js';
 /** The ledger fields the Backlinks panel reads (v8 BL-8); never the ETag, the change log or the re-check schedule. */
 const BL_FIELDS=['source_url','source_domain','target_url','current_target','site','anchor','rel','nofollow','sponsored','ugc','placement','origin','prospect_id','first_seen','last_seen',
   'last_checked','http_status','final_url','canonical','canonical_matches','noindex','page_nofollow','state','missing_since','missing_reason','lost_at','lost_reason','recovered_at',
-  'unverifiable_reason','fail_streak','flags','target_issue','seeded'];
+  'unverifiable_reason','fail_streak','flags','target_issue','target_status','target_final_url','target_checked_at','seeded'];
 const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
 /** state.backlinks ({key: entry}) as a list of entries with only those fields; null when the vault has no ledger (an older vault). */
 export const projectBacklinks=L=>obj(L)?Object.values(L).filter(obj).map(e=>Object.fromEntries(BL_FIELDS.filter(k=>k in e).map(k=>[k,e[k]]))):null;

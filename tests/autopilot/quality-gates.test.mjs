@@ -175,7 +175,7 @@ const DAY=864e5,iso=(ms=Date.now())=>new Date(ms).toISOString();
 const verdict=email=>hunterVerdict({data:{email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},email,Date.now());
 const proof=q=>({ok:true,email:q.email,evidence:{source:`https://${q.domain}/contact/`,email:q.email,rank:95,observed_at:iso()},verification:verdict(q.email)});
 function sendFixture({prospects,pageHtml,pickAsset}){
-  const sent=[],checked=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}};
+  const sent=[],checked=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
   const args={state,assets:[toolAsset],sites:[{domain:'gearuptofit.com',topic:'running shoes'},{domain:'plantastichaven.com',topic:'houseplant care'}],writer:new PitchWriter({senderName:'Alex'}),log:()=>{},
     mailer:{authorizeRecipient:async q=>{checked.push(q.domain);return proof(q)},send:async m=>sent.push(m),draft:async()=>{}},
     config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,exchange:{mode:'off'},...(pickAsset?{pickAsset}:{}),
