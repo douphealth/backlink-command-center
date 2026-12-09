@@ -4,7 +4,8 @@ import {outreachStatus,sendStats,wilson,isoWeek} from '../../scripts/autopilot/o
 import {POLICY_VERSION} from '../../scripts/autopilot/recipient-policy.mjs';
 
 const ago=h=>new Date(Date.now()-h*36e5).toISOString(),ahead=h=>new Date(Date.now()+h*36e5).toISOString();
-const proof=email=>({verification:{policy_version:POLICY_VERSION,email,status:'valid',smtp_check:true,accept_all:false,block:false,disposable:false,checked_at:ago(1),expires_at:ahead(23)}});
+// One clock read for both ends: two separate reads can land a millisecond apart and make the proof 1 ms longer than a day.
+const proof=email=>{const t=Date.now();return {verification:{policy_version:POLICY_VERSION,email,status:'valid',smtp_check:true,accept_all:false,block:false,disposable:false,checked_at:new Date(t-36e5).toISOString(),expires_at:new Date(t+23*36e5).toISOString()}}};
 const mk=(id,extra={})=>({id,domain:`${id}.example`,email:`editor@${id}.example`,status:'ready',qv:2,history:[],...extra});
 const held=(detail,checked=ago(2),extra={})=>({contact_quality:{status:'held',reason:'no_verified_mailbox',detail,checked_at:checked,...extra}});
 

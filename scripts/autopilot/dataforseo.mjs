@@ -33,12 +33,39 @@ export function trackExternalSpend(state,balance,now=NOW()){
   return {since_last_cycle_usd:external,last_7d_usd:sum(7),last_30d_usd:sum(30)};
 }
 const ESTIMATE={serp:0.006,relevant_pages:0.025,traffic:0.03,backlinks:0.03}; // calibrated from the ledger's real averages
+/** Days the balance must last at least: no day spends more than (balance at the day's first read - MIN_BALANCE) / RUNWAY_DAYS. */
+export const RUNWAY_DAYS=30;
+/**
+ * Shares of each day's cap kept for the best-yielding lookups while they have work (learning.footprints, 2026-12-09: the link gap
+ * gives 1.8 ready prospects per call, about 90x the free sources): other kinds may spend only what the reservation leaves.
+ */
+export const RESERVE={backlinks:0.6};
 
 export class DataForSEO{
-  constructor({login,password,state,dailyUsd=0.5,monthlyUsd=10,fetchImpl=fetch,log=()=>{}}){
+  constructor({login,password,state,dailyUsd=0.5,monthlyUsd=10,runwayDays=RUNWAY_DAYS,reserve=RESERVE,fetchImpl=fetch,log=()=>{}}){
     this.auth=login&&password?Buffer.from(`${login}:${password}`).toString('base64'):'';
     this.state=state;state.ledger??=[];state.dfs_blocked??={};
     this.dailyUsd=dailyUsd;this.monthlyUsd=monthlyUsd;this.fetch=fetchImpl;this.log=log;this.calls=0;this.spent=0;
+    this.runwayDays=Math.max(1,Number(runwayDays)||RUNWAY_DAYS);this.reserve={...reserve};this.released=new Set();
+  }
+  /**
+   * Today's cap: DATAFORSEO_DAILY_USD, and never more than the balance can sustain for RUNWAY_DAYS (the balance read at the day's
+   * first check, so the cap does not shrink as the day's own lookups spend it). The balance can therefore never run out: every day
+   * takes at most a thirtieth of what is left. Unknown balance: the configured cap.
+   */
+  get dayCap(){
+    const today=NOW().slice(0,10),b=this.state.dfs_day_balance;
+    if(!b||b.date!==today||!Number.isFinite(Number(b.usd)))return this.dailyUsd;
+    return Math.max(0,Math.min(this.dailyUsd,(Number(b.usd)-MIN_BALANCE)/this.runwayDays));
+  }
+  /** A reserved kind with no work left this cycle (no competitor profile due) gives its share back to the others. */
+  release(kind){this.released.add(kind)}
+  spendOf(kind,period='day'){const key=period==='day'?NOW().slice(0,10):NOW().slice(0,7);
+    return this.state.ledger.filter(x=>x.kind===kind&&x.at.startsWith(key)).reduce((n,x)=>n+Number(x.cost||0),0)}
+  /** What `kind` may spend today: the day's cap minus what is spent, minus the unspent reservations of the other kinds. */
+  roomFor(kind){
+    let held=0;for(const [k,share] of Object.entries(this.reserve))if(k!==kind&&!this.released.has(k))held+=Math.max(0,share*this.dayCap-this.spendOf(k));
+    return Math.min(this.dayCap-this.spend('day')-held,this.monthlyUsd-this.spend('month'));
   }
   get enabled(){return !!this.auth}
   reject(status,body){
@@ -57,6 +84,7 @@ export class DataForSEO{
       const r=body?.tasks?.[0]?.result?.[0];
       if(!res.ok||!r)return {status:'unverified',error:`DataForSEO account check failed (HTTP ${res.status})`};
       this.balance=Number(r.money?.balance??NaN);
+      const today=NOW().slice(0,10);if(Number.isFinite(this.balance)&&this.state.dfs_day_balance?.date!==today)this.state.dfs_day_balance={date:today,usd:this.balance};
       // No money left: make no paid call at all this cycle (each would only fail), and say so on the dashboard.
       if(Number.isFinite(this.balance)&&this.balance<MIN_BALANCE)this.outOfFunds=true;
       return {status:'connected',balance_usd:this.balance,...(this.outOfFunds?{out_of_funds:true}:{})};
@@ -72,14 +100,13 @@ export class DataForSEO{
   canSpend(kind){
     if(!this.enabled||this.outOfFunds||this.costCapped)return false;
     const b=this.state.dfs_blocked[kind];if(b&&ageDays(b)<7)return false;
-    const est=this.estimate(kind);
-    return this.spend('day')+est<=this.dailyUsd&&this.spend('month')+est<=this.monthlyUsd;
+    return this.estimate(kind)<=this.roomFor(kind);
   }
   /** How many calls of this kind fit under both spend caps right now (for parallel batches). */
   affordable(kind){
     if(!this.canSpend(kind))return 0;
     const est=Math.max(1e-4,this.estimate(kind));
-    return Math.max(0,Math.floor(Math.min(this.dailyUsd-this.spend('day'),this.monthlyUsd-this.spend('month'))/est));
+    return Math.max(0,Math.floor(this.roomFor(kind)/est));
   }
   async post(kind,endpoint,task){
     if(!this.canSpend(kind))return null;

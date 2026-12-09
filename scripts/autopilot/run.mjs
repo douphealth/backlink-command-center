@@ -764,7 +764,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // pages_crawled: sitemap URLs with a crawl record from the last 14 days; crawl_fetched: page requests this cycle (CC-1).
     totals:{sites:SITES.length,pages_crawled:cov('fresh_14d'),crawl_fetched:cov('fetched_now'),urls_discovered:crawl.reduce((n,s)=>n+(s.discovered||0),0),
       promotable:ranked.length,internal_suggestions:internal.length,promoting_now:chosen.length},
-    spend:{today_usd:Number(dfs.spend('day').toFixed(4)),month_usd:Number(dfs.spend('month').toFixed(4)),daily_cap_usd:cfg.dfs.dailyUsd,monthly_cap_usd:cfg.dfs.monthlyUsd,calls_this_run:dfs.calls,
+    spend:{today_usd:Number(dfs.spend("day").toFixed(4)),month_usd:Number(dfs.spend("month").toFixed(4)),daily_cap_usd:Number(dfs.dayCap.toFixed(4)),monthly_cap_usd:cfg.dfs.monthlyUsd,calls_this_run:dfs.calls,
       ...(brave?{brave:{requests_this_month:brave.used(),requests_today:brave.usedToday(),monthly_cap:brave.limit,requests_this_run:brave.calls}}:{}),
       // Numbers and fixed codes only: blocked is one of WebclawSearch's stop codes, paused one of WebclawSearch.paused()'s; a
       // plan balance that could not be read is balance_read:false (purchased packs are then not excluded), said only when a read

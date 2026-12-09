@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import {coreWords,pageSubject,topicalFit,coverNeed} from '../../scripts/autopilot/topical.mjs';
 import {bestPitchAsset,pitchFit,pairingHolds,pitchable} from '../../scripts/autopilot/assets.mjs';
 import {buildPartnerIndex,pickPartner} from '../../scripts/autopilot/exchange.mjs';
-import {greetName,plainDescription,linkLabel,alternativePitch,templatePitch,shapeProblem,withGreeting,PitchWriter,OPT_OUT} from '../../scripts/autopilot/pitch.mjs';
+import {greetName,plainDescription,linkLabel,alternativePitch,templatePitch,shapeProblem,paragraphs,withGreeting,PitchWriter,OPT_OUT} from '../../scripts/autopilot/pitch.mjs';
 import {placementSeller,siteKind,rejectionKind,QUALIFY_VERSION} from '../../scripts/autopilot/prospect.mjs';
 import {runOutreach} from '../../scripts/autopilot/outreach.mjs';
 import {hunterVerdict} from '../../scripts/autopilot/recipient-policy.mjs';
@@ -133,12 +133,14 @@ const completion=text=>new Response(JSON.stringify({choices:[{message:{content:t
 const writerWith=text=>new PitchWriter({senderName:'Alex',providers:[{name:'groq',label:'Groq',base:'https://api.groq.example/v1',key:'k',model:'m'}],
   fetchImpl:async u=>String(u).endsWith('/models')?new Response(JSON.stringify({data:[{id:'m'}]}),{status:200,headers:{'content-type':'application/json'}}):completion(text)});
 
-test('an AI body that is one run-on block goes out as the template; a missing greeting is added',async()=>{
+test('an AI body written with single line breaks is laid out in paragraphs and used; a missing greeting is added',async()=>{
   // The shape of three emails sent on 2026-12-04: single line breaks, no paragraphs.
   const runOn=`Hi Jane,\nI'm Alex from gearuptofit.com, a running shoes site. I'd like to suggest our Running Shoe Finder for your Resources for New Runners page.\nI propose adding a link to Running Shoe Finder.\n${OPT_OUT}\nAlex\ngearuptofit.com\n\n${toolAsset.url}`;
-  assert.equal(shapeProblem({body:runOn}),'not_in_paragraphs');
+  assert.equal(shapeProblem({body:runOn}),'not_in_paragraphs');assert.equal(shapeProblem({body:paragraphs(runOn)}),null,'laid out, it is an email');
+  assert.equal(paragraphs(runOn).split('\n\n').at(-2),'Alex\ngearuptofit.com','the sign-off stays one block');
+  assert.equal(shapeProblem({body:paragraphs('One block with no line breaks at all. Still not an email.')}),'not_in_paragraphs','no line breaks: still the template');
   const w=writerWith(`Subject: running shoe finder for new runners\n\n${runOn}`),out=await w.write(prospect,toolAsset,fit,{senderName:'Alex'});
-  assert.equal(out.writer,'template');assert.equal(w.reasons.not_in_paragraphs,1);assert.match(out.body,/^Hi Jane,\n\n/);
+  assert.equal(w.reasons.not_in_paragraphs,undefined);assert.equal(out.writer,'groq','the AI pitch is used');assert.match(out.body,/^Hi Jane,\n\n/);assert.ok(out.body.split('\n\n').length>=4);
   // Well laid out but without a greeting: the greeting is added, the email is used.
   const good=`I'm Alex from gearuptofit.com, a site about running shoes. Would you consider adding Running Shoe Finder to Resources for New Runners?\n\n${toolAsset.url}\n\nThe edit would be one link with "Running Shoe Finder" as the link text.\n\n${OPT_OUT}\n\nBest,\nAlex\ngearuptofit.com`;
   assert.equal(withGreeting(good,'Jane').startsWith('Hi Jane,\n\nI\'m Alex'),true);assert.equal(withGreeting('Hi there,\n\nx'),'Hi there,\n\nx');

@@ -62,8 +62,10 @@ test('CONV-4/VC-6: an answer no wait can change retires the follow-up, counted b
   assert.deepEqual(o.followups_retired_by_detail,{mailbox_invalid:1,mx_null_mx:1,followup_window_passed:1});assert.doesNotMatch(JSON.stringify(o),/@/);
 });
 
+// The latest Wednesday 05:00 UTC up to now: the send loop reads the real clock, so a fixed date would age past FOLLOWUP_MAX_DAYS.
+const lastWednesday=()=>{const d=new Date();d.setUTCHours(5,0,0,0);while(d.getUTCDay()!==3||d.getTime()>Date.now())d.setUTCDate(d.getUTCDate()-1);return d.getTime()};
 test('VC-6: pre-verification retires a follow-up on such an answer, and a transient one waits; the send loop never bypasses it',async()=>{
-  const at=Date.parse('2026-11-25T05:00:00Z'); // Wednesday: the UK window opens at 07:00
+  const at=lastWednesday(); // Wednesday: the UK window opens at 07:00
   const mk=id=>fu(id,{history:[{type:'initial',at:iso(at-7*864e5),mode:'send',to:`editor@${id}.co.uk`,message_id:`<lf-${id}@owned.example>`}]});
   // A permanent answer in pre-verification: retired there, so the send loop spends nothing on it.
   let p=mk('gone');const asked=[];let answer=()=>held('mailbox_invalid');
@@ -92,7 +94,7 @@ test('CONV-4: no follow-up weeks after the pitch: past FOLLOWUP_MAX_DAYS it is r
   assert.equal(p.no_followup,true);assert.equal(p.no_followup_reason,'followup_window_passed');assert.equal(r.followups_expired,1);
   const g=fixture({x:fu('x',{days:22})},{config:{followupMaxDays:30}});await runOutreach(g.args);assert.deepEqual(g.checks,['x'],'FOLLOWUP_MAX_DAYS=30');
   // Pre-verification spends no credit on it either.
-  const at=Date.parse('2026-11-25T05:00:00Z'),asked=[];
+  const at=lastWednesday(),asked=[];
   const old={id:'old',...fu('old'),history:[{type:'initial',at:iso(at-22*864e5),mode:'send',to:'editor@old.co.uk',message_id:'<lf-old@owned.example>'}]};
   const s=await preverify({state:{prospects:{old}},mailer:{authorizeRecipient:async x=>{asked.push(x.id);return proofOf(x)}},max:5,now:()=>new Date(at)});
   assert.deepEqual(asked,[]);assert.equal(old.no_followup,true);assert.equal(old.no_followup_reason,'followup_window_passed');assert.equal(s.followups_expired,1);

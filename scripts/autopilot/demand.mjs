@@ -35,13 +35,16 @@ export async function gscDemand(sites,env,log=()=>{},opts={}){
   return Object.fromEntries(per.filter(Array.isArray).flat());
 }
 /** DataForSEO page-traffic estimates per owned URL, each dated with the lookup it came from (as_of). */
-export async function dfsDemand(sites,dfs,state,{covered=new Set(),maxAgeDays=7,log=()=>{}}={}){
+// A site's ranking pages change slowly: refreshed every 14 days, at most `perCycle` sites a cycle (the stalest first), so this
+// lookup never takes a day's budget from the link gap (dataforseo.mjs RESERVE) and its cost is spread over the fortnight.
+export async function dfsDemand(sites,dfs,state,{covered=new Set(),maxAgeDays=14,perCycle=2,log=()=>{}}={}){
   state.demand_cache??={};
-  const out={};
+  const out={},age=s=>state.demand_cache[s.domain]?ageDays(state.demand_cache[s.domain].at):Infinity;
+  const due=new Set(sites.filter(s=>!covered.has(s.domain)&&age(s)>maxAgeDays).sort((a,b)=>age(b)-age(a)).slice(0,perCycle).map(s=>s.domain));
   for(const s of sites){
     if(covered.has(s.domain))continue;
     let entry=state.demand_cache[s.domain];
-    if((!entry||ageDays(entry.at)>maxAgeDays)&&dfs.canSpend('relevant_pages')){
+    if(due.has(s.domain)&&dfs.canSpend('relevant_pages')){
       // A failed lookup (null) keeps the cached pages: one provider error must not wipe a week of demand data.
       const items=await dfs.relevantPages(s.domain);
       if(Array.isArray(items)){entry={at:NOW(),items:items.slice(0,150)};state.demand_cache[s.domain]=entry;log(`dataforseo demand: ${s.domain} ${items.length} ranking pages`)}

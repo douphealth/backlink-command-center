@@ -606,6 +606,29 @@ export const withGreeting=(body,name='')=>/^\s*(?:hi|hello|hey|dear|greetings|go
  * the closing). The free writers sometimes return one run-on block of single line breaks (2026-12-04 Sent folder): that goes
  * out as the template instead.
  */
+/**
+ * Lays out a first pitch the writer returned with single line breaks (2026-12-04 Sent folder; 2026-12-09: the only AI pitch of
+ * the cycle was dropped for it): each line becomes a paragraph, and a sign-off ("Best," and the short name and site lines after
+ * it, or short lines after the last sentence) stays one block. A body already in 4+ paragraphs, or one with no line breaks at
+ * all, is returned as it is (the shape check below still decides).
+ */
+const SIGN_OFF=/^(?:best|thanks|thank you|many thanks|cheers|regards|kind regards|best regards|warm regards|all the best|sincerely)\b[^.!?]{0,20}$/i;
+export function paragraphs(body){
+  const text=String(body||'').replace(/\r\n/g,'\n').trim(),blocks=text.split(/\n[ \t]*\n+/).filter(x=>x.trim());
+  if(blocks.length>=4||!/\n/.test(text))return text;
+  const out=[];
+  for(const b of blocks){
+    let sig=null;
+    for(const line of b.split('\n').map(l=>l.trim()).filter(Boolean)){
+      if(sig){if(line.length<=60&&!/[.!?]$/.test(line)&&!/^https?:/i.test(line)){sig.push(line);continue}out.push(sig.join('\n'));sig=null}
+      const after=out.length&&/[.!?]$/.test(out.at(-1));
+      if(SIGN_OFF.test(line)||(after&&line.length<=40&&!/[.!?,:]$/.test(line)&&!/^https?:/i.test(line))){sig=[line];continue}
+      out.push(line);
+    }
+    if(sig)out.push(sig.join('\n'));
+  }
+  return out.join('\n\n');
+}
 export const shapeProblem=out=>String(out?.body||'').replace(/\r\n/g,'\n').trim().split(/\n[ \t]*\n+/).filter(x=>x.trim()).length<4?'not_in_paragraphs':null;
 export const validPitch=(out,asset)=>pitchProblem(out,asset)===null;
 /** {subject, body} from a model's answer: the "Subject: ..." text format, or JSON (also JSON with raw line breaks). */
@@ -845,7 +868,7 @@ export class PitchWriter{
     const stated=facts.our_asset.facts||[];
     // A follow-up keeps "Re: <original subject>" whatever the model wrote, so it threads. The closing opt-out sentence is
     // put in when the model left it out (or reworded it), so every email still says how to stop all further email.
-    const check=out=>{const o=out&&typeof out==='object'&&typeof out.body==='string'?{...out,body:withOptOut(followup?out.body:withGreeting(out.body,greetName(p.author))),...(followup?{subject:template.subject}:{})}:out;
+    const check=out=>{const o=out&&typeof out==='object'&&typeof out.body==='string'?{...out,body:withOptOut(followup?out.body:withGreeting(paragraphs(out.body),greetName(p.author))),...(followup?{subject:template.subject}:{})}:out;
       const titles=[p.title,p.fit_section,p.list_page?.title,p.list_page?.other_section];
       return {o,why:pitchProblem(o,asset,{ownSubject:followup,exchange:ex,site,cited:!!p.cited_by_us?.our_url,titles})||(followup?followupProblem(o):shapeProblem(o))
         // Only hosts we captured ourselves (a dead link's, a competitor link's) are named: never a domain from their page text.
