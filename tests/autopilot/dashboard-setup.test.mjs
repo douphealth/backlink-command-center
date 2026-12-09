@@ -15,7 +15,8 @@ const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const h={escapeHTML,n:x=>Number(x||0).toLocaleString('en-US'),external:(url,label)=>`<a href="${escapeHTML(url)}">${escapeHTML(label||url)} ↗</a>`,niceTime:t=>t?String(t).slice(0,16):'Not recorded',
   statusTag:s=>`<span class="tag st-${escapeHTML(s)}">${escapeHTML(s)}</span>`,panel:(title,sub,body,link='')=>`<section class="panel"><h2>${escapeHTML(title)}</h2><p>${escapeHTML(sub)}</p>${link}${body}</section>`,
   table:(hd,rows)=>`<table><tr>${hd.map(x=>`<th>${escapeHTML(x)}</th>`).join('')}</tr>${rows.join('')}</table>`,empty:(t='',d='')=>`<div class="empty"><strong>${escapeHTML(t)}</strong>${escapeHTML(d)}</div>`};
-// The live configuration of 2026-12-01: 7 of 13 done, the 6 left optional (Webclaw and Brave both offered while neither key is saved).
+// The live configuration of 2026-12-01: 7 of 13 done (Webclaw and Brave both offered while neither key is saved). Since the Dec 2026
+// audit the postal address is needed while sending is automatic (CAN-SPAM; run.mjs postalAddressMissing): 1 needed, 5 optional.
 const cfg=loadConfig({LINKFORGE_DATA_KEY:'k'.repeat(32),DATAFORSEO_LOGIN:'a',DATAFORSEO_PASSWORD:'b',GMAIL_ADDRESS:'me@owned.example',GMAIL_APP_PASSWORD:'x'.repeat(16),SENDER_NAME:'Alex',
   VERIFALIA_USERNAME:'u',VERIFALIA_PASSWORD:'p',OUTREACH_MODE:'send',LINKFORGE_AI_ENDPOINT:'https://backlink-command-center.pages.dev/api/ai/v1',
   ACTIONS_ID_TOKEN_REQUEST_URL:'https://token.actions.invalid/x',ACTIONS_ID_TOKEN_REQUEST_TOKEN:'not-a-token'},[]); // config only: nothing is fetched
@@ -36,21 +37,22 @@ test('each setup row maps to the field that sets it up; the vault key to the unl
 
 test('Settings opens with the checklist: done, needed or optional, what each unlocks, and Set up on each missing one',()=>{
   const html=view.setupPanel(live,h);
-  assert.match(html,/7 of 13 done · 6 optional left/);
+  assert.match(html,/7 of 13 done · 1 needed · 5 optional left/);
+  assert.match(html,/Postal address in the email footer[\s\S]*?Required for automatic sending[\s\S]*?Needed/);
   assert.match(html,/Search Console[\s\S]*?Real index status of every important page[\s\S]*?data-ap="open-connect" data-field="GSC_SERVICE_ACCOUNT_JSON"/);
   assert.match(html,/Bing Webmaster API[\s\S]*?data-field="BING_WEBMASTER_API_KEY"/);
   assert.match(html,/Cloudflare Workers AI \(free\) active/);
   assert.equal((html.match(/Set up →/g)||[]).length,6,'one per missing row');
   assert.equal(view.setupPanel({},h),'','an older summary without the checklist shows nothing');
   const missing=view.setupPanel({...live,setup:live.setup.map(r=>r.key==='SENDER_NAME'?{...r,done:false}:r)},h);
-  assert.match(missing,/1 needed/);assert.match(missing,/Sender name[\s\S]*?Needed/);
+  assert.match(missing,/2 needed/);assert.match(missing,/Sender name[\s\S]*?Needed/);
 });
 
 test('with a Webclaw key saved and no Brave key, the Brave row is hidden: Brave stays the last fallback, not a to-do',()=>{
   const rows=view.setupRows({...live,setup:setupChecklist({...cfg,webclaw:{...cfg.webclaw,apiKey:'wc_live_abcdefghij'}})});
   assert.equal(rows.length,12);assert.ok(!rows.some(r=>/BRAVE/.test(r.key)));
   assert.equal(rows.find(r=>r.key==='WEBCLAW_API_KEY').done,true);assert.equal(rows.find(r=>r.key==='WEBCLAW_API_KEY').field,'WEBCLAW_API_KEY');
-  assert.match(view.setupPanel({...live,setup:setupChecklist({...cfg,webclaw:{...cfg.webclaw,apiKey:'wc_live_abcdefghij'}})},h),/8 of 12 done · 4 optional left/);
+  assert.match(view.setupPanel({...live,setup:setupChecklist({...cfg,webclaw:{...cfg.webclaw,apiKey:'wc_live_abcdefghij'}})},h),/8 of 12 done · 1 needed · 3 optional left/);
   const both=view.setupRows({...live,setup:setupChecklist({...cfg,webclaw:{...cfg.webclaw,apiKey:'wc_live_abcdefghij'},brave:{...cfg.brave,apiKey:'brave-key-1234'}})});
   assert.equal(both.length,13,'a saved Brave key keeps its row');assert.equal(both.find(r=>r.key==='BRAVE_SEARCH_API_KEY').done,true);
   for(const r of setupChecklist(cfg))assert.doesNotMatch(r.unlocks,/webclaw\.io/i,'published setup text names no host');
@@ -69,14 +71,16 @@ test('the Settings form refuses a Webclaw key that cannot be right; other keys a
 });
 
 test('a required setup row that is missing is a to-do with the field to fill; optional ones are not',()=>{
-  assert.ok(!view.todoItems(live).items.some(x=>x.key.startsWith('setup:')),'nothing required is missing');
+  assert.deepEqual(view.todoItems(live).items.filter(x=>x.key.startsWith('setup:')).map(x=>x.key),['setup:SENDER_POSTAL_ADDRESS'],'automatic sending needs the postal address');
+  const drafts=setupChecklist(loadConfig({LINKFORGE_DATA_KEY:'k'.repeat(32),SENDER_NAME:'Alex',OUTREACH_MODE:'draft'},[]));
+  assert.equal(drafts.find(r=>r.key==='SENDER_POSTAL_ADDRESS').required,false,'drafts (sent by hand) do not need it');
   const s={...live,setup:live.setup.map(r=>r.key==='SENDER_NAME'||r.key==='LINKFORGE_DATA_KEY'?{...r,done:false}:r)};
   const t=view.todoItems(s);
   const name=t.items.find(x=>x.key==='setup:SENDER_NAME');
   assert.ok(name);assert.equal(name.kind,'settings');assert.deepEqual(name.actions[0],{type:'ap',ap:'open-connect',label:'Open Settings',field:'SENDER_NAME'});
   assert.match(name.detail,/Signs every pitch with your real name/);
   const vault=t.items.find(x=>x.key==='setup:LINKFORGE_DATA_KEY');assert.equal(vault.actions[0].ap,'unlock');
-  assert.equal(t.count,2);
+  assert.equal(t.count,3);
 });
 
 test('stages skipped because something is not connected read "Not set up"; Indexation says what connecting adds',()=>{

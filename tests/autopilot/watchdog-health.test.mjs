@@ -129,9 +129,10 @@ test('vault_size warns at 15 MiB and is an action at 22 MiB',()=>{
   assert.equal(w.level,'warn');assert.match(w.message,/16\.0 MiB.*25 MiB/);
   assert.equal(find(diagnose({capabilities:{verifier:{ready:true},vault_bytes:23*MiB},funnel:{ready:30}}),'vault_size').level,'action');
 });
-test('sender_identity_incomplete: send mode without a postal address warns; without a sender name it is an action',()=>{
+test('sender_identity_incomplete: send mode without a postal address or a sender name is an action: nothing is sent (CAN-SPAM, fail closed)',()=>{
   const go=(sender,mode='send')=>find(diagnose({capabilities:{verifier:{ready:true}},funnel:{ready:30},sender,signals:{mode}}),'sender_identity_incomplete');
-  const w=go({sender_name:true,postal_address:false});assert.equal(w.level,'warn');assert.match(w.message,/SENDER_POSTAL_ADDRESS/);
+  const w=go({sender_name:true,postal_address:false});assert.equal(w.level,'action');assert.match(w.message,/SENDER_POSTAL_ADDRESS\), so nothing is sent/);
+  assert.match(w.fix,/CAN-SPAM/);assert.doesNotMatch(w.fix,/not paused/);
   assert.equal(go({sender_name:false,postal_address:false}).level,'action');
   assert.ok(!go({sender_name:true,postal_address:true}));assert.ok(!go({sender_name:true,postal_address:false},'draft'));
 });

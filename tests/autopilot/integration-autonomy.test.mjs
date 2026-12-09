@@ -113,7 +113,7 @@ test('a new vault holds outreach, pre-verification and automatic answers until t
     const mailer={check:async()=>({status:'connected'}),close:async()=>{},send:async()=>{throw Error('must not send')},draft:async()=>{},
       authorizeRecipient:async()=>{throw Error('must not verify while the rebuild is pending')},
       imap:{sentRecipients:async()=>{throw Error('IMAP EXAMINE NO unavailable')},recentHeaders:async()=>Object.assign([],{complete:true})}};
-    const {summary,state}=await runAutopilot({env:{LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'send',REPLY_MODE:'send',
+    const {summary,state}=await runAutopilot({env:{LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',SENDER_POSTAL_ADDRESS:'PO Box 1, Athens',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'send',REPLY_MODE:'send',
       VERIFALIA_USERNAME:'u',VERIFALIA_PASSWORD:'p'},argv:[],fetchImpl:web,mailer,write:false,useCache:false,paths});
     assert.ok(state.rebuild_required);assert.equal(summary.capabilities.rebuild_required,true);
     assert.equal(summary.stages.rebuild.ok,false);

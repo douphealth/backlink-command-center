@@ -176,7 +176,7 @@ Secrets and variables live under **GitHub → Settings → Secrets and variables
 | `LINKFORGE_AI_KEY` | Secret · by hand | none | | With `LINKFORGE_AI_BASE_URL` and `LINKFORGE_AI_MODEL`: any other OpenAI-compatible writer. All three are needed. |
 | `SENDER_NAME` | ⚙ Settings or variable | none | a person's name | Signs every email. Required: without it the outreach stage does not run. |
 | `SENDER_NAMES` | ⚙ Settings | none | one `domain = Name` per line | A sign-off per site; other sites use `SENDER_NAME`. |
-| `SENDER_POSTAL_ADDRESS` | ⚙ Settings or secret | none | a P.O. box or mailbox service works | The postal footer commercial-email rules expect. |
+| `SENDER_POSTAL_ADDRESS` | ⚙ Settings or secret | none | a P.O. box or registered mailbox service works | Required while `OUTREACH_MODE=send`: the postal footer CAN-SPAM expects in every commercial email. Without it nothing is sent automatically and no verification credit is spent (draft mode is not held). |
 | `OUTREACH_MODE` | ⚙ Settings or variable | `draft` with Gmail connected, else `off` | `off`, `draft`, `send` | `send` emails hands-free; `draft` writes pitches into Gmail Drafts; `off` is research only. The variable is ignored once ⚙ Settings are saved; the brake that always wins is `OUTREACH_HOLD`. |
 | `OUTREACH_HOLD` | Variable | not set | `YES` | Emergency brake: no pitch, follow-up, automatic answer, form message or verification credit; research, reply reading and link checks continue. |
 | `OUTREACH_DAILY_LIMIT` | ⚙ Settings or variable | `12` | 0–100 | New emails a day (pitches and follow-ups together). The warm-up ramp starts at 5 a day, adds 2 a day, and starts again at 5 after a week without sending. |
