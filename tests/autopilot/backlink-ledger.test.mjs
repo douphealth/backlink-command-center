@@ -286,7 +286,7 @@ test('BL-6: an already_linked seed is re-checked within its first cycle, and a t
 });
 
 /* ---------- BL-10: destination health ---------- */
-test('BL-10: crawl map first, then at most 20 GETs to our own hosts; 404 and redirects are flagged, a foreign host is never fetched',async()=>{
+test('BL-10: crawl map first, then at most 20 GETs to our own hosts; a 404 is a failure, a 301 to a healthy page is not, a foreign host is never fetched',async()=>{
   const L={};
   const ok=put(L,entry('https://p1.example/a','https://gearuptofit.com/ok'));
   const nf=put(L,entry('https://p2.example/a','https://gearuptofit.com/gone'));
@@ -306,12 +306,12 @@ test('BL-10: crawl map first, then at most 20 GETs to our own hosts; 404 and red
   assert.deepEqual(calls.sort(),['https://gearuptofit.com/gone','https://gearuptofit.com/ok','https://gearuptogrow.com/new','https://gearuptogrow.com/old']);
   assert.equal(ok.target_status,200);assert.equal(ok.target_issue,null);assert.equal(ok.target_checked_at,iso(T0));
   assert.equal(nf.target_status,404);assert.equal(nf.target_issue,'not_found');
-  assert.equal(rd.target_issue,'redirect');assert.equal(rd.target_final_url,'https://gearuptogrow.com/new');assert.equal(rd.target_status,200);
+  assert.equal(rd.target_issue,'redirect_ok','a 301 to a live, indexable, self-canonical page of ours is legitimate');assert.equal(rd.target_final_url,'https://gearuptogrow.com/new');assert.equal(rd.target_status,200);
   assert.equal(cr.target_status,200);assert.equal(cr.target_issue,null);assert.equal(cr.target_checked_at,iso(T0-3600e3),'the crawl time, not a new GET');
   assert.equal(fo.target_status,undefined);assert.equal(lost.target_status,undefined,'only live links');
-  assert.deepEqual(s,{live:5,from_crawl:1,fetched:3,not_ours:1,broken:2,issues:{not_found:1,redirect:1}});
-  assert.deepEqual(brokenTargets(L).map(x=>x.target_issue).sort(),['not_found','redirect']);
-  assert.equal(ledgerCounts(L,{now:T0}).broken_targets,2);
+  assert.deepEqual(s,{live:5,from_crawl:1,fetched:3,not_ours:1,broken:1,redirects:1,issues:{not_found:1}});
+  assert.deepEqual(brokenTargets(L).map(x=>x.target_issue),['not_found']);
+  assert.equal(ledgerCounts(L,{now:T0}).broken_targets,1);assert.equal(ledgerCounts(L,{now:T0}).redirected_targets,1);
   // The GET budget: 25 live targets of ours not in the crawl, 20 fetched.
   const M={};for(let i=0;i<25;i++)put(M,entry(`https://q${i}.example/a`,`https://gearuptofit.com/t${i}`));
   let n=0;const s2=await targetHealth(M,{},{fetchImpl:async()=>{n++;return html(page(''))},ourDomains:OURS,now:T0});
@@ -335,9 +335,9 @@ test('ledgerCounts are counts only: no URL, anchor, publisher or origin; prune d
   put(L,entry('https://secret-pub3.example/a',A,{state:'lost',lost_at:iso(T0-100*DAY),recovered_at:null}));
   put(L,entry('https://secret-pub4.example/a',A,{state:'missing',placement:'boilerplate',recovered_at:iso(T0-5*DAY)}));
   const c=ledgerCounts(L,{now:T0});
-  assert.deepEqual(c,{total:4,live:1,missing:1,lost:2,unverifiable:0,editorial:1,followed:1,recovered:1,verified_14d:1,broken_targets:0,by_site:{'gearuptofit.com':{live:1,lost:2}}});
+  assert.deepEqual(c,{total:4,live:1,missing:1,lost:2,unverifiable:0,editorial:1,followed:1,recovered:1,verified_14d:1,broken_targets:0,redirected_targets:0,by_site:{'gearuptofit.com':{live:1,lost:2}}});
   assert.doesNotMatch(JSON.stringify(c),/secret|https?:|anchor|exchange|outreach/);
-  assert.deepEqual(ledgerCounts(undefined),{total:0,live:0,missing:0,lost:0,unverifiable:0,editorial:0,followed:0,recovered:0,verified_14d:0,broken_targets:0,by_site:{}});
+  assert.deepEqual(ledgerCounts(undefined),{total:0,live:0,missing:0,lost:0,unverifiable:0,editorial:0,followed:0,recovered:0,verified_14d:0,broken_targets:0,redirected_targets:0,by_site:{}});
   assert.equal(pruneLedger(L,{now:T0}),1);assert.equal(Object.keys(L).length,3);
 });
 test('the vault seals and opens a state with a ledger unchanged (format untouched)',async()=>{

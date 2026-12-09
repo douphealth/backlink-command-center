@@ -230,7 +230,7 @@ export function backlinkCounts(state,sites=SITES){
   return {...out,live:c.live,live_follow:c.followed,live_nofollow:live.filter(e=>e.nofollow||e.sponsored||e.ugc).length,
     referring_domains_live:new Set(live.map(e=>String(e.source_domain||'').replace(/^www\./,'')).filter(Boolean)).size,
     lost_30d:Object.values(L).filter(e=>e?.state==='lost'&&recent(e.lost_at)).length,recovered_30d:Object.values(L).filter(e=>e?.recovered_at&&recent(e.recovered_at)).length,
-    degraded:live.filter(e=>Array.isArray(e.flags)&&e.flags.length).length,unverifiable:c.unverifiable,verified_14d:c.verified_14d,broken_targets:c.broken_targets};
+    degraded:live.filter(e=>Array.isArray(e.flags)&&e.flags.length).length,unverifiable:c.unverifiable,verified_14d:c.verified_14d,broken_targets:c.broken_targets,redirected_targets:c.redirected_targets};
 }
 
 /** Links the ledger confirmed lost in the last 7 days, by reason (counts only; BL-7's backlinks_lost alert). */

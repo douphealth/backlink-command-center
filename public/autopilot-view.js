@@ -7,6 +7,7 @@ import * as control from './github-control.js';
 import {createKeystore} from './keystore.js';
 import {fetchBox,openVault} from './vault-open.js';
 import {createRecovery,browserLocal} from './vault-recovery.js';
+import {recoveryQueue} from './recovery-queue.js';
 const REPO='https://github.com/'+control.REPO;
 // The vault key as non-extractable keys, never as text in browser storage (DASH-P6, keystore.js).
 const vaultKey=createKeystore();
@@ -995,7 +996,10 @@ export function pipelinePanel(s,h,{now=Date.now()}={}){
 const BL_CADENCE='Linked pages are re-checked every 14 days; pitched pages every 4 days for 150 days.';
 const BL_REASON={page_gone:'page gone',link_removed:'link removed',redirected:'page now redirects elsewhere'};
 const BL_UNVERIFIABLE={challenge:'bot challenge page',truncated:'page too large to read to the end',empty_body:'empty page',robots_disallowed:'blocked by robots.txt'};
-const BL_TARGET={not_found:'your page answers 404',server_error:'your page has a server error',redirect:'your page redirects',noindex:'your page is noindex',canonical_elsewhere:'your page is canonical elsewhere'};
+// Failures are shown in red; a redirect to a healthy page of yours is not a failure and is shown plainly (BL_TARGET_OK).
+const BL_TARGET={not_found:'your page answers 404',server_error:'your page has a server error',redirect:'your page redirects (re-checking where it ends)',noindex:'your page is noindex',
+  canonical_elsewhere:'your page is canonical elsewhere',redirect_offsite:'your page redirects off your sites',redirect_loop:'your page\'s redirects loop'};
+const BL_TARGET_OK={redirect_ok:'301 to a healthy page of yours',redirect_review:'temporary redirect to a healthy page of yours'};
 const BL_FLAG={rel_degraded:'was followed, now is not',moved_to_boilerplate:'moved out of the article',noindexed:'',canonicalized:'',target_changed:'now points to another page of yours'};
 const BL_ORDER={missing:0,lost:1,unverifiable:2,live:3};
 export const BL_ROWS=200;
@@ -1059,7 +1063,7 @@ function backlinkRow(w,h){
   const {escapeHTML:e,external}=h,d=t=>utcDay(t);
   const src=httpUrl(w.source_url),tgt=httpUrl(w.target);
   const page=`<strong>${e(w.publisher||'—')}</strong>${src?external(src,w.title||blPath(src)):`<small>${e(w.source_url||'—')}</small>`}`;
-  const to=`${tgt?external(tgt,blPath(tgt)):e(w.target||'—')}${w.anchor?`<small>“${e(w.anchor)}”</small>`:''}<small>${e(w.site)}</small>${own(BL_TARGET,w.target_issue)?`<small class="st-bad">${e(own(BL_TARGET,w.target_issue))}</small>`:''}`;
+  const to=`${tgt?external(tgt,blPath(tgt)):e(w.target||'—')}${w.anchor?`<small>“${e(w.anchor)}”</small>`:''}<small>${e(w.site)}</small>${own(BL_TARGET,w.target_issue)?`<small class="st-bad">${e(own(BL_TARGET,w.target_issue))}</small>`:own(BL_TARGET_OK,w.target_issue)?`<small>${e(own(BL_TARGET_OK,w.target_issue))}</small>`:''}`;
   const attrs=[...(w.nofollow||w.sponsored||w.ugc?[w.nofollow&&'nofollow',w.sponsored&&'sponsored',w.ugc&&'ugc'].filter(Boolean):['follow'])].map(x=>`<span class="tag ${x==='follow'?'green':''}">${e(x)}</span>`).join(' ')
     +`<small>${w.placement==='content'?'in content':w.placement==='boilerplate'?'boilerplate (navigation, sidebar or footer)':'placement not checked yet'}</small>`;
   const flags=w.flags?.map(f=>own(BL_FLAG,f)).filter(Boolean)||[];
@@ -1080,7 +1084,7 @@ function ledgerLine(b,{escapeHTML:e,n}){
   const first=`${n(k('live'))} live${has('live_follow')?`: ${n(k('live_follow'))} followed, ${n(k('live_nofollow'))} nofollow / sponsored / ugc`:''}${has('referring_domains_live')?`, from ${n(k('referring_domains_live'))} referring domain${k('referring_domains_live')===1?'':'s'}`:''}`;
   const rest=[k('recovered_30d')&&`${n(k('recovered_30d'))} recovered in 30 days`,k('degraded')&&`${n(k('degraded'))} changed for the worse (rel, noindex, canonical, placement or target)`,
     k('unverifiable')&&`${n(k('unverifiable'))} unverifiable (the page did not load)`,has('verified_14d')&&`${n(k('verified_14d'))} verified in the last 14 days`,
-    k('broken_targets')&&`${n(k('broken_targets'))} point at a page of yours that is broken`].filter(Boolean);
+    k('broken_targets')&&`${n(k('broken_targets'))} point at a page of yours that is broken`,k('redirected_targets')&&`${n(k('redirected_targets'))} reach a healthy page of yours through a redirect (not broken)`].filter(Boolean);
   return `<p class="ap-note">${e(first+(rest.length?'; '+rest.join('; '):'')+'.')}</p>`;
 }
 /** GA-4 counts (summary.link_impact, counts only): how many links were measured, and the note that this is no proof. */
@@ -1097,6 +1101,21 @@ function impactCounts(c,{escapeHTML:e,n}){
  * our page and anchor, its attributes, first and last seen, Live, Missing, Lost or Unverifiable, and whether the page is indexable;
  * Live, Lost and All filter the rows.
  */
+/**
+ * The private recovery queue (recovery-queue.js) from the unlocked ledger: one row per page of yours that live links point at and
+ * whose last check found a problem, genuine failures first, each with the links it affects and the fix. '' when there is none.
+ */
+export function recoverySection(ledger,h,{max=25}={}){
+  const q=recoveryQueue(ledger);if(!q.length)return '';
+  const {escapeHTML:e,external,n}=h,fail=q.filter(r=>r.kind==='failure').length,shown=q.slice(0,max);
+  const rows=shown.map(r=>{const t=httpUrl(r.target_url),fin=httpUrl(r.final_url);
+    return `<tr class="rq-${r.kind}"><td>${t?external(t,blPath(t)):e(r.target_url)}<small>${e(r.site)}</small></td>`
+      +`<td><span class="tag ${r.kind==='failure'?'red':'blue'}">${e(r.label)}</span>${r.status!=null&&r.status!==200?`<small>HTTP ${toInt(r.status)||'—'}</small>`:''}${fin?`<small>ends at ${e(blPath(fin))}</small>`:''}${utcDay(r.checked_at)?`<small>checked ${utcDay(r.checked_at)}</small>`:''}</td>`
+      +`<td>${n(r.links)} link${r.links===1?'':'s'}<small>${n(r.referring_domains)} referring domain${r.referring_domains===1?'':'s'}, ${n(r.followed_editorial_domains)} followed in content</small></td>`
+      +`<td>${e(r.action)}${r.sources.length?`<small>linked from ${r.sources.slice(0,3).map(u=>e(hostOf(u))).join(', ')}${r.sources.length>3?' …':''}</small>`:''}</td></tr>`});
+  return `<div class="panel-pad rq"><h3 class="ap-sub">Recovery queue</h3><p class="ap-note">${n(fail)} page${fail===1?'':'s'} of yours with a genuine failure${q.length>fail?`, ${n(q.length-fail)} reached through a redirect to a healthy page (not broken)`:''}. Most valuable first: followed in-content referring domains, then all referring domains. Private: built here from the vault.</p></div>`
+    +stacked(h,['Your page','Problem','Links affected','Fix'],rows)+(q.length>max?`<p class="ap-note ap-pad" role="status">Showing ${max} of ${n(q.length)} pages.</p>`:'');
+}
 export function backlinksPanel(s,h,{prospects=null,ledger=null,filter='all'}={}){
   const {escapeHTML:e,n,panel,empty}=h,b=s?.backlinks&&typeof s.backlinks==='object'?s.backlinks:null,f=s?.funnel||{};
   const won=toInt(b?b.won:f.won),already=toInt(b?b.already_linking:f.existing_links),has=k=>!!b&&b[k]!=null;
@@ -1112,7 +1131,7 @@ export function backlinksPanel(s,h,{prospects=null,ledger=null,filter='all'}={})
       :`${n(w)} won after outreach, ${n(list.length-w)} already linking to you${c.lost?` (${n(c.lost)} lost since)`:''}${missing?`, ${n(missing)} missing`:''}. Won links are re-checked every 14 days; ${list.some(x=>x.recheck)?'pages that already linked are re-checked every 30 days':'a page that already linked is checked when found'}.`;
     const cap=shown.length>BL_ROWS?`<p class="ap-note ap-pad" role="status">Showing ${BL_ROWS} of ${n(shown.length)} links.</p>`:'';
     const rows=shown.slice(0,BL_ROWS).map(x=>backlinkRow(x,h));
-    return panel('Backlinks',`${sub} Decrypted locally.`,`<div class="panel-pad bl-bar">${chips}</div>`+(rows.length?stacked(h,['Source page','Links to','Attributes','First seen','Last seen','Status','Source indexable'],rows)+cap
+    return panel('Backlinks',`${sub} Decrypted locally.`,(fromLedger?recoverySection(ledger,h):'')+`<div class="panel-pad bl-bar">${chips}</div>`+(rows.length?stacked(h,['Source page','Links to','Attributes','First seen','Last seen','Status','Source indexable'],rows)+cap
       :empty(pick==='lost'?'No lost links':'No live links',pick==='lost'?'None of the links on record is lost.':'None of the links on record is live right now.')));
   }
   const sub=ledgerOn?`Won after outreach, or already linking to you. ${BL_CADENCE}`:'Won after outreach, or already linking to you when it was found.';

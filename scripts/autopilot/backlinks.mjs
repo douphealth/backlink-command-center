@@ -244,9 +244,18 @@ export async function recheckLedger({state,fetchImpl=fetch,ourDomains=[],max=REC
 }
 
 // ---------- BL-10: where our live links point ----------
-const targetIssue=({status,redirected,noindex,canonicalElsewhere,blocked})=>
-  status===404||status===410?'not_found':!status?'unreachable':status>=500?'server_error':blocked||status!==200?'unverifiable':redirected?'redirect':noindex?'noindex':canonicalElsewhere?'canonical_elsewhere':null;
-const BROKEN=new Set(['not_found','server_error','redirect','noindex','canonical_elsewhere']);
+// Dec 2026 audit: a redirect is judged by where it ENDS. A permanent 301/308 move to a live, indexable, self-canonical page of
+// ours is legitimate ('redirect_ok', no failure); a temporary or unconfirmed one to such a page is worth tidying
+// ('redirect_review', no failure). A redirect that ends on a 404, 5xx, noindex or canonical-elsewhere page reports THAT
+// failure (it used to hide behind 'redirect'); one that leaves our sites or loops is a failure of its own. The bare 'redirect'
+// stored before this change stays a failure until the next check re-classifies it, so nothing broken is hidden meanwhile.
+const PERMANENT=new Set([301,308]);
+const targetIssue=({status,redirected,codes,noindex,canonicalElsewhere,blocked,offsite,loop})=>
+  offsite?'redirect_offsite':loop?'redirect_loop':status===404||status===410?'not_found':!status?'unreachable':status>=500?'server_error':blocked||status!==200?'unverifiable'
+  :noindex?'noindex':canonicalElsewhere?'canonical_elsewhere':redirected?(Array.isArray(codes)&&codes.length&&codes.every(c=>PERMANENT.has(c))?'redirect_ok':'redirect_review'):null;
+export const TARGET_FAILURES=new Set(['not_found','server_error','noindex','canonical_elsewhere','redirect_offsite','redirect_loop','redirect']);
+export const TARGET_REDIRECTS=new Set(['redirect_ok','redirect_review']);
+const BROKEN=TARGET_FAILURES;
 /** The page of ours a live link points to now: current_target when the publisher moved it (target_changed). */
 const liveTarget=e=>e?.current_target||e?.target_url||'';
 /**
@@ -259,15 +268,18 @@ const liveTarget=e=>e?.current_target||e?.target_url||'';
 export async function targetHealth(ledger,crawlPages,{fetchImpl=fetch,ourDomains=[],max=TARGET_MAX,deadline=Infinity,now=Date.now()}={}){
   const ours=domains(ourDomains),pages=Array.isArray(crawlPages)?crawlPages.flatMap(x=>Array.isArray(x?.pages)?x.pages:[x]):Object.values(crawlPages||{});
   const crawl=new Map();for(const p of pages)if(p?.url&&!crawl.has(same(p.url)))crawl.set(same(p.url),p);
-  const stats={live:0,from_crawl:0,fetched:0,not_ours:0,broken:0,issues:{}},queue=new Map();
-  const put=(e,v)=>{Object.assign(e,v);if(v.target_issue&&BROKEN.has(v.target_issue)){stats.broken++;stats.issues[v.target_issue]=(stats.issues[v.target_issue]||0)+1}};
+  const stats={live:0,from_crawl:0,fetched:0,not_ours:0,broken:0,redirects:0,issues:{}},queue=new Map();
+  const put=(e,v)=>{Object.assign(e,v);if(v.target_issue&&BROKEN.has(v.target_issue)){stats.broken++;stats.issues[v.target_issue]=(stats.issues[v.target_issue]||0)+1}
+    else if(TARGET_REDIRECTS.has(v.target_issue))stats.redirects++};
   for(const e of Object.values(ledger||{})){if(e?.state!=='live')continue;stats.live++;
     const t=normUrl(liveTarget(e));
     if(!t||!ourSite(t,ours)||!safePublicUrl(t)){stats.not_ours++;continue}
     const c=crawl.get(same(t));
-    if(c){stats.from_crawl++;const fin=normUrl(c.final_url||c.url),ts=String(c.technical_status||'');
-      put(e,{target_status:c.status??null,target_final_url:fin&&same(fin)!==same(t)?fin:null,target_checked_at:c.fetched_at||iso(now),target_issue:targetIssue({status:c.status,redirected:Boolean(fin&&same(fin)!==same(t))||ts==='redirect_requires_review',
-        noindex:Boolean(c.noindex)||ts==='blocked_noindex',canonicalElsewhere:ts==='blocked_canonical',blocked:/^probe_/.test(ts)})});continue}
+    if(c){stats.from_crawl++;const fin=normUrl(c.final_url||c.url),ts=String(c.technical_status||''),moved=Boolean(fin&&same(fin)!==same(t))||ts==='redirect_requires_review';
+      // The crawl marks every redirect 'redirect_requires_review', which hides the destination's own canonical verdict: read it.
+      const canon=normUrl(c.canonical||'');
+      put(e,{target_status:c.status??null,target_final_url:fin&&same(fin)!==same(t)?fin:null,target_checked_at:c.fetched_at||iso(now),target_issue:targetIssue({status:c.status,redirected:moved,codes:c.redirect_codes,
+        offsite:moved&&fin&&!ourSite(fin,ours),noindex:Boolean(c.noindex)||ts==='blocked_noindex',canonicalElsewhere:ts==='blocked_canonical'||Boolean(moved&&canon&&same(canon)!==same(fin)),blocked:/^probe_/.test(ts)})});continue}
     (queue.get(t)||queue.set(t,[]).get(t)).push(e);
   }
   const order=[...queue].sort((a,b)=>Math.min(...a[1].map(e=>ms(e.target_checked_at)||0))-Math.min(...b[1].map(e=>ms(e.target_checked_at)||0)));
@@ -276,24 +288,24 @@ export async function targetHealth(ledger,crawlPages,{fetchImpl=fetch,ourDomains
     // Redirects are followed only within our own sites: one that leaves them is reported as a redirect, never fetched.
     const res=await fetchPage(t,{fetchImpl,timeout:12000,maxBytes:400000,allow:u=>Boolean(ourSite(u,ours))});stats.fetched++;
     const away=res.error==='robots_disallowed',p=inspectPage(res),fin=normUrl(res.url||t);
-    const v={target_status:away?null:res.status||0,target_final_url:fin&&same(fin)!==same(t)?fin:null,target_checked_at:iso(now),target_issue:away?'redirect':targetIssue({status:res.status||0,redirected:Boolean(res.redirected&&same(fin)!==same(t)),
-      noindex:res.status===200&&p.noindex,canonicalElsewhere:res.status===200&&p.canonical_matches===false,blocked:p.challenge})};
+    const v={target_status:away?null:res.status||0,target_final_url:fin&&same(fin)!==same(t)?fin:null,target_checked_at:iso(now),target_issue:targetIssue({status:res.status||0,redirected:Boolean(res.redirected&&same(fin)!==same(t)),
+      codes:res.redirect_codes,offsite:away,loop:res.error==='too_many_redirects',noindex:res.status===200&&p.noindex,canonicalElsewhere:res.status===200&&p.canonical_matches===false,blocked:p.challenge})};
     for(const e of es)put(e,{...v});
   }
   return stats;
 }
-/** The owner's list (vault only): live links whose page of ours is broken, redirected, noindex or canonical elsewhere. */
+/** The owner's list (vault only): live links whose page of ours genuinely fails (a healthy redirect is not listed). */
 export const brokenTargets=ledger=>Object.values(ledger||{}).filter(e=>e?.state==='live'&&BROKEN.has(e.target_issue))
   .map(e=>({source_url:e.source_url,target_url:liveTarget(e),site:e.site,target_status:e.target_status,target_final_url:e.target_final_url,target_issue:e.target_issue,target_checked_at:e.target_checked_at}));
 
 // ---------- counts (safe for the public summary) and retention ----------
 /** Counts only: no URL, anchor, publisher or origin (which links belong to an exchange is never published). */
 export function ledgerCounts(ledger,{now=Date.now()}={}){
-  const c={total:0,live:0,missing:0,lost:0,unverifiable:0,editorial:0,followed:0,recovered:0,verified_14d:0,broken_targets:0,by_site:{}};
+  const c={total:0,live:0,missing:0,lost:0,unverifiable:0,editorial:0,followed:0,recovered:0,verified_14d:0,broken_targets:0,redirected_targets:0,by_site:{}};
   for(const e of Object.values(ledger||{})){if(!e||typeof e!=='object')continue;c.total++;
     if(e.state in PRIORITY)c[e.state]++;
     if(e.state==='live'){if(e.placement==='content')c.editorial++;if(e.nofollow===false&&e.sponsored===false&&e.ugc===false)c.followed++;
-      if(!e.fail_streak&&now-ms(e.last_checked)<=LIVE_DAYS*DAY)c.verified_14d++;if(BROKEN.has(e.target_issue))c.broken_targets++}
+      if(!e.fail_streak&&now-ms(e.last_checked)<=LIVE_DAYS*DAY)c.verified_14d++;if(BROKEN.has(e.target_issue))c.broken_targets++;else if(TARGET_REDIRECTS.has(e.target_issue))c.redirected_targets++}
     if(e.recovered_at)c.recovered++;
     if(e.site&&(e.state==='live'||e.state==='lost')){const s=c.by_site[e.site]??={live:0,lost:0};s[e.state]++}
   }

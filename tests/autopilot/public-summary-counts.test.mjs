@@ -64,7 +64,7 @@ test('a whole cycle publishes backlink counts only: no publisher, page, title, a
     assert.equal(summary.wins,undefined,'no list of links in public');
     // v8 BL-7: the three links are seeded into the ledger, so its counts join (our pages answer 404 here: 3 broken targets).
     assert.deepEqual(summary.backlinks,{won:1,already_linking:2,by_site:{[A]:{won:1,already_linking:0,live:1,lost:0},[B]:{won:0,already_linking:2,live:2,lost:0}},lost:0,missing:0,monitored:0,
-      live:3,live_follow:1,live_nofollow:2,referring_domains_live:3,lost_30d:0,recovered_30d:0,degraded:0,unverifiable:0,verified_14d:0,broken_targets:3});
+      live:3,live_follow:1,live_nofollow:2,referring_domains_live:3,lost_30d:0,recovered_30d:0,degraded:0,unverifiable:0,verified_14d:0,broken_targets:3,redirected_targets:0});
     assert.equal(summary.funnel.won,1);
     // GA-4 (W2-C): link impact is counts only, with no publisher host, page or target.
     assert.equal(summary.link_impact.links,3);assert.doesNotMatch(JSON.stringify(summary.link_impact),/https?:|secret|\.example|\.org|\.net/);
@@ -127,7 +127,7 @@ test('BL-7: backlinkCounts keeps won, already_linking and by_site, credits the s
   assert.deepEqual(c.by_site[B],{won:2,already_linking:0,live:1,lost:0},'the link to B is credited to B, not to A that pitched it (and one to no site of ours, to the pitched B)');
   assert.deepEqual(c.by_site[A],{won:0,already_linking:1,live:2,lost:0});assert.deepEqual(c.by_site[C],{won:0,already_linking:0,live:1,lost:2});
   const {won,already_linking,by_site,...rest}=c;
-  assert.deepEqual(rest,{lost:0,missing:0,monitored:0,live:4,live_follow:2,live_nofollow:2,referring_domains_live:3,lost_30d:1,recovered_30d:1,degraded:1,unverifiable:1,verified_14d:3,broken_targets:1});
+  assert.deepEqual(rest,{lost:0,missing:0,monitored:0,live:4,live_follow:2,live_nofollow:2,referring_domains_live:3,lost_30d:1,recovered_30d:1,degraded:1,unverifiable:1,verified_14d:3,broken_targets:1,redirected_targets:0});
   for(const v of Object.values(rest))assert.ok(Number.isInteger(v)&&v>=0);
   const t=JSON.stringify(c);assert.doesNotMatch(t,/secret|https?:|anchor|exchange|outreach|existing|@/);assert.deepEqual(foreignHosts(t),[]);
   // Without a ledger (an older vault): exactly the old shape.
