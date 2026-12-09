@@ -213,26 +213,24 @@ test('sender names per site are read from JSON or "domain = Name" lines, and rep
 test('exchange, Saturday, unsubscribe-header and form-queue settings default to the owner\'s choices and can be switched off',async()=>{
   const {loadConfig:load}=await import('../../scripts/autopilot/run.mjs');
   const d=load({},[]);
-  assert.deepEqual(d.exchange,{mode:'abc',scope:'replies',replies:'send',perPartnerSiteMonth:6,perPartnerPage:2,fulfilDays:7});
+  assert.deepEqual(d.exchange,{mode:'abc',scope:'replies',replies:'draft',retired:true,perPartnerSiteMonth:6,perPartnerPage:2,fulfilDays:7},'exchanges retired: answers about a deal are drafts');
   assert.equal(d.outreach.listUnsubscribe,false);assert.equal(d.outreach.saturday,true);assert.equal(d.forms.daily,5);
   const o=load({LINKFORGE_SETTINGS:JSON.stringify({LINK_EXCHANGE:'off',SATURDAY_SENDS:'NO',LIST_UNSUBSCRIBE_HEADER:'on',FORM_QUEUE_DAILY:'0',EXCHANGE_PER_SITE_MONTH:'99',EXCHANGE_REPLIES:'draft'})},[]);
-  assert.equal(o.exchange.replies,'draft');assert.equal(load({EXCHANGE_REPLIES:'bogus'},[]).exchange.replies,'send');
+  assert.equal(o.exchange.replies,'draft');assert.equal(load({EXCHANGE_REPLIES:'bogus'},[]).exchange.replies,'draft');assert.equal(load({EXCHANGE_REPLIES:'send'},[]).exchange.replies,'draft');
   assert.equal(o.exchange.mode,'off');assert.equal(o.exchange.perPartnerSiteMonth,20);assert.equal(o.outreach.saturday,false);assert.equal(o.outreach.listUnsubscribe,true);assert.equal(o.forms.daily,0);
 });
 
-test('Answers only by default (2026-12-07): only abc (or the legacy abc_pitches) offers in pitches; unset, unknown and abc_replies do not',async()=>{
+test('Exchanges retired (Dec 2026 audit): no value offers in pitches, abc and the legacy abc_pitches included; the summary says so',async()=>{
   const {loadConfig:load,senderSummary}=await import('../../scripts/autopilot/run.mjs');
   const {exchangeScope}=await import('../../scripts/autopilot/outreach.mjs');
   const at=v=>load({LINKFORGE_SETTINGS:JSON.stringify(v===undefined?{}:{LINK_EXCHANGE:v})},[]).exchange;
-  assert.deepEqual(['abc','abc_pitches'].map(v=>at(v).scope),Array(2).fill('pitches'));
-  assert.deepEqual([undefined,'pitches','ABC','ABC_REPLIES','bogus',''].map(v=>at(v).scope),Array(6).fill('replies'),'an unset or unknown value never turns proactive offers on');
-  assert.deepEqual(at('abc_replies'),{...at('abc'),scope:'replies'},'abc_replies is abc with answers only, nothing else changes (caps included)');
-  assert.deepEqual(at('abc_pitches'),at('abc'),'the legacy abc_pitches is today\'s abc');
-  assert.equal(exchangeScope({exchange:at('abc')}),'pitches');assert.equal(exchangeScope({exchange:at()}),'replies');assert.equal(exchangeScope({exchange:at('abc_replies')}),'replies');
+  assert.deepEqual([undefined,'abc','abc_pitches','pitches','ABC','ABC_REPLIES','bogus',''].map(v=>at(v).scope),Array(8).fill('replies'),'no value turns proactive offers on');
+  assert.deepEqual(at('abc_replies'),at('abc'));assert.deepEqual(at('abc_pitches'),at('abc'));
+  assert.equal(exchangeScope({exchange:at('abc')}),'replies');assert.equal(exchangeScope({exchange:at()}),'replies');assert.equal(exchangeScope({exchange:at('abc_replies')}),'replies');
   assert.equal(at('off').mode,'off');assert.equal(at('abc_replies').mode,'abc');
   const sum=v=>senderSummary(load({LINKFORGE_SETTINGS:JSON.stringify(v===undefined?{}:{LINK_EXCHANGE:v})},[]));
-  for(const [v,mode,pro,scope] of [[undefined,'abc_replies',false,'replies'],['abc','abc',true,'pitches'],['abc_pitches','abc',true,'pitches'],['abc_replies','abc_replies',false,'replies'],['off','off',false,'replies']]){
-    const s=sum(v);assert.deepEqual([s.link_exchange,s.exchange_proactive,s.exchange_scope],[mode,pro,scope],String(v));
+  for(const [v,mode] of [[undefined,'abc_replies'],['abc','abc_replies'],['abc_pitches','abc_replies'],['abc_replies','abc_replies'],['off','off']]){
+    const s=sum(v);assert.deepEqual([s.link_exchange,s.exchange_proactive,s.exchange_scope,s.exchange_retired],[mode,false,'replies',true],String(v));
   }
 });
 test('The exchange_offers_proactive line is info (the owner\'s choice) while proactive offers are on; none with abc_replies or off',async()=>{

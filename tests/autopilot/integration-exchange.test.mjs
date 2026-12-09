@@ -89,7 +89,7 @@ test('an offer drafted as an answer (not sent yet) holds its partner page while 
 
 // Proactive offers are an opt-in (answers only is the default since 2026-12-07): with the 'abc' a dashboard saved in
 // LINKFORGE_SETTINGS (or the legacy abc_pitches), the first pitch and the form message each offer a return link from a related page on C (never A).
-test('proactive with LINK_EXCHANGE=abc: the first pitch and the form message offer a return link from C when abc is saved in LINKFORGE_SETTINGS',async()=>{
+test('exchanges retired (Dec 2026 audit): with LINK_EXCHANGE=abc saved, neither the first pitch nor the form message offers a return link',async()=>{
   for(const settings of [{LINK_EXCHANGE:'abc'},{LINK_EXCHANGE:'abc_pitches'}]){
     const dir=await mkdtemp(join(tmpdir(),'lf-exchange-pro-')),label=JSON.stringify(settings??null);
     const paths={vault:join(dir,'vault.json'),summary:join(dir,'autopilot.json'),cache:join(dir,'crawl.json')};
@@ -109,15 +109,14 @@ test('proactive with LINK_EXCHANGE=abc: the first pitch and the form message off
         ...(settings?{LINKFORGE_SETTINGS:JSON.stringify(settings)}:{})};
       const g=gmail(),{summary}=await runAutopilot({env,argv:[],fetchImpl:web({now:'pitch'}),mailer:g,useCache:false,paths});
       const st=summary.stages,s=await vaultOf(paths);
-      assert.equal(st.outreach.result.exchange_offered,1,`${label}: the first pitch offers the exchange`);
+      assert.ok(!st.outreach.result.exchange_offered,`${label}: no offer in the first pitch`);
       const pitch=readDraft(g.drafts[0]);
-      assert.ok(pitch.body.includes(C),`${label}: the partner site is named`);assert.match(pitch.body,/a separate site I run/,'disclosed as ours');
-      assert.ok(!pitch.body.includes(`${A}, a separate site`),'never the site they link to');
-      assert.match(s.prospects.b1.history.find(h=>h.type==='initial').variant,/link_exchange/);
-      assert.equal(st.forms.result.exchange_offers,1,`${label}: the form message offers it too`);
-      assert.equal(s.prospects.f1.form_message.variant,'template:form_link_exchange');assert.equal(s.prospects.f1.exchange?.partner_site,C);
-      assert.deepEqual([summary.sender.link_exchange,summary.sender.exchange_proactive,summary.sender.exchange_scope],['abc',true,'pitches'],label);
-      const info=summary.attention.find(a=>a.code==='exchange_offers_proactive');assert.equal(info?.level,'info',`${label}: an info line, not a warning`);
+      assert.ok(!pitch.body.includes(C),`${label}: no partner site is named`);assert.doesNotMatch(pitch.body,/a separate site I run/);
+      assert.doesNotMatch(s.prospects.b1.history.find(h=>h.type==='initial').variant,/link_exchange/);
+      assert.ok(!st.forms.result.exchange_offers,`${label}: nor the form message`);
+      assert.notEqual(s.prospects.f1.form_message?.variant,'template:form_link_exchange');assert.equal(s.prospects.f1.exchange,undefined);
+      assert.deepEqual([summary.sender.exchange_proactive,summary.sender.exchange_scope,summary.sender.exchange_retired],[false,'replies',true],label);
+      assert.ok(!summary.attention.some(a=>a.code==='exchange_offers_proactive'));
       await assertPublic(summary,paths);
     }finally{setSendPolicy({saturday:true});await rm(dir,{recursive:true,force:true})}
   }
@@ -232,7 +231,7 @@ test('abc_replies: no offer in the first pitch or form message; an offer already
   }finally{setSendPolicy({saturday:true});await rm(dir,{recursive:true,force:true})}
 });
 
-test('a link-back request on an older pitch that offered nothing gets a drafted 3-way offer from the run\'s own partner picker',async()=>{
+test('exchanges retired: a link-back request gets no 3-way offer, drafted or sent (the owner decides; nothing is proposed)',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'lf-exchange-old-')),O='oldpitch.example',O_ED=`kim@${O}`,MID='<lf-mi0old-k3y5z8q1@owned.example>',sentAt=iso(Date.now()-4*DAY);
   const paths={vault:join(dir,'vault.json'),summary:join(dir,'autopilot.json'),cache:join(dir,'crawl.json')};
   try{
@@ -246,11 +245,9 @@ test('a link-back request on an older pitch that offered nothing gets a drafted 
     const g=gmail([ask],[{to:O_ED,at:sentAt,message_id:MID}]);
     const {summary}=await runAutopilot({env:{LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'off'},argv:[],fetchImpl:web({now:'pitch'}),mailer:g,useCache:false,paths});
     const p=(await vaultOf(paths)).prospects.o1;
-    assert.equal(summary.stages.reply_drafts.result.exchange_offers_drafted,1);
-    assert.equal(p.exchange_draft?.partner_site,C);assert.equal(p.exchange,undefined,'not on record until the owner sends the draft');
-    const d=readDraft(g.drafts[0]);
-    assert.ok(d.body.includes(C)&&/a separate site I run/.test(d.body),'the draft offers C, disclosed as ours');
-    assert.doesNotMatch(d.head,/List-Unsubscribe/i);
+    assert.ok(!summary.stages.reply_drafts.result?.exchange_offers_drafted);
+    assert.equal(p.exchange_draft,undefined);assert.equal(p.exchange,undefined);
+    assert.ok(!g.drafts.some(raw=>readDraft(raw).body.includes(C)),'no draft names a partner site');
     await assertPublic(summary,paths);
   }finally{await rm(dir,{recursive:true,force:true})}
 });

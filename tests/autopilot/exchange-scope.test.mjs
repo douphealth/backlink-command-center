@@ -44,17 +44,17 @@ const REPLIES_ONLY=saved('abc_replies');
 const openOffer=()=>({status:'sent',exchange:{...offer,status:'offered',offered_at:ago(8),via:'email'},
   history:[{type:'initial',at:ago(8),to:'editor@pub.example',mode:'send',message_id:'<lf-1@gmail.com>',subject:'Resources for New Runners',sender_name:'Alex',variant:'template:link_exchange'}]});
 
-test('LINK_EXCHANGE saved in LINKFORGE_SETTINGS: abc gives the scope "pitches", unset and abc_replies "replies", off turns the exchange off',()=>{
-  assert.equal(saved('abc').scope,'pitches','the abc an older dashboard saved now means proactive offers');assert.equal(saved('abc').mode,'abc');
-  assert.equal(saved(undefined).scope,'replies','unset: answers only (the default)');assert.equal(saved(undefined).mode,'abc');
-  assert.equal(saved('bogus').scope,'replies','an unknown value never turns proactive offers on');
-  assert.equal(saved('abc_pitches').scope,'pitches','the legacy value still works');
-  assert.equal(saved('abc_replies').scope,'replies');assert.equal(saved('abc_replies').mode,'abc');
+test('exchanges retired (owner decision, Dec 2026 audit): no saved LINK_EXCHANGE value turns proactive offers or automatic exchange answers on',()=>{
+  for(const v of [undefined,'abc','abc_pitches','abc_replies','bogus']){
+    const x=saved(v);assert.equal(x.scope,'replies',String(v));assert.equal(x.retired,true);assert.equal(x.mode,'abc','deals already made are still tracked');
+    assert.equal(x.replies,'draft',`${v}: an exchange answer is only ever a draft for the owner`);
+  }
   assert.equal(saved('off').mode,'off');
-  assert.equal(loadConfig({LINK_EXCHANGE:'abc_replies'},[]).exchange.scope,'replies','a plain variable reads the same');
-  // The caps and safety gates are the same in every scope.
+  assert.equal(loadConfig({LINK_EXCHANGE:'abc',EXCHANGE_REPLIES:'send'},[]).exchange.replies,'draft','EXCHANGE_REPLIES=send no longer sends');
+  assert.equal(loadConfig({EXCHANGE_REPLIES:'off'},[]).exchange.replies,'off');
+  // The caps and safety gates are the same in every case.
   for(const v of [undefined,'abc','abc_replies','off'])assert.deepEqual([saved(v).perPartnerSiteMonth,saved(v).perPartnerPage,saved(v).fulfilDays],[6,2,7],String(v));
-  assert.equal(exchangeScope({exchange:saved('abc')}),'pitches');assert.equal(exchangeScope({exchange:REPLIES_ONLY}),'replies');
+  assert.equal(exchangeScope({exchange:saved('abc')}),'replies');assert.equal(exchangeScope({exchange:REPLIES_ONLY}),'replies');
 });
 
 test('exchangeScope: only the explicit value "pitches" turns proactive offers on; anything else (missing, bogus) is "replies" (loadConfig always sets one)',()=>{
@@ -122,16 +122,13 @@ test('with abc_replies (or no scope given) contact-form messages carry no offer;
   }
 });
 
-test('LINK_EXCHANGE=abc makes proactive offers: the first pitch offers C, a follow-up restates it, the form message carries it; the default makes none',async()=>{
+test('exchanges retired: even LINK_EXCHANGE=abc (or the legacy abc_pitches) makes no proactive offer in a first pitch or a form message',async()=>{
   for(const v of ['abc','abc_pitches']){
     const f=outreachFixture({exchange:saved(v)}),r=await runOutreach(f.args);
-    assert.equal(r.sent,1);assert.equal(r.exchange_offered,1,String(v));assert.deepEqual(f.calls,[false]);
-    assert.match(decode(f.sent[0].raw),/plantastichaven\.com, a separate site I run/);assert.equal(f.pr.exchange.status,'offered');
+    assert.equal(r.sent,1);assert.equal(r.exchange_offered,undefined,String(v));assert.deepEqual(f.calls,[]);assert.doesNotMatch(decode(f.sent[0].raw),OFFER_TEXT);
     const on=await formRun({exchange:saved(v)});
-    assert.equal(on.p.form_message.variant,'template:form_link_exchange',String(v));assert.equal(on.stats.exchange_offers,1);
+    assert.notEqual(on.p.form_message?.variant,'template:form_link_exchange',String(v));assert.ok(!on.stats.exchange_offers);
   }
-  const g=outreachFixture({prospect:openOffer(),exchange:saved('abc')});g.state.first_send_at=ago(20);
-  await runOutreach(g.args);assert.match(decode(g.sent[0].raw),/in return for a link to your page from plantastichaven\.com \(a separate site I run\)/);
   for(const ex of [REPLIES_ONLY,saved(undefined)]){
     const n=outreachFixture({exchange:ex}),rn=await runOutreach(n.args);
     assert.equal(rn.sent,1);assert.equal(rn.exchange_offered,undefined);assert.deepEqual(n.calls,[]);assert.doesNotMatch(decode(n.sent[0].raw),OFFER_TEXT);
@@ -164,11 +161,11 @@ test('with abc_replies a fee request gets the no-fee counter only as a Gmail dra
     assert.equal(p.exchange,undefined,'on record only once the owner sends the draft');assert.equal(p.exchange_draft.partner_site,C);
     assert.equal(p.history.at(-1).via,'draft');assert.equal(p.history.at(-1).kind,'paid_counter');
   }
-  // Scope "pitches" (LINK_EXCHANGE=abc): the standing answer, sent by itself under every recipient gate, with the wider match.
+  // Exchanges retired: a saved LINK_EXCHANGE=abc no longer sends it by itself; at most a draft the owner may discard.
   const p=pros({condition:'paid',needs_owner:true,history:[...pros().history,reply('We charge $50 for a link on this page.',{condition:'paid',sentiment:'neutral'})]});
-  const state={prospects:{a:p},suppression:{},contacted:{}},m=transport(),calls=[];
-  const r=await answer(state,m,{exchange:saved('abc')},(q,s,o={})=>{calls.push(!!o.loose);return {...R_OFFER}});
-  assert.equal(m.sent.length,1,JSON.stringify(r));assert.deepEqual(calls,[true]);assert.equal(p.exchange.status,'offered');
+  const state={prospects:{a:p},suppression:{},contacted:{}},m=transport();
+  await answer(state,m,{replyMode:'send',exchange:saved('abc')},()=>({...R_OFFER}));
+  assert.equal(m.sent.length,0);assert.equal(p.exchange,undefined,'nothing is on record unless the owner sends a draft');
 });
 
 test('a plain yes to an offer already made is still honoured: with abc_replies its confirmation is a draft for the owner, even with REPLY_MODE=send',async()=>{
@@ -180,9 +177,9 @@ test('a plain yes to an offer already made is still honoured: with abc_replies i
   assert.equal(p.reply_draft.mode,'draft');assert.equal(p.reply_draft.reason,'exchange_owner_review');
   const body=decode(m.drafts[0]);assert.ok(body.includes(R_OFFER.partner_page)&&/a separate site I run/.test(body),'the draft confirms the exact deal');
   assert.equal(p.exchange.status,'accepted','the obligation is unchanged');
-  // Scope "pitches" (LINK_EXCHANGE=abc): the confirmation goes out by itself.
+  // Exchanges retired: with LINK_EXCHANGE=abc saved, the confirmation of a deal already made is still a draft, never sent by itself.
   const q=mk(),s2={prospects:{a:q},suppression:{},contacted:{}},m2=transport();
-  await answer(s2,m2,{replyMode:'send',exchange:saved('abc')},()=>null);assert.equal(m2.sent.length,1);
+  await answer(s2,m2,{replyMode:'send',exchange:saved('abc')},()=>null);assert.equal(m2.sent.length,0);assert.equal(m2.drafts.length,1);
 });
 
 test('with abc_replies a link-back request on a pitch that offered nothing is answered with a drafted offer from the strict match only',async()=>{
