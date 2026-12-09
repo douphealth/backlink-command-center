@@ -352,9 +352,9 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     `The repository is ${(repoKb/1e6).toFixed(2)} GB. GitHub recommends staying under 1 GB (and strongly under 5 GB), and every Cloudflare Pages build clones all of it. Each cycle adds about 2 MB, because the sealed vault is committed again and git cannot compress it against earlier versions.`,
     'Nothing breaks yet, and outreach keeps running. A developer should move public/data/vault.json out of main\'s history (OPERATIONS.md, "Repository growth"). Removing the history that is already there needs a history rewrite, which is your decision.');
   if(mode==='send'&&sender&&(!sender.postal_address||!sender.sender_name)){
-    const missing=[!sender.sender_name&&'a sender name (SENDER_NAME), so nothing is sent',!sender.postal_address&&'a postal address for the email footer (SENDER_POSTAL_ADDRESS)'].filter(Boolean);
-    add(sender.sender_name?'warn':'action','sender_identity_incomplete',`Hands-free sending is on without ${missing.join(' and without ')}.`,
-      'Add it under ⚙ Settings (a P.O. box or mailbox service works for the postal address). Commercial-email rules such as CAN-SPAM expect a postal address in every email; sending is not paused for it.');
+    const missing=[!sender.sender_name&&'a sender name (SENDER_NAME)',!sender.postal_address&&'a postal address for the email footer (SENDER_POSTAL_ADDRESS)'].filter(Boolean);
+    add('action','sender_identity_incomplete',`Hands-free sending is on without ${missing.join(' and without ')}, so nothing is sent.`,
+      'Add it under ⚙ Settings (a P.O. box or a registered mailbox service works for the postal address). CAN-SPAM wants a valid postal address in every commercial email, so automatic pitches and follow-ups wait until it is set; nothing else stops.');
   }
   // Every cycle while a reply waits (also the one that drafted its answer): a draft is not an answer until the owner sends it.
   const waiting=Number(signals.replies_unanswered??funnel.awaiting_reply)||0,rd=stages.reply_drafts;

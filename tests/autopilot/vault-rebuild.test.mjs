@@ -5,7 +5,7 @@ import {Imap} from '../../scripts/autopilot/mail.mjs';
 import {isSuppressed} from '../../scripts/autopilot/recipient-policy.mjs';
 import {runOutreach} from '../../scripts/autopilot/outreach.mjs';
 import {QUALIFY_VERSION} from '../../scripts/autopilot/prospect.mjs';
-import {runAutopilot} from '../../scripts/autopilot/run.mjs';
+import {runAutopilot,postalAddressMissing} from '../../scripts/autopilot/run.mjs';
 
 const NOW_MS=Date.parse('2026-11-27T12:00:00Z');
 const at=days=>new Date(NOW_MS-days*86400e3).toISOString();
@@ -137,7 +137,7 @@ test('Imap.sentRecipients pages with BEFORE, reads Message-IDs and says whether 
 const resp=(body,{status=200,type='text/html'}={})=>new Response(body,{status,headers:{'content-type':type}});
 const site=async url=>{const u=new URL(url);if(u.pathname==='/sitemap.xml')return resp(`<urlset><url><loc>https://${u.hostname}/guide/</loc></url></urlset>`,{type:'application/xml'});
   if(/\.(xml|txt)$/.test(u.pathname))return resp('',{status:404});return resp(`<html><head><title>Guide</title></head><body><main><h1>Guide</h1><p>${'mice home seal gaps '.repeat(200)}</p></main></body></html>`)};
-const ENV={LINKFORGE_DATA_KEY:'rebuild-test-key-'.repeat(2),LINKFORGE_VAULT_RESET_AT:new Date(Date.now()+60e3).toISOString(),SENDER_NAME:'Alex',OUTREACH_MODE:'send',REPLY_MODE:'send',GMAIL_ADDRESS:SELF};
+const ENV={LINKFORGE_DATA_KEY:'rebuild-test-key-'.repeat(2),LINKFORGE_VAULT_RESET_AT:new Date(Date.now()+60e3).toISOString(),SENDER_NAME:'Alex',SENDER_POSTAL_ADDRESS:'PO Box 1, Athens',OUTREACH_MODE:'send',REPLY_MODE:'send',GMAIL_ADDRESS:SELF};
 function cycleMailer(imap){
   const sent=[];
   return {sent,check:async()=>({status:'connected'}),send:async m=>{sent.push(m);throw Error('must not send while the vault is being rebuilt')},draft:async()=>{},close:async()=>{},imap};
@@ -164,6 +164,27 @@ test('cycle: once the mailbox is read back, the hold lifts in the same cycle',as
   assert.ok(state.contacted['pub.com']);assert.ok(isSuppressed(state,'colleague@pub.com','pub.com'));
   assert.equal(summary.stages.outreach.ok,true,'outreach runs with the restored history');assert.equal(summary.sender.reply_mode,'send');
   assert.ok(!EMAIL.test(JSON.stringify(summary)));assert.ok(!/pub\.com|dead\.com/.test(JSON.stringify(summary.stages)));
+});
+
+test('cycle: automatic sending without a postal address fails closed: nothing is sent, the owner is told what to set (CAN-SPAM)',async()=>{
+  const {SENDER_POSTAL_ADDRESS,...env}=ENV;
+  const mailer=cycleMailer(fakeImap());
+  const {summary}=await runAutopilot({env,argv:[],fetchImpl:site,mailer,write:false,useCache:false});
+  assert.equal(summary.stages.rebuild.ok,true,'everything else still runs');
+  assert.equal(summary.stages.outreach.ok,null);assert.match(summary.stages.outreach.skipped,/SENDER_POSTAL_ADDRESS not set: automatic sending is paused/);
+  assert.equal(mailer.sent.length,0);
+  assert.equal(summary.sender.postal_address,false);
+  assert.equal(summary.setup.find(r=>r.key==='SENDER_POSTAL_ADDRESS').required,true);
+  const a=summary.attention.find(x=>x.code==='sender_identity_incomplete');assert.equal(a?.level,'action');assert.match(a.message,/so nothing is sent/);
+  const drafts=await runAutopilot({env:{...env,OUTREACH_MODE:'draft'},argv:[],fetchImpl:site,mailer:cycleMailer(fakeImap()),write:false,useCache:false});
+  assert.doesNotMatch(String(drafts.summary.stages.outreach.skipped||''),/POSTAL/,'draft mode (the owner sends by hand) is not held');
+});
+test('postalAddressMissing: only automatic sending needs it; blanks do not count as an address',()=>{
+  assert.equal(postalAddressMissing({outreach:{mode:'send',postalAddress:''}}),true);
+  assert.equal(postalAddressMissing({outreach:{mode:'send',postalAddress:'   '}}),true);
+  assert.equal(postalAddressMissing({outreach:{mode:'send',postalAddress:'PO Box 1, Athens'}}),false);
+  assert.equal(postalAddressMissing({outreach:{mode:'draft',postalAddress:''}}),false);
+  assert.equal(postalAddressMissing({outreach:{mode:'off',postalAddress:''}}),false);
 });
 
 test('cycle: without a new vault there is no hold and no rebuild stage; the vault on disk is measured',async()=>{
