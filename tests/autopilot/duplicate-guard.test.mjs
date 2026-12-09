@@ -42,15 +42,17 @@ test('a pitch that is in Sent but missing from the record is restored, and never
   assert.equal(state.prospects.untouched.status,'ready');assert.equal(state.contacted['new.com'],undefined);
   assert.equal((await reconcileSent({state,imap})).duplicates,0,'a duplicate is counted once');
   // The restored prospect is skipped by outreach even if something set it back to ready.
-  state.prospects.lost.status='ready';state.prospects.lost.qv=2;state.prospects.lost.asset_url='https://s.com/only-this-one';state.prospects.lost.site='s.com';state.prospects.untouched.status='rejected';state.reply_health={status:'ok',checked_at:iso(now)};state.suppression={};
+  state.prospects.lost.status='ready';state.prospects.lost.qv=2;state.prospects.lost.asset_url='https://s.com/only-this-one';state.prospects.lost.site='s.com';state.prospects.untouched.status='rejected';state.reply_health={status:'ok',checked_at:iso(now)};state.sent_reconciled_at=iso(now);state.suppression={};
   const sent=[];
   const r=await runOutreach({state,assets:[],sites:[{domain:'s.com',topic:'t'}],writer:{write:async()=>({subject:'s',body:'b'})},mailer:{send:async m=>sent.push(m),draft:async()=>{}},
     config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'me@s.com',senderName:'A',gapMs:()=>0,sendWindow:false}});
   assert.equal(sent.filter(m=>m.to==='ed@lost.com').length,0);assert.equal(state.prospects.lost.status,'skipped_duplicate');assert.ok(r.skipped>=1);
 });
 
-test('a transport that cannot read Sent is a no-op; a broken answer throws so sending is blocked',async()=>{
-  assert.deepEqual(await reconcileSent({state:{prospects:{}},imap:{}}),{restored:0,duplicates:0});
+test('a transport that cannot read Sent fails closed (no timestamp, nothing sent); a broken answer throws too',async()=>{
+  const state={prospects:{},sent_reconciled_at:new Date().toISOString()};
+  await assert.rejects(reconcileSent({state,imap:{}}),/cannot read the Sent folder/);
+  assert.equal(state.sent_reconciled_at,undefined,'an earlier timestamp never passes for this check');
   await assert.rejects(reconcileSent({state:{prospects:{}},imap:{sentRecipients:async()=>null}}),/Invalid Sent/);
 });
 

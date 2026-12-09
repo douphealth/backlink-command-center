@@ -67,7 +67,7 @@ function outreachFixture(){
   const pr={id:'a',domain:'pub.example',site:'gearuptofit.com',page_url:'https://pub.example/resources',asset_url:asset.url,email:'editor@pub.example',qv:2,status:'ready',history:[],
     broken_link:{url:'https://deadshoes.com/x',anchor:'shoe fit guide',host:'deadshoes.com',reason:'not_found'}};
   const proof=p=>({ok:true,email:p.email,evidence:{source:'https://pub.example/contact',email:p.email,rank:95,observed_at:now},verification:{status:'valid'}});
-  const state={prospects:{a:pr},reply_health:{status:'ok',checked_at:now},suppression:{},contacted:{}};
+  const state={prospects:{a:pr},reply_health:{status:'ok',checked_at:now},sent_reconciled_at:now,suppression:{},contacted:{}};
   const written=[];
   return {sent,state,pr,written,args:{state,assets:[asset],sites:[site],writer:{write:async p=>{written.push(structuredClone(p));return {subject:'s',body:'b'}}},
     mailer:{send:async m=>sent.push(m),draft:async()=>{}},config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'me@gearuptofit.com',senderName:'Alex',gapMs:()=>0,sendWindow:false}}};

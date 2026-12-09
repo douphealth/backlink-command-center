@@ -20,7 +20,7 @@ const proof=q=>({ok:true,email:q.email,evidence:{source:`https://${q.domain}/con
 function fixture({prospect={},failing=[]}={}){
   const pr={id:'a',domain:'pub.example',site:'gearuptofit.com',page_url:'https://pub.example/resources/',title:'Resources for New Runners',author:'Jane Doe',asset_url:asset.url,
     email:'editor@pub.example',email_source:'https://pub.example/contact/',qv:QUALIFY_VERSION,status:'ready',history:[],...prospect};
-  const sent=[],n={verify:0,write:0},state={prospects:{a:pr},reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{},first_send_at:ago(20)};
+  const sent=[],n={verify:0,write:0},state={prospects:{a:pr},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{},first_send_at:ago(20)};
   const pw=new PitchWriter({senderName:'Alex'}),writer={write:(...a)=>{n.write++;return pw.write(...a)}};
   const args={state,assets:[asset],sites:[site,other],writer,log:()=>{},
     mailer:{authorizeRecipient:async q=>{n.verify++;return proof(q)},send:async m=>sent.push(m),draft:async()=>{}},

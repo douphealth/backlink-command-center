@@ -29,7 +29,7 @@ const proof=q=>({ok:true,email:q.email,evidence:{source:`https://${q.domain}/con
 function outreachFixture({exchange={mode:'abc'},prospect={},mode='send'}={}){
   const pr={id:'a',domain:'pub.example',site:'gearuptofit.com',page_url:'https://pub.example/resources/',title:'Resources for New Runners',author:'Jane Doe',asset_url:asset.url,
     email:'editor@pub.example',email_source:'https://pub.example/contact/',qv:QUALIFY_VERSION,status:'ready',history:[],...prospect};
-  const sent=[],drafts=[],calls=[],state={prospects:{a:pr},reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}};
+  const sent=[],drafts=[],calls=[],state={prospects:{a:pr},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
   const args={state,assets:[asset],sites:[site,partnerSite],writer:new PitchWriter({senderName:'Alex'}),log:()=>{},
     mailer:{authorizeRecipient:async q=>proof(q),send:async m=>sent.push(m),draft:async raw=>drafts.push(raw)},
     config:{mode,dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,

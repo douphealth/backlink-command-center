@@ -20,7 +20,7 @@ const resp=(body,status=200)=>new Response(body,{status,headers:{'content-type':
 /** pages: page URL -> Response factory; every request is recorded. */
 const web=pages=>{const f=async u=>{u=String(u);f.calls.push(u);const v=pages[u];if(!v)return resp('nf',404);return v()};f.calls=[];return f};
 function fixture(prospects,cfg={}){
-  const sent=[],verified=[],written=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}};
+  const sent=[],verified=[],written=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
   const writer={write:async(p,a,s,o={})=>{written.push({id:p.id,fit_section:p.fit_section});return p.kind==='mention'?mentionPitch(p,a,{senderName:o.senderName,site:s}):templatePitch(p,a,{senderName:o.senderName,site:s})}};
   return {sent,verified,written,state,args:{state,assets:[finder],sites:[site],writer,
     mailer:{authorizeRecipient:async p=>{verified.push(p.id);return proof(p)},send:async m=>sent.push(m),draft:async()=>{}},

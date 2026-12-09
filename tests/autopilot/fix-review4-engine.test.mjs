@@ -72,7 +72,7 @@ test('E2E4-2: the Sent-folder check never restores, on a sibling prospect, an em
   const mk=(id,site,domain,email,extra={})=>({id,site,domain,page_url:`https://${domain}/p-${id}/`,email,status:'ready',qv:99,score:5,asset_url:`https://${site}/a/`,asset_title:'Guide',history:[],...extra});
   const sites=[{domain:'plantastichaven.com',topic:'houseplants'},{domain:'micegoneguide.com',topic:'mice'}];
   const state={prospects:{a:mk('a','plantastichaven.com','pub.example','editor@pub.example'),b:mk('b','micegoneguide.com','pub.example','editor@pub.example'),c:mk('c','plantastichaven.com','other.example','ed@other.example')},
-    contacted:{},suppression:{},reply_health:{status:'ok',checked_at:iso()},ramp_started_at:iso(Date.now()-30*DAY)};
+    contacted:{},suppression:{},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),ramp_started_at:iso(Date.now()-30*DAY)};
   const sentMail=[],mailer={send:async m=>{sentMail.push({to:m.to,at:iso(),message_id:m.messageId})},draft:async()=>{}};
   const writer={write:async()=>({subject:'Resource',body:'Hello there, a resource for your page.'})};
   const config={mode:'send',dailyLimit:4,followupDays:6,fromAddress:'me@x.example',senderName:'Alex',gapMs:()=>0,sendWindow:false};

@@ -39,7 +39,7 @@ const sites=[{domain:'plantastichaven.com',topic:'houseplants'},{domain:'micegon
 const assets=[{url:'https://plantastichaven.com/a/',title:'G'},{url:'https://micegoneguide.com/a/',title:'G'}];
 const config={mode:'send',dailyLimit:10,followupDays:6,fromAddress:'me@x.example',senderName:'A',gapMs:()=>0,sendWindow:false};
 const outreach=async state=>{const sent=[];await runOutreach({state,assets,sites,writer:{write:async()=>({subject:'s',body:'b'})},mailer:{send:async m=>sent.push(m.to),draft:async()=>{}},config});return sent};
-const base=()=>({contacted:{},suppression:{},reply_health:{status:'ok',checked_at:iso()},ramp_started_at:iso(Date.now()-DAYS(30))});
+const base=()=>({contacted:{},suppression:{},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),ramp_started_at:iso(Date.now()-DAYS(30))});
 
 test('a parent domain and its subdomain never both get a cold pitch in one cycle',async()=>{
   const state={...base(),prospects:{

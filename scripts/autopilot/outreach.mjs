@@ -645,7 +645,7 @@ export async function reconcileSent({state,imap,days=90,index=null,now=()=>Date.
  const stats={restored:0,duplicates:0};
  // Until this cycle's check succeeds, an earlier cycle's timestamp must not pass for a current one (automatic answers read it).
  delete state.sent_reconciled_at;
- if(typeof imap?.sentRecipients!=='function')return stats;
+ if(typeof imap?.sentRecipients!=='function')throw Error('the transport cannot read the Sent folder, so nothing is sent this cycle'); // fail closed
  const since=new Date(now()-days*DAY),{sent,complete,oldest}=await readSent(imap,since,{now,deadline,pages:10,pageSize:1000});
  if(!Array.isArray(sent))throw Error('Invalid Sent mailbox response');
  if(!complete&&!(oldest<=since.getTime()+DAY))throw Error(`the Sent folder could not be read back ${days} days in full, so nothing is sent this cycle`);
@@ -1016,6 +1016,12 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  const scanAge=Date.now()-Date.parse(state.reply_health?.checked_at||'');
  if(requiresProof&&config.mode==='send'&&(state.reply_health?.status!=='ok'||!Number.isFinite(scanAge)||scanAge<0||scanAge>25*60e3)){
   stats.blocked_reason='reply_scan_not_current_and_complete';log('outreach blocked: complete mailbox review required');return stats;
+ }
+ // Defence in depth for the Sent-folder check (audit Dec 2026): automatic delivery needs this cycle's complete reconciliation,
+ // whatever the caller decided. reconcileSent sets the timestamp only after a complete read.
+ const sentAge=Date.now()-Date.parse(state.sent_reconciled_at||'');
+ if(requiresProof&&config.mode==='send'&&!(Number.isFinite(sentAge)&&sentAge>=-60e3&&sentAge<=25*60e3)){
+  stats.blocked_reason='sent_check_not_current_and_complete';log('outreach blocked: complete Sent-folder check required');return stats;
  }
  const assetByUrl=new Map(assets.map(a=>[a.url,a])),siteBy=new Map(sites.map(s=>[s.domain,s]));
  const outOfHours=p=>config.mode==='send'&&config.sendWindow&&!sendWindowOpen(p.domain,config.now?.()||new Date());

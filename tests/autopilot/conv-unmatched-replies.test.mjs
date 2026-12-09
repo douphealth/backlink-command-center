@@ -47,7 +47,7 @@ test('strong ties: a positive or neutral answer that matches no prospect is kept
   const again=await run(state,[colleague,forwarded,subj]);
   assert.equal(again.stats.unmatched_replies,undefined);assert.equal(state.unmatched_replies.length,3);
   // And the follow-up really does not go out.
-  state.reply_health={status:'ok',checked_at:iso()};const sent=[];
+  state.reply_health={status:'ok',checked_at:iso()};state.sent_reconciled_at=iso();const sent=[];
   await runOutreach({state,assets:[{url:`https://${SITE}/guide/`,title:'Guide'}],sites:[{domain:SITE,topic:'guides'}],writer:{write:async()=>({subject:'s',body:'hello'})},
     mailer:{send:async m=>sent.push(m.to),draft:async()=>{}},config:{mode:'send',dailyLimit:20,followupDays:6,fromAddress:ME,senderName:'Sam',gapMs:()=>0,sendWindow:false}});
   assert.ok(!sent.includes('ed@pub.example'));

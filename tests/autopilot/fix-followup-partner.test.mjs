@@ -18,7 +18,7 @@ const prospect=partner=>({id:'a',domain:'pub.example',site:'gearuptofit.com',pag
   exchange:{partner_site:partner,partner_page:`https://${partner}/plant-tools/`,partner_title:'Best Houseplant Tools',their_url:'https://pub.example/resources/',status:'offered',offered_at:iso(Date.now()-8*864e5),via:'email'},
   history:[{type:'initial',mode:'send',at:iso(Date.now()-8*864e5),message_id:'<lf-1@gmail.com>',subject:'Suggestion',to:'editor@pub.example',sender_name:'Alex'}]});
 async function followUp(p,{sites=[site,C],writer=new PitchWriter({senderName:'Alex'}),failingSites=[]}={}){
-  const sent=[],state={prospects:{a:p},reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{},first_send_at:iso(Date.now()-20*864e5)};
+  const sent=[],state={prospects:{a:p},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{},first_send_at:iso(Date.now()-20*864e5)};
   const r=await runOutreach({state,assets:[asset],sites,writer,log:()=>{},mailer:{authorizeRecipient:async q=>proof(q),send:async m=>sent.push(m),draft:async()=>{}},
     config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,exchange:{scope:'pitches',mode:'abc'},failingSites}});
   return {r,text:sent[0]?decode(sent[0].raw):''};

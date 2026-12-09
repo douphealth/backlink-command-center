@@ -77,7 +77,7 @@ test('R5E-2: a lost state: one Sent email on record nowhere is restored on one o
 });
 test('R5E-2: drafts mode: the draft the owner sent belongs to the prospect that drafted it, not to its sibling',async()=>{
   const sites=[{domain:'gearuptofit.com',topic:'fitness'},{domain:'plantastichaven.com',topic:'plants'}];
-  const state={prospects:{a:mk('a','gearuptofit.com',{score:9}),b:mk('b','plantastichaven.com',{score:5})},contacted:{},suppression:{},reply_health:{status:'ok',checked_at:iso()},ramp_started_at:ago(30)};
+  const state={prospects:{a:mk('a','gearuptofit.com',{score:9}),b:mk('b','plantastichaven.com',{score:5})},contacted:{},suppression:{},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),ramp_started_at:ago(30)};
   const drafts=[];
   await runOutreach({state,assets:[{url:'https://gearuptofit.com/a/',title:'G'},{url:'https://plantastichaven.com/a/',title:'G'}],sites,writer:{write:async()=>({subject:'Resource',body:'Hello there, a resource for your page.'})},
     mailer:{draft:async raw=>drafts.push(raw),send:async()=>{throw Error('drafts mode never sends')}},config:{mode:'draft',dailyLimit:4,followupDays:6,fromAddress:'me@owned.example',senderName:'Alex',gapMs:()=>0,sendWindow:false}});

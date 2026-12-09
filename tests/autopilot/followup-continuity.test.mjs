@@ -19,7 +19,7 @@ const proofOf=q=>{const t=Date.now();return {ok:true,email:q.email,evidence:{sou
   verification:hunterVerdict({data:{email:q.email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},q.email,t)}};
 const held=(detail,extra={})=>({ok:false,reason:'no_verified_mailbox',detail,...extra});
 function fixture(prospects,{authorize=q=>proofOf(q),config={}}={}){
-  const sent=[],checks=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}};
+  const sent=[],checks=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
   const writer={write:async(p,a,s,o={})=>templatePitch(p,a,{senderName:o.senderName,site:s})};
   const f={sent,checks,state,authorize};
   f.args={state,assets:[asset],sites:[site],writer,

@@ -82,7 +82,7 @@ test('XCH-2 one exchange per publisher domain: while one runs, pickPartner and t
   // The outreach stage refuses an offer for that publisher even when a partner function returns one.
   const asset={url:'https://gearuptogrow.com/learning/spaced-repetition/',title:'Spaced repetition guide',type:'guide'};
   const p2={...B(),id:'p2',email:'ed@langblog.example',email_source:'https://langblog.example/contact/',qv:2,status:'ready',asset_url:asset.url,history:[]};
-  const s={prospects:{...state.prospects,p2},reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}},sent=[];
+  const s={prospects:{...state.prospects,p2},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}},sent=[];
   const r=await runOutreach({state:s,assets:[asset],sites:SITES,writer:new PitchWriter({senderName:'Alex'}),log:()=>{},
     mailer:{authorizeRecipient:async q=>proof(q),send:async m=>sent.push(m),draft:async()=>{}},
     config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,exchange:{scope:'pitches',mode:'abc'},

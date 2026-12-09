@@ -35,7 +35,7 @@ async function optOut({host,email=`ed@${host}`,from,subject='unsubscribe',body='
   const state={prospects:{p1:p},contacted:{[host]:ago(8),...extra},suppression:{}};
   const imap={recentHeaders:async()=>Object.assign([{uid:'9',messageId:`<x1@${from.split('@')[1]}>`,from,subject,date:new Date().toUTCString(),inReplyTo:'',references:'',autoSubmitted:'',body}],{complete:true})};
   const stats=await processReplies({state,imap,self:'me@mysite.example'});
-  state.reply_health={status:'ok',checked_at:iso()};
+  state.reply_health={status:'ok',checked_at:iso()};state.sent_reconciled_at=iso();
   const sent=[];
   await runOutreach({state,assets:[{url:`https://${SITE}/guide/`,title:'Guide'}],sites:[{domain:SITE,topic:'guides'}],writer:{write:async()=>({subject:'s',body:'hello'})},
     mailer:{send:async m=>sent.push(m.to),draft:async()=>{}},config:{mode:'send',dailyLimit:20,followupDays:6,fromAddress:'me@mysite.example',senderName:'Sam',gapMs:()=>0,sendWindow:false}});
@@ -102,7 +102,7 @@ const pitch=async state=>{const sent=[];
   await runOutreach({state,assets:[{url:asset(S1),title:'G'},{url:asset(S2),title:'G'}],sites:[{domain:S1,topic:'a'},{domain:S2,topic:'b'}],writer:{write:async()=>({subject:'s',body:'b'})},
     mailer:{send:async m=>sent.push(m.to),draft:async()=>{}},config:{mode:'send',dailyLimit:10,followupDays:6,fromAddress:'me@x.example',senderName:'A',gapMs:()=>0,sendWindow:false}});
   return sent};
-const base=prospects=>({contacted:{},suppression:{},reply_health:{status:'ok',checked_at:iso()},ramp_started_at:ago(30),prospects});
+const base=prospects=>({contacted:{},suppression:{},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),ramp_started_at:ago(30),prospects});
 const skip=(state,id)=>{assert.equal(applyOwnerActions(state,keyed([{id,a:'skip'}]),{key:TKEY,sites:[S1,S2]}).applied,1);syncOwnerSkippedEmails(state)};
 
 test('R6E-2: "Never contact" holds the skipped publisher\'s published alternate on any domain',async()=>{

@@ -131,7 +131,7 @@ test('a first pitch with no closely related page still offers the exchange from 
   const {runOutreach}=await import('../../scripts/autopilot/outreach.mjs');
   const calls=[],exchangePartner=(p,site,o={})=>{calls.push(!!o.loose);return o.loose?{...OFFER,their_url:p.page_url,their_title:p.title}:null};
   const p={id:'z',site:'owned.example',domain:'pub.example',page_url:'https://pub.example/r/',title:'Houseplant resources',email:'ed@pub.example',status:'ready',qv:99,score:5,asset_url:ASSET.url,asset_title:'Guide',history:[]};
-  const state={prospects:{z:p},contacted:{},suppression:{},reply_health:{status:'ok',checked_at:iso()},ramp_started_at:older(30)};
+  const state={prospects:{z:p},contacted:{},suppression:{},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),ramp_started_at:older(30)};
   const writes=[];const writer={write:async(q,a,s,o)=>{writes.push(o);return {subject:'s',body:'b',...(o.exchange?{exchange:o.exchange,body:`b ${o.exchange.partner_site}`}:{})}}};
   await runOutreach({state,assets:[ASSET],sites:[{domain:'owned.example',topic:'mice'},...SITES],writer,mailer:{send:async()=>{},draft:async()=>{}},
     config:{mode:'send',dailyLimit:5,followupDays:6,fromAddress:'me@x.example',senderName:'A',gapMs:()=>0,sendWindow:false,exchange:{scope:'pitches',mode:'abc'},exchangePartner}});

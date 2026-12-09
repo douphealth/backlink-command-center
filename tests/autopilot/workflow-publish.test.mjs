@@ -69,8 +69,11 @@ test('SEC-3: only the publish job may write, only after a successful cycle whose
   const c=PUB.steps[commit];
   assert.equal(c.env?.START_VAULT,'${{ needs.autopilot.outputs.start_vault }}');
   assert.match(c.run,/git commit -m "autopilot: \$\(date -u \+%Y-%m-%dT%H:%MZ\) cycle"/,'commit message format kept');
-  assert.match(c.run,/for i in 1 2 3; do git pull --rebase -X theirs origin main && git push && exit 0; sleep 5; done/,'the existing retry loop is kept');
-  assert.match(c.run,/::warning::The state file on main changed while this cycle ran/);
+  // Optimistic concurrency (audit Dec 2026): a compare-and-swap on the state file, never a conflict strategy that picks a side.
+  assert.doesNotMatch(c.run,/-X\s*theirs|-X\s*ours|--force|push\s+-f\b/,'no conflict strategy and no forced push');
+  assert.match(c.run,/same_state HEAD/);assert.match(c.run,/same_state origin\/main/);
+  assert.match(c.run,/for i in 1 2 3; do\n\s+git push origin HEAD:main && exit 0/,'a bounded retry loop around a plain push');
+  assert.match(c.run,/::error::The sealed state on main changed while this cycle ran/);assert.doesNotMatch(c.run,/::warning::The state file on main changed/,"a changed state is refused, not overwritten with a warning");
 });
 
 test('SEC-2: results are uploaded only after the guard passed; the alert job never gets the summary itself',()=>{
@@ -141,7 +144,7 @@ test('SEC-2: the owner alert holds only what notify reads, with addresses masked
   }finally{rmSync(dir,{recursive:true,force:true})}
 });
 
-test('SEC-3: the publish job re-checks the files, commits them on top of main with the old message, warns on a concurrent state change and pushes',{skip:noGit},()=>{
+test('SEC-3: the publish job re-checks the files, commits them on top of main with the old message, refuses a concurrent state change and pushes',{skip:noGit},()=>{
   const reguard=step(PUB,'Guard the results again before publishing').run,commit=step(PUB,'Commit results (redeploys Cloudflare Pages)').run;
   const dir=mkdtempSync(join(tmpdir(),'publish-')),origin=join(dir,'origin.git'),seed=join(dir,'seed'),work=join(dir,'work'),temp=join(dir,'temp'),results=join(temp,'cycle-results');
   const git=(cwd,...a)=>{const r=spawnSync('git',a,{cwd,encoding:'utf8',env:{PATH,HOME:dir,GIT_CONFIG_NOSYSTEM:'1'}});assert.equal(r.status,0,`git ${a.join(' ')}: ${r.stderr}`);return r.stdout.trim()};
@@ -153,9 +156,13 @@ test('SEC-3: the publish job re-checks the files, commits them on top of main wi
     writeFileSync(join(seed,'public/data/autopilot.json'),'{"generated_at":"2026-12-01T08:00:00Z"}\n');writeFileSync(join(seed,'public/data/vault.json'),sealed(0));
     writeFileSync(join(seed,'README.md'),'x\n');
     git(seed,'add','.');git(seed,'commit','-q','-m','start');git(seed,'remote','add','origin',origin);git(seed,'push','-q','origin','main');
-    const startVault=git(seed,'rev-parse','HEAD:public/data/vault.json');
-    const publish=({vault=sealed(1),summary='{"generated_at":"2026-12-01T10:00:00Z","attention":[]}'}={})=>{
+    const mainVault=()=>{git(seed,'fetch','-q','origin');return git(seed,'rev-parse','origin/main:public/data/vault.json')};
+    // seed: a commit on main, made between this cycle's checkout and its push (another writer).
+    const seedCommit=(file,text)=>{git(seed,'pull','-q','--ff-only','origin','main');writeFileSync(join(seed,file),text);git(seed,'add','.');git(seed,'commit','-q','-m','other');git(seed,'push','-q','origin','main')};
+    const publish=({vault=sealed(1),summary='{"generated_at":"2026-12-01T10:00:00Z","attention":[]}',start=mainVault(),meanwhile=null}={})=>{
+      const startVault=start;
       rmSync(work,{recursive:true,force:true});git(dir,'clone','-q',origin,work);
+      if(meanwhile)meanwhile();
       rmSync(results,{recursive:true,force:true});mkdirSync(results,{recursive:true});
       writeFileSync(join(results,'autopilot.json'),summary);if(vault!=null)writeFileSync(join(results,'vault.json'),vault);
       const env={RUNNER_TEMP:temp,START_VAULT:startVault,GIT_CONFIG_NOSYSTEM:'1'};
@@ -168,10 +175,19 @@ test('SEC-3: the publish job re-checks the files, commits them on top of main wi
     assert.match(git(seed,'log','-1','--format=%s','origin/main'),/^autopilot: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z cycle$/);
     assert.equal(git(seed,'show','origin/main:public/data/vault.json'),sealed(1));
     assert.equal(git(seed,'show','origin/main:README.md'),'x');
-    // 2. Main's state file changed while this cycle ran: this cycle's state is kept, with the warning.
-    r=publish({vault:sealed(2)});assert.equal(r.commit.status,0,r.commit.stderr);
-    assert.match(r.commit.stdout,/::warning::The state file on main changed while this cycle ran/);
-    git(seed,'fetch','-q','origin');assert.equal(git(seed,'show','origin/main:public/data/vault.json'),sealed(2));
+    // 2. Main's state file changed after this cycle started: nothing is published, main's state is not overwritten.
+    const stale=git(seed,'rev-parse','HEAD:public/data/vault.json'); // the state before cycle 1 published
+    let head=git(seed,'rev-parse','origin/main');
+    r=publish({vault:sealed(2),start:stale});assert.notEqual(r.commit.status,0);
+    assert.match(r.commit.stdout,/::error::The sealed state on main changed while this cycle ran/);
+    git(seed,'fetch','-q','origin');assert.equal(git(seed,'rev-parse','origin/main'),head,'nothing pushed');assert.equal(git(seed,'show','origin/main:public/data/vault.json'),sealed(1));
+    // 2b. The same, when the change lands between this job's checkout and its push: the push is refused, the re-check stops it.
+    r=publish({vault:sealed(2),meanwhile:()=>seedCommit('public/data/vault.json',sealed('other'))});assert.notEqual(r.commit.status,0);
+    assert.match(r.commit.stdout,/::error::The sealed state on main changed/);
+    git(seed,'fetch','-q','origin');assert.equal(git(seed,'show','origin/main:public/data/vault.json'),sealed('other'),'the other writer\'s state is kept');
+    // 2c. An unrelated change in that window (code, docs) is replayed under this cycle's commit and published.
+    r=publish({vault:sealed(2),meanwhile:()=>seedCommit('README.md','y\n')});assert.equal(r.commit.status,0,r.commit.stderr+r.commit.stdout);
+    git(seed,'fetch','-q','origin');assert.equal(git(seed,'show','origin/main:public/data/vault.json'),sealed(2));assert.equal(git(seed,'show','origin/main:README.md'),'y');
     // 3. A summary with an address, or a vault that is not sealed, is refused before anything is copied or committed.
     const before=git(seed,'rev-parse','origin/main');
     r=publish({summary:'{"generated_at":"2026-12-01T12:00:00Z","x":"ed@publisher.example"}'});assert.notEqual(r.guard.status,0);assert.equal(r.commit,undefined);

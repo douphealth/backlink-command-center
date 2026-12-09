@@ -74,7 +74,7 @@ test('F1 end to end: an AI pitch with an unsafe extra sentence is replaced by th
   for(const extra of ["I've already added a link to your article there.","I'd also link to your article from the page above.","I'm happy to pay a small fee for your time."]){
     const body=`${head.replace('Hi Jane,\n\n','')} ${exchangeLine(p,ex)} ${extra}\n\n${asset.url}\n\nThe edit would be one link, with "Running Shoe Finder" as the link text.\n\nBest,\nAlex\ngearuptofit.com`;
     const pr={...p,site:'gearuptofit.com',asset_url:asset.url,email:'editor@pub.example',email_source:'https://pub.example/contact/',qv:2,status:'ready',history:[]};
-    const sent=[],state={prospects:{a:pr},reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}};
+    const sent=[],state={prospects:{a:pr},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
     const r=await runOutreach({state,assets:[asset],sites:[site,{domain:'plantastichaven.com'}],writer:writerWith(`Subject: A shoe finder for your page\n\n${body}`),
       mailer:{authorizeRecipient:async q=>proof(q),send:async m=>sent.push(m),draft:async()=>{}},
       config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,exchange:{scope:'pitches',mode:'abc'},exchangePartner:()=>ex}});
@@ -120,7 +120,7 @@ test('F1: without an offer a pitch still never claims a link is in place; "we\'v
 test('F1 end to end: an AI pitch naming a site nobody checked is replaced by the template',async()=>{
   const body=`${head.replace('Hi Jane,\n\n','')} ${exchangeLine(p,ex)} Your article could also appear on runnersworld-blog.net.\n\n${asset.url}\n\nThe edit would be one link, with "Running Shoe Finder" as the link text.\n\nBest,\nAlex\ngearuptofit.com`;
   const pr={...p,site:'gearuptofit.com',asset_url:asset.url,email:'editor@pub.example',email_source:'https://pub.example/contact/',qv:2,status:'ready',history:[]};
-  const sent=[],state={prospects:{a:pr},reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}};
+  const sent=[],state={prospects:{a:pr},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
   const writer=writerWith(`Subject: A shoe finder for your page\n\n${body}`);
   const r=await runOutreach({state,assets:[asset],sites:[site,{domain:'plantastichaven.com'}],writer,
     mailer:{authorizeRecipient:async q=>proof(q),send:async m=>sent.push(m),draft:async()=>{}},

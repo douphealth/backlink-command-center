@@ -13,7 +13,7 @@ const mk=(id,o={})=>({id,domain:`${id}.example`,site:'owned.example',page_url:`h
 const proofOf=(q,email=q.email)=>{const t=Date.now();return {ok:true,email,evidence:{source:`https://${q.domain}/contact/`,email,rank:95,observed_at:iso(t)},
   verification:hunterVerdict({data:{email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},email,t)}};
 function fixture(prospects,{state:extra={},authorize=q=>proofOf(q),config={}}={}){
-  const sent=[],checks=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{},...extra};
+  const sent=[],checks=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{},...extra};
   const writer={write:async(p,a,s,o={})=>templatePitch(p,a,{senderName:o.senderName,site:s})};
   return {sent,checks,state,args:{state,assets:[asset],sites:[site],writer,
     mailer:{authorizeRecipient:async q=>{checks.push(q.id);return authorize(q)},send:async m=>sent.push(m.to),draft:async()=>{}},
@@ -54,7 +54,7 @@ test('F2: pre-verification spends no credit on an address that was already email
 
 test('ST-F5: a prospect the free screen just held is not verified again the same cycle (no second strike within minutes)',async()=>{
   const p=mk('held'),fail=()=>({ok:false,reason:'no_published_editorial_contact',detail:'no_email_published'});
-  const state={prospects:{p},reply_health:{status:'ok',checked_at:iso()},suppression:{},contacted:{}};
+  const state={prospects:{p},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
   const s=await screenQueue({state,mailer:{screenRecipient:async()=>fail()}});
   assert.equal(s.held,1);assert.equal(p.status,'ready');assert.ok(p.screen_strike);
   const f=fixture({p},{authorize:fail});f.args.state=state;
