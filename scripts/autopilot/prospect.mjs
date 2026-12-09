@@ -739,8 +739,11 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   const dropBy=k=>{stats.filtered??={};stats.filtered[k]=(stats.filtered[k]||0)+1};
   // ---- Competitor link gap first: one Backlinks call yields up to 200 proven in-niche linkers (≈$0.03). ----
   stats.linkgap_calls=0;stats.linkgap_candidates=0;
-  if(typeof dfs.backlinks==='function'&&linkGapCalls>0&&fresh.length<150){
-    for(const job of linkGapTargets(live,state,{max:linkGapCalls})){
+  const gapJobs=typeof dfs.backlinks==='function'&&linkGapCalls>0&&fresh.length<150?linkGapTargets(live,state,{max:linkGapCalls}):[];
+  // No competitor profile due: the link gap's reserved share of today's budget goes back to the other lookups (dataforseo.mjs RESERVE).
+  if(!gapJobs.length)dfs.release?.('backlinks');
+  if(gapJobs.length){
+    for(const job of gapJobs){
       if(Date.now()>=deadline||!dfs.canSpend('backlinks'))break;
       const r=await dfs.backlinks(job.target,{offset:job.offset});
       if(!r){stats.linkgap_failed=(stats.linkgap_failed||0)+1;continue}

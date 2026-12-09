@@ -40,7 +40,7 @@ test('a failed demand lookup keeps the cached pages; a real empty answer refresh
   assert.equal(await failing.relevantPages('a.com'),null);
   const empty=new DataForSEO({login:'l',password:'p',state:{},fetchImpl:async()=>json({status_code:20000,cost:0.01,tasks:[{status_code:40102,status_message:'No Search Results.'}]})});
   assert.deepEqual(await empty.relevantPages('a.com'),[]);
-  const old={at:ago(9),items:[{url:'https://a.com/x',etv:120,keywords:9,striking:1,top3:0}]};
+  const old={at:ago(15),items:[{url:'https://a.com/x',etv:120,keywords:9,striking:1,top3:0}]};
   const state={demand_cache:{'a.com':old}};
   const out=await dfsDemand([{domain:'a.com'}],{canSpend:()=>true,relevantPages:async()=>null},state);
   assert.equal(state.demand_cache['a.com'],old);assert.equal(out['https://a.com/x'].etv,120,'the stale pages still inform ranking');

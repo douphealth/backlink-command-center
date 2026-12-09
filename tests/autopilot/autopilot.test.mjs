@@ -86,7 +86,7 @@ test('DataForSEO client enforces caps, records cost and parks forbidden endpoint
   const state={};let calls=0;
   const f=async(url)=>{calls++;if(url.includes('relevant_pages'))return resp(JSON.stringify({status_code:20000,cost:0,tasks:[{status_code:40204,status_message:'Access denied'}]}),{type:'application/json'});
     return resp(JSON.stringify({status_code:20000,cost:0.004,tasks:[{status_code:20000,result:[{items:[{type:'organic',url:'https://a.com/x',domain:'a.com',title:'A'}]}]}]}),{type:'application/json'})};
-  const dfs=new DataForSEO({login:'l',password:'p',state,dailyUsd:0.01,monthlyUsd:1,fetchImpl:f});
+  const dfs=new DataForSEO({login:'l',password:'p',state,dailyUsd:0.01,monthlyUsd:1,reserve:{},fetchImpl:f}); // caps alone (no reserved share)
   assert.equal((await dfs.serp('q')).length,1);
   await dfs.serp('q2');
   assert.equal(await dfs.serp('q3'),null,'daily cap reached: search not run (and not marked done)');

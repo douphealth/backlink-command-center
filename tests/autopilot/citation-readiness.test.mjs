@@ -118,11 +118,13 @@ test('AEO-6: per-site counts of pages missing an answer-first lead, author, date
     monetization_measured:2,monetized_pages:0,affiliate_links:0,basis:{readiness:'heuristic',monetization:'observed'}});
 });
 
-test('AEO-6: a hostile 2.4 MB page finishes in under a second',()=>{
+// A guard against quadratic time, not a benchmark: quadratic on 2.4 MB takes minutes; 3 s leaves room for a loaded CI runner
+// (it ran 450-540 ms alone and once over 1 s with the whole suite on GitHub's runner, 2026-12-08).
+test('AEO-6: a hostile 2.4 MB page finishes in linear time (under 3 seconds)',()=>{
   const big='<p>'+'<h2>x?</h2><p>1 % <a href="https://a.gov/">a</a> 1,2,3,4,5,6,7'.repeat(39000);
   assert.ok(big.length>2.4e6);
   const t=Date.now();citationFeatures(big,URL_,DOMAIN);const ms=Date.now()-t;
-  assert.ok(ms<1000,`took ${ms} ms`);
+  assert.ok(ms<3000,`took ${ms} ms`);
   const digits='<main><p>'+'1,'.repeat(1.2e6)+'</p></main>';
-  const t2=Date.now();citationFeatures(digits,URL_,DOMAIN);assert.ok(Date.now()-t2<1000,'a long run of number-like text stays linear');
+  const t2=Date.now();citationFeatures(digits,URL_,DOMAIN);assert.ok(Date.now()-t2<3000,'a long run of number-like text stays linear');
 });

@@ -107,3 +107,37 @@ test('Webclaw searches are counted at what Webclaw actually charged, measured fr
   // The measurement is kept, and the cap still holds in credits.
   assert.equal(mk().perSearch,2);assert.ok(second.dailyAllowance()<=Math.ceil(4000/31)+2);
 });
+
+// DataForSEO, Dec 2026: the balance can never run out, and the link gap (the best-yielding lookup) always gets its share first.
+import {DataForSEO,RUNWAY_DAYS,RESERVE,MIN_BALANCE} from '../../scripts/autopilot/dataforseo.mjs';
+import {dfsDemand} from '../../scripts/autopilot/demand.mjs';
+const today=()=>new Date().toISOString().slice(0,10);
+test('DataForSEO: no day spends more than a thirtieth of the balance, so a top-up always lasts',async()=>{
+  const at=b=>new DataForSEO({login:'l',password:'p',state:{ledger:[],dfs_day_balance:{date:today(),usd:b}},dailyUsd:0.5,monthlyUsd:10});
+  assert.ok(Math.abs(at(3.05).dayCap-(3.05-MIN_BALANCE)/RUNWAY_DAYS)<1e-9,'a small balance lowers the day\'s cap');
+  assert.equal(at(100).dayCap,0.5,'a large balance: the configured cap');assert.equal(at(0.01).dayCap,0,'nothing left: nothing spent');
+  assert.equal(new DataForSEO({login:'l',password:'p',state:{ledger:[]},dailyUsd:0.5}).dayCap,0.5,'balance unknown: the configured cap');
+  assert.equal(at(0.5).canSpend('backlinks'),false,'$0.015 a day cannot pay one link-gap call');
+  // The day's first balance read is kept, so the day's own lookups do not shrink its cap.
+  const state={ledger:[]};let balance=20;
+  const mk=()=>new DataForSEO({login:'l',password:'p',state,fetchImpl:async()=>new Response(JSON.stringify({tasks:[{result:[{money:{balance}}]}]}),{status:200})});
+  await mk().verify();balance=19.5;await mk().verify();assert.deepEqual(state.dfs_day_balance,{date:today(),usd:20});
+});
+test('DataForSEO: the link gap keeps its share of the day; other lookups get the rest, and all of it when the link gap has nothing due',()=>{
+  const now=new Date().toISOString(),state={ledger:[]};
+  const d=new DataForSEO({login:'l',password:'p',state,dailyUsd:0.5,monthlyUsd:10});
+  assert.equal(RESERVE.backlinks,0.6);
+  assert.ok(Math.abs(d.roomFor('relevant_pages')-0.2)<1e-9);assert.ok(Math.abs(d.roomFor('backlinks')-0.5)<1e-9);
+  state.ledger.push({at:now,kind:'relevant_pages',cost:0.19});
+  assert.equal(d.canSpend('relevant_pages'),false,'demand lookups stop at what the reservation leaves');assert.equal(d.canSpend('backlinks'),true);
+  state.ledger.push({at:now,kind:'backlinks',cost:0.3});
+  assert.ok(Math.abs(d.roomFor('serp')-0.01)<1e-9,'once the link gap has used its share, the rest is shared');
+  const e=new DataForSEO({login:'l',password:'p',state:{ledger:[{at:now,kind:'relevant_pages',cost:0.19}]},dailyUsd:0.5});
+  e.release('backlinks');assert.equal(e.canSpend('relevant_pages'),true,'no competitor profile due: its share goes back');
+});
+test('demand lookups: every 14 days, at most 2 sites a cycle, the stalest first',async()=>{
+  const ago=d=>new Date(Date.now()-d*864e5).toISOString(),asked=[];
+  const state={demand_cache:{'a.com':{at:ago(20),items:[]},'b.com':{at:ago(40),items:[]},'c.com':{at:ago(3),items:[]}}};
+  await dfsDemand(['a.com','b.com','c.com','d.com'].map(domain=>({domain})),{canSpend:()=>true,relevantPages:async x=>{asked.push(x);return []}},state);
+  assert.deepEqual(asked,['b.com','d.com'],'never-looked-up and the oldest first; a 3-day-old cache waits');
+});

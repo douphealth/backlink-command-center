@@ -88,8 +88,10 @@ test('CV-3: no pitchable page means no verification credit (no_pitchable_page); 
 // a first pitch or a follow-up the send loop is holding (each would expire unused): the failing set is passed in, or else taken
 // from this cycle's send loop for the same state.
 import {preverify} from '../../scripts/autopilot/outreach.mjs';
+// The latest Wednesday 05:00 UTC up to now: the send loop reads the real clock, so a fixed date would age past FOLLOWUP_MAX_DAYS.
+const lastWednesday=()=>{const d=new Date();d.setUTCHours(5,0,0,0);while(d.getUTCDay()!==3||d.getTime()>Date.now())d.setUTCDate(d.getUTCDate()-1);return d.getTime()};
 test('S3: during an outage preverify buys no proof for held first pitches or follow-ups (passed in, or from this cycle)',async()=>{
-  const at=Date.parse('2026-11-25T05:00:00Z'),fu={status:'sent',email:'editor@fu.example',domain:'fu.example',history:[{type:'initial',at:iso(at-7*DAY),to:'editor@fu.example',mode:'send',message_id:'<sg-2@gmail.com>'}]};
+  const at=lastWednesday(),fu={status:'sent',email:'editor@fu.example',domain:'fu.example',history:[{type:'initial',at:iso(at-7*DAY),to:'editor@fu.example',mode:'send',message_id:'<sg-2@gmail.com>'}]};
   const mkState=()=>{const f=fixture({failing:['gearuptofit.com']});f.state.prospects.f={...f.pr,...fu,id:'f',page_url:'https://fu.example/r/'};delete f.state.prospects.a.likelihood;return f};
   const rec=()=>{const asked=[];return {asked,mailer:{authorizeRecipient:async(q,o)=>{asked.push((o.followup?'fu:':'')+q.id);return proof(q)}}}};
   // from this cycle's send loop (run.mjs passes nothing yet)

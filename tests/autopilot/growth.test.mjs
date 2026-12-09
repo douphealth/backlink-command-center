@@ -172,7 +172,7 @@ test('long-tail queries come from the page\'s own phrases and novelty steers foo
 test('spend estimate is learned from real charges',async()=>{
   const {DataForSEO}=await import('../../scripts/autopilot/dataforseo.mjs');
   const st={ledger:[1,2,3].map(()=>({at:new Date().toISOString(),kind:'serp',cost:0.02}))};
-  const d=new DataForSEO({login:'l',password:'p',state:st,dailyUsd:0.5,monthlyUsd:10});
+  const d=new DataForSEO({login:'l',password:'p',state:st,dailyUsd:0.5,monthlyUsd:10,reserve:{}});
   assert.equal(d.estimate('serp'),0.02);assert.equal(d.affordable('serp'),22); // (0.5-0.06)/0.02
 });
 test('follow-up adds a new, verifiable reason and an easy one-word reply',async()=>{
