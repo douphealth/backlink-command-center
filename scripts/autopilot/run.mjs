@@ -34,6 +34,7 @@ import {analyticsSession,ga4Daily,analyticsSummary,analyticsTotals} from './anal
 import {googleAuthKind} from './google.mjs';
 import {submitToBing,bingStatus} from './bing.mjs';
 import {PitchWriter,aiProviders} from './pitch.mjs';
+import {paidDiscoveryGate,holdAcquisition,backlogDays} from './discovery-gate.mjs';
 import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,linkCheckSoon,gmailTransport,dailyCap,outreachStatus,backlinkOf} from './outreach.mjs';
 import {seedLedger,recheckLedger,targetHealth,ledgerCounts,pruneLedger} from './backlinks.mjs';
 import {assetStats,learningSummary} from './learn.mjs';
@@ -659,12 +660,18 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // its plan's balance first, so purchased credit packs are never spent while that balance can be read (search.mjs checkBalance).
   if(webclaw&&vaultOk)await webclaw.checkBalance();
   if(webclaw&&cfg.dryRun)log(`webclaw: dry run key check: ${dryRunKeyCheck(webclaw,vaultOk)} (the free balance read only; a dry run never searches with Webclaw)`);
-  await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,
-    neighborPages:cfg.neighborPages,altSearch:brave,primarySearch:webclaw,crawl,
+  // Backpressure (discovery-gate.mjs): paid acquisition runs only while what it buys can be emailed before it goes stale.
+  const gate=vaultOk?paidDiscoveryGate({mode:cfg.outreach.mode,postalMissing:postalAddressMissing(cfg),days:backlogDays(env),
+    sendable:outreachStatus(state,{limit:cfg.outreach.dailyLimit,mode:cfg.outreach.mode,qualifyVersion:QUALIFY_VERSION}).sendable_now,
+    cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit}):{hold:false};
+  if(gate.hold)log(`paid discovery held: ${gate.why} (free sources still run)`);
+  await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,dfs:gate.hold?holdAcquisition(dfs):dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,
+    neighborPages:cfg.neighborPages,altSearch:gate.hold?null:brave,primarySearch:gate.hold?null:webclaw,crawl,
     pairPool:linkable,maxQueries:cfg.maxQueries??(state.tuning?.max_queries||TUNING.start),serpDepth:cfg.serpDepth,deadline:deadline-7*60e3,log}),
     privateWhy,{until:deadline-5.5*60e3});
   // Published with the stage: why paid search and link gap did not run (the free sources still did).
   if(stages.prospects&&stages.prospects.ok!==null&&!dfs.enabled)stages.prospects.paid_skipped=dfs.authError||'DataForSEO credentials not set';
+  if(stages.prospects&&stages.prospects.ok!==null&&gate.hold)stages.prospects.paid_held={reason:gate.reason,why:gate.why,backlog:gate.backlog,cap:gate.cap,days:gate.days};
   await stage('bing_submit',vaultOk&&!!env.BING_WEBMASTER_API_KEY&&crawl.length>0,()=>submitToBing({state,env,sites:SITES,crawl,ranked,fetchImpl,deadline:deadline-6*60e3,log}),
     !vaultOk?privateWhy:'Bing Webmaster API key not set (BING_WEBMASTER_API_KEY)',{until:deadline-5.5*60e3});
   if(vaultOk&&stages.prospects&&stages.prospects.ok!==null)log(`self-tuning: next cycle runs up to ${autotune(state,stages.prospects,{envQueries:cfg.maxQueries})} searches`);

@@ -241,6 +241,7 @@ jobs:
           FOLLOWUP_MAX_DAYS: ${{ vars.FOLLOWUP_MAX_DAYS }}
           DATAFORSEO_DAILY_USD: ${{ vars.DATAFORSEO_DAILY_USD }}
           DATAFORSEO_MONTHLY_USD: ${{ vars.DATAFORSEO_MONTHLY_USD }}
+          PAID_DISCOVERY_BACKLOG_DAYS: ${{ vars.PAID_DISCOVERY_BACKLOG_DAYS }}
           LINKFORGE_CLAUDE_MODEL: ${{ vars.LINKFORGE_CLAUDE_MODEL }}
           # Saving a Verifalia login turns verification on at 25 checks a day, free credits only (run.mjs verifierDefaults);
           # a daily limit saved in Settings (0 = off) or these variables decide otherwise. Passed as set, with no fallback value:

@@ -1286,12 +1286,32 @@ function stageHttp(x,{escapeHTML:e,n}){
   if(!x||typeof x!=='object'||!(Number(x.requests)>0))return '';
   return `<small>${e(['HTTP: '+n(toInt(x.requests))+' requests',...HTTP_PARTS.filter(([k])=>Number(x[k])>0).map(([k,l])=>`${n(toInt(x[k]))} ${l}`)].join(' · '))}</small>`;
 }
+/**
+ * Dec 2026 audit (item 12): one step per distinct state, each from its own published count and never inferred from another.
+ * Qualified, eligible, verified, blocked, emailed, replied, won, retained and measured are different facts; a step is shown only
+ * when the summary carries its count (an older engine shows fewer steps, never a guessed number).
+ */
+export function funnelRows(s){
+  const f=s?.funnel||{},o=s?.outreach||{},b=s?.backlinks||{},m=s?.link_impact||{},num=x=>Number.isFinite(Number(x))?Math.max(0,Math.floor(Number(x))):null;
+  const held=['retry_later','held_permanent','held_owner'].every(k=>o[k]!=null)?num(o.retry_later)+num(o.held_permanent)+num(o.held_owner):null;
+  return [
+    ['evaluated','Evaluated','pages checked against the publisher rules',num(f.prospects_evaluated),'prospects_evaluated'],
+    ['qualified','Qualified','passed the publisher and page rules',num(f.qualified),'qualified'],
+    ['eligible','Eligible to email','queued with an inbox that may be emailed (verified, or checked at send time)',num(o.sendable_now)],
+    ['verified','Inbox verified now','a mailbox check a send can rely on (expires within 24 hours)',num(o.verified_ready)],
+    ['blocked','Held','queued but held: by the inbox, a safety rule or you',held],
+    ['emailed','Emailed','publishers sent a first pitch (reconciled with the Sent folder)',num(f.contacted),'contacted'],
+    ['replied','Replied','publishers who answered',num(f.replied),'replied'],
+    ['won','Won','a link found on the publisher\'s page after outreach',num(f.won),'won'],
+    ['retained','Live now','links of any origin live at their last re-check',num(b.live)],
+    ['measured','Measured','links with Search Console data around the link date',num(m.observed)],
+  ].filter(r=>r[3]!=null).map(([key,label,means,value,funnelKey])=>({key,label,means,value,funnelKey:funnelKey||null}));
+}
 export function engineRoom(s,h,{tasks=ownerTasks(s),control=null,open=false,now=Date.now(),keyOpens=false}={}){
   const {escapeHTML:e,n,niceTime,panel,statusTag}=h,f=s?.funnel||{};
-  const steps=[['Prospects evaluated','prospects_evaluated'],['Qualified publishers','qualified'],['Contacted','contacted'],['Replied','replied'],['Links won','won']];
-  const hist=s?.history||[],prev=hist.length>1?hist[hist.length-2]:null,top=Math.max(1,f.prospects_evaluated||0);
-  const delta=k=>{if(!prev)return '';const d=(f[k]||0)-(prev[k]||0);return d?`<small class="ap-delta ${d>0?'up':'down'}">${d>0?'+':''}${n(d)} today</small>`:'<small class="ap-delta">no change today</small>'};
-  const funnel=`<div class="panel-pad pipeline ap-funnel">${steps.map(([k,key])=>`<div class="pipeline-row"><span>${k}</span><div class="pipeline-track"><div class="pipeline-fill" data-w="${Math.min(100,100*(f[key]||0)/top)}"></div></div><strong>${n(f[key])}${delta(key)}</strong></div>`).join('')}</div>`;
+  const hist=s?.history||[],prev=hist.length>1?hist[hist.length-2]:null,rows=funnelRows(s),top=Math.max(1,...rows.map(r=>r.value));
+  const delta=k=>{if(!prev||!k)return '';const d=(f[k]||0)-(prev[k]||0);return d?`<small class="ap-delta ${d>0?'up':'down'}">${d>0?'+':''}${n(d)} today</small>`:'<small class="ap-delta">no change today</small>'};
+  const funnel=`<div class="panel-pad pipeline ap-funnel">${rows.map(r=>`<div class="pipeline-row" data-step="${e(r.key)}"><span>${e(r.label)}<small>${e(r.means)}</small></span><div class="pipeline-track"><div class="pipeline-fill" data-w="${Math.min(100,100*r.value/top)}"></div></div><strong>${n(r.value)}${delta(r.funnelKey)}</strong></div>`).join('')}</div>`;
   const stageRows=Object.entries(s?.stages||{}).map(([k,v])=>`<div class="site-row"><div class="site-monogram" aria-hidden="true">${v?.ok?'✓':v?.ok===false?'!':'–'}</div><div><strong>${e(k.replaceAll('_',' '))}</strong><small>${e(v?.ok===false?v.error:v?.skipped?'Skipped: '+v.skipped:v?.result?Object.entries(v.result).filter(([,x])=>typeof x!=='object').map(([a,b])=>`${a.replaceAll('_',' ')} ${b}`).join(' · '):'ok')}</small>${stageHttp(v?.http,h)}</div>${v?.ok==null&&/not connected|not set\b/i.test(String(v?.skipped||''))?'<span class="tag">Not set up</span>':statusTag(v?.ok?'completed':v?.ok===false?'failed':'hold')}</div>`).join('');
   const sp=s?.spend||{},money=x=>'$'+(Number(x)||0).toFixed(2);
   const facts=[`Search spend ${money(sp.today_usd)} today, ${money(sp.month_usd)} this month (caps ${money(sp.daily_cap_usd)} / ${money(sp.monthly_cap_usd)})${sp.balance_usd!=null?`; DataForSEO balance ${money(sp.balance_usd)}`:''}`,
