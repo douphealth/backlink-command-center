@@ -105,8 +105,8 @@ test('a whole cycle: a link to A starts the obligation, a fetched partner page f
     // v8 BL-7 (W2-A, W2-D1): the old counts, plus counts per publisher and from the backlink ledger; never split by origin.
     const {won,already_linking,by_site,...more}=summary.backlinks;
     assert.deepEqual({won,already_linking,by_site:{[A]:{won:by_site[A].won,already_linking:by_site[A].already_linking}}},{won:2,already_linking:0,by_site:{[A]:{won:2,already_linking:0}}});
-    assert.deepEqual(Object.keys(more).sort(),['broken_targets','degraded','live','live_follow','live_nofollow','lost','lost_30d','missing','monitored','recovered_30d','redirected_targets','referring_domains_live','unverifiable','verified_14d']);
-    for(const v of Object.values(more))assert.ok(Number.isInteger(v)&&v>=0);
+    assert.deepEqual(Object.keys(more).sort(),['broken_targets','degraded','degraded_by_flag','live','live_follow','live_nofollow','lost','lost_30d','missing','monitored','recovered_30d','redirected_targets','referring_domains_live','unverifiable','verified_14d']);
+    for(const v of Object.values(more).flatMap(v=>v&&typeof v==="object"?Object.values(v):[v]))assert.ok(Number.isInteger(v)&&v>=0);
     assert.equal(more.live,2);assert.equal(more.lost,0);assert.doesNotMatch(JSON.stringify(summary.backlinks),/exchange|outreach|origin/);
     // Public: no publisher still in negotiation, no partner page, no exchange record fields, no addresses.
     const text=await readFile(paths.summary,'utf8');

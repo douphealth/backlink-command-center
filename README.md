@@ -206,7 +206,8 @@ Secrets and variables live under **GitHub → Settings → Secrets and variables
 | `AUTOPILOT_LINKGAP_CALLS` | Fixed (the workflow does not pass it) | `2` | 0–4 | Link-gap calls a cycle. Read by `run.mjs` for local runs and tests; changing it in production means adding it to the workflow. |
 | `AUTOPILOT_SECOND_LOOK` | Fixed (the workflow does not pass it) | `60` | 0–200 | Second-look fetches a cycle, as above. |
 | `AUTOPILOT_PREVERIFY` | Fixed (the workflow does not pass it) | `10` | 0–50 | Verification credits pre-verification may spend in one cycle, as above. |
-| `AUTOPILOT_DRY_RUN` | Set by the workflow from the dry run input | off | `1` | Nothing is sent or committed (see OPERATIONS.md: paid searches still run). |
+| `AUTOPILOT_DRY_RUN` | Set by the workflow from the dry run input | off | `1` | Nothing is sent or committed, and no paid search or paid AI call is made (DataForSEO caps are 0, Brave and the AI writers are off) unless `DRY_RUN_PAID` is `YES`. |
+| `DRY_RUN_PAID` | Fixed (the workflow does not pass it) | off | `YES` | Dry run only: lets a local dry run make the paid searches and AI calls a normal cycle makes. That spend is not recorded in any vault ledger. |
 | `LINKFORGE_AI_WRITER` | Variable | on | `off` | Turns off the free and custom writers (Workers AI, Groq, Gemini, custom). A saved Anthropic key is still used. |
 | `LINKFORGE_AI_ENDPOINT` | Variable (the `ai_endpoint` run input overrides it) | `https://backlink-command-center.pages.dev/api/ai/v1` | an https URL | The Workers AI writer endpoint, called with the run's GitHub identity token. |
 | `LINKFORGE_CLOUDFLARE_MODEL`, `LINKFORGE_GROQ_MODEL`, `LINKFORGE_GEMINI_MODEL` | Variable | picked from the provider's live model list | a model id | Pins a model for that writer. |
@@ -277,6 +278,7 @@ The engine is `scripts/autopilot/`:
 - Pages and ranking: `crawl`, `score`, `assets`, `indexation`, `demand`, `searchconsole`, `bing`, `google` (one Google API session per cycle), `analytics` (Google Analytics 4, read only), `backlinks` (the persistent backlink ledger), `citation` (citation-readiness and monetization signals read from crawled pages), `impact` (observed before/after for each won link; not proof of cause), `html-blocks`, `article`, `util`.
 - Discovery: `prospect`, `deepdive`, `hn`, `search`, `dataforseo`, `serp-unwrap`, `broken`, `learn`.
 - Recipients and mail: `recipient-policy`, `outreach`, `mail`, `pitch`, `replies`, `forms`, `exchange`, `rebuild`.
+- Partnerships: `partnership` (draft-only editorial proposals and the pilot; nothing is sent, no link is asked in return, link exchanges stay retired).
 - State and control: `vault`, `owner-actions`, `unpublished` (live cycles that never published), `health`.
 
 The Pages Functions and shared configuration are in `functions/` (`_lib/sites.js`, `_lib/ai-writer.js`, `_lib/actions-oidc.js`, `_lib/gsc.js` with `_lib/db.js`), the dashboard in `public/` (`autopilot-view.js`, `github-control.js`, `sealed-box.js`, `app.js`), and the workflows in `.github/workflows/` (`autopilot.yml`, `autopilot-waker.yml`, `ci.yml`).

@@ -12,6 +12,10 @@ const BL_FIELDS=['source_url','source_domain','target_url','current_target','sit
 const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
 /** state.backlinks ({key: entry}) as a list of entries with only those fields; null when the vault has no ledger (an older vault). */
 export const projectBacklinks=L=>obj(L)?Object.values(L).filter(obj).map(e=>Object.fromEntries(BL_FIELDS.filter(k=>k in e).map(k=>[k,e[k]]))):null;
+/** Draft-only partnership proposals (partnership.mjs), newest first, only the fields the panel shows; null for an older vault. */
+const PS_FIELDS=['id','site','domain','page_url','asset_url','offer_type','evidence','score','arm','status','channel','draft','created_at','sent_at','withdrawn_reason'];
+export const projectPartnerships=L=>obj(L)?Object.values(L).filter(obj).map(e=>Object.fromEntries(PS_FIELDS.filter(k=>k in e).map(k=>[k,e[k]])))
+  .sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))):null;
 /** GA4 revenue per own site (GA-3), for the unlocked view only: {domain: {revenue: 'observed'|'restricted', revenue_28d?, to}}. */
 export function projectGa4(g){
   if(!obj(g?.by_site))return null;const out={};
@@ -31,7 +35,7 @@ export async function openView(box,key,skipSealed=''){
   const sealed_at=box.sealed_at||'';
   if(skipSealed&&sealed_at===skipSealed)return {box:true,same:true,sealed_at};
   try{const v=await openVault(box,key);
-    return {box:true,ok:true,sealed_at,prospects:Object.values(v?.prospects||{}),owner_skipped:v?.owner_skipped||null,backlinks:projectBacklinks(v?.backlinks),ga4:projectGa4(v?.ga4)}}
+    return {box:true,ok:true,sealed_at,prospects:Object.values(v?.prospects||{}),owner_skipped:v?.owner_skipped||null,backlinks:projectBacklinks(v?.backlinks),ga4:projectGa4(v?.ga4),partnerships:projectPartnerships(v?.partnerships)}}
   catch{return {box:true,ok:false,sealed_at}}
 }
 export const handle=(data,{fetchImpl}={})=>loadView({key:data?.key,skipSealed:data?.skipSealed||'',fetchImpl}).catch(()=>({box:false}));
