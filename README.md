@@ -278,6 +278,7 @@ The engine is `scripts/autopilot/`:
 - Pages and ranking: `crawl`, `score`, `assets`, `indexation`, `demand`, `searchconsole`, `bing`, `google` (one Google API session per cycle), `analytics` (Google Analytics 4, read only), `backlinks` (the persistent backlink ledger), `citation` (citation-readiness and monetization signals read from crawled pages), `impact` (observed before/after for each won link; not proof of cause), `html-blocks`, `article`, `util`.
 - Discovery: `prospect`, `deepdive`, `hn`, `search`, `dataforseo`, `serp-unwrap`, `broken`, `learn`.
 - Recipients and mail: `recipient-policy`, `outreach`, `mail`, `pitch`, `replies`, `forms`, `exchange`, `rebuild`.
+- Link restoration: `restoration` (one cause per lost or weakened link; suggested 301s for our pages and draft-only requests to publishers; nothing is sent and no site is changed).
 - Partnerships: `partnership` (draft-only editorial proposals and the pilot; nothing is sent, no link is asked in return, link exchanges stay retired).
 - State and control: `vault`, `owner-actions`, `unpublished` (live cycles that never published), `health`.
 

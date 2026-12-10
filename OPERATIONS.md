@@ -122,6 +122,16 @@ All three are optional and free. Autopilot only reads from Google (the read-only
 2. Settings → API access → API key → Generate.
 3. Paste it into ⚙ Settings → Save & run now. The next day's cycle reads each site's quota; sites Bing does not know are named in `bing_site_missing`.
 
+## Link restoration proposals
+
+`scripts/autopilot/restoration.mjs` gives every problem in the backlink ledger one cause and turns the fixable ones into proposals on Backlinks (unlocked): **Restoration proposals**. Nothing is sent and no site is changed.
+
+- **Your page fails** (404/410, 5xx, noindex, redirect off your sites, loop) or reaches a healthy page through a temporary redirect: one proposal per page of yours, with the links it affects. For a missing page it suggests a 301 to the healthy page of the same site whose URL, title and H1 best match the old URL, its last title and the anchors publishers used; it suggests nothing when no page matches confidently (a 301 to an unrelated page counts as a soft 404). Apply it in your redirect plugin, or restore the page.
+- **The publisher removed the link, or moved the page without it**: one proposal per publisher page, with a short draft asking whether it went missing by mistake. No draft for a paused site, a publisher you skipped, an opt-out, an unknown contact, or while your own page still fails (fix that first). Acquired links (outreach, won elsewhere) rank above preexisting ones.
+- **Recorded only**: a page gone for a week, a link made nofollow/sponsored/ugc or moved to boilerplate, a source page noindexed or canonicalized elsewhere (the publisher's editorial choice: never ask for a followed link), and links from retired exchanges.
+- **Not yet confirmed** (missing, unverifiable): the ledger re-checks them; nothing is proposed.
+- A proposal closes as **resolved** only when a check sees the link live again or your page healthy; one that ages out (180 days) closes as **expired**. The public summary carries counts only (`restoration`).
+
 ## Partnership proposals (draft-only pilot)
 
 `scripts/autopilot/partnership.mjs` plans editorial proposals for qualified publishers not yet contacted, each resting on a benefit to the publisher alone: a dead citation on their page to replace, an existing unlinked mention, a free tool or original data for their readers, an alternative to a resource they already cite, or a resource-list addition. It never sends, never drafts in Gmail and never promises anything; the proposals and their drafts are in the sealed vault and on Prospects (**Partnership proposals**).

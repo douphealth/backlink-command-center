@@ -35,6 +35,7 @@ import {googleAuthKind} from './google.mjs';
 import {submitToBing,bingStatus} from './bing.mjs';
 import {PitchWriter,aiProviders} from './pitch.mjs';
 import {planPartnerships,pilotStatus} from './partnership.mjs';
+import {planRestorations,restorationCounts} from './restoration.mjs';
 import {paidDiscoveryGate,holdAcquisition,backlogDays} from './discovery-gate.mjs';
 import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,linkCheckSoon,gmailTransport,dailyCap,outreachStatus,backlinkOf} from './outreach.mjs';
 import {seedLedger,recheckLedger,targetHealth,ledgerCounts,pruneLedger} from './backlinks.mjs';
@@ -806,6 +807,11 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     const t=state.backlinks?await targetHealth(state.backlinks,crawl,{fetchImpl,ourDomains,deadline}):null;
     return {seeded:seed.added,fetched:r.fetched||0,...(r.pages_due!=null?{pages_due:r.pages_due,not_modified:r.not_modified,live:r.live,recovered:r.recovered,missing:r.missing,lost:r.lost,unverifiable:r.unverifiable,deferred:r.deferred}:{}),
       ...(t?{targets_fetched:t.fetched,target_issues:t.broken}:{})}},privateWhy,{until:deadline+30e3});
+  // Restoration proposals (restoration.mjs, draft-only): one cause per problem (our page failing, the publisher removing the link or
+  // moving the page, a page gone, a weaker link, a check not confirmed yet), a 301 proposal for our side and a draft for the
+  // publisher's. Nothing is sent and no site is changed; open proposals close as resolved once a check sees the fix.
+  await stage('restorations',vaultOk,async()=>{const r=planRestorations({state,pages:crawl,paused:paused||[],senderName:cfg.outreach.senderName,now:new Date()});
+    log(`restorations (draft-only, nothing sent): ${r.proposed} new and ${r.refreshed} refreshed proposals; ${r.resolved} resolved, ${r.expired} expired`);return r},privateWhy);
   // GA-4: observed before/after per won link (read-only Search Console on the shared client; GA4 referrals when Analytics found the
   // site's property). At most 20 links make queries a cycle, within the cycle deadline; the summary gets counts only.
   // F5: the property ga4Daily read the site's data from (by_site, tracking), else the first candidate of the discovery map.
@@ -876,6 +882,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     sender:senderSummary(cfg,{hold:rawEnv.OUTREACH_HOLD==='YES',configuredMode:configuredOutreachMode(rawEnv)}),
     ...(readiness?{send_readiness:readiness}:{}),
     ...(vaultOk?{partnership_pilot:pilotStatus(state)}:previous.partnership_pilot?{partnership_pilot:previous.partnership_pilot}:{}),
+    ...(vaultOk?{restoration:restorationCounts(state)}:previous.restoration?{restoration:previous.restoration}:{}),
     setup:setupChecklist(cfg,{searchConsole,bing:bingCap,analytics:analyticsCap}),stages,http_total:httpTotal,
     // pages_crawled: sitemap URLs with a crawl record from the last 14 days; crawl_fetched: page requests this cycle (CC-1).
     totals:{sites:SITES.length,pages_crawled:cov('fresh_14d'),crawl_fetched:cov('fetched_now'),urls_discovered:crawl.reduce((n,s)=>n+(s.discovered||0),0),

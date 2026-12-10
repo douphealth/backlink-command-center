@@ -1,0 +1,163 @@
+/**
+ * Link restoration proposals (Dec 2026 master audit, P0 link equity). Pure and draft-only: it reads the backlink ledger
+ * (backlinks.mjs) and this cycle's crawl of our own pages, and writes proposals into state.restorations (sealed vault). It never
+ * sends, never drafts in Gmail and never changes a site: a fix on our side is a 301 or restore the owner applies; a request to a
+ * publisher is a draft the owner may send by hand.
+ *
+ * Every problem gets exactly one cause, so source-side loss is never mixed with our own page failing or with a check that has not
+ * confirmed anything yet:
+ *  - target_broken     a live link points at a page of ours that fails (404/410, 5xx, noindex, redirect off our sites, loop):
+ *                      fix on our side first, a 301 to the best matching healthy page when one matches confidently;
+ *  - target_redirect   a live link reaches a healthy page of ours through a temporary or unconfirmed redirect: make it a 301;
+ *  - link_removed      the publisher's page answers but no longer carries the link (two strikes, backlinks.mjs): a polite
+ *                      draft asking whether it was removed by mistake, when there is a contact and nothing forbids it;
+ *  - source_moved      their page now redirects elsewhere and the link did not carry over: the same draft, naming the new URL;
+ *  - source_gone       their page is gone (404/410 for a week): nothing to ask;
+ *  - degraded          the link is still there but weaker (rel changed, moved to boilerplate, source page noindexed or
+ *                      canonicalized elsewhere): recorded only. A publisher's rel or placement is their editorial choice: never
+ *                      ask for a followed link (Google link spam policies);
+ *  - transient         missing or unverifiable (not confirmed: re-checked by the ledger): wait.
+ * Links from the retired 3-way exchanges are kept visible but never get a draft. Preexisting links (origin 'existing', found
+ * already linking) are told apart from acquired ones (outreach, won elsewhere) and ranked below them.
+ */
+import {hashId,normUrl,hostOf,sameSite} from './util.mjs';
+import {isSuppressed} from './recipient-policy.mjs';
+import {ownerHold} from './owner-actions.mjs';
+import {OPT_OUT,greetName} from './pitch.mjs';
+
+export const RESTORATION_VERSION=1;
+const DAY=864e5;
+/** Lost links older than this are not proposed (the ledger stops re-checking them at 180 days too). */
+export const RESTORE_WINDOW_DAYS=180;
+export const CAUSES=['target_broken','target_redirect','link_removed','source_moved','source_gone','degraded','transient','exchange_held'];
+const BROKEN=new Set(['not_found','server_error','noindex','redirect_offsite','redirect_loop','canonical_elsewhere']);
+const ACQUIRED=new Set(['outreach','won_elsewhere']);
+const SOURCE_FLAGS=['noindexed','canonicalized'],LINK_FLAGS=['rel_degraded','moved_to_boilerplate'];
+const ms=t=>{const n=Date.parse(t||'');return Number.isFinite(n)?n:NaN};
+const same=u=>normUrl(u||'').replace(/^https?:\/\/(?:www\.)?/i,'').toLowerCase();
+const raw=u=>String(u||'').trim(); // stored URLs stay exactly as linked and crawled (a 301 rule needs the real path)
+const followed=e=>e.nofollow===false&&e.sponsored===false&&e.ugc===false;
+const liveTarget=e=>e?.current_target||e?.target_url||'';
+
+/** The single cause of an entry's problem, or null when it is healthy (live, unflagged, our page fine or a 301 to a healthy one). */
+export function causeOf(e,{now=Date.now()}={}){
+  if(!e||typeof e!=='object')return null;
+  if(e.state==='missing'||e.state==='unverifiable')return 'transient';
+  if(e.state==='lost'){
+    if(e.origin==='exchange')return 'exchange_held';
+    if(now-ms(e.lost_at||e.last_seen)>RESTORE_WINDOW_DAYS*DAY)return null; // too old to ask about
+    return e.lost_reason==='page_gone'?'source_gone':e.lost_reason==='redirected'?'source_moved':'link_removed';
+  }
+  if(e.state!=='live')return null;
+  if(BROKEN.has(e.target_issue))return 'target_broken';
+  if(e.target_issue==='redirect_review')return 'target_redirect';
+  const f=Array.isArray(e.flags)?e.flags:[];
+  if(f.some(x=>SOURCE_FLAGS.includes(x)||LINK_FLAGS.includes(x)))return 'degraded';
+  return null;
+}
+
+// ---- the best replacement for a broken page of ours ----
+const STOP=new Set('a an and are as at be best by can do for from how i in is it its of on or our the this to vs what when where which who why with you your www com html htm php amp page post blog category tag'.split(' '));
+export const tokens=s=>new Set(String(s||'').toLowerCase().replace(/https?:\/\/[^/]+/,'').split(/[^a-z0-9]+/).filter(w=>w.length>2&&!STOP.has(w)&&!/^\d+$/.test(w)));
+/**
+ * The healthy page of the same site that best replaces `target`, judged by the words of its URL, its last crawled title and the
+ * anchors publishers used for it, against each candidate's URL, title and H1. Only a crawled page that answers 200, unredirected,
+ * indexable and canonical is a candidate. Null unless the overlap is confident (2+ shared words and Jaccard >= 0.3): a guess is
+ * worse than none, because a 301 to an unrelated page is treated as a soft 404.
+ */
+export function bestReplacement(target,{site,anchors=[],previousTitle='',pages=[]}={}){
+  const want=new Set([...tokens(target),...tokens(previousTitle),...anchors.flatMap(a=>[...tokens(a)])]);if(want.size<2)return null;
+  let best=null;
+  for(const p of pages){
+    if(!p?.url||p.status!==200||p.technical_status!=='technically_eligible'||same(p.url)===same(target))continue;
+    if(site&&!sameSite(hostOf(p.url),site))continue;
+    if(p.final_url&&same(p.final_url)!==same(p.url))continue;
+    const have=new Set([...tokens(p.url),...tokens(p.title),...tokens(p.h1)]);
+    const shared=[...want].filter(w=>have.has(w));const j=shared.length/(want.size+have.size-shared.length||1);
+    if(shared.length>=2&&j>=0.3&&(!best||j>best.score||(j===best.score&&String(p.url).length<String(best.url).length)))
+      best={url:raw(p.url),title:String(p.title||'').slice(0,140),score:Math.round(j*100)/100,shared:shared.slice(0,8)};
+  }
+  return best;
+}
+const pathOf=u=>{try{return new URL(u).pathname}catch{return ''}};
+
+// ---- drafts (never sent here) ----
+/** The draft for a removed or not-carried-over link: no pressure, no reciprocity, an easy no. */
+export function restoreDraft({prospect,source_url,moved_to,target_url,target_title,anchor,senderName,site}){
+  const hi=`Hi ${greetName(prospect?.author)||'there'},`,page=prospect?.title?`"${String(prospect.title).slice(0,90)}"`:'your article';
+  const what=`a link${anchor?` ("${String(anchor).slice(0,60)}")`:''} to ${target_title?`"${String(target_title).slice(0,80)}"`:'our page'}`;
+  const body=moved_to?`I noticed ${page} has moved to ${moved_to}. The earlier version had ${what}, and it didn't come across with the move. If that was unintended, the page is still at ${target_url}.`
+    :`I noticed ${page} (${source_url}) used to include ${what}, and it isn't there any more. If it went missing in an edit, the page is still at ${target_url}. If it was removed on purpose, no problem at all.`;
+  return [hi,'',body,'',OPT_OUT,'','Best,',senderName||'The editorial team',site].filter(x=>x!=null).join('\n');
+}
+
+/**
+ * Plan restoration proposals and close the ones that resolved. `pages`: this cycle's crawl (crawl.mjs records, any shape
+ * targetHealth accepts); `paused`: sites the owner paused. One proposal per page of ours (target side) and per publisher page
+ * (source side), so a fix is listed once whatever the number of links it restores. Proposals the owner dismissed are never
+ * rewritten. Returns counts only.
+ */
+export function planRestorations({state,pages=[],paused=[],senderName='',now=new Date()}){
+  state.restorations??={};const R=state.restorations,iso=now.toISOString(),t=now.getTime(),pausedSet=new Set(paused||[]);
+  const list=Array.isArray(pages)?pages.flatMap(x=>Array.isArray(x?.pages)?x.pages:[x]):Object.values(pages||{});
+  const crawl=new Map(list.filter(p=>p?.url).map(p=>[same(p.url),p]));
+  const stats={causes:Object.fromEntries(CAUSES.map(c=>[c,0])),proposed:0,refreshed:0,resolved:0,no_draft:{}};
+  const noDraft=why=>{stats.no_draft[why]=(stats.no_draft[why]||0)+1;return why};
+  const byTarget=new Map(),bySource=new Map(),seen=new Set();
+  for(const e of Object.values(state.backlinks||{})){const c=causeOf(e,{now:t});if(!c)continue;stats.causes[c]++;
+    if(c==='target_broken'||c==='target_redirect'){const k=same(liveTarget(e));(byTarget.get(k)||byTarget.set(k,{cause:c,entries:[]}).get(k)).entries.push(e)}
+    else if(c==='link_removed'||c==='source_moved'){const k=same(e.source_url);(bySource.get(k)||bySource.set(k,{cause:c,entries:[]}).get(k)).entries.push(e)}}
+  // ---- our side: one proposal per page of ours ----
+  for(const [k,g] of byTarget){const e0=g.entries[0],target=raw(liveTarget(e0)),id=hashId('restore|target|'+k);seen.add(id);
+    if(R[id]&&R[id].status!=='proposed')continue;
+    const issue=g.entries.find(e=>BROKEN.has(e.target_issue))?.target_issue||e0.target_issue;
+    const doms=new Set(g.entries.map(e=>String(e.source_domain||hostOf(e.source_url)).toLowerCase())),fol=new Set(g.entries.filter(e=>followed(e)&&e.placement==='content').map(e=>String(e.source_domain||'').toLowerCase()));
+    const anchors=[...new Set(g.entries.map(e=>e.anchor).filter(Boolean))].slice(0,10);
+    const final=raw(e0.target_final_url||'');
+    const replacement=g.cause==='target_redirect'?null:['not_found','server_error','redirect_offsite','noindex'].includes(issue)
+      ?bestReplacement(target,{site:e0.site,anchors,previousTitle:crawl.get(k)?.title||'',pages:list}):null;
+    const to=g.cause==='target_redirect'||issue==='redirect_loop'?final:replacement?.url||'';
+    const action=issue==='canonical_elsewhere'?'Confirm the canonical is intended, or correct it to this URL.'
+      :g.cause==='target_redirect'?'Make the redirect a single 301 to its final page.'
+      :to?`301-redirect ${pathOf(target)||target} to ${to} (or restore the page if it was removed by mistake).`
+      :'Restore the page, or 301-redirect it to the page that replaces it: no healthy page of the site matched it confidently.';
+    R[id]={...(R[id]||{}),id,v:RESTORATION_VERSION,side:'ours',cause:g.cause,issue,site:e0.site,target_url:target,final_url:final||null,links:g.entries.length,referring_domains:doms.size,
+      followed_editorial_domains:fol.size,sources:g.entries.map(e=>e.source_url).slice(0,10),anchors,replacement,redirect:to?{from:pathOf(target)||target,to,code:301}:null,action,
+      priority:fol.size*10+doms.size*3+g.entries.length,status:'proposed',created_at:R[id]?.created_at||iso,updated_at:iso};
+    R[id].created_at===iso?stats.proposed++:stats.refreshed++;
+  }
+  // ---- the publisher's side: one proposal per publisher page ----
+  for(const [k,g] of bySource){const e0=g.entries[0],id=hashId('restore|source|'+k);seen.add(id);
+    if(R[id]&&R[id].status!=='proposed')continue;
+    const p=g.entries.map(e=>state.prospects?.[e.prospect_id]).find(Boolean)||null;
+    const acquired=g.entries.some(e=>ACQUIRED.has(e.origin)),targetBad=g.entries.some(e=>BROKEN.has(e.target_issue));
+    const moved_to=g.cause==='source_moved'?raw(e0.final_url||'')||null:null,target=raw(liveTarget(e0)),domain=String(e0.source_domain||hostOf(e0.source_url)).toLowerCase();
+    const why=pausedSet.has(e0.site)?noDraft('site_paused'):p&&ownerHold(state,p)?noDraft('owner_hold'):isSuppressed(state,p?.email,domain)||state.suppression?.[domain]?noDraft('suppressed')
+      :!p?.email?noDraft('no_contact'):targetBad?noDraft('fix_our_page_first'):null;
+    const lostAt=g.entries.map(e=>e.lost_at).filter(Boolean).sort()[0]||null;
+    R[id]={...(R[id]||{}),id,v:RESTORATION_VERSION,side:'source',cause:g.cause,site:e0.site,domain,source_url:raw(e0.source_url),moved_to,target_url:target,
+      targets:[...new Set(g.entries.map(e=>raw(liveTarget(e))))].slice(0,5),anchors:[...new Set(g.entries.map(e=>e.anchor).filter(Boolean))].slice(0,5),
+      origin:acquired?'acquired':'preexisting',followed:g.entries.some(followed),lost_at:lostAt,channel:why?null:'email',no_draft_reason:why,
+      draft:why?null:restoreDraft({prospect:p,source_url:raw(e0.source_url),moved_to,target_url:target,target_title:crawl.get(same(target))?.title||'',anchor:e0.anchor,senderName,site:e0.site}),
+      priority:(acquired?20:10)+(g.entries.some(followed)?10:0)+(g.entries.some(e=>e.placement==='content')?5:0),status:'proposed',created_at:R[id]?.created_at||iso,updated_at:iso};
+    R[id].created_at===iso?stats.proposed++:stats.refreshed++;
+  }
+  // ---- closed loop: an open proposal whose problem is gone is resolved (the link is back, or our page answers again) ----
+  // Anything else that dropped out (aged past the window, pruned, or now only transient) is closed as 'expired', never counted as
+  // a recovery: resolved means a ledger check saw the link live again, or our page healthy.
+  const ledger=Object.values(state.backlinks||{}).filter(Boolean);stats.expired=0;
+  for(const r of Object.values(R)){if(r?.status!=='proposed'||seen.has(r.id))continue;
+    const fixed=r.side==='ours'?ledger.some(e=>e.state==='live'&&same(liveTarget(e))===same(r.target_url)&&!BROKEN.has(e.target_issue)&&e.target_issue!=='redirect_review')
+      :ledger.some(e=>e.state==='live'&&same(e.source_url)===same(r.source_url));
+    Object.assign(r,fixed?{status:'resolved',resolved_at:iso}:{status:'expired'},{updated_at:iso});fixed?stats.resolved++:stats.expired++}
+  return stats;
+}
+
+/** Counts for the public summary: no URL, domain, anchor or draft. */
+export function restorationCounts(state,{now=Date.now()}={}){
+  const R=Object.values(state?.restorations||{}).filter(r=>r&&typeof r==='object');
+  const open=R.filter(r=>r.status==='proposed');
+  const causes=Object.fromEntries(CAUSES.map(c=>[c,0]));for(const e of Object.values(state?.backlinks||{})){const c=causeOf(e,{now});if(c)causes[c]++}
+  return {causes,open_ours:open.filter(r=>r.side==='ours').length,open_source:open.filter(r=>r.side==='source').length,
+    drafts_ready:open.filter(r=>r.side==='source'&&r.draft).length,resolved_30d:R.filter(r=>r.status==='resolved'&&now-ms(r.resolved_at)<=30*DAY).length};
+}
