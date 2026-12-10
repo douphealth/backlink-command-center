@@ -299,7 +299,7 @@ async function renderSummary(h,s){
       // is here: opened again, or the same sealed file (nothing in it changed); a failed read leaves it, and is retried.
       let here=!!box&&stale&&!!r.sealed_at&&!!r.same;
       if(box&&!here){
-        if(r.ok){ui.vault={prospects:r.prospects,owner_skipped:r.owner_skipped,backlinks:Array.isArray(r.backlinks)?r.backlinks:null,ga4:r.ga4&&typeof r.ga4==='object'?r.ga4:null};ui.vaultSealed=r.sealed_at||'';ui.pendingVault=false;ui.error='';here=true}
+        if(r.ok){ui.vault={prospects:r.prospects,owner_skipped:r.owner_skipped,backlinks:Array.isArray(r.backlinks)?r.backlinks:null,ga4:r.ga4&&typeof r.ga4==='object'?r.ga4:null,partnerships:Array.isArray(r.partnerships)?r.partnerships:null};ui.vaultSealed=r.sealed_at||'';ui.pendingVault=false;ui.error='';here=true}
         else{if(!stale){ui.pendingVault=vaultResetAt.get()>(r.sealed_at||'');if(ui.pendingVault)ui.settleUntil=Math.max(ui.settleUntil,Date.now()+60000);ui.error=ui.pendingVault?'New vault key saved. It unlocks automatically once the next Autopilot run finishes.':'That key does not unlock this vault. Check you pasted the vault key (not the GitHub token), or create a new vault key.'}}
       }
       if(ui.vault&&here)ui.vaultAt=s.generated_at;
@@ -389,7 +389,7 @@ async function renderSummary(h,s){
     <div class="today-side">${progressPanel(s,h,{now})}${pipelinePanel(s,h,{now})}</div></div>`+engineRoom(s,h,{tasks:ny,control:ui.control,open:!!ui.open.engine,now,keyOpens});
   return `<h1 class="sr-only">Autopilot</h1>`+hero+msgs+banner+setup+attention+tabBar+
     pane('overview',today)+
-    pane('prospects',`<div class="ap-gap ap-anchor" id="ap-private">${privatePanel(h,s,ny,marks,keptAt)}</div>`+(vp?`<div class="ap-gap ap-anchor" id="ap-exchanges">${headed(exchangesPanel(vp,h),'ap-exchanges-title')}</div><div class="ap-gap ap-anchor" id="ap-forms">${headed(formsPanel(vp,h,pasted,marks,{token,held,keptAt}),'ap-forms-title')}</div>`:'')+winsPanel)+
+    pane('prospects',`<div class="ap-gap ap-anchor" id="ap-private">${privatePanel(h,s,ny,marks,keptAt)}</div>`+(vp&&ui.vault?.partnerships?.length?`<div class="ap-gap ap-anchor" id="ap-partnerships">${partnershipsPanel(ui.vault.partnerships,h,s.partnership_pilot)}</div>`:'')+(vp?`<div class="ap-gap ap-anchor" id="ap-exchanges">${headed(exchangesPanel(vp,h),'ap-exchanges-title')}</div><div class="ap-gap ap-anchor" id="ap-forms">${headed(formsPanel(vp,h,pasted,marks,{token,held,keptAt}),'ap-forms-title')}</div>`:'')+winsPanel)+
     pane('sites',sitesPanel(sites,h,{vaultOpen:!!vp,token,s,keptAt}))+
     pane('pages',bestPanel+internalPanel+revenuePanel)+
     pane('index',indexSetupLine(s,h)+ixPanel+spPanel+`<div class="ap-gap" id="ap-analytics">${analyticsPanel(s,h,{revenue:ui.vault?.ga4||null})}</div>${(x=>x?`<div class="ap-gap" id="ap-sitemaps">${x}</div>`:'')(sitemapsPanel(s,h))}`+giPanel+bgLine)+
@@ -1079,12 +1079,16 @@ function backlinkRow(w,h){
   return `<tr class="bl-${e(w.state)}"><td>${page}</td><td>${to}</td><td>${attrs}</td><td>${d(w.first_seen)||'—'}</td><td>${d(w.last_seen)||'—'}${w.note?`<small>${e(w.note)}</small>`:''}</td><td>${status}</td><td>${index}</td></tr>`;
 }
 /** BL-7 (W2-D1 backlinkCounts): what the ledger says about the live links, counts only; '' for an older summary. */
+// Per-flag counts of degraded live links (run.mjs degradedByFlag): the publisher's page vs the link itself vs our target.
+const DEGRADED_LABEL={noindexed:'on a noindexed page',canonicalized:'on a page canonicalized elsewhere',rel_degraded:'turned nofollow, sponsored or ugc',moved_to_boilerplate:'moved out of the article',target_changed:'now point at another page of yours'};
+function degradedParts(x,n){if(!x||typeof x!=='object')return '';const parts=Object.entries(DEGRADED_LABEL).filter(([k])=>toInt(x[k])>0).map(([k,l])=>`${n(toInt(x[k]))} ${l}`);
+  return parts.length?`degraded by cause (a link can have several): ${parts.join(', ')}`:''}
 function ledgerLine(b,{escapeHTML:e,n}){
   if(!b||b.live==null)return '';const k=x=>toInt(b[x]),has=x=>b[x]!=null;
   const first=`${n(k('live'))} live${has('live_follow')?`: ${n(k('live_follow'))} followed, ${n(k('live_nofollow'))} nofollow / sponsored / ugc`:''}${has('referring_domains_live')?`, from ${n(k('referring_domains_live'))} referring domain${k('referring_domains_live')===1?'':'s'}`:''}`;
   const rest=[k('recovered_30d')&&`${n(k('recovered_30d'))} recovered in 30 days`,k('degraded')&&`${n(k('degraded'))} changed for the worse (rel, noindex, canonical, placement or target)`,
     k('unverifiable')&&`${n(k('unverifiable'))} unverifiable (the page did not load)`,has('verified_14d')&&`${n(k('verified_14d'))} verified in the last 14 days`,
-    k('broken_targets')&&`${n(k('broken_targets'))} point at a page of yours that is broken`,k('redirected_targets')&&`${n(k('redirected_targets'))} reach a healthy page of yours through a redirect (not broken)`].filter(Boolean);
+    k('broken_targets')&&`${n(k('broken_targets'))} point at a page of yours that is broken`,degradedParts(b.degraded_by_flag,n),k('redirected_targets')&&`${n(k('redirected_targets'))} reach a healthy page of yours through a redirect (not broken)`].filter(Boolean);
   return `<p class="ap-note">${e(first+(rest.length?'; '+rest.join('; '):'')+'.')}</p>`;
 }
 /** GA-4 counts (summary.link_impact, counts only): how many links were measured, and the note that this is no proof. */
@@ -1286,6 +1290,30 @@ function stageHttp(x,{escapeHTML:e,n}){
   if(!x||typeof x!=='object'||!(Number(x.requests)>0))return '';
   return `<small>${e(['HTTP: '+n(toInt(x.requests))+' requests',...HTTP_PARTS.filter(([k])=>Number(x[k])>0).map(([k,l])=>`${n(toInt(x[k]))} ${l}`)].join(' · '))}</small>`;
 }
+const OFFER_LABEL={broken_citation_fix:'Replace a dead citation',unlinked_mention:'Make an existing mention clickable',tool_resource:'Free tool for their readers',
+  original_data:'Original method or data',competitor_alternative:'Alternative to a resource they cite',resource_update:'Resource-list addition'};
+/**
+ * Draft-only partnership proposals (partnership.mjs) from the vault: the offer, the evidence it rests on, the pilot arm and the
+ * draft to review. Nothing here sends: the owner copies a draft, edits it and sends it from Gmail if it is right.
+ */
+export function partnershipsPanel(list,h,pilot=null,{max=30}={}){
+  const {escapeHTML:e,external,n,panel,empty}=h,open=(Array.isArray(list)?list:[]).filter(x=>x&&x.status==='proposed');
+  const arms=pilot?.arms?`Pilot: ${['value_led','resource_pitch'].map(k=>`${k==='value_led'?'value-led':'resource pitch'} ${n(toInt(pilot.arms[k]?.contacted))} sent, ${n(toInt(pilot.arms[k]?.matured))} matured, ${n(toInt(pilot.arms[k]?.positive))} positive${pilot.arms[k]?.reply_rate?` (reply rate ${Math.round(100*pilot.arms[k].reply_rate.rate)}%, 95% CI ${Math.round(100*pilot.arms[k].reply_rate.low)}–${Math.round(100*pilot.arms[k].reply_rate.high)}%)`:''}`).join('; ')}.${pilot.exploratory?' Exploratory: too few matured publishers to compare the arms.':''}${pilot.stop?' Stopped: '+(pilot.stops||[]).join('; '):''}`:'';
+  const rows=open.slice(0,max).map(x=>{const pg=httpUrl(x.page_url),as=httpUrl(x.asset_url);
+    return `<tr><td><strong>${e(x.domain)}</strong>${pg?external(pg,blPath(pg)):''}<small>${e(x.site)} · ${e(x.channel==='email'?'email':'contact form')}</small></td>`
+      +`<td><span class="tag blue">${e(own(OFFER_LABEL,x.offer_type)||x.offer_type)}</span>${as?`<small>${external(as,blPath(as))}</small>`:''}<small>score ${n(toInt(x.score))} · ${e(x.arm==='value_led'?'value-led arm':'resource-pitch arm')}</small></td>`
+      +`<td>${(Array.isArray(x.evidence)?x.evidence:[]).slice(0,4).map(v=>`<small>${e(v?.fact||'')}</small>`).join('')}</td>`
+      +`<td><details><summary>Draft</summary><div class="pre-detail">${e(x.draft||'')}</div></details></td></tr>`});
+  return panel('Partnership proposals (draft-only)',`${n(open.length)} open. Each rests on a benefit to the publisher alone; no link is asked in return. Nothing is sent: review, edit and send by hand if it fits. ${arms}`,
+    rows.length?stacked(h,['Publisher','Offer','Evidence','Draft'],rows)+(open.length>max?`<p class="ap-note ap-pad">Showing ${max} of ${n(open.length)}.</p>`:''):empty('No open proposals','They appear once qualified publishers have a concrete reason to link.'));
+}
+/** The engine's effective send readiness (run.mjs sendReadiness): the configured mode, what actually happens, and each blocker's fix. */
+export function readinessLine(s,{escapeHTML:e}){
+  const r=s?.send_readiness;if(!r||typeof r!=='object'||!Array.isArray(r.blockers))return '';
+  const label={sending:'sending automatically',drafts:'saving drafts for you',off:'off',blocked:'blocked'}[r.effective]||'unknown';
+  const fixes=r.blockers.filter(b=>b&&typeof b.fix==='string').slice(0,10).map(b=>`<li>${e(b.fix)}</li>`).join('');
+  return `<p class="ap-note" data-readiness="${e(String(r.effective))}">Configured: <b>${e(String(r.configured_mode||'—'))}</b>; effective now: <b>${e(label)}</b>.</p>${fixes?`<ul class="ap-list">${fixes}</ul>`:''}`;
+}
 /**
  * Dec 2026 audit (item 12): one step per distinct state, each from its own published count and never inferred from another.
  * Qualified, eligible, verified, blocked, emailed, replied, won, retained and measured are different facts; a step is shown only
@@ -1322,7 +1350,7 @@ export function engineRoom(s,h,{tasks=ownerTasks(s),control=null,open=false,now=
   return `<details class="engine ap-gap" data-keep="engine"${open?' open':''}><summary><span class="engine-title">Engine room</span><small>Health notes, sending and the verification ledger, the last cycle's stages and its log</small></summary><div class="engine-body">
     <div class="overview-grid ap-ov">${healthPanel(s,h,tasks,{runUrl:httpUrl(control?.run?.url),keyOpens})}${headed(sendingPanel(s,h,{now}),'ap-sending-title')}</div>
     <div class="overview-grid ap-ov-b ap-gap">${panel('Outreach funnel','Every number is a stored, verified record',funnel+exchangeFunnel(s,h))}${panel('Last cycle','Each stage runs independently',`<div class="sites-list">${stageRows}</div>`)}</div>
-    <div class="data-note"><strong>Why aren't more pitches going out?</strong>${outreachLine(s,h,now)}<ul class="ap-list">${facts.map(x=>`<li>${e(x)}</li>`).join('')}</ul></div>${log}</div></details>`;
+    <div class="data-note"><strong>Why aren't more pitches going out?</strong>${readinessLine(s,h)}${outreachLine(s,h,now)}<ul class="ap-list">${facts.map(x=>`<li>${e(x)}</li>`).join('')}</ul></div>${log}</div></details>`;
 }
 
 const FP_LABEL={neighbor:'Sites recommended by qualified pages (free)',link_gap:'Competitor link gap (pages linking to rivals)',phrase_resources:'"page phrase" resources',phrase_links:'"page phrase" "useful links"',phrase_blog:'"page phrase" blog',link_roundup:'"link roundup" posts',weekly_roundup:'"weekly roundup" posts',best_of_web:'"best of the web" lists',further_reading:'"further reading" sections',helpful_resources:'"helpful resources" pages',recommended_tools:'"recommended tools" pages',mention:'Unlinked brand mentions',intent:'Same-topic articles',resources:'"{topic} resources"',intitle_resources:'intitle:resources',useful_links:'"useful links" pages',tools:'"{topic} tools"',free_tools:'"free {topic} tools"',best_resources:'"best {topic} resources"',useful_websites:'"useful websites"',statistics:'"{topic} statistics"',research_resources:'"research resources"',sources:'"{topic} sources"',blogs_to_follow:'"blogs to follow"',recommended_reading:'"recommended reading"',inurl_resources:'inurl:resources',inurl_links:'inurl:links',best_guides:'"best … guides"',k_resources:'"{page topic} resources"'};

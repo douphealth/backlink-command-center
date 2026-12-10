@@ -34,6 +34,7 @@ import {analyticsSession,ga4Daily,analyticsSummary,analyticsTotals} from './anal
 import {googleAuthKind} from './google.mjs';
 import {submitToBing,bingStatus} from './bing.mjs';
 import {PitchWriter,aiProviders} from './pitch.mjs';
+import {planPartnerships,pilotStatus} from './partnership.mjs';
 import {paidDiscoveryGate,holdAcquisition,backlogDays} from './discovery-gate.mjs';
 import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,linkCheckSoon,gmailTransport,dailyCap,outreachStatus,backlinkOf} from './outreach.mjs';
 import {seedLedger,recheckLedger,targetHealth,ledgerCounts,pruneLedger} from './backlinks.mjs';
@@ -120,6 +121,10 @@ export function loadConfig(env=process.env,argv=process.argv){
   const int=(v,d,min,max)=>Math.max(min,Math.min(max,Math.floor(num(v,d)))),amount=(v,d,min=0)=>Math.max(min,num(v,d));
   const gmail=!!(env.GMAIL_ADDRESS&&env.GMAIL_APP_PASSWORD);
   const dryRun=argv.includes('--dry-run')||env.AUTOPILOT_DRY_RUN==='1';
+  // A dry run is offline for paid services by default (Dec 2026 audit): its vault is never saved, so any spend would be missing
+  // from the cost ledger later cycles cap against. DataForSEO gets a zero cap (its free account check still runs), Brave and the
+  // AI writers are off (pitches come from the template). DRY_RUN_PAID=YES is the explicit opt-in to paid searches, within the caps.
+  const paidOff=dryRun&&env.DRY_RUN_PAID!=='YES';
   const mode=['off','draft','send'].includes(env.OUTREACH_MODE)?env.OUTREACH_MODE:gmail?'draft':'off';
   return {
     dryRun,
@@ -129,7 +134,7 @@ export function loadConfig(env=process.env,argv=process.argv){
     // LINKFORGE_DATA_KEY_NEXT ("New key, keep my data" in the dashboard) is the key the vault is sealed with from now on;
     // LINKFORGE_DATA_KEY then only opens a vault still sealed with it, once, and the run re-seals it with the new key.
     ...dataKeys(env),vaultResetAt:env.LINKFORGE_VAULT_RESET_AT||'',
-    dfs:{login:env.DATAFORSEO_LOGIN||'',password:env.DATAFORSEO_PASSWORD||'',dailyUsd:amount(env.DATAFORSEO_DAILY_USD,0.5),monthlyUsd:amount(env.DATAFORSEO_MONTHLY_USD,10)},
+    dfs:{login:env.DATAFORSEO_LOGIN||'',password:env.DATAFORSEO_PASSWORD||'',dailyUsd:paidOff?0:amount(env.DATAFORSEO_DAILY_USD,0.5),monthlyUsd:paidOff?0:amount(env.DATAFORSEO_MONTHLY_USD,10)},
     outreach:{mode,gmail,fromAddress:env.GMAIL_ADDRESS||(dryRun?'dry-run@linkforge.invalid':''),senderName:env.SENDER_NAME||'',postalAddress:String(env.SENDER_POSTAL_ADDRESS||'').trim(),senderNames:parseSenderNames(env.SENDER_NAMES),
       // Replies: 'draft' (default) saves an answer in Gmail Drafts for the owner; 'send' may auto-answer only unconditional replies; 'off' does neither.
       replyMode:['off','draft','send'].includes(env.REPLY_MODE)?env.REPLY_MODE:'draft',
@@ -149,9 +154,10 @@ export function loadConfig(env=process.env,argv=process.argv){
     // of the smallest paid plan (Starter, 5,000 credits a month on the pricing page); 500000 is the largest plan (Scale); under
     // 10 turns Webclaw off. Never from ⚙ Settings.
     webclaw:{apiKey:env.WEBCLAW_API_KEY||'',monthlyCredits:int(env.WEBCLAW_MONTHLY_CREDITS,4000,0,500000)},
-    brave:{apiKey:env.BRAVE_SEARCH_API_KEY||'',monthlyRequests:int(env.BRAVE_MONTHLY_REQUESTS,900,0,Infinity)},neighborPages:int(env.AUTOPILOT_NEIGHBOR_PAGES,12,0,40),
-    claude:{apiKey:env.ANTHROPIC_API_KEY||'',model:env.LINKFORGE_CLAUDE_MODEL||'claude-opus-5-5',
-      providers:aiProviders(env)},
+    brave:{apiKey:paidOff?'':env.BRAVE_SEARCH_API_KEY||'',monthlyRequests:int(env.BRAVE_MONTHLY_REQUESTS,900,0,Infinity)},neighborPages:int(env.AUTOPILOT_NEIGHBOR_PAGES,12,0,40),
+    paidOff,
+    claude:{apiKey:paidOff?'':env.ANTHROPIC_API_KEY||'',model:env.LINKFORGE_CLAUDE_MODEL||'claude-opus-5-5',
+      providers:paidOff?[]:aiProviders(env)},
     // 3-way (ABC) link exchanges are RETIRED as an acquisition strategy (Dec 2026 audit): Google's spam policies name excessive
     // link exchanges as a link scheme, and the system optimises verified editorial outcomes, not traded links. No pitch,
     // contact-form message, follow-up or answer offers one (exchangePartner is null whatever LINK_EXCHANGE says). Deals a
@@ -184,6 +190,26 @@ const verifierReady=cfg=>cfg.verifier.providers.length>0&&cfg.verifier.enabled&&
  * Identity fields say only whether they are set (self-diagnosis flags a missing one). The numbers let Settings on any device
  * show and keep the live value, so a change made from another device never resets the others (DASH-5).
  */
+/**
+ * Effective send readiness (Dec 2026 audit): the configured OUTREACH_MODE says what the owner asked for; this says whether a
+ * first pitch could actually go out this cycle and, if not, every reason (codes and fixes only: no address, no secret).
+ * effective: 'sending' (automatic sends allowed), 'drafts' (draft mode), 'off', or 'blocked' (send mode with a blocker).
+ */
+export function sendReadiness({mode,dryRun=false,vaultOk=true,gmailOk=false,senderName=true,postalMissing=false,noVerifier=false,hold=false,sentUnknown=false,unsettled=0,rebuildRequired=false}){
+  const b=[],add=(code,fix)=>b.push({code,fix});
+  if(dryRun)add('dry_run','A dry run never sends.');
+  if(!vaultOk)add('vault_locked','The vault did not open: check LINKFORGE_DATA_KEY.');
+  if(!gmailOk)add('gmail_unavailable','Connect Gmail (GMAIL_ADDRESS and an app password) and check the connection.');
+  if(mode==='send'&&postalMissing)add('postal_address_missing','Add your real postal address (SENDER_POSTAL_ADDRESS) in ⚙ Settings: CAN-SPAM requires one in every commercial email.');
+  if(!senderName)add('sender_name_missing','Set SENDER_NAME in ⚙ Settings.');
+  if(mode==='send'&&noVerifier)add('verifier_missing','Save a Verifalia login (free plan) and a verification daily limit.');
+  if(hold)add('outreach_hold','OUTREACH_HOLD=YES (or every site paused) stops sending until it is lifted.');
+  if(sentUnknown)add('sent_check_incomplete','The Gmail Sent folder could not be fully read this cycle: nothing is sent until it is (duplicate guard).');
+  if(unsettled>0)add('stage_unsettled','A stopped stage had not finished: sending waits for the next cycle.');
+  if(rebuildRequired)add('rebuild_required','The send history must be rebuilt from the mailbox first (runs automatically).');
+  const effective=mode==='off'?'off':b.length?'blocked':mode==='draft'?'drafts':'sending';
+  return {configured_mode:mode,effective,blockers:b};
+}
 export function senderSummary(cfg,{hold=false,configuredMode=null}={}){
   const o=cfg.outreach;
   return {sender_name:!!o.senderName,postal_address:!!o.postalAddress,per_site_names:Object.keys(o.senderNames||{}).length,reply_mode:o.replyMode,allow_dach:o.allowDach,
@@ -212,6 +238,17 @@ export function configuredOutreachMode(env={}){
  * recovered in the last 30 days, degraded (a rel, noindex, canonical, placement or target change), unverifiable, verified in
  * 14 days and live links whose page of ours is broken; by_site adds live and lost. Never split by origin (no exchange count).
  */
+/**
+ * Dec 2026 audit: "degraded" mixes problems on the publisher's page with problems of the link itself. Counted per flag (a link can
+ * carry several, so these do not add up to `degraded`): source page noindexed or canonicalized elsewhere (the page carrying the
+ * link), the link's rel turned nofollow/sponsored/ugc or it moved to boilerplate, or it now points at another page of ours.
+ */
+export const DEGRADED_FLAGS=['noindexed','canonicalized','rel_degraded','moved_to_boilerplate','target_changed'];
+export function degradedByFlag(live){
+  const out=Object.fromEntries(DEGRADED_FLAGS.map(k=>[k,0]));
+  for(const e of live||[])for(const f of Array.isArray(e?.flags)?e.flags:[])if(f in out)out[f]++;
+  return out;
+}
 export function backlinkCounts(state,sites=SITES){
   const own=(sites||[]).map(s=>s?.domain).filter(Boolean),ours=new Set(own),by_site={};let won=0,already=0,lost=0,missing=0,monitored=0;
   const siteOf=u=>{try{const h=new URL(u).hostname.toLowerCase().replace(/^www\./,'');return own.filter(d=>h===d||h.endsWith('.'+d)).sort((a,b)=>b.length-a.length)[0]||''}catch{return ''}};
@@ -231,7 +268,7 @@ export function backlinkCounts(state,sites=SITES){
   return {...out,live:c.live,live_follow:c.followed,live_nofollow:live.filter(e=>e.nofollow||e.sponsored||e.ugc).length,
     referring_domains_live:new Set(live.map(e=>String(e.source_domain||'').replace(/^www\./,'')).filter(Boolean)).size,
     lost_30d:Object.values(L).filter(e=>e?.state==='lost'&&recent(e.lost_at)).length,recovered_30d:Object.values(L).filter(e=>e?.recovered_at&&recent(e.recovered_at)).length,
-    degraded:live.filter(e=>Array.isArray(e.flags)&&e.flags.length).length,unverifiable:c.unverifiable,verified_14d:c.verified_14d,broken_targets:c.broken_targets,redirected_targets:c.redirected_targets};
+    degraded:live.filter(e=>Array.isArray(e.flags)&&e.flags.length).length,degraded_by_flag:degradedByFlag(live),unverifiable:c.unverifiable,verified_14d:c.verified_14d,broken_targets:c.broken_targets,redirected_targets:c.redirected_targets};
 }
 
 /** Links the ledger confirmed lost in the last 7 days, by reason (counts only; BL-7's backlinks_lost alert). */
@@ -676,6 +713,9 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     !vaultOk?privateWhy:'Bing Webmaster API key not set (BING_WEBMASTER_API_KEY)',{until:deadline-5.5*60e3});
   if(vaultOk&&stages.prospects&&stages.prospects.ok!==null)log(`self-tuning: next cycle runs up to ${autotune(state,stages.prospects,{envQueries:cfg.maxQueries})} searches`);
   await stage('broken_links',vaultOk,()=>enrichBrokenLinks({state,assets:ranked,sites:SITES,fetchImpl,deadline:deadline-5*60e3,log}),privateWhy,{until:deadline-4*60e3});
+  // Draft-only partnership proposals (partnership.mjs): free, no network, nothing sent; the ledger and drafts stay in the vault.
+  await stage('partnerships',vaultOk,async()=>{const r=planPartnerships({state,sites:SITES,assets:ranked,blocked:blockedAssets,paused:paused||[],senderName:cfg.outreach.senderName,now:new Date()});
+    log(`partnerships (draft-only, nothing sent): ${r.proposed} new and ${r.refreshed} refreshed proposals from ${r.considered} qualified publishers; ${Object.values(r.rejected).reduce((a,b)=>a+b,0)} not proposed`);return r},privateWhy);
   // A prospect emailed before the vault was replaced (found again since) counts as contacted from that send.
   if(vaultOk){const n=linkRestoredSends(state);if(n)log(`rebuild: ${n} prospects matched to emails sent before the vault was replaced (marked contacted, or suppressed after an opt-out)`)}
   // ---- 4b. 3-way exchanges: the pages of our OTHER sites that can carry a return link (this cycle's crawl, else the cache) ----
@@ -697,6 +737,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // is spent on a proof that could not be used; draft mode (the owner sends by hand) is unaffected.
   const postalMissing=postalAddressMissing(cfg);
   const sentIndex=new Map();
+  let readiness=null; // set once the Sent check has run (sendReadiness)
   let aiWriter=cfg.claude.apiKey?'claude':cfg.claude.providers[0]?.name||null;
   const mailWhy=!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error
     :cfg.outreach.mode==='off'?'OUTREACH_MODE=off':postalMissing?POSTAL_WHY:noVerifier?'mailbox verifier not configured (Verifalia login or Hunter key, plus a verification daily limit)':'';
@@ -718,6 +759,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     await stage('sent_check',vaultOk&&gmailOk&&canReadSent,()=>reconcileSent({state,imap:mailer.imap,index:sentIndex,log}),!vaultOk?privateWhy:!canReadSent?'transport cannot read the Sent folder':mailWhy||'Gmail not set');
     // Only a check that ran and completed allows delivery: failed (ok false) and skipped (ok null) both block it.
     const sentUnknown=!sentCheckPassed(stages.sent_check);
+    readiness=sendReadiness({mode:cfg.outreach.mode,dryRun:cfg.dryRun,vaultOk,gmailOk,senderName:!!cfg.outreach.senderName,postalMissing,noVerifier,
+      hold:env.OUTREACH_HOLD==='YES',sentUnknown,unsettled:unsettled.size,rebuildRequired:!!state.rebuild_required});
     await stage('screen',vaultOk&&!!mailer,()=>screenQueue({state,mailer,deadline:deadline-4*60e3,log}),privateWhy,{until:deadline-3.5*60e3});
     // Screening may have switched addresses or returned retired prospects to the queue: link them to emails sent before the vault was replaced.
     if(vaultOk){const n=linkRestoredSends(state);if(n)log(`rebuild: ${n} more prospects matched to emails sent before the vault was replaced after screening`)}
@@ -831,6 +874,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
       // Pages whose search demand was recorded when their first email went out (the "before" for traffic around won links).
       asset_baselines:vaultOk?Object.keys(state.asset_baseline||{}).length:previous.capabilities?.asset_baselines??0},
     sender:senderSummary(cfg,{hold:rawEnv.OUTREACH_HOLD==='YES',configuredMode:configuredOutreachMode(rawEnv)}),
+    ...(readiness?{send_readiness:readiness}:{}),
+    ...(vaultOk?{partnership_pilot:pilotStatus(state)}:previous.partnership_pilot?{partnership_pilot:previous.partnership_pilot}:{}),
     setup:setupChecklist(cfg,{searchConsole,bing:bingCap,analytics:analyticsCap}),stages,http_total:httpTotal,
     // pages_crawled: sitemap URLs with a crawl record from the last 14 days; crawl_fetched: page requests this cycle (CC-1).
     totals:{sites:SITES.length,pages_crawled:cov('fresh_14d'),crawl_fetched:cov('fetched_now'),urls_discovered:crawl.reduce((n,s)=>n+(s.discovered||0),0),
