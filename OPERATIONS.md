@@ -163,6 +163,7 @@ Every cycle's self-diagnosis (`diagnose()` in `scripts/autopilot/health.mjs`) pu
 | `dataforseo_external` | warn | 1 USD or more of the DataForSEO balance was spent outside Autopilot in 7 days (another tool, or a manual dry run). | Check the usage log at app.dataforseo.com, or give Autopilot its own account. | No |
 | `linkgap_unavailable` | info | The DataForSEO Backlinks API refused or failed. | Activate the Backlinks API if your plan lacks it; retried after 7 days. | No |
 | `spend_cap` | info | Today's DataForSEO cap is reached; prospecting resumes tomorrow. | Nothing, unless you want to raise `DATAFORSEO_DAILY_USD`. | No |
+| `paid_discovery_held` | info | Paid prospect search is held: the queue already holds `PAID_DISCOVERY_BACKLOG_DAYS` days of sending, or hands-free sending is paused for a missing postal address. Free sources still run. | Nothing for a full queue (it resumes by itself); set the postal address when that is the reason. | No |
 | `discovery_saturated` | warn | Searches found no site that was not evaluated before. | Nothing: search volume halves and long-tail searches take priority. | No |
 | `no_qualified` | warn | Searches produced no qualified prospect this cycle. | Nothing unless it repeats. | No |
 | `dataforseo_errors` | warn | Many searches failed (any search provider); they are retried next cycle. | Nothing unless it lasts a day. | No |
