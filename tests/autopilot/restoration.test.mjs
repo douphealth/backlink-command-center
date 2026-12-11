@@ -152,3 +152,27 @@ test('a second run with the same clock counts refreshes, not new proposals (no t
   assert.equal(planRestorations({state,pages:PAGES,now}).proposed,1);
   const again=planRestorations({state,pages:PAGES,now});assert.equal(again.proposed,0);assert.equal(again.refreshed,1);
 });
+
+test('a failing page of ours is confirmed only when seen again later; one bad answer stays re-checking, with its evidence',async()=>{
+  const {targetConfirmed,targetHealth}=await import('../../scripts/autopilot/backlinks.mjs');
+  const H=3600e3,T=`https://${OURS}/gone/`,e={state:'live',source_url:'https://p.example/a',target_url:T,site:OURS};
+  const first=new Date(Date.now()-30*H).toISOString(),L={k:e},crawlAt=at=>[{site:OURS,url:T,final_url:T,status:404,technical_status:'not_found',fetched_at:at}];
+  await targetHealth(L,crawlAt(first),{ourDomains:[OURS]});
+  assert.equal(e.target_issue,'not_found');assert.equal(e.target_fail_checks,1);assert.equal(targetConfirmed(e),false,'once: not confirmed');
+  await targetHealth(L,crawlAt(first),{ourDomains:[OURS]});
+  assert.equal(e.target_fail_checks,1,'the same cached observation does not count twice');
+  await targetHealth(L,crawlAt(new Date().toISOString()),{ourDomains:[OURS]});
+  assert.equal(e.target_fail_checks,2);assert.equal(targetConfirmed(e),true,'seen again 30 h later: confirmed');
+  assert.equal(e.target_history.length,2);
+  const state={prospects:{},suppression:{},backlinks:L};planRestorations({state,pages:PAGES});
+  const r=Object.values(state.restorations)[0];assert.equal(r.confirmed,true);assert.equal(r.evidence.checks,2);assert.equal(r.evidence.history.length,2);
+  assert.equal(restorationCounts(state).open_ours_confirmed,1);
+  // A server error needs 3 observations over 48 h; a healthy answer clears the failure.
+  const s5={target_issue:'server_error',target_fail_checks:2,target_failing_since:new Date(Date.now()-50*H).toISOString()};
+  assert.equal(targetConfirmed(s5),false);assert.equal(targetConfirmed({...s5,target_fail_checks:3}),true);
+  await targetHealth(L,[{site:OURS,url:T,final_url:T,status:200,technical_status:'technically_eligible',fetched_at:new Date(Date.now()+H).toISOString()}],{ourDomains:[OURS]});
+  assert.equal(e.target_issue,null);assert.equal(e.target_fail_checks,undefined);assert.equal(e.target_history.length,3,'history kept');
+  const fresh={k2:{state:'live',source_url:'https://q.example/b',target_url:`https://${OURS}/new-404/`,site:OURS,target_issue:'not_found',target_fail_checks:1,target_failing_since:new Date().toISOString()}};
+  const st2={prospects:{},suppression:{},backlinks:fresh};planRestorations({state:st2,pages:PAGES});
+  const p=Object.values(st2.restorations)[0];assert.equal(p.confirmed,false);assert.match(p.action,/not yet confirmed/);
+});

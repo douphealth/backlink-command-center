@@ -195,7 +195,7 @@ test('the whole page: to-do and funnel from public counts, Exchanges and Contact
   assert.deepEqual(JSON.parse(localStorage.getItem('linkforge-forms-pasted')),{f2:'2026-11-27T10:00:00Z'},'marks for messages no longer waiting are dropped');
   const pr=pane(open,'prospects');
   assert.ok(pr.indexOf('id="ap-private"')<pr.indexOf('id="ap-exchanges"')&&pr.indexOf('id="ap-exchanges"')<pr.indexOf('id="ap-forms"'));
-  assert.match(pr,/<h2 id="ap-exchanges-title" tabindex="-1">Exchanges<\/h2><p>2 return links to add \(1 overdue\)/,'one is overdue in the vault (the heading takes focus on a jump: DASH-8)');
+  assert.match(pr,/<h2 id="ap-exchanges-title" tabindex="-1">Exchanges \(legacy, retired\)<\/h2><p>2 return links to add \(1 overdue\)/,'one is overdue in the vault (the heading takes focus on a jump: DASH-8)');
   assert.ok(pr.indexOf('late.example')<pr.indexOf('due.example'),'overdue first');
   assert.match(pr,/<summary>1 fulfilled<\/summary>/);
   assert.match(pr,/<h2 id="ap-forms-title" tabindex="-1">Contact forms<\/h2><p>2 ready to paste \(1 hidden on this device\)/);

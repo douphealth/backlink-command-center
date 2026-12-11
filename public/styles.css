@@ -504,3 +504,11 @@ button.linklike,.hero-next{min-height:24px;padding-top:3px;padding-bottom:3px}.h
 @keyframes ap-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.ap-recovery-busy::before{animation:none}}
 .ap-funnel .pipeline-row{grid-template-columns:minmax(150px,210px) 1fr 96px}.ap-funnel .pipeline-row span small{display:block;font-size:9.5px;color:#a3acb5;margin-top:2px;line-height:1.3;font-weight:500}
 @media(max-width:760px){.ap-funnel .pipeline-row{grid-template-columns:minmax(110px,1fr) 60px 64px}}
+
+/* Today at a glance (briefPanel): one row per decision area; the coloured mark and the words both carry the state. */
+.brief-wrap{margin-bottom:19px}.brief-list{list-style:none;margin:0;padding:0 23px 18px;display:grid;gap:0}
+.brief-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}.brief-row:first-child{border-top:0}
+.brief-mark{width:10px;height:10px;border-radius:50%;margin-top:5px;background:var(--muted)}.brief-row.good .brief-mark{background:var(--good)}.brief-row.warn .brief-mark{background:var(--warn)}.brief-row.bad .brief-mark{background:var(--bad)}
+.brief-row strong{display:block;font-size:13.5px;color:var(--ink)}.brief-row p{margin:3px 0 0;font-size:12.5px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}.brief-row small{font-size:11.5px}
+.brief-row .brief-go{white-space:nowrap;align-self:center;display:inline-flex;align-items:center;min-height:36px}
+@media(max-width:640px){.brief-row{grid-template-columns:10px minmax(0,1fr)}.brief-row .brief-go{grid-column:2;justify-self:start}}

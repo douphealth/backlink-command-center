@@ -39,7 +39,12 @@ export function assetStats(state){
   return m;
 }
 
-/** 0–100: how likely this prospect is to add a link, from evidence we already hold. */
+/**
+ * 0–100 priority score for ordering prospects, from evidence we already hold. A hand-weighted heuristic, NOT a calibrated
+ * probability: its weights were set by judgment, and the outcomes it could be checked against are few (a handful of replies
+ * and no earned link yet), drawn only from prospects this score already chose (selection bias), and right-censored (recent
+ * pitches have not had time to answer). Use it to rank, never to forecast how many links a batch will earn.
+ */
 export function linkLikelihood(p,{assets=new Map()}={}){
   const year=new Date().getUTCFullYear();
   const rank=p.email_rank??(p.email?rankEmail(p.email,p.domain,{source:'contact',author:p.author}):-1);

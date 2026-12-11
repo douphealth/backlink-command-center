@@ -276,10 +276,11 @@ The engine is `scripts/autopilot/`:
 
 - Orchestration: `run` (the cycle and the public summary), `waker` (when the next cycle starts), `setup` (terminal setup), `notify` (alert issues).
 - Pages and ranking: `crawl`, `score`, `assets`, `indexation`, `demand`, `searchconsole`, `bing`, `google` (one Google API session per cycle), `analytics` (Google Analytics 4, read only), `backlinks` (the persistent backlink ledger), `citation` (citation-readiness and monetization signals read from crawled pages), `impact` (observed before/after for each won link; not proof of cause), `html-blocks`, `article`, `util`.
-- Discovery: `prospect`, `deepdive`, `hn`, `search`, `dataforseo`, `serp-unwrap`, `broken`, `learn`.
+- Discovery: `prospect`, `deepdive`, `hn`, `search`, `dataforseo`, `serp-unwrap`, `broken`, `learn` (its prospect score orders the queue: a hand-weighted heuristic, not a calibrated probability of a link).
 - Recipients and mail: `recipient-policy`, `outreach`, `mail`, `pitch`, `replies`, `forms`, `exchange`, `rebuild`.
 - Outcomes: `cohorts` (per unique contacted publisher: matured cohorts, rates with 95% intervals, earned vs qualified vs preexisting links, the exchange diagnosis; counts only).
-- Link restoration: `restoration` (one cause per lost or weakened link; suggested 301s for our pages and draft-only requests to publishers; nothing is sent and no site is changed).
+- Link restoration: `restoration` (one cause per lost or weakened link; a failing page of ours is proposed as *confirmed* only after repeated checks over time, so one transient error never asks for a fix; suggested 301s for our pages and draft-only requests to publishers; nothing is sent and no site is changed).
+- Public summary gate: `public-guard` (the summary's top-level keys are an explicit allowlist; any address, credential-shaped token, high-entropy string or URL on a host that is not ours is withheld before the file is written; `public_guard` publishes only counts of what it removed).
 - Partnerships: `partnership` (draft-only editorial proposals and the pilot; nothing is sent, no link is asked in return, link exchanges stay retired).
 - State and control: `vault`, `owner-actions`, `unpublished` (live cycles that never published), `health`.
 
