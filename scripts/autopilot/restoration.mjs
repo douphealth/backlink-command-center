@@ -99,6 +99,26 @@ export function restoreDraft({prospect,source_url,moved_to,target_url,target_tit
  * (source side), so a fix is listed once whatever the number of links it restores. Proposals the owner dismissed are never
  * rewritten. Returns counts only.
  */
+/**
+ * The exact rule for an approved 301, in the forms a WordPress site uses, with its backup, check and rollback. Built only from
+ * URLs whose characters are all in a strict safe set: target paths come from links on publishers' pages (untrusted), and these
+ * lines are pasted into a shell, .htaccess or nginx. Anything else returns null (the owner writes that rule by hand). Nothing
+ * here is applied: a person reviews and applies it.
+ */
+const SAFE_URL=/^https:\/\/[a-z0-9.-]+(?:\/[A-Za-z0-9\-._~%\/]*)?$/;
+export function redirectPatch(fromUrl,toUrl){
+  let f,t;try{f=new URL(fromUrl);t=new URL(toUrl)}catch{return null}
+  const from=`https://${f.hostname}${f.pathname}`,to=`https://${t.hostname}${t.pathname}`;
+  if(!SAFE_URL.test(from)||!SAFE_URL.test(to)||f.search||f.hash||t.search||t.hash||f.pathname==='/'||from===to)return null;
+  const path=f.pathname;
+  return {from,to,code:301,
+    redirection_csv:`"${path}","${to}",0,301`,
+    htaccess:`Redirect 301 ${path} ${to}`,
+    nginx:`location = ${path} { return 301 ${to}; }`,
+    backup:'Before adding it: export the current redirects (Redirection: Tools → Import/Export → Export CSV), or copy .htaccess / the nginx site file.',
+    validate:`curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\\n' '${from}'  # expect: 301 ${to}\ncurl -sS -o /dev/null -w '%{http_code}\\n' '${to}'  # expect: 200`,
+    rollback:`Delete the rule for ${path} (Redirection: Redirects → search "${path}" → Delete; or remove the line from .htaccess / nginx and reload).`};
+}
 export function planRestorations({state,pages=[],paused=[],senderName='',now=new Date()}){
   state.restorations??={};const R=state.restorations,iso=now.toISOString(),t=now.getTime(),pausedSet=new Set(paused||[]);
   const list=Array.isArray(pages)?pages.flatMap(x=>Array.isArray(x?.pages)?x.pages:[x]):Object.values(pages||{});
@@ -117,7 +137,8 @@ export function planRestorations({state,pages=[],paused=[],senderName='',now=new
     const doms=new Set(g.entries.map(e=>String(e.source_domain||hostOf(e.source_url)).toLowerCase())),fol=new Set(g.entries.filter(e=>followed(e)&&e.placement==='content').map(e=>String(e.source_domain||'').toLowerCase()));
     const anchors=[...new Set(g.entries.map(e=>e.anchor).filter(Boolean))].slice(0,10);
     const final=raw(e0.target_final_url||'');
-    const replacement=g.cause==='target_redirect'?null:['not_found','server_error','redirect_offsite','noindex'].includes(issue)
+    // A live page that answers noindex is not broken for its readers: never a 301 (that would take it away); the owner decides on the noindex.
+    const replacement=g.cause==='target_redirect'?null:['not_found','server_error','redirect_offsite'].includes(issue)
       ?bestReplacement(target,{site:e0.site,anchors,previousTitle:crawl.get(k)?.title||'',pages:list}):null;
     const to=g.cause==='target_redirect'||issue==='redirect_loop'?final:replacement?.url||'';
     // Confirmed only after a later check saw it again (backlinks.mjs targetConfirmed); a redirect needs no confirmation (no fix is urged).
@@ -125,11 +146,12 @@ export function planRestorations({state,pages=[],paused=[],senderName='',now=new
     const ev=g.entries.find(e=>Array.isArray(e.target_history))||e0;
     const evidence={history:(ev.target_history||[]).slice(-5),failing_since:ev.target_failing_since||null,checks:Number(ev.target_fail_checks)||0,status:ev.target_status??null,checked_at:ev.target_checked_at||null};
     const action=!confirmed?'Seen failing, not yet confirmed: the next checks confirm it before any fix (one bad answer is often transient).':issue==='canonical_elsewhere'?'Confirm the canonical is intended, or correct it to this URL.'
+      :issue==='noindex'?'The page is live but asks not to be indexed: if that is not intended, remove the noindex; if it is, leave it (a redirect would take the page from its readers).'
       :g.cause==='target_redirect'?'Make the redirect a single 301 to its final page.'
       :to?`301-redirect ${pathOf(target)||target} to ${to} (or restore the page if it was removed by mistake).`
       :'Restore the page, or 301-redirect it to the page that replaces it: no healthy page of the site matched it confidently.';
     R[id]={...(R[id]||{}),id,v:RESTORATION_VERSION,side:'ours',cause:g.cause,issue,confirmed,evidence,site:e0.site,target_url:target,final_url:final||null,links:g.entries.length,referring_domains:doms.size,
-      followed_editorial_domains:fol.size,sources:g.entries.map(e=>e.source_url).slice(0,10),anchors,replacement,redirect:to?{from:pathOf(target)||target,to,code:301}:null,action,
+      followed_editorial_domains:fol.size,sources:g.entries.map(e=>e.source_url).slice(0,10),anchors,replacement,redirect:to?{from:pathOf(target)||target,to,code:301}:null,patch:confirmed&&to?redirectPatch(target,to):null,action,
       priority:fol.size*10+doms.size*3+g.entries.length,status:'proposed',created_at:R[id]?.created_at||iso,updated_at:iso};
     fresh?stats.proposed++:stats.refreshed++;
   }

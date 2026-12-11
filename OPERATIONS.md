@@ -130,6 +130,8 @@ All three are optional and free. Autopilot only reads from Google (the read-only
 - **The publisher removed the link, or moved the page without it**: one proposal per publisher page, with a short draft asking whether it went missing by mistake. No draft for a paused site, a publisher you skipped, an opt-out, an unknown contact, or while your own page still fails (fix that first). Acquired links (outreach, won elsewhere) rank above preexisting ones.
 - **Recorded only**: a page gone for a week, a link made nofollow/sponsored/ugc or moved to boilerplate, a source page noindexed or canonicalized elsewhere (the publisher's editorial choice: never ask for a followed link), and links from retired exchanges.
 - **Not yet confirmed** (missing, unverifiable): the ledger re-checks them; nothing is proposed.
+- **A noindexed page of yours** is live for its readers: the proposal asks whether the noindex is intended and never suggests a 301.
+- **Exact patch** (confirmed proposals with a confident replacement): the row's *Exact rule, check and rollback* holds the Redirection-plugin CSV line, the `.htaccess` and nginx lines, the backup step, a `curl` check (expect `301` to the new page, then `200`) and how to delete the rule. Nothing is applied for you. Target paths come from publishers' links, so a path with any character outside a strict safe set gets no patch (write that rule by hand).
 - A proposal closes as **resolved** only when a check sees the link live again or your page healthy; one that ages out (180 days) closes as **expired**. The public summary carries counts only (`restoration`).
 
 ## Reading the backlink and outcome counts
@@ -239,7 +241,11 @@ Every published cycle commits the sealed vault (about 2 MB; it is encrypted, so 
 
 Before each cycle the workflow reads the size GitHub reports for the repository (a number only, passed on as `LINKFORGE_REPO_SIZE_KB`). From 1 GB the self-diagnosis raises `repo_size` as a warning, which also opens a GitHub issue. From 4 GB it becomes an action. Nothing stops working at either point. The remedy is a developer change:
 
-- Move the vault out of `main`'s history, either to a branch that each cycle replaces with a single commit, or into content-addressed shards that change only when their content does.
+- Measured (Dec 2026): the last 7 days added 126 MiB over 74 commits (~1.7 MiB a cycle); the pack was 650 MiB, so 1 GB is about four weeks away at that pace.
+- **Fewer cycles while sending waits for you** (automatic): when every send blocker is one only the owner can lift (postal address, sender name, verifier, owner hold), the waker no longer starts a cycle for each send window, only the 5-hour keep-alive (replies, link re-checks and monitoring continue). A replayed day: 12 cycles become 5.
+- **Chunked vault, v3** (opt-in): set the repository variable `LINKFORGE_VAULT_FORMAT` to `v3` (Settings → Secrets and variables → Actions → Variables). Each cycle then rewrites only the chunks whose content changed. On a production-shaped benchmark (10,652 prospects, 20 cycles, `git gc --aggressive`) packed growth fell 61% (uniform changes) to 69% (changes concentrated in recent prospects). The costs: the file is about 1.7× larger (each chunk is compressed on its own), so the dashboard downloads more on unlock; sealing takes ~0.3 s instead of ~0.15 s; and the public file shows which chunks changed between cycles (never their content). The dashboard and the engine read v1, v2 and v3 alike.
+  - **Rollback**: delete the variable (or set it to `v2`); the next cycle writes v2 with every record kept.
+  - **Integrity**: each chunk is authenticated with its id, and an encrypted manifest lists every chunk; a chunk swapped for an older one, dropped or reordered makes the vault refuse to open instead of silently rolling part of the state back.
 - The existing history stays unless the owner approves a history rewrite. That is a separate, risky step: every clone and fork must clone again afterwards.
 
 ## Cost rules

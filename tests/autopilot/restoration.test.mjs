@@ -176,3 +176,33 @@ test('a failing page of ours is confirmed only when seen again later; one bad an
   const st2={prospects:{},suppression:{},backlinks:fresh};planRestorations({state:st2,pages:PAGES});
   const p=Object.values(st2.restorations)[0];assert.equal(p.confirmed,false);assert.match(p.action,/not yet confirmed/);
 });
+
+test('a confirmed 404 carries an exact, safe 301 patch; a noindexed live page is never redirected; unconfirmed or unsafe gets none',async()=>{
+  const {redirectPatch}=await import('../../scripts/autopilot/restoration.mjs');
+  const conf={target_fail_checks:3,target_failing_since:ago(4),target_checked_at:ago(0)};
+  const s={prospects:{},suppression:{},backlinks:{
+    a:link('https://pub-a.example/1/',`https://${OURS}/pace-calculator-old/`,{target_issue:'not_found',...conf}),
+    b:link('https://pub-b.example/2/',`https://${OURS}/pace-calculator/`,{target_issue:'noindex',...conf}),
+    c:link('https://pub-c.example/3/',`https://${OURS}/pace-calc-x/`,{target_issue:'not_found',target_fail_checks:1,target_failing_since:ago(0)})}};
+  planRestorations({state:s,pages:PAGES});
+  const by=u=>Object.values(s.restorations).find(r=>r.target_url.endsWith(u));
+  const a=by('/pace-calculator-old/'),b=by('/pace-calculator/'),c=by('/pace-calc-x/');
+  assert.ok(a.redirect,'a confident replacement exists in the fixture');{assert.ok(a.patch,'confirmed + a confident match: a patch');assert.equal(a.patch.htaccess,`Redirect 301 /pace-calculator-old/ ${a.redirect.to}`);
+    assert.match(a.patch.redirection_csv,/^"\/pace-calculator-old\/","https:\/\/[^"]+",0,301$/);assert.match(a.patch.validate,/expect: 301/);assert.match(a.patch.rollback,/Delete the rule/);assert.match(a.patch.backup,/export/i)}
+  assert.equal(b.redirect,null,'noindex: no 301 for a live page');assert.equal(b.patch,null);assert.match(b.action,/remove the noindex/);
+  assert.equal(c.confirmed,false);assert.equal(c.patch,null,'not confirmed: no patch yet');
+  // Untrusted paths (they come from publishers' links) never reach a shell, .htaccess or nginx line.
+  for(const bad of [`https://${OURS}/x';rm -rf ~/`,`https://${OURS}/a?$(id)`,`https://${OURS}/`,'javascript:alert(1)',`https://${OURS}/a;b/`])
+    assert.equal(redirectPatch(bad,`https://${OURS}/ok/`),null,bad);
+  // What the URL parser percent-encodes (a space, a quote, a backtick) comes out inert; no output line ever holds a raw one.
+  for(const odd of [`https://${OURS}/a b/`,`https://${OURS}/a"b/`,`https://${OURS}/a\`id\`/`,`http://${OURS}/plain-http/`,`https://${OURS}/a\nb/`]){
+    const p=redirectPatch(odd,`https://${OURS}/ok/`);if(!p)continue;
+    for(const u of [p.from,p.to])assert.doesNotMatch(u,/[\s'"`$;\\<>]/,odd);
+    const path=new URL(p.from).pathname;assert.equal(p.htaccess,`Redirect 301 ${path} ${p.to}`);assert.equal(p.nginx,`location = ${path} { return 301 ${p.to}; }`);
+  }
+  assert.equal(redirectPatch(`https://${OURS}/ok/`,`https://${OURS}/x';id/`),null,'an unsafe destination too');
+  // The dashboard shows it escaped, inside a collapsed block, with no button that applies anything.
+  const {projectRestorations}=await import('../../public/vault-worker.js');
+  const rows=projectRestorations({x:{...a,patch:{...redirectPatch(`https://${OURS}/old/`,`https://${OURS}/new/`),htaccess:'Redirect 301 /old/ <script>x</script>'},status:'proposed',side:'ours'}});
+  assert.ok(rows[0].patch,'the worker passes the patch through');
+});
