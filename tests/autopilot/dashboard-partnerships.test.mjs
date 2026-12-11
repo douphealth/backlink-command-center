@@ -39,3 +39,18 @@ test('the readiness line shows configured and effective mode with every blocker 
   assert.match(html,/send/);assert.match(html,/blocked/);assert.match(html,/SENDER_POSTAL_ADDRESS/);
   assert.equal(view.readinessLine({},h),'','nothing for an older summary');
 });
+
+test('the restoration section shows suggested 301s and publisher drafts, escaped, read-only; nothing when none is open',()=>{
+  const list=[{id:'1',side:'ours',cause:'target_broken',site:'own.example',target_url:'https://own.example/old/',links:3,followed_editorial_domains:2,
+      redirect:{from:'/old/',to:'https://own.example/new/',code:301},replacement:{shared:['pace','calculator'],score:0.5},action:'301-redirect /old/ to https://own.example/new/',status:'proposed',priority:30},
+    {id:'2',side:'source',cause:'link_removed',domain:'pub.example',source_url:'https://pub.example/a/',target_url:'https://own.example/new/',origin:'acquired',followed:true,lost_at:'2026-12-01T00:00:00Z',
+      draft:'Hi <img src=x onerror=alert(1)>',status:'proposed',priority:35},
+    {id:'3',side:'source',cause:'link_removed',domain:'org.example',source_url:'https://org.example/b/',target_url:'https://own.example/new/',origin:'preexisting',no_draft_reason:'no_contact',draft:null,status:'proposed'},
+    {id:'4',side:'source',cause:'link_removed',domain:'done.example',source_url:'https://done.example/c/',status:'resolved'}];
+  const html=view.restorationSection(list,h);
+  assert.match(html,/Restoration proposals/);assert.match(html,/1 fix on your side, 2 publisher pages/);
+  assert.match(html,/<code>\/old\/<\/code>/);assert.match(html,/matched on: pace, calculator \(50%\)/);
+  assert.match(html,/acquired link, followed/);assert.match(html,/preexisting link/);assert.match(html,/No draft: no contact on record/);
+  assert.doesNotMatch(html,/<img|done\.example/);assert.doesNotMatch(html,/<button|data-action/);
+  assert.equal(view.restorationSection(list.slice(3),h),'');assert.equal(view.restorationSection(null,h),'');
+});

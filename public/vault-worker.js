@@ -16,6 +16,11 @@ export const projectBacklinks=L=>obj(L)?Object.values(L).filter(obj).map(e=>Obje
 const PS_FIELDS=['id','site','domain','page_url','asset_url','offer_type','evidence','score','arm','status','channel','draft','created_at','sent_at','withdrawn_reason'];
 export const projectPartnerships=L=>obj(L)?Object.values(L).filter(obj).map(e=>Object.fromEntries(PS_FIELDS.filter(k=>k in e).map(k=>[k,e[k]])))
   .sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))):null;
+/** Restoration proposals (restoration.mjs): open ones first, most valuable first; only the fields the panel shows; null for an older vault. */
+const RS_FIELDS=['id','side','cause','issue','site','target_url','final_url','links','referring_domains','followed_editorial_domains','sources','anchors','replacement','redirect','action',
+  'domain','source_url','moved_to','targets','origin','followed','lost_at','no_draft_reason','draft','priority','status','created_at','resolved_at'];
+export const projectRestorations=L=>obj(L)?Object.values(L).filter(obj).map(e=>Object.fromEntries(RS_FIELDS.filter(k=>k in e).map(k=>[k,e[k]])))
+  .sort((a,b)=>(a.status==='proposed'?0:1)-(b.status==='proposed'?0:1)||(Number(b.priority)||0)-(Number(a.priority)||0)):null;
 /** GA4 revenue per own site (GA-3), for the unlocked view only: {domain: {revenue: 'observed'|'restricted', revenue_28d?, to}}. */
 export function projectGa4(g){
   if(!obj(g?.by_site))return null;const out={};
@@ -35,7 +40,7 @@ export async function openView(box,key,skipSealed=''){
   const sealed_at=box.sealed_at||'';
   if(skipSealed&&sealed_at===skipSealed)return {box:true,same:true,sealed_at};
   try{const v=await openVault(box,key);
-    return {box:true,ok:true,sealed_at,prospects:Object.values(v?.prospects||{}),owner_skipped:v?.owner_skipped||null,backlinks:projectBacklinks(v?.backlinks),ga4:projectGa4(v?.ga4),partnerships:projectPartnerships(v?.partnerships)}}
+    return {box:true,ok:true,sealed_at,prospects:Object.values(v?.prospects||{}),owner_skipped:v?.owner_skipped||null,backlinks:projectBacklinks(v?.backlinks),ga4:projectGa4(v?.ga4),partnerships:projectPartnerships(v?.partnerships),restorations:projectRestorations(v?.restorations)}}
   catch{return {box:true,ok:false,sealed_at}}
 }
 export const handle=(data,{fetchImpl}={})=>loadView({key:data?.key,skipSealed:data?.skipSealed||'',fetchImpl}).catch(()=>({box:false}));

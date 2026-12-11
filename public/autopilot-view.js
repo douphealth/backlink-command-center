@@ -299,7 +299,7 @@ async function renderSummary(h,s){
       // is here: opened again, or the same sealed file (nothing in it changed); a failed read leaves it, and is retried.
       let here=!!box&&stale&&!!r.sealed_at&&!!r.same;
       if(box&&!here){
-        if(r.ok){ui.vault={prospects:r.prospects,owner_skipped:r.owner_skipped,backlinks:Array.isArray(r.backlinks)?r.backlinks:null,ga4:r.ga4&&typeof r.ga4==='object'?r.ga4:null,partnerships:Array.isArray(r.partnerships)?r.partnerships:null};ui.vaultSealed=r.sealed_at||'';ui.pendingVault=false;ui.error='';here=true}
+        if(r.ok){ui.vault={prospects:r.prospects,owner_skipped:r.owner_skipped,backlinks:Array.isArray(r.backlinks)?r.backlinks:null,ga4:r.ga4&&typeof r.ga4==='object'?r.ga4:null,partnerships:Array.isArray(r.partnerships)?r.partnerships:null,restorations:Array.isArray(r.restorations)?r.restorations:null};ui.vaultSealed=r.sealed_at||'';ui.pendingVault=false;ui.error='';here=true}
         else{if(!stale){ui.pendingVault=vaultResetAt.get()>(r.sealed_at||'');if(ui.pendingVault)ui.settleUntil=Math.max(ui.settleUntil,Date.now()+60000);ui.error=ui.pendingVault?'New vault key saved. It unlocks automatically once the next Autopilot run finishes.':'That key does not unlock this vault. Check you pasted the vault key (not the GitHub token), or create a new vault key.'}}
       }
       if(ui.vault&&here)ui.vaultAt=s.generated_at;
@@ -384,7 +384,7 @@ async function renderSummary(h,s){
     rp.length?stacked(h,['On this page','Add anchor','Linking to'],rp.map(x=>`<tr><td>${external(x.from,x.from_title||x.from)}<small>${e(x.site)}</small></td><td><strong>“${e(x.anchor)}”</strong></td><td>${external(x.to,x.to_title||x.to)}<small>${n(toInt(x.affiliate_links))} affiliate link${toInt(x.affiliate_links)===1?'':'s'} on it (observed)</small></td></tr>`))
       :empty('No revenue paths yet','They appear once pages with affiliate or sponsored links are found next to pages that earn links (each page is read again within a few days).'))}</div>`:'';
   const internalPanel=`<div class="ap-gap">${panel('Internal link plan','Add these links on your own pages: highest-ROI, zero-cost ranking boost',internal.length?stacked(h,['On this page','Add anchor','Linking to'],internal):empty('No internal gaps found','Your best URLs are already well linked.'))}</div>`;
-  const winsPanel=`<div class="ap-gap ap-anchor" id="ap-backlinks">${headed(backlinksPanel(s,h,{prospects:vp,ledger:ui.vault?.backlinks||null,filter:ui.blFilter}),'ap-backlinks-title')}</div>`;
+  const winsPanel=`<div class="ap-gap ap-anchor" id="ap-backlinks">${headed(backlinksPanel(s,h,{prospects:vp,ledger:ui.vault?.backlinks||null,restorations:ui.vault?.restorations||null,filter:ui.blFilter}),'ap-backlinks-title')}</div>`;
   const today=`<div class="today-grid"><div class="today-main">${todoPanel(todo,h,{vaultOpen:!!vp,token,lastActions:s.owner_actions,marks,now,unlockError:ui.error,stopped,keptAt,recoveryHtml:recoveryLine(recovery.state,{e:h.escapeHTML,busy:recovery.busy,hasToken:!!control.token.get()})})}</div>
     <div class="today-side">${progressPanel(s,h,{now})}${pipelinePanel(s,h,{now})}</div></div>`+engineRoom(s,h,{tasks:ny,control:ui.control,open:!!ui.open.engine,now,keyOpens});
   return `<h1 class="sr-only">Autopilot</h1>`+hero+msgs+banner+setup+attention+tabBar+
@@ -1120,7 +1120,24 @@ export function recoverySection(ledger,h,{max=25}={}){
   return `<div class="panel-pad rq"><h3 class="ap-sub">Recovery queue</h3><p class="ap-note">${n(fail)} page${fail===1?'':'s'} of yours with a genuine failure${q.length>fail?`, ${n(q.length-fail)} reached through a redirect to a healthy page (not broken)`:''}. Most valuable first: followed in-content referring domains, then all referring domains. Private: built here from the vault.</p></div>`
     +stacked(h,['Your page','Problem','Links affected','Fix'],rows)+(q.length>max?`<p class="ap-note ap-pad" role="status">Showing ${max} of ${n(q.length)} pages.</p>`:'');
 }
-export function backlinksPanel(s,h,{prospects=null,ledger=null,filter='all'}={}){
+const RS_CAUSE={target_broken:'Your page fails',target_redirect:'Temporary redirect',link_removed:'Link removed',source_moved:'Their page moved'};
+const RS_NODRAFT={site_paused:'site paused',owner_hold:'you skipped this publisher',suppressed:'opted out or suppressed',no_contact:'no contact on record',fix_our_page_first:'fix your page first'};
+/**
+ * Restoration proposals (restoration.mjs) from the vault: suggested 301s for pages of yours that links reach broken, and drafts
+ * for publishers who removed a link or moved the page without it. Read-only: nothing here sends or changes a site.
+ */
+export function restorationSection(list,h,{max=25}={}){
+  const {escapeHTML:e,external,n}=h,open=(Array.isArray(list)?list:[]).filter(x=>x&&x.status==='proposed');if(!open.length)return '';
+  const ours=open.filter(x=>x.side==='ours'),src=open.filter(x=>x.side==='source'),link=u=>{const v=httpUrl(u);return v?external(v,blPath(v)):e(u||'')};
+  const oursRows=ours.slice(0,max).map(x=>`<tr><td>${link(x.target_url)}<small>${e(x.site)}</small></td><td><span class="tag red">${e(own(RS_CAUSE,x.cause)||x.cause)}</span><small>${n(toInt(x.links))} links, ${n(toInt(x.followed_editorial_domains))} followed in content</small></td>`
+    +`<td>${x.redirect?`<code>${e(x.redirect.from)}</code> → ${link(x.redirect.to)}${x.replacement?`<small>matched on: ${e((x.replacement.shared||[]).join(', '))} (${Math.round(100*Number(x.replacement.score)||0)}%)</small>`:''}`:'<small>No confident match</small>'}</td><td>${e(x.action||'')}</td></tr>`);
+  const srcRows=src.slice(0,max).map(x=>`<tr><td><strong>${e(x.domain)}</strong>${link(x.source_url)}${x.moved_to?`<small>now at ${link(x.moved_to)}</small>`:''}</td>`
+    +`<td><span class="tag ${x.origin==='acquired'?'blue':''}">${e(own(RS_CAUSE,x.cause)||x.cause)}</span><small>${x.origin==='acquired'?'acquired link':'preexisting link'}${x.followed?', followed':''}${utcDay(x.lost_at)?` · lost ${utcDay(x.lost_at)}`:''}</small></td>`
+    +`<td>${link(x.target_url)}</td><td>${x.draft?`<details><summary>Draft</summary><div class="pre-detail">${e(x.draft)}</div></details>`:`<small>No draft: ${e(own(RS_NODRAFT,x.no_draft_reason)||x.no_draft_reason||'')}</small>`}</td></tr>`);
+  return `<div class="panel-pad rs"><h3 class="ap-sub">Restoration proposals</h3><p class="ap-note">${n(ours.length)} fix${ours.length===1?'':'es'} on your side, ${n(src.length)} publisher page${src.length===1?'':'s'} that dropped a link. Nothing is sent and no site is changed: apply a 301 in your redirect plugin, or send a draft by hand if it fits. Weaker links (rel or placement changed) and pages gone are recorded, not asked about.</p></div>`
+    +(oursRows.length?stacked(h,['Your page','Problem','Suggested 301','Fix'],oursRows):'')+(srcRows.length?stacked(h,['Publisher page','Cause','Linked to','Draft'],srcRows):'');
+}
+export function backlinksPanel(s,h,{prospects=null,ledger=null,restorations=null,filter='all'}={}){
   const {escapeHTML:e,n,panel,empty}=h,b=s?.backlinks&&typeof s.backlinks==='object'?s.backlinks:null,f=s?.funnel||{};
   const won=toInt(b?b.won:f.won),already=toInt(b?b.already_linking:f.existing_links),has=k=>!!b&&b[k]!=null;
   const live=toInt(b?.live),lost30=toInt(b?.lost_30d),ledgerOn=has('live')||has('lost_30d')||has('verified_14d')||has('monitored');
@@ -1135,7 +1152,7 @@ export function backlinksPanel(s,h,{prospects=null,ledger=null,filter='all'}={})
       :`${n(w)} won after outreach, ${n(list.length-w)} already linking to you${c.lost?` (${n(c.lost)} lost since)`:''}${missing?`, ${n(missing)} missing`:''}. Won links are re-checked every 14 days; ${list.some(x=>x.recheck)?'pages that already linked are re-checked every 30 days':'a page that already linked is checked when found'}.`;
     const cap=shown.length>BL_ROWS?`<p class="ap-note ap-pad" role="status">Showing ${BL_ROWS} of ${n(shown.length)} links.</p>`:'';
     const rows=shown.slice(0,BL_ROWS).map(x=>backlinkRow(x,h));
-    return panel('Backlinks',`${sub} Decrypted locally.`,(fromLedger?recoverySection(ledger,h):'')+`<div class="panel-pad bl-bar">${chips}</div>`+(rows.length?stacked(h,['Source page','Links to','Attributes','First seen','Last seen','Status','Source indexable'],rows)+cap
+    return panel('Backlinks',`${sub} Decrypted locally.`,(fromLedger?recoverySection(ledger,h)+restorationSection(restorations,h):'')+`<div class="panel-pad bl-bar">${chips}</div>`+(rows.length?stacked(h,['Source page','Links to','Attributes','First seen','Last seen','Status','Source indexable'],rows)+cap
       :empty(pick==='lost'?'No lost links':'No live links',pick==='lost'?'None of the links on record is lost.':'None of the links on record is live right now.')));
   }
   const sub=ledgerOn?`Won after outreach, or already linking to you. ${BL_CADENCE}`:'Won after outreach, or already linking to you when it was found.';

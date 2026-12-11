@@ -90,12 +90,26 @@ export function footprintOf(query,site){
  */
 export function footprintYield(state,sites){
   const bySite=new Map(sites.map(s=>[s.domain,s])),y={};
-  const row=fp=>y[fp]??={queries:0,ready:0};
+  const row=fp=>y[fp]??={queries:0,ready:0,contacted:0,replied:0,positive:0,won:0};
   for(const key of Object.keys(state.queries||{})){const [site,...q]=key.split('|');row(footprintOf(q.join('|'),bySite.get(site))).queries++}
-  for(const p of Object.values(state.prospects||{}))if(p.email&&['ready','sent','followed_up','replied','positive','won'].includes(p.status))row(p.footprint||footprintOf(p.query||'',bySite.get(p.site))).ready++;
-  for(const v of Object.values(y))v.rate=(v.ready+1)/(v.queries+3);
+  // Downstream outcomes per unique publisher (Dec 2026 audit): readiness alone says a footprint finds sendable addresses, not that
+  // anyone answers or links. Each contacted domain counts once, in its best outcome.
+  const seen=new Map(),RANKS={contacted:1,replied:2,positive:3,won:4};
+  for(const p of Object.values(state.prospects||{})){const fp=p.footprint||footprintOf(p.query||'',bySite.get(p.site));
+    if(p.email&&['ready','sent','followed_up','replied','positive','won'].includes(p.status))row(fp).ready++;
+    const r=p.status==='won'?'won':p.status==='positive'?'positive':['replied','declined'].includes(p.status)?'replied':CONTACTED_ANY.has(p.status)?'contacted':null;
+    if(!r||!p.domain)continue;const k=fp+'|'+String(p.domain).toLowerCase();if((RANKS[seen.get(k)]||0)<RANKS[r])seen.set(k,r)}
+  for(const [k,r] of seen){const v=row(k.slice(0,k.lastIndexOf('|')));v.contacted++;if(RANKS[r]>=2)v.replied++;if(RANKS[r]>=3)v.positive++;if(r==='won')v.won++}
+  // Outcome per contacted publisher (reply 1, positive +2, link +4), shrunk toward the pooled value with OUTCOME_PRIOR pseudo-contacts;
+  // lift stays 1 below OUTCOME_MIN contacted publishers and is held within 0.5-2x, so a handful of replies cannot swing the search plan.
+  const all=Object.values(y),score=v=>v.replied+2*v.positive+4*v.won,tc=all.reduce((n,v)=>n+v.contacted,0),pooled=tc?all.reduce((n,v)=>n+score(v),0)/tc:0;
+  for(const v of all){v.rate=(v.ready+1)/(v.queries+3);
+    const shrunk=(score(v)+pooled*OUTCOME_PRIOR)/(v.contacted+OUTCOME_PRIOR);
+    v.lift=v.contacted>=OUTCOME_MIN&&pooled>0?Math.max(0.5,Math.min(2,shrunk/pooled)):1}
   return y;
 }
+const CONTACTED_ANY=new Set(['sent','followed_up','replied','positive','won','lost','declined','bounced','delivery_uncertain']);
+export const OUTCOME_PRIOR=30,OUTCOME_MIN=20;
 
 /** How many of this asset's searches are not on cooldown (0 = nothing new to search for it). */
 export function freshQueryCount(asset,site,state,{reuseDays=45}={}){
@@ -114,7 +128,7 @@ export function pickQueries(assets,sites,state,{perAsset=2,reuseDays=45}={}){
   const bySite=new Map(sites.map(s=>[s.domain,s])),out=[],yieldBy=footprintYield(state,sites),picked=new Set();
   // Rank by pitchable yield x novelty (share of results that are sites never evaluated before).
   const nov=fp=>{const x=state.fp_novelty?.[fp];return x?(x.n+1)/(x.q+2):0.5};
-  const score=fp=>(yieldBy[fp]?.rate??1/3)*nov(fp);
+  const score=fp=>(yieldBy[fp]?.rate??1/3)*(yieldBy[fp]?.lift??1)*nov(fp);
   const refused=(a,x)=>(state.search_refused?.[`${a.site}|${x.q}`]||0)>=2?1:0;
   for(const a of assets){
     const fresh=queriesFor(a,bySite.get(a.site)).filter(x=>ageDays(state.queries[`${a.site}|${x.q}`])>reuseDays&&!picked.has(`${a.site}|${x.q}`))

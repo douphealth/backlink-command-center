@@ -108,16 +108,62 @@ export function isDue(e,now=Date.now()){
 const change=(e,at,field,from,to)=>{if(from===to||from==null)return;(e.changes??=[]).push({at,field,from,to});if(e.changes.length>CHANGES)e.changes.splice(0,e.changes.length-CHANGES)};
 const flag=(e,code,on)=>{const f=new Set(e.flags||[]);if(on)f.add(code);else f.delete(code);if(f.size)e.flags=[...f].sort();else delete e.flags};
 const setState=(e,at,to)=>{change(e,at,'state',e.state,to);e.state=to};
+/**
+ * Does a page's canonical name ANOTHER page? Scheme, "www.", host case, a trailing slash, the query and the fragment do not make
+ * another page (Dec 2026 reconciliation: the shared check compared https-only, so an http page or a www/non-www pair named itself
+ * "canonicalized" and 26 of 37 live links read as degraded).
+ */
+export function canonicalElsewhere(pageUrl,canonical){
+  if(!canonical||!pageUrl)return false;let abs='';try{abs=new URL(canonical,pageUrl).href}catch{return false}
+  const key=u=>same(String(u).replace(/[?#].*$/,''));return key(abs)!==key(pageUrl);
+}
 function pageFields(e,check,at){
   const p=check.page||{};
   // Kept small (~0.6-1 KB a link): final_url only when the page redirected elsewhere, canonical only when it names another page.
   e.http_status=check.http_status;e.final_url=check.final_url&&same(check.final_url)!==same(e.source_url)?check.final_url:null;
-  const v={canonical:p.canonical_matches===false?p.canonical:null,canonical_matches:p.canonical_matches??null,noindex:p.noindex??null,page_nofollow:p.page_nofollow??null};
+  const elsewhere=canonicalElsewhere(check.final_url||e.source_url,p.canonical);
+  const v={canonical:elsewhere?p.canonical:null,canonical_matches:p.canonical?!elsewhere:null,noindex:p.noindex??null,page_nofollow:p.page_nofollow??null};
   for(const k in v){change(e,at,k,e[k]??null,v[k]);e[k]=v[k]}
   // With an ETag, If-None-Match decides and If-Modified-Since is ignored (RFC 9110 13.1.3): the date is kept only without one.
   if(check.etag||check.last_modified){e.etag=check.etag||null;e.last_modified=check.etag?null:check.last_modified||null}
   e.last_parsed=at;delete e.unchanged;
-  flag(e,'noindexed',Boolean(p.noindex));flag(e,'canonicalized',Boolean(p.canonical&&p.canonical_matches===false));
+  flag(e,'noindexed',Boolean(p.noindex));flag(e,'canonicalized',elsewhere);
+  if(!elsewhere){delete e.canonical_has_link;delete e.canonical_checked_at}
+}
+/**
+ * Offline, every cycle: re-judges stored canonicals with canonicalElsewhere, so a link flagged by the older https-only comparison
+ * is cleared without a fetch. Returns how many entries were corrected.
+ */
+export function reconcileCanonicals(ledger,{now=Date.now()}={}){
+  let n=0;const at=iso(now);
+  for(const e of Object.values(ledger||{})){if(!e?.canonical||canonicalElsewhere(e.final_url||e.source_url,e.canonical))continue;
+    change(e,at,'canonical',e.canonical,null);e.canonical=null;e.canonical_matches=true;flag(e,'canonicalized',false);delete e.canonical_has_link;delete e.canonical_checked_at;n++}
+  return n;
+}
+/** A live link on a page canonicalized elsewhere whose canonical page carries the same link: the equity consolidates there. */
+export const consolidated=e=>e?.state==='live'&&Array.isArray(e.flags)&&e.flags.includes('canonicalized')&&e.canonical_has_link===true;
+export const CANONICAL_MAX=10,CANONICAL_DAYS=30;
+/**
+ * For live links on pages canonicalized elsewhere: is the same link on the canonical page? One GET per canonical page (at most
+ * `max` a cycle, public URLs only, re-checked every 30 days). Stores canonical_has_link (true/false; unknown stays null when the
+ * page could not be read) and canonical_checked_at. Counts only.
+ */
+export async function checkCanonicals({state,fetchImpl=fetch,ourDomains=[],max=CANONICAL_MAX,deadline=Infinity,now=Date.now()}={}){
+  const L=state?.backlinks||{},groups=new Map(),stats={due:0,fetched:0,has_link:0,no_link:0,unverifiable:0,deferred:0};
+  for(const e of Object.values(L)){if(e?.state!=='live'||!e.canonical||!(e.flags||[]).includes('canonicalized'))continue;
+    if(now-ms(e.canonical_checked_at)<CANONICAL_DAYS*DAY)continue;
+    let c='';try{c=new URL(e.canonical,e.final_url||e.source_url).href}catch{continue}
+    if(!safePublicUrl(c))continue;(groups.get(c)||groups.set(c,[]).get(c)).push(e);stats.due++}
+  const cap=clamp(Number.isFinite(+max)?Math.floor(+max):CANONICAL_MAX,0,50);let i=0;
+  for(const [url,es] of groups){if(i>=cap||Date.now()>deadline){stats.deferred++;continue}i++;
+    const res=await fetchPage(url,{fetchImpl,timeout:12000,maxBytes:800000});stats.fetched++;
+    const check=classifyCheck(res,{ourDomains});
+    for(const e of es){const m=matchLink(check,liveTarget(e),{source_url:url,loose:true});
+      if(m.outcome==='hit'){e.canonical_has_link=true;e.canonical_checked_at=iso(now);stats.has_link++}
+      else if(m.outcome==='miss'){e.canonical_has_link=false;e.canonical_checked_at=iso(now);stats.no_link++}
+      else stats.unverifiable++}
+  }
+  return stats;
 }
 function newEntry(source_url,link,ref,check,at){
   return {source_url:normUrl(source_url),source_domain:hostOf(source_url),target_url:normUrl(link.url),site:link.site,anchor:link.anchor||'',rel:link.rel,
