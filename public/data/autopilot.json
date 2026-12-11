@@ -1,7 +1,7 @@
 {
  "schema": "linkforge-autopilot/1",
- "generated_at": "2026-12-11T09:03:08.479Z",
- "duration_s": 57,
+ "generated_at": "2026-12-11T11:04:33.152Z",
+ "duration_s": 64,
  "dry_run": false,
  "schedule": "Send-window waker: a cycle when a recipient send window opens (at least 2 h after the last cycle, or 15 min when the window opens after it), otherwise 5 h after the last cycle; Sunday verification cycles at 11, 15, 19 UTC. GitHub's schedule (3 slots an hour) is the backup. Sends only in recipients' business hours",
  "capabilities": {
@@ -12,7 +12,7 @@
   "connections": {
    "dataforseo": {
     "status": "connected",
-    "balance_usd": 47.22033
+    "balance_usd": 47.19009
    },
    "gmail": {
     "status": "connected"
@@ -367,7 +367,7 @@
    }
   },
   "asset_baselines": 3,
-  "vault_bytes": 2804718,
+  "vault_bytes": 2803594,
   "vault_format": "v2-gzip",
   "rebuild_required": false
  },
@@ -534,15 +534,15 @@
   },
   "crawl": {
    "ok": true,
-   "ms": 11220,
+   "ms": 20434,
    "result": {
     "sites": 21,
-    "pages": 11815,
-    "fetched": 63
+    "pages": 11814,
+    "fetched": 157
    },
    "http": {
-    "requests": 125,
-    "ok": 122,
+    "requests": 219,
+    "ok": 216,
     "redirect": 1,
     "client_error": 2,
     "server_error": 0,
@@ -577,8 +577,8 @@
    "ok": true,
    "result": {
     "ranked": 555,
-    "internal_suggestions": 629,
-    "pitchable": 125,
+    "internal_suggestions": 628,
+    "pitchable": 126,
     "demand_basis": {
      "observed_gsc": 0,
      "estimate_dataforseo": 67,
@@ -653,14 +653,14 @@
      {
       "site": "mysticaldigits.com",
       "pages": 131,
-      "readiness_measured": 101,
-      "missing_answer_first": 47,
+      "readiness_measured": 115,
+      "missing_answer_first": 56,
       "missing_author": 6,
       "missing_dates": 1,
-      "missing_citations": 87,
-      "monetization_measured": 101,
-      "monetized_pages": 28,
-      "affiliate_links": 69,
+      "missing_citations": 94,
+      "monetization_measured": 115,
+      "monetized_pages": 21,
+      "affiliate_links": 53,
       "basis": {
        "readiness": "heuristic",
        "monetization": "observed"
@@ -685,14 +685,14 @@
      {
       "site": "micegoneguide.com",
       "pages": 41,
-      "readiness_measured": 2,
-      "missing_answer_first": 2,
+      "readiness_measured": 5,
+      "missing_answer_first": 5,
       "missing_author": 1,
       "missing_dates": 1,
       "missing_citations": 1,
-      "monetization_measured": 2,
-      "monetized_pages": 1,
-      "affiliate_links": 7,
+      "monetization_measured": 5,
+      "monetized_pages": 4,
+      "affiliate_links": 34,
       "basis": {
        "readiness": "heuristic",
        "monetization": "observed"
@@ -700,15 +700,15 @@
      },
      {
       "site": "efficientgptprompts.com",
-      "pages": 487,
-      "readiness_measured": 256,
-      "missing_answer_first": 201,
+      "pages": 486,
+      "readiness_measured": 273,
+      "missing_answer_first": 215,
       "missing_author": 9,
       "missing_dates": 1,
-      "missing_citations": 233,
-      "monetization_measured": 256,
-      "monetized_pages": 14,
-      "affiliate_links": 33,
+      "missing_citations": 248,
+      "monetization_measured": 273,
+      "monetized_pages": 17,
+      "affiliate_links": 43,
       "basis": {
        "readiness": "heuristic",
        "monetization": "observed"
@@ -927,7 +927,7 @@
   },
   "requalify": {
    "ok": true,
-   "ms": 1,
+   "ms": 3,
    "result": {
     "checked": 0,
     "rejected": 0,
@@ -937,65 +937,56 @@
   },
   "second_look": {
    "ok": true,
-   "ms": 4319,
+   "ms": 2,
    "result": {
-    "checked": 2,
+    "checked": 0,
     "found": 0,
     "unreachable": 0,
     "waiting": 0
-   },
-   "http": {
-    "requests": 23,
-    "ok": 6,
-    "redirect": 1,
-    "client_error": 16,
-    "server_error": 0,
-    "failed": 0
    }
   },
   "prospects": {
    "ok": true,
-   "ms": 19563,
+   "ms": 11925,
    "result": {
     "queries": 0,
     "paid_queries": 0,
     "paid_new_domains": 0,
     "mention_queries": 0,
     "serp_results": 0,
-    "candidates": 13,
-    "qualified": 0,
+    "candidates": 10,
+    "qualified": 2,
     "mentions": 0,
     "already_linked": 0,
-    "rejected": 14,
-    "with_email": 0,
+    "rejected": 8,
+    "with_email": 2,
     "held_address": 0,
     "contact_form": 0,
     "broken_links": 0,
     "rejections_expired": 1,
     "sources": {
      "neighbour": {
-      "candidates": 1,
+      "candidates": 0,
       "qualified": 0,
       "with_email": 0
      },
      "cited": {
       "candidates": 6,
-      "qualified": 0,
-      "with_email": 0
+      "qualified": 2,
+      "with_email": 2
      },
      "deepdive": {
-      "publishers": 13,
-      "sitemaps": 21,
-      "pages_checked": 12,
-      "candidates": 6,
+      "publishers": 15,
+      "sitemaps": 13,
+      "pages_checked": 8,
+      "candidates": 4,
       "qualified": 0,
       "with_email": 0,
-      "queued": 1,
-      "robots_unreachable": 1,
-      "robots_skipped": 0,
-      "moved": 0,
-      "urls": 8512,
-      "fetches": 58
+      "robots_unreachable": 2,
+      "robots_skipped": 4,
+      "moved": 1,
+      "urls": 6800,
+      "fetches": 51
      },
      "hn": {
       "queries": 0,
@@ -1023,18 +1014,18 @@
     "linkgap_candidates": 0,
     "cited_candidates": 6,
     "filtered": {
-     "already_evaluated": 235,
-     "gov_or_edu": 115,
+     "already_evaluated": 231,
+     "gov_or_edu": 116,
      "competitor": 8,
-     "platform_or_giant": 38,
+     "platform_or_giant": 39,
      "forum_or_ugc": 4,
      "own_site": 1,
-     "contacted_or_suppressed": 1,
-     "zero_relevance": 4
+     "contacted_or_suppressed": 1
     },
-    "neighbor_pages": 3,
-    "neighbor_candidates": 2,
-    "deferred": 0
+    "neighbor_pages": 0,
+    "neighbor_candidates": 0,
+    "deferred": 0,
+    "cited_qualified": 2
    },
    "paid_held": {
     "reason": "delivery_blocked",
@@ -1044,11 +1035,11 @@
     "days": 7
    },
    "http": {
-    "requests": 85,
-    "ok": 56,
-    "redirect": 11,
-    "client_error": 17,
-    "server_error": 0,
+    "requests": 97,
+    "ok": 59,
+    "redirect": 18,
+    "client_error": 18,
+    "server_error": 1,
     "failed": 1
    }
   },
@@ -1066,16 +1057,16 @@
   },
   "partnerships": {
    "ok": true,
-   "ms": 6,
+   "ms": 9,
    "result": {
-    "considered": 304,
+    "considered": 306,
     "proposed": 0,
     "refreshed": 20,
     "rejected": {
      "asset_not_pitchable": 44,
      "asset_not_ranked": 89,
-     "no_concrete_benefit": 82,
-     "pilot_full": 68,
+     "no_concrete_benefit": 83,
+     "pilot_full": 69,
      "suppressed": 1
     },
     "by_offer": {
@@ -1094,9 +1085,9 @@
   },
   "replies": {
    "ok": true,
-   "ms": 948,
+   "ms": 1252,
    "result": {
-    "scanned": 5,
+    "scanned": 4,
     "replies": 0,
     "positive": 0,
     "negative": 0,
@@ -1106,7 +1097,7 @@
   },
   "sent_check": {
    "ok": true,
-   "ms": 1291,
+   "ms": 1379,
    "result": {
     "restored": 0,
     "duplicates": 0
@@ -1114,10 +1105,10 @@
   },
   "screen": {
    "ok": true,
-   "ms": 3,
+   "ms": 2150,
    "result": {
-    "screened": 0,
-    "kept": 0,
+    "screened": 2,
+    "kept": 2,
     "held": 0,
     "retired": 0,
     "address_updated": 0,
@@ -1127,7 +1118,7 @@
   },
   "reply_drafts": {
    "ok": true,
-   "ms": 3,
+   "ms": 5,
    "result": {
     "drafted": 0,
     "sent": 0,
@@ -1137,7 +1128,7 @@
   },
   "forms": {
    "ok": true,
-   "ms": 2,
+   "ms": 3,
    "result": {
     "prepared": 0,
     "expired": 0,
@@ -1152,7 +1143,7 @@
   },
   "preverify": {
    "ok": true,
-   "ms": 10,
+   "ms": 14,
    "result": {
     "checked": 0,
     "verified": 0,
@@ -1162,7 +1153,7 @@
   },
   "link_checks": {
    "ok": true,
-   "ms": 3,
+   "ms": 4,
    "result": {
     "checked": 0,
     "won": 0,
@@ -1172,7 +1163,7 @@
   },
   "backlink_recheck": {
    "ok": true,
-   "ms": 13398,
+   "ms": 18783,
    "result": {
     "seeded": 0,
     "fetched": 0,
@@ -1198,7 +1189,7 @@
   },
   "link_impact": {
    "ok": true,
-   "ms": 2,
+   "ms": 3,
    "result": {
     "links": 10,
     "observed": 0,
@@ -1215,7 +1206,7 @@
   },
   "exchanges": {
    "ok": true,
-   "ms": 3,
+   "ms": 4,
    "result": {
     "their_link_live": 0,
     "fulfilled": 0,
@@ -1228,21 +1219,21 @@
   }
  },
  "http_total": {
-  "requests": 269,
-  "ok": 203,
-  "redirect": 27,
-  "client_error": 38,
-  "server_error": 0,
+  "requests": 352,
+  "ok": 294,
+  "redirect": 33,
+  "client_error": 23,
+  "server_error": 1,
   "failed": 1,
   "outside_stages": 2
  },
  "totals": {
   "sites": 21,
-  "pages_crawled": 11815,
-  "crawl_fetched": 63,
-  "urls_discovered": 11815,
+  "pages_crawled": 11814,
+  "crawl_fetched": 157,
+  "urls_discovered": 11814,
   "promotable": 555,
-  "internal_suggestions": 629,
+  "internal_suggestions": 628,
   "promoting_now": 49
  },
  "spend": {
@@ -1250,7 +1241,7 @@
   "month_usd": 0.6966,
   "daily_cap_usd": 0.5,
   "monthly_cap_usd": 10,
-  "calls_this_run": 1,
+  "calls_this_run": 0,
   "webclaw": {
    "credits_this_month": 1056,
    "credits_today": 0,
@@ -1260,7 +1251,7 @@
    "searches_this_run": 0,
    "plan_credits_left": 8247
   },
-  "balance_usd": 47.22,
+  "balance_usd": 47.19,
   "external": {
    "since_last_cycle_usd": 0,
    "last_7d_usd": 2.03,
@@ -1269,9 +1260,9 @@
  },
  "outreach": {
   "mode": "send",
-  "ready": 88,
+  "ready": 90,
   "verified_ready": 0,
-  "pending_verification": 88,
+  "pending_verification": 90,
   "holds": {
    "only_non_editorial_inbox_published": 1,
    "mailbox_invalid": 1,
@@ -1290,11 +1281,11 @@
    "last_60d": 0,
    "by_tie": {}
   },
-  "sendable_now": 82,
+  "sendable_now": 84,
   "retry_later": 4,
   "held_permanent": 2,
   "held_owner": 0,
-  "to_verify": 82,
+  "to_verify": 84,
   "retired_by_reason": {
    "only_non_editorial_inbox_published": 175,
    "catch_all_domain": 47,
@@ -1324,7 +1315,7 @@
      0.017,
      0.077
     ],
-    "exposure_days": 48
+    "exposure_days": 49
    },
    "cloudflare": {
     "sent": 66,
@@ -1348,7 +1339,7 @@
      0.011,
      0.072
     ],
-    "exposure_days": 48
+    "exposure_days": 49
    },
    "ai:followup": {
     "sent": 33,
@@ -1460,7 +1451,7 @@
      0,
      0.434
     ],
-    "exposure_days": 48
+    "exposure_days": 49
    },
    "2026-W44": {
     "sent": 54,
@@ -1550,7 +1541,7 @@
      0.033,
      0.131
     ],
-    "exposure_days": 48,
+    "exposure_days": 49,
     "with_offer": 0
    },
    "resource_suggestion": {
@@ -1612,7 +1603,7 @@
      0.028,
      0.104
     ],
-    "exposure_days": 48
+    "exposure_days": 49
    },
    "section": {
     "sent": 7,
@@ -1673,14 +1664,14 @@
   "sent_today": 0,
   "drafted_today": 0,
   "cap_today": 12,
-  "next_send_at": "2026-12-11T09:03:08.459Z",
+  "next_send_at": "2026-12-11T11:04:33.130Z",
   "sending_now": false,
   "reply_health": "ok"
  },
  "funnel": {
-  "prospects_evaluated": 10612,
-  "qualified": 1519,
-  "ready": 88,
+  "prospects_evaluated": 10618,
+  "qualified": 1521,
+  "ready": 90,
   "broken_link_ready": 3,
   "contact_form_only": 216,
   "contact_form_usable": 200,
@@ -3172,9 +3163,9 @@
   },
   {
    "date": "2026-12-11",
-   "prospects_evaluated": 10612,
-   "qualified": 1519,
-   "ready": 88,
+   "prospects_evaluated": 10618,
+   "qualified": 1521,
+   "ready": 90,
    "broken_link_ready": 3,
    "contact_form_only": 216,
    "contact_form_usable": 200,
@@ -3204,10 +3195,10 @@
    "followups": 0,
    "sent": 0,
    "verifier_used": 0,
-   "new_with_email": 0,
-   "ready_sendable": 82,
-   "cycles": 3,
-   "in_window_cycles": 2,
+   "new_with_email": 2,
+   "ready_sendable": 84,
+   "cycles": 4,
+   "in_window_cycles": 3,
    "cap": 12,
    "sources": {
     "neighbour": {
@@ -3216,12 +3207,12 @@
      "with_email": 0
     },
     "cited": {
-     "candidates": 19,
-     "qualified": 2,
-     "with_email": 0
+     "candidates": 25,
+     "qualified": 4,
+     "with_email": 2
     },
     "deepdive": {
-     "candidates": 15,
+     "candidates": 19,
      "qualified": 1,
      "with_email": 0
     },
@@ -3390,9 +3381,9 @@
    },
    {
     "footprint": "cited_by_us",
-    "queries": 909,
-    "ready": 16,
-    "rate": 0.019
+    "queries": 915,
+    "ready": 18,
+    "rate": 0.021
    }
   ],
   "assets": [
@@ -4251,7 +4242,7 @@
     "known": 463,
     "fresh_14d": 463,
     "never": 0,
-    "fetched_now": 1,
+    "fetched_now": 0,
     "oldest_days": 9.3
    },
    "robots": {
@@ -4279,7 +4270,7 @@
     "known": 136,
     "fresh_14d": 136,
     "never": 0,
-    "fetched_now": 1,
+    "fetched_now": 2,
     "oldest_days": 9.3
    },
    "sitemap_failed": 1,
@@ -4308,8 +4299,8 @@
     "known": 74,
     "fresh_14d": 74,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 10.5
+    "fetched_now": 1,
+    "oldest_days": 10.6
    },
    "robots": {
     "status": "ok",
@@ -4337,7 +4328,7 @@
     "fresh_14d": 86,
     "never": 0,
     "fetched_now": 1,
-    "oldest_days": 10.5
+    "oldest_days": 10.6
    },
    "robots": {
     "status": "ok",
@@ -4364,8 +4355,8 @@
     "known": 131,
     "fresh_14d": 131,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 10.5
+    "fetched_now": 30,
+    "oldest_days": 10.6
    },
    "robots": {
     "status": "ok",
@@ -4379,7 +4370,7 @@
    },
    "eligible": 27,
    "top": "https://mysticaldigits.com/life-path-number-calculator/",
-   "pitchable": 10,
+   "pitchable": 11,
    "pitch_url": "https://mysticaldigits.com/life-path-number-calculator/"
   },
   {
@@ -4392,8 +4383,8 @@
     "known": 145,
     "fresh_14d": 145,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 10.5
+    "fetched_now": 1,
+    "oldest_days": 10.6
    },
    "robots": {
     "status": "ok",
@@ -4420,8 +4411,8 @@
     "known": 41,
     "fresh_14d": 41,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 10.3
+    "fetched_now": 4,
+    "oldest_days": 10.4
    },
    "robots": {
     "status": "ok",
@@ -4440,16 +4431,16 @@
   },
   {
    "domain": "efficientgptprompts.com",
-   "pages": 487,
-   "discovered": 487,
+   "pages": 486,
+   "discovered": 486,
    "sitemaps": 4,
    "coverage": {
-    "discovered": 487,
-    "known": 487,
-    "fresh_14d": 487,
+    "discovered": 486,
+    "known": 486,
+    "fresh_14d": 486,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 10.5
+    "fetched_now": 31,
+    "oldest_days": 10.6
    },
    "robots": {
     "status": "ok",
@@ -4477,7 +4468,7 @@
     "fresh_14d": 107,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 8.6
+    "oldest_days": 8.7
    },
    "robots": {
     "status": "ok",
@@ -4505,7 +4496,7 @@
     "fresh_14d": 28,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 9.3
+    "oldest_days": 9.4
    },
    "robots": {
     "status": "ok",
@@ -4532,8 +4523,8 @@
     "known": 8924,
     "fresh_14d": 8924,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 8
+    "fetched_now": 3,
+    "oldest_days": 8.1
    },
    "robots": {
     "status": "ok",
@@ -4560,7 +4551,7 @@
     "known": 142,
     "fresh_14d": 142,
     "never": 0,
-    "fetched_now": 0,
+    "fetched_now": 2,
     "oldest_days": 2.3
    },
    "robots": {
@@ -4588,8 +4579,8 @@
     "known": 67,
     "fresh_14d": 67,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 9.3
+    "fetched_now": 3,
+    "oldest_days": 9.4
    },
    "robots": {
     "status": "ok",
@@ -4617,7 +4608,7 @@
     "fresh_14d": 574,
     "never": 0,
     "fetched_now": 60,
-    "oldest_days": 7.1
+    "oldest_days": 7.2
    },
    "robots": {
     "status": "ok",
@@ -4644,7 +4635,7 @@
     "known": 125,
     "fresh_14d": 125,
     "never": 0,
-    "fetched_now": 0,
+    "fetched_now": 3,
     "oldest_days": 2.3
    },
    "robots": {
@@ -4672,7 +4663,7 @@
     "known": 44,
     "fresh_14d": 44,
     "never": 0,
-    "fetched_now": 0,
+    "fetched_now": 2,
     "oldest_days": 2.3
    },
    "robots": {
@@ -4700,8 +4691,8 @@
     "known": 84,
     "fresh_14d": 84,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 9.3
+    "fetched_now": 3,
+    "oldest_days": 9.4
    },
    "robots": {
     "status": "ok",
@@ -4728,7 +4719,7 @@
     "known": 27,
     "fresh_14d": 27,
     "never": 0,
-    "fetched_now": 0,
+    "fetched_now": 3,
     "oldest_days": 2.3
    },
    "robots": {
@@ -4756,7 +4747,7 @@
     "known": 48,
     "fresh_14d": 48,
     "never": 0,
-    "fetched_now": 0,
+    "fetched_now": 3,
     "oldest_days": 2.3
    },
    "robots": {
@@ -4784,7 +4775,7 @@
     "known": 71,
     "fresh_14d": 71,
     "never": 0,
-    "fetched_now": 0,
+    "fetched_now": 4,
     "oldest_days": 2.3
    },
    "robots": {
@@ -4812,7 +4803,7 @@
     "known": 11,
     "fresh_14d": 11,
     "never": 0,
-    "fetched_now": 0,
+    "fetched_now": 1,
     "oldest_days": 2.3
    },
    "robots": {
@@ -5188,7 +5179,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 54,
+   "prospects": 56,
    "internal_link_suggestions": 0,
    "promoting": false
   },
@@ -6214,11 +6205,11 @@
     "basis": "observed"
    },
    "internal_inlinks": 41,
-   "words": 4461,
+   "words": 4457,
    "interactive": false,
    "modified": "2026-11-30T20:13:26+00:00",
    "reasons": [
-    "In-depth (4,461 words)",
+    "In-depth (4,457 words)",
     "4 data tables",
     "Cites 12 authoritative sources",
     "Recently updated",
@@ -6397,7 +6388,7 @@
     "basis": "observed"
    },
    "internal_inlinks": 8924,
-   "words": 1043,
+   "words": 1044,
    "interactive": false,
    "modified": null,
    "reasons": [
@@ -6441,11 +6432,11 @@
     "basis": "observed"
    },
    "internal_inlinks": 141,
-   "words": 16053,
+   "words": 14717,
    "interactive": false,
    "modified": null,
    "reasons": [
-    "In-depth (16,053 words)",
+    "In-depth (14,717 words)",
     "Flagship asset"
    ],
    "flagship": true,
@@ -7220,7 +7211,7 @@
    "demand_as_of": "2026-12-09",
    "citation": null,
    "monetization": null,
-   "internal_inlinks": 11,
+   "internal_inlinks": 12,
    "words": 1913,
    "interactive": false,
    "modified": "2026-11-28T07:50:59+00:00",
@@ -7375,7 +7366,7 @@
    "demand_as_of": "2026-12-09",
    "citation": null,
    "monetization": null,
-   "internal_inlinks": 14,
+   "internal_inlinks": 13,
    "words": 1916,
    "interactive": false,
    "modified": "2026-11-28T07:50:19+00:00",
@@ -7624,9 +7615,9 @@
   {
    "site": "mysticaldigits.com",
    "url": "https://mysticaldigits.com/karmic-debt-number-calculator-13-14-16-19/",
-   "title": "Karmic Debt Number Calculator: 13, 14, 16, 19 Meaning and How to Calculate | Mystical Digits",
+   "title": "Karmic Debt Number Calculator: 13, 14, 16 and 19",
    "h1": "Karmic Debt Number Calculator: 13, 14, 16, 19 Meaning and How to Calculate",
-   "description": "Advanced Numerology · Calculator Guide Quick picks Helpful picks for Karmic Debt Numbers As an Amazon Associate, Mystical Digits earns from qualifying",
+   "description": "Calculate karmic debt numbers 13, 14, 16 and 19 from your birth date or name, with worked examples and what each lesson means in numerology.",
    "type": "interactive_tool",
    "promotion": 54,
    "linkability": 85,
@@ -7651,12 +7642,12 @@
     "basis": "observed"
    },
    "internal_inlinks": 130,
-   "words": 3727,
+   "words": 3725,
    "interactive": true,
-   "modified": "2026-12-10T16:36:58+00:00",
+   "modified": "2026-12-11T10:39:13+00:00",
    "reasons": [
     "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (3,727 words)",
+    "In-depth (3,725 words)",
     "4 data tables",
     "Recently updated"
    ],
@@ -7814,17 +7805,31 @@
    "demand_basis": "estimate_dataforseo",
    "demand_used": 23,
    "demand_as_of": "2026-12-09",
-   "citation": null,
-   "monetization": null,
+   "citation": {
+    "score": 65,
+    "missing": [
+     "answer_first",
+     "statistics"
+    ],
+    "basis": "heuristic"
+   },
+   "monetization": {
+    "affiliate_links": 9,
+    "networks": [
+     "amazon"
+    ],
+    "sponsored": 9,
+    "basis": "observed"
+   },
    "internal_inlinks": 40,
-   "words": 2283,
+   "words": 2282,
    "interactive": false,
-   "modified": "2026-12-03T04:53:53+00:00",
+   "modified": "2026-12-11T04:52:58+00:00",
    "reasons": [
     "~0 est. monthly visits from 25 keywords (DataForSEO estimate, as of 2026-12-09)",
-    "In-depth (2,283 words)",
+    "In-depth (2,282 words)",
     "2 data tables",
-    "Cites 52 authoritative sources",
+    "Cites 45 authoritative sources",
     "Recently updated"
    ],
    "pitchable": true,
@@ -7856,7 +7861,7 @@
    "demand_as_of": "2026-12-09",
    "citation": null,
    "monetization": null,
-   "internal_inlinks": 9,
+   "internal_inlinks": 10,
    "words": 1326,
    "interactive": false,
    "modified": "2026-11-28T07:51:49+00:00",
@@ -7869,7 +7874,7 @@
    "pitchable": false,
    "not_pitched_because": "too thin to earn a link",
    "prospects": 0,
-   "internal_link_suggestions": 5,
+   "internal_link_suggestions": 4,
    "promoting": false
   },
   {
@@ -7934,15 +7939,29 @@
    "demand_basis": "estimate_dataforseo",
    "demand_used": 21,
    "demand_as_of": "2026-12-09",
-   "citation": null,
-   "monetization": null,
+   "citation": {
+    "score": 65,
+    "missing": [
+     "answer_first",
+     "statistics"
+    ],
+    "basis": "heuristic"
+   },
+   "monetization": {
+    "affiliate_links": 9,
+    "networks": [
+     "amazon"
+    ],
+    "sponsored": 9,
+    "basis": "observed"
+   },
    "internal_inlinks": 40,
-   "words": 3184,
+   "words": 3180,
    "interactive": false,
-   "modified": "2026-12-03T04:53:59+00:00",
+   "modified": "2026-12-11T04:53:03+00:00",
    "reasons": [
     "~0 est. monthly visits from 20 keywords (DataForSEO estimate, as of 2026-12-09)",
-    "In-depth (3,184 words)",
+    "In-depth (3,180 words)",
     "1 data table",
     "Cites 9 authoritative sources",
     "Recently updated"
@@ -8976,16 +8995,6 @@
   },
   {
    "site": "micegoneguide.com",
-   "from": "https://micegoneguide.com/how-to-get-rid-of-mice-in-walls/",
-   "from_title": "How to Get Rid of Mice in Walls (Without Opening Drywall)",
-   "to": "https://micegoneguide.com/how-to-get-rid-of-mice-in-attic-under-insulation/",
-   "to_title": "How to Get Rid of Mice in the Attic and Insulation",
-   "anchor": "rid mice",
-   "relevance": 5,
-   "from_strength": 54
-  },
-  {
-   "site": "micegoneguide.com",
    "from": "https://micegoneguide.com/how-to-get-rid-of-mice-in-apartment/",
    "from_title": "How to Get Rid of Mice in an Apartment",
    "to": "https://micegoneguide.com/how-to-get-rid-of-mice-in-attic-under-insulation/",
@@ -9018,6 +9027,16 @@
    "site": "micegoneguide.com",
    "from": "https://micegoneguide.com/the-hidden-health-risks-of-a-mouse-infestation/",
    "from_title": "Mouse Infestation Health Risks: Disease, Allergies & More",
+   "to": "https://micegoneguide.com/how-to-get-rid-of-mice-in-attic-under-insulation/",
+   "to_title": "How to Get Rid of Mice in the Attic and Insulation",
+   "anchor": "rid mice",
+   "relevance": 4,
+   "from_strength": 0
+  },
+  {
+   "site": "micegoneguide.com",
+   "from": "https://micegoneguide.com/peppermint-oil-for-mouse-repellent/",
+   "from_title": "Does Peppermint Oil Repel Mice? What the Evidence Shows",
    "to": "https://micegoneguide.com/how-to-get-rid-of-mice-in-attic-under-insulation/",
    "to_title": "How to Get Rid of Mice in the Attic and Insulation",
    "anchor": "rid mice",
@@ -9208,16 +9227,6 @@
    "relevance": 5,
    "from_strength": 0,
    "revenue_note": "passes readers to 1 monetized page (prediction)"
-  },
-  {
-   "site": "micegoneguide.com",
-   "from": "https://micegoneguide.com/how-to-get-rid-of-mice/",
-   "from_title": "How to Get Rid of Mice: Safe Home Plan | Mice Gone Guide",
-   "to": "https://micegoneguide.com/how-to-get-rid-of-mice-in-car/",
-   "to_title": "How to Get Rid of Mice in Your Car: Engine Bay, Cabin & Air Vents",
-   "anchor": "rid mice",
-   "relevance": 5,
-   "from_strength": 56
   },
   {
    "site": "micegoneguide.com",
@@ -9426,55 +9435,55 @@
    "from": "https://mysticaldigits.com/life-path-number-calculator/",
    "from_title": "Life Path Number Calculator (Free) | Mystical Digits",
    "to": "https://mysticaldigits.com/calculate-your-psychic-number-with-our-calculator/",
-   "to_title": "Psychic Number Calculator: Find Your Core Number in 2026",
+   "to_title": "Psychic Number Calculator: Find Your Core Number",
    "anchor": "number calculator",
    "relevance": 4,
    "from_strength": 62,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/how-to-calculate-your-gift-number-in-numerology/",
-   "from_title": "Gift Number Calculator: Discover Your 2026 Numerology Talents",
+   "from": "https://mysticaldigits.com/how-to-find-your-personal-year-number-in-numerology/",
+   "from_title": "Personal Year Number Calculator: How to Find Yours",
    "to": "https://mysticaldigits.com/calculate-your-psychic-number-with-our-calculator/",
-   "to_title": "Psychic Number Calculator: Find Your Core Number in 2026",
+   "to_title": "Psychic Number Calculator: Find Your Core Number",
    "anchor": "number calculator",
    "relevance": 4,
    "from_strength": 49,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/calculate-your-soul-number-with-our-free-calculator/",
    "from_title": "Soul Number Calculator: Discover Your True Path in 2026",
    "to": "https://mysticaldigits.com/calculate-your-psychic-number-with-our-calculator/",
-   "to_title": "Psychic Number Calculator: Find Your Core Number in 2026",
+   "to_title": "Psychic Number Calculator: Find Your Core Number",
    "anchor": "number calculator",
    "relevance": 4,
    "from_strength": 49,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/the-power-trio-decoding-numerology-numbers-11-22-and-33/",
-   "from_title": "Master Numbers 11, 22 and 33: Meaning and How to Calculate",
+   "from": "https://mysticaldigits.com/how-to-calculate-your-gift-number-in-numerology/",
+   "from_title": "Gift Number Calculator: How to Find Your Gift Number",
    "to": "https://mysticaldigits.com/calculate-your-psychic-number-with-our-calculator/",
-   "to_title": "Psychic Number Calculator: Find Your Core Number in 2026",
+   "to_title": "Psychic Number Calculator: Find Your Core Number",
    "anchor": "number calculator",
    "relevance": 4,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
+   "from_strength": 48,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/numerology-calculators/",
-   "from_title": "Free Numerology Calculators: Life Path, Name and House",
+   "from": "https://mysticaldigits.com/calculate-destiny-number-by-name/",
+   "from_title": "Destiny Number Calculator: Find Your Expression Number",
    "to": "https://mysticaldigits.com/calculate-your-psychic-number-with-our-calculator/",
-   "to_title": "Psychic Number Calculator: Find Your Core Number in 2026",
+   "to_title": "Psychic Number Calculator: Find Your Core Number",
    "anchor": "number calculator",
    "relevance": 4,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
+   "from_strength": 46,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -9954,37 +9963,30 @@
    "to_title": "Life Path 6 Meaning: Strengths, Love and Work Style",
    "anchor": "life path",
    "relevance": 4,
-   "from_strength": 62
+   "from_strength": 62,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/karmic-debt-number-calculator-13-14-16-19/",
-   "from_title": "Karmic Debt Number Calculator: 13, 14, 16, 19 Meaning and How to Calculate | Mystical Digits",
+   "from_title": "Karmic Debt Number Calculator: 13, 14, 16 and 19",
    "to": "https://mysticaldigits.com/life-path-number-6-traits-compatibility-and-more/",
    "to_title": "Life Path 6 Meaning: Strengths, Love and Work Style",
    "anchor": "life path",
    "relevance": 4,
-   "from_strength": 54
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/numerology-name-correction-for-success/",
-   "from_title": "Numerology Name Correction: How It Works, Checks and Limits",
-   "to": "https://mysticaldigits.com/life-path-number-6-traits-compatibility-and-more/",
-   "to_title": "Life Path 6 Meaning: Strengths, Love and Work Style",
-   "anchor": "life path",
-   "relevance": 4,
-   "from_strength": 51
+   "from_strength": 54,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/calculate-your-psychic-number-with-our-calculator/",
-   "from_title": "Psychic Number Calculator: Find Your Core Number in 2026",
+   "from_title": "Psychic Number Calculator: Find Your Core Number",
    "to": "https://mysticaldigits.com/life-path-number-6-traits-compatibility-and-more/",
    "to_title": "Life Path 6 Meaning: Strengths, Love and Work Style",
    "anchor": "life path",
    "relevance": 4,
-   "from_strength": 51
+   "from_strength": 51,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -9994,167 +9996,129 @@
    "to_title": "Life Path 6 Meaning: Strengths, Love and Work Style",
    "anchor": "life path",
    "relevance": 4,
-   "from_strength": 51
+   "from_strength": 51,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/life-path-number-calculator/",
-   "from_title": "Life Path Number Calculator (Free) | Mystical Digits",
-   "to": "https://mysticaldigits.com/how-to-calculate-your-gift-number-in-numerology/",
-   "to_title": "Gift Number Calculator: Discover Your 2026 Numerology Talents",
-   "anchor": "number calculator",
+   "from": "https://mysticaldigits.com/numerology-name-correction-for-success/",
+   "from_title": "Numerology Name Correction: How It Works, Checks and Limits",
+   "to": "https://mysticaldigits.com/life-path-number-6-traits-compatibility-and-more/",
+   "to_title": "Life Path 6 Meaning: Strengths, Love and Work Style",
+   "anchor": "life path",
    "relevance": 4,
-   "from_strength": 62,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "from_strength": 51,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/calculate-your-soul-number-with-our-free-calculator/",
-   "from_title": "Soul Number Calculator: Discover Your True Path in 2026",
-   "to": "https://mysticaldigits.com/how-to-calculate-your-gift-number-in-numerology/",
-   "to_title": "Gift Number Calculator: Discover Your 2026 Numerology Talents",
-   "anchor": "number calculator",
-   "relevance": 4,
-   "from_strength": 49,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/the-power-trio-decoding-numerology-numbers-11-22-and-33/",
-   "from_title": "Master Numbers 11, 22 and 33: Meaning and How to Calculate",
-   "to": "https://mysticaldigits.com/how-to-calculate-your-gift-number-in-numerology/",
-   "to_title": "Gift Number Calculator: Discover Your 2026 Numerology Talents",
-   "anchor": "number calculator",
-   "relevance": 4,
+   "from": "https://mysticaldigits.com/angel-number-222-meaning-in-love-twin-flames-career/",
+   "from_title": "Angel Number 222 Meaning: Love, Balance and Career",
+   "to": "https://mysticaldigits.com/angel-number-666-meaning/",
+   "to_title": "Angel Number 666 Meaning: Why You Keep Seeing 666",
+   "anchor": "angel number",
+   "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 3 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/numerology-calculators/",
-   "from_title": "Free Numerology Calculators: Life Path, Name and House",
-   "to": "https://mysticaldigits.com/how-to-calculate-your-gift-number-in-numerology/",
-   "to_title": "Gift Number Calculator: Discover Your 2026 Numerology Talents",
-   "anchor": "number calculator",
-   "relevance": 4,
+   "from": "https://mysticaldigits.com/angel-number-1221-meaning/",
+   "from_title": "Angel Number 1221 Meaning: Balance, Faith and Momentum",
+   "to": "https://mysticaldigits.com/angel-number-666-meaning/",
+   "to_title": "Angel Number 666 Meaning: Why You Keep Seeing 666",
+   "anchor": "angel number",
+   "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/calculate-destiny-number-by-name/",
-   "from_title": "Destiny Number Calculator: Find Your Expression Number",
-   "to": "https://mysticaldigits.com/how-to-calculate-your-gift-number-in-numerology/",
-   "to_title": "Gift Number Calculator: Discover Your 2026 Numerology Talents",
-   "anchor": "number calculator",
-   "relevance": 4,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 3 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/compatibility/",
    "from_title": "Compatibility Guides: Life Path and Zodiac Matches",
    "to": "https://mysticaldigits.com/angel-number-666-meaning/",
-   "to_title": "Angel Number 666 Meaning: Why You Keep Seeing 666 (It's Not Evil) | Mystical Digits",
+   "to_title": "Angel Number 666 Meaning: Why You Keep Seeing 666",
    "anchor": "angel number",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 2 monetized pages (prediction)"
+   "revenue_note": "passes readers to 3 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/angel-number-707-meaning/",
    "from_title": "Angel Number 707 Meaning: Inner Wisdom and Growth",
    "to": "https://mysticaldigits.com/angel-number-666-meaning/",
-   "to_title": "Angel Number 666 Meaning: Why You Keep Seeing 666 (It's Not Evil) | Mystical Digits",
+   "to_title": "Angel Number 666 Meaning: Why You Keep Seeing 666",
    "anchor": "angel number",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 2 monetized pages (prediction)"
+   "revenue_note": "passes readers to 3 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/angel-number-808-meaning/",
    "from_title": "Angel Number 808 Meaning: Abundance, Balance and Stability",
    "to": "https://mysticaldigits.com/angel-number-666-meaning/",
-   "to_title": "Angel Number 666 Meaning: Why You Keep Seeing 666 (It's Not Evil) | Mystical Digits",
+   "to_title": "Angel Number 666 Meaning: Why You Keep Seeing 666",
    "anchor": "angel number",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 2 monetized pages (prediction)"
+   "revenue_note": "passes readers to 3 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/angel-number-1111-meaning/",
-   "from_title": "Angel Number 1111 Meaning: Love, Career, Money & New Beginnings",
-   "to": "https://mysticaldigits.com/angel-number-666-meaning/",
-   "to_title": "Angel Number 666 Meaning: Why You Keep Seeing 666 (It's Not Evil) | Mystical Digits",
-   "anchor": "angel number",
-   "relevance": 7,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 2 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/angel-number-111-meaning-in-love-twin-flames-career/",
-   "from_title": "Angel Number 111 Meaning: Love, Career & New Beginnings",
-   "to": "https://mysticaldigits.com/angel-number-666-meaning/",
-   "to_title": "Angel Number 666 Meaning: Why You Keep Seeing 666 (It's Not Evil) | Mystical Digits",
-   "anchor": "angel number",
-   "relevance": 7,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 2 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/calculate-your-birthdays-hidden-secrets-with-numerology/",
-   "from_title": "Birthday Number Meaning: Day of Birth vs Life Path",
+   "from": "https://mysticaldigits.com/how-to-calculate-your-gift-number-in-numerology/",
+   "from_title": "Gift Number Calculator: How to Find Your Gift Number",
    "to": "https://mysticaldigits.com/how-to-find-your-personal-year-number-in-numerology/",
-   "to_title": "Personal Year Calculator: How to Find Your Number (2026)",
+   "to_title": "Personal Year Number Calculator: How to Find Yours",
    "anchor": "personal year",
    "relevance": 8,
-   "from_strength": 0
+   "from_strength": 48,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/life-path-number-calculator/",
+   "from_title": "Life Path Number Calculator (Free) | Mystical Digits",
+   "to": "https://mysticaldigits.com/how-to-find-your-personal-year-number-in-numerology/",
+   "to_title": "Personal Year Number Calculator: How to Find Yours",
+   "anchor": "personal year",
+   "relevance": 7,
+   "from_strength": 62,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/the-mystical-meaning-of-number-9-in-numerology/",
    "from_title": "Number 9 in Numerology: Meaning, Symbolism and Placements",
    "to": "https://mysticaldigits.com/how-to-find-your-personal-year-number-in-numerology/",
-   "to_title": "Personal Year Calculator: How to Find Your Number (2026)",
+   "to_title": "Personal Year Number Calculator: How to Find Yours",
    "anchor": "personal year",
-   "relevance": 8,
-   "from_strength": 0
+   "relevance": 6,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/the-vibrant-world-of-number-5-in-numerology/",
-   "from_title": "Number 5 in Numerology: Meaning, Symbolism and Compounds",
+   "from": "https://mysticaldigits.com/numerology-in-art-and-creative-expressions/",
+   "from_title": "Numerology in Art and Creative Expression",
    "to": "https://mysticaldigits.com/how-to-find-your-personal-year-number-in-numerology/",
-   "to_title": "Personal Year Calculator: How to Find Your Number (2026)",
+   "to_title": "Personal Year Number Calculator: How to Find Yours",
    "anchor": "personal year",
-   "relevance": 8,
-   "from_strength": 0
+   "relevance": 5,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/understanding-the-influence-of-number-4-in-numerology/",
-   "from_title": "Number 4 in Numerology: Meaning, 13/4 and 22/4 Explained",
+   "from": "https://mysticaldigits.com/numerology-dream-interpretation/",
+   "from_title": "Numerology Dream Interpretation: Numbers in Dreams",
    "to": "https://mysticaldigits.com/how-to-find-your-personal-year-number-in-numerology/",
-   "to_title": "Personal Year Calculator: How to Find Your Number (2026)",
+   "to_title": "Personal Year Number Calculator: How to Find Yours",
    "anchor": "personal year",
-   "relevance": 8,
-   "from_strength": 0
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/dive-into-the-enigmatic-world-of-number-2-in-numerology/",
-   "from_title": "Number 2 in Numerology: Meaning, Symbolism and 11/2",
-   "to": "https://mysticaldigits.com/how-to-find-your-personal-year-number-in-numerology/",
-   "to_title": "Personal Year Calculator: How to Find Your Number (2026)",
-   "anchor": "personal year",
-   "relevance": 8,
-   "from_strength": 0
+   "relevance": 5,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10208,6 +10172,72 @@
    "to_title": "French Bulldog Eye Problems: Cherry Eye, Ulcers & Red Flags",
    "anchor": "french bulldog",
    "relevance": 5,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/frenchie-homemade-dog-food-recipes/",
+   "from_title": "Homemade Dog Food for French Bulldogs: How to Do It Safely",
+   "to": "https://frenchyfab.com/best-dog-foods-for-french-bulldogs/",
+   "to_title": "Best Dog Food for French Bulldogs: How to Compare Diets and Ingredients",
+   "anchor": "dog food",
+   "relevance": 10,
+   "from_strength": 50,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/best-hypoallergenic-dog-food-french-bulldogs/",
+   "from_title": "Best Hypoallergenic Dog Food for French Bulldogs",
+   "to": "https://frenchyfab.com/best-dog-foods-for-french-bulldogs/",
+   "to_title": "Best Dog Food for French Bulldogs: How to Compare Diets and Ingredients",
+   "anchor": "dog food",
+   "relevance": 10,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-feeding-guide/",
+   "from_title": "French Bulldog Feeding Guide: How Much and How Often",
+   "to": "https://frenchyfab.com/best-dog-foods-for-french-bulldogs/",
+   "to_title": "Best Dog Food for French Bulldogs: How to Compare Diets and Ingredients",
+   "anchor": "dog food",
+   "relevance": 8,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-healthy-treats-guide/",
+   "from_title": "Healthy Treats for French Bulldogs: Calories and Safe Picks",
+   "to": "https://frenchyfab.com/best-dog-foods-for-french-bulldogs/",
+   "to_title": "Best Dog Food for French Bulldogs: How to Compare Diets and Ingredients",
+   "anchor": "french bulldogs",
+   "relevance": 6,
+   "from_strength": 50,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/positive-reinforcement-techniques-for-training-french-bulldogs/",
+   "from_title": "Positive Reinforcement for French Bulldogs: Rewards, Timing",
+   "to": "https://frenchyfab.com/best-dog-foods-for-french-bulldogs/",
+   "to_title": "Best Dog Food for French Bulldogs: How to Compare Diets and Ingredients",
+   "anchor": "french bulldogs",
+   "relevance": 6,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/complete-guide-french-bulldog-nutrition/",
+   "from_title": "What Do French Bulldogs Eat? Diet, Portions & Food Guide",
+   "to": "https://frenchyfab.com/french-bulldog-food-sensitivities-definitive-guide/",
+   "to_title": "French Bulldog Food Sensitivities: Diagnosis and Diet",
+   "anchor": "french bulldog",
+   "relevance": 7,
    "from_strength": 0,
    "revenue_note": "passes readers to 1 monetized page (prediction)"
   }
@@ -10334,11 +10364,11 @@
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/life-path-number-calculator/",
    "from_title": "Life Path Number Calculator (Free) | Mystical Digits",
-   "to": "https://mysticaldigits.com/embrace-the-journey-life-path-number-fourteen/",
-   "to_title": "Life Path Number 14: 2026 Deep Dive into the Karmic Force of 14/5",
-   "anchor": "life path number",
-   "relevance": 3,
-   "affiliate_links": 2,
+   "to": "https://mysticaldigits.com/life-path-number-9-meaning-compatibility/",
+   "to_title": "Life Path Number 9: Meaning, Strengths and Compatibility",
+   "anchor": "life path meaning",
+   "relevance": 2,
+   "affiliate_links": 4,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -10360,9 +10390,9 @@
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/life-path-number-calculator/",
    "from_title": "Life Path Number Calculator (Free) | Mystical Digits",
-   "to": "https://mysticaldigits.com/marriage-compatibility-life-path-number-seven/",
-   "to_title": "Life Path 7 Marriage Compatibility & Challenges (2026 Guide)",
-   "anchor": "life path marriage compatibility challenges",
+   "to": "https://mysticaldigits.com/discover-compatibility-between-life-path-3-and-11/",
+   "to_title": "Life Path 3 & 11 Compatibility: Love, Work & Friendship 2026 Guide",
+   "anchor": "life path compatibility",
    "relevance": 2,
    "affiliate_links": 2,
    "kind": "revenue_path",
@@ -10619,9 +10649,22 @@
   {
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/karmic-debt-number-calculator-13-14-16-19/",
-   "from_title": "Karmic Debt Number Calculator: 13, 14, 16, 19 Meaning and How to Calculate | Mystical Digits",
-   "to": "https://mysticaldigits.com/life-path-number-7/",
-   "to_title": "Life Path 7 Meaning: Personality, Love and Purpose",
+   "from_title": "Karmic Debt Number Calculator: 13, 14, 16 and 19",
+   "to": "https://mysticaldigits.com/the-secrets-of-life-path-number-11/",
+   "to_title": "Life Path Number 11 Meaning: 11/2 Traits and Challenges",
+   "anchor": "life path number meaning",
+   "relevance": 4,
+   "affiliate_links": 4,
+   "kind": "revenue_path",
+   "basis": "prediction",
+   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/karmic-debt-number-calculator-13-14-16-19/",
+   "from_title": "Karmic Debt Number Calculator: 13, 14, 16 and 19",
+   "to": "https://mysticaldigits.com/life-path-number-9-meaning-compatibility/",
+   "to_title": "Life Path Number 9: Meaning, Strengths and Compatibility",
    "anchor": "life path meaning",
    "relevance": 3,
    "affiliate_links": 4,
@@ -10632,25 +10675,12 @@
   {
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/karmic-debt-number-calculator-13-14-16-19/",
-   "from_title": "Karmic Debt Number Calculator: 13, 14, 16, 19 Meaning and How to Calculate | Mystical Digits",
-   "to": "https://mysticaldigits.com/embrace-the-journey-life-path-number-fourteen/",
-   "to_title": "Life Path Number 14: 2026 Deep Dive into the Karmic Force of 14/5",
-   "anchor": "life path number",
+   "from_title": "Karmic Debt Number Calculator: 13, 14, 16 and 19",
+   "to": "https://mysticaldigits.com/life-path-number-7/",
+   "to_title": "Life Path 7 Meaning: Personality, Love and Purpose",
+   "anchor": "life path meaning",
    "relevance": 3,
-   "affiliate_links": 2,
-   "kind": "revenue_path",
-   "basis": "prediction",
-   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/karmic-debt-number-calculator-13-14-16-19/",
-   "from_title": "Karmic Debt Number Calculator: 13, 14, 16, 19 Meaning and How to Calculate | Mystical Digits",
-   "to": "https://mysticaldigits.com/the-role-of-birthdays-in-relationships/",
-   "to_title": "Birthday Number Compatibility: What Your Birth Day Can Suggest in Relationships",
-   "anchor": "birthday number compatibility",
-   "relevance": 2,
-   "affiliate_links": 3,
+   "affiliate_links": 4,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -10763,11 +10793,24 @@
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/numerology-name-correction-for-success/",
    "from_title": "Numerology Name Correction: How It Works, Checks and Limits",
-   "to": "https://mysticaldigits.com/embrace-the-journey-life-path-number-fourteen/",
-   "to_title": "Life Path Number 14: 2026 Deep Dive into the Karmic Force of 14/5",
-   "anchor": "life path number",
+   "to": "https://mysticaldigits.com/the-secrets-of-life-path-number-11/",
+   "to_title": "Life Path Number 11 Meaning: 11/2 Traits and Challenges",
+   "anchor": "life path number meaning",
    "relevance": 3,
-   "affiliate_links": 2,
+   "affiliate_links": 4,
+   "kind": "revenue_path",
+   "basis": "prediction",
+   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/numerology-name-correction-for-success/",
+   "from_title": "Numerology Name Correction: How It Works, Checks and Limits",
+   "to": "https://mysticaldigits.com/life-path-number-9-meaning-compatibility/",
+   "to_title": "Life Path Number 9: Meaning, Strengths and Compatibility",
+   "anchor": "life path meaning",
+   "relevance": 2,
+   "affiliate_links": 4,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -10781,19 +10824,6 @@
    "anchor": "life path meaning",
    "relevance": 2,
    "affiliate_links": 4,
-   "kind": "revenue_path",
-   "basis": "prediction",
-   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/numerology-name-correction-for-success/",
-   "from_title": "Numerology Name Correction: How It Works, Checks and Limits",
-   "to": "https://mysticaldigits.com/marriage-compatibility-life-path-number-seven/",
-   "to_title": "Life Path 7 Marriage Compatibility & Challenges (2026 Guide)",
-   "anchor": "life path marriage compatibility challenges",
-   "relevance": 2,
-   "affiliate_links": 2,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -11049,8 +11079,8 @@
    },
    {
     "site": "efficientgptprompts.com",
-    "checked": 487,
-    "healthy": 484,
+    "checked": 486,
+    "healthy": 483,
     "problems": 3,
     "critical": 1,
     "review": 0,
@@ -11375,7 +11405,7 @@
     "fix": "Confirm Googlebot is allowed in the firewall/CDN bot rules and use URL Inspection in Search Console.",
     "severity": 6,
     "status": 403,
-    "checked_at": "2026-12-11T09:02:13.577Z"
+    "checked_at": "2026-12-11T11:03:32.032Z"
    },
    {
     "site": "bordercover.shop",
@@ -11385,7 +11415,7 @@
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "checked_at": "2026-12-10T09:04:10.255Z",
+    "checked_at": "2026-12-11T11:03:45.487Z",
     "words": 236
    },
    {
@@ -11429,7 +11459,7 @@
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "checked_at": "2026-12-10T09:04:09.933Z",
+    "checked_at": "2026-12-11T11:03:44.781Z",
     "words": 53
    },
    {
@@ -11572,7 +11602,7 @@
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "checked_at": "2026-12-10T09:04:08.865Z",
+    "checked_at": "2026-12-11T11:03:43.397Z",
     "words": 58
    },
    {
@@ -11803,7 +11833,7 @@
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "checked_at": "2026-12-04T05:01:13.905Z",
+    "checked_at": "2026-12-11T11:03:35.806Z",
     "words": 223
    },
    {
@@ -12099,7 +12129,7 @@
  "bing": null,
  "tuning": {
   "max_queries": 20,
-  "updated_at": "2026-12-11T09:02:52.479Z"
+  "updated_at": "2026-12-11T11:04:09.156Z"
  },
  "backlinks": {
   "won": 0,
@@ -12176,61 +12206,59 @@
   "note": "observed change around the link date; not proof the link caused it"
  },
  "log": [
-  "09:02:12 connection dataforseo: connected",
-  "09:02:12 connection gmail: connected",
-  "09:02:12 connection search_console: missing",
-  "09:02:13 crawl plantastichaven.com: sitemap answered HTTP 403; 0 URLs known from earlier cycles are checked instead",
-  "09:02:13 crawl plantastichaven.com: 136/136 urls known, 136 checked within 14 days; fetched 1, 304 0, reused 135",
-  "09:02:13 crawl gearuptofit.com: 463/463 urls known, 463 checked within 14 days; fetched 1, 304 0, reused 462",
-  "09:02:15 crawl gearuptogrow.com: 74/74 urls known, 74 checked within 14 days; fetched 0, 304 0, reused 74",
-  "09:02:15 crawl frenchyfab.com: 145/145 urls known, 145 checked within 14 days; fetched 0, 304 0, reused 145",
-  "09:02:15 crawl micegoneguide.com: 41/41 urls known, 41 checked within 14 days; fetched 0, 304 0, reused 41",
-  "09:02:15 crawl openclaw-skillshub.com: 107/107 urls known, 107 checked within 14 days; fetched 0, 304 0, reused 107",
-  "09:02:16 crawl mysticaldigits.com: 131/131 urls known, 131 checked within 14 days; fetched 0, 304 0, reused 131",
-  "09:02:16 crawl imagealchemy.app: 28/28 urls known, 28 checked within 14 days; fetched 0, 304 0, reused 28",
-  "09:02:17 crawl signalroom.store: 142/142 urls known, 142 checked within 14 days; fetched 0, 304 0, reused 142",
-  "09:02:17 crawl stainsolver.shop: 67/67 urls known, 67 checked within 14 days; fetched 0, 304 0, reused 67",
-  "09:02:17 crawl tenderatlas.shop: 8924/8924 urls known, 8924 checked within 14 days; fetched 0, 304 0, reused 8924",
-  "09:02:18 crawl checkthetag.shop: 125/125 urls known, 125 checked within 14 days; fetched 0, 304 0, reused 125",
-  "09:02:18 crawl solarpayback.shop: 44/44 urls known, 44 checked within 14 days; fetched 0, 304 0, reused 44",
-  "09:02:18 crawl stopthat.shop: 84/84 urls known, 84 checked within 14 days; fetched 0, 304 0, reused 84",
-  "09:02:18 crawl efficientgptprompts.com: 487/487 urls known, 487 checked within 14 days; fetched 0, 304 0, reused 487",
-  "09:02:19 crawl buyonce.site: 27/27 urls known, 27 checked within 14 days; fetched 0, 304 0, reused 27",
-  "09:02:19 crawl borderwise.online: 574/574 urls known, 574 checked within 14 days; fetched 60, 304 0, reused 514",
-  "09:02:19 crawl cabinvolt.shop: 48/48 urls known, 48 checked within 14 days; fetched 0, 304 0, reused 48",
-  "09:02:19 crawl bordercover.shop: 71/71 urls known, 71 checked within 14 days; fetched 0, 304 0, reused 71",
-  "09:02:19 crawl fixorrefund.shop: 11/11 urls known, 11 checked within 14 days; fetched 0, 304 0, reused 11",
-  "09:02:23 crawl affiliatemarketingforsuccess.com: 86/86 urls known, 86 checked within 14 days; fetched 1, 304 0, reused 85",
-  "09:02:24 - index_monitor: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "09:02:24 - search_performance: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "09:02:24 - gsc_sitemaps: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "09:02:24 - analytics: skipped (Google Analytics key not set (GSC_SERVICE_ACCOUNT_JSON, the same service account))",
-  "09:02:28 pitch policy: 125 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
-  "09:02:28 indexation: 1 sitemap URLs cannot be indexed, 1 need a look, 1146 are thin (1148 in all)",
-  "09:02:28 indexation: plantastichaven.com: the sitemap answered HTTP 403.",
-  "09:02:32 second look: 2 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
-  "09:02:32 paid discovery held: hands-free sending is paused until the postal address is set, so the 82 sendable prospects already queued wait; paid search resumes once mail can go out (free sources still run)",
-  "09:02:33 our own citations (free): 6 pages our articles link to, for 2 sites",
-  "09:02:34 link neighbourhood (free): 3 qualified pages mined, 2 recommended sites to evaluate",
-  "09:02:52 publisher deep-dive (free): 13 publishers already evaluated, 21 sitemaps read, 8512 URLs scored, 6 pages to evaluate; 12 pages checked, 0 qualified, 0 with a usable email",
-  "09:02:52 hacker news (free): 0 searches, 0 stories, 0 candidates, 0 qualified, 0 with a usable email, 14 sites resting after 6 searches with no result",
-  "09:02:52 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 6 from our own citations; 2 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 13 candidates, 0 qualified (0 unlinked mentions), 0 with a usable email, 0 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 1 old rejections expired",
-  "09:02:52 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
-  "09:02:52 self-tuning: next cycle runs up to 20 searches",
-  "09:02:52 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
-  "09:02:52 partnerships (draft-only, nothing sent): 0 new and 20 refreshed proposals from 304 qualified publishers; 284 not proposed",
-  "09:02:53 replies: 5 scanned, 0 replies, 0 failures, 0 delays; ok",
-  "09:02:54 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
-  "09:02:54 queue screening (free, nothing sent): 0 checked, 0 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
-  "09:02:54 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
-  "09:02:54 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 20 waiting for you to paste, none prepared until you mark some sent or skipped",
-  "09:02:54 - outreach: skipped (SENDER_POSTAL_ADDRESS not set: automatic sending is paused until a postal address is in ⚙ Settings (CAN-SPAM))",
-  "09:02:54 pre-verify (nothing sent): 0 inboxes visited, 0 verified, 0 held; sending is blocked this cycle, so no send proofs were bought",
-  "09:02:55 link checks: 0 pages, 0 new links won, 0 lost",
-  "09:02:55 backlink re-check: 0 of 0 due pages read (0 unchanged), 0 links confirmed, 0 recovered, 0 missing, 0 lost",
-  "09:03:08 link impact: 10 links: 0 observed, 0 pending, 0 without data, 10 not attributable (0 Search Console queries, 0 GA4 reports)",
-  "09:03:08 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined",
-  "09:03:08 vault: 43 rejected prospects older than 7 days removed (their domains stay deduplicated)"
+  "11:03:30 connection dataforseo: connected",
+  "11:03:30 connection gmail: connected",
+  "11:03:30 connection search_console: missing",
+  "11:03:31 crawl plantastichaven.com: sitemap answered HTTP 403; 0 URLs known from earlier cycles are checked instead",
+  "11:03:32 crawl plantastichaven.com: 136/136 urls known, 136 checked within 14 days; fetched 2, 304 0, reused 134",
+  "11:03:34 crawl gearuptogrow.com: 74/74 urls known, 74 checked within 14 days; fetched 1, 304 0, reused 73",
+  "11:03:36 crawl frenchyfab.com: 145/145 urls known, 145 checked within 14 days; fetched 1, 304 0, reused 144",
+  "11:03:38 crawl micegoneguide.com: 41/41 urls known, 41 checked within 14 days; fetched 4, 304 0, reused 37",
+  "11:03:40 crawl mysticaldigits.com: 131/131 urls known, 131 checked within 14 days; fetched 30, 304 0, reused 101",
+  "11:03:40 crawl affiliatemarketingforsuccess.com: 86/86 urls known, 86 checked within 14 days; fetched 1, 304 0, reused 85",
+  "11:03:40 crawl openclaw-skillshub.com: 107/107 urls known, 107 checked within 14 days; fetched 0, 304 0, reused 107",
+  "11:03:41 crawl imagealchemy.app: 28/28 urls known, 28 checked within 14 days; fetched 0, 304 0, reused 28",
+  "11:03:42 crawl gearuptofit.com: 463/463 urls known, 463 checked within 14 days; fetched 0, 304 0, reused 463",
+  "11:03:42 crawl tenderatlas.shop: 8924/8924 urls known, 8924 checked within 14 days; fetched 3, 304 0, reused 8921",
+  "11:03:42 crawl stainsolver.shop: 67/67 urls known, 67 checked within 14 days; fetched 3, 304 0, reused 64",
+  "11:03:43 crawl checkthetag.shop: 125/125 urls known, 125 checked within 14 days; fetched 3, 304 0, reused 122",
+  "11:03:43 crawl signalroom.store: 142/142 urls known, 142 checked within 14 days; fetched 2, 304 0, reused 140",
+  "11:03:44 crawl solarpayback.shop: 44/44 urls known, 44 checked within 14 days; fetched 2, 304 0, reused 42",
+  "11:03:44 crawl stopthat.shop: 84/84 urls known, 84 checked within 14 days; fetched 3, 304 0, reused 81",
+  "11:03:44 crawl buyonce.site: 27/27 urls known, 27 checked within 14 days; fetched 3, 304 0, reused 24",
+  "11:03:44 crawl borderwise.online: 574/574 urls known, 574 checked within 14 days; fetched 60, 304 0, reused 514",
+  "11:03:44 crawl cabinvolt.shop: 48/48 urls known, 48 checked within 14 days; fetched 3, 304 0, reused 45",
+  "11:03:45 crawl fixorrefund.shop: 11/11 urls known, 11 checked within 14 days; fetched 1, 304 0, reused 10",
+  "11:03:45 crawl bordercover.shop: 71/71 urls known, 71 checked within 14 days; fetched 4, 304 0, reused 67",
+  "11:03:51 crawl efficientgptprompts.com: 486/486 urls known, 486 checked within 14 days; fetched 31, 304 0, reused 455",
+  "11:03:52 - index_monitor: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "11:03:52 - search_performance: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "11:03:52 - gsc_sitemaps: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "11:03:52 - analytics: skipped (Google Analytics key not set (GSC_SERVICE_ACCOUNT_JSON, the same service account))",
+  "11:03:56 pitch policy: 126 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
+  "11:03:56 indexation: 1 sitemap URLs cannot be indexed, 1 need a look, 1146 are thin (1148 in all)",
+  "11:03:56 indexation: plantastichaven.com: the sitemap answered HTTP 403.",
+  "11:03:57 paid discovery held: hands-free sending is paused until the postal address is set, so the 82 sendable prospects already queued wait; paid search resumes once mail can go out (free sources still run)",
+  "11:03:57 our own citations (free): 6 pages our articles link to, for 2 sites",
+  "11:04:09 publisher deep-dive (free): 15 publishers already evaluated, 13 sitemaps read, 6800 URLs scored, 4 pages to evaluate; 8 pages checked, 0 qualified, 0 with a usable email",
+  "11:04:09 hacker news (free): 0 searches, 0 stories, 0 candidates, 0 qualified, 0 with a usable email, 14 sites resting after 6 searches with no result",
+  "11:04:09 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 6 from our own citations; 0 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 10 candidates, 2 qualified (0 unlinked mentions), 2 with a usable email, 0 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 1 old rejections expired",
+  "11:04:09 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
+  "11:04:09 self-tuning: next cycle runs up to 20 searches",
+  "11:04:09 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
+  "11:04:09 partnerships (draft-only, nothing sent): 0 new and 20 refreshed proposals from 306 qualified publishers; 286 not proposed",
+  "11:04:10 replies: 4 scanned, 0 replies, 0 failures, 0 delays; ok",
+  "11:04:12 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
+  "11:04:14 queue screening (free, nothing sent): 2 checked, 2 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
+  "11:04:14 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
+  "11:04:14 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 20 waiting for you to paste, none prepared until you mark some sent or skipped",
+  "11:04:14 - outreach: skipped (SENDER_POSTAL_ADDRESS not set: automatic sending is paused until a postal address is in ⚙ Settings (CAN-SPAM))",
+  "11:04:14 pre-verify (nothing sent): 0 inboxes visited, 0 verified, 0 held; sending is blocked this cycle, so no send proofs were bought",
+  "11:04:14 link checks: 0 pages, 0 new links won, 0 lost",
+  "11:04:14 backlink re-check: 0 of 0 due pages read (0 unchanged), 0 links confirmed, 0 recovered, 0 missing, 0 lost",
+  "11:04:33 link impact: 10 links: 0 observed, 0 pending, 0 without data, 10 not attributable (0 Search Console queries, 0 GA4 reports)",
+  "11:04:33 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined",
+  "11:04:33 vault: 31 rejected prospects older than 7 days removed (their domains stay deduplicated)"
  ],
  "exchanges": {
   "by_partner_site_count": 15,
@@ -12245,13 +12273,13 @@
    "competitor_cited": 1
   },
   "cited": {
-   "candidates": 618,
-   "qualified": 63,
-   "with_email": 14,
+   "candidates": 624,
+   "qualified": 65,
+   "with_email": 16,
    "competitor_cited": 1
   },
   "deepdive": {
-   "candidates": 348,
+   "candidates": 352,
    "qualified": 39,
    "with_email": 5,
    "competitor_cited": 1
@@ -12288,14 +12316,8 @@
   {
    "level": "warn",
    "code": "low_throughput",
-   "message": "23 emails went out over the last 5 send days, 38% of the 60 the daily cap allowed, while 88 prospects are ready. Verification credits ran out on 4 of those days. Most held inboxes wait because mailbox unknown server.",
+   "message": "23 emails went out over the last 5 send days, 38% of the 60 the daily cap allowed, while 90 prospects are ready. Verification credits ran out on 4 of those days. Most held inboxes wait because mailbox unknown server.",
    "fix": "Usually the verification credits and the pass rate of queued inboxes set this ceiling (catch-all and unknown answers never pass). Fresher, author-level addresses raise it; a larger verification budget is your decision (paid credits stay off unless VERIFALIA_ALLOW_PAID=YES)."
-  },
-  {
-   "level": "warn",
-   "code": "prospect_inflow_low",
-   "message": "No new publisher addresses were found in the last 5 cycles.",
-   "fix": "Free sources (the link neighbourhood and second-look checks) keep running by themselves. More inflow needs your decision on funding discovery: a Webclaw API key (or a higher WEBCLAW_MONTHLY_CREDITS within your Webclaw plan), a DataForSEO top-up within the existing caps, or a Brave Search key."
   },
   {
    "level": "warn",
