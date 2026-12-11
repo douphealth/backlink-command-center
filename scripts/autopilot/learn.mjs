@@ -66,7 +66,8 @@ export function linkLikelihood(p,{assets=new Map()}={}){
 /** Public, non-personal summary of what's working (no addresses, no prospect names). */
 export function learningSummary(state,sites){
   const y=footprintYield(state,sites);
-  const footprints=Object.entries(y).filter(([,v])=>v.queries>0).map(([fp,v])=>({footprint:fp,queries:v.queries,ready:v.ready,rate:Number(v.rate.toFixed(3))}))
+  const footprints=Object.entries(y).filter(([,v])=>v.queries>0).map(([fp,v])=>({footprint:fp,queries:v.queries,ready:v.ready,rate:Number(v.rate.toFixed(3)),
+    contacted:v.contacted,replied:v.replied,positive:v.positive,won:v.won,lift:Number(v.lift.toFixed(2))}))
     .sort((a,b)=>b.rate-a.rate);
   const stats=assetStats(state);
   const assets=[...stats].map(([url,v])=>({url,...v,rate:Number(v.rate.toFixed(3)),lift:Number(v.lift.toFixed(2))})).sort((a,b)=>b.rate-a.rate);

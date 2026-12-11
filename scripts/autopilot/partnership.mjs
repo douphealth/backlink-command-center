@@ -118,6 +118,7 @@ export function planPartnerships({state,sites=[],assets=[],blocked=new Set(),pau
     const h=after.find(h=>(h.type==='initial'&&h.mode!=='draft')||h.type==='form_submitted');if(!h)continue;
     if(h.type==='initial'&&!h.reconciled){Object.assign(e,{status:'superseded',withdrawn_reason:'engine_pitch',updated_at:iso});stats.superseded++;continue}
     Object.assign(e,{status:'sent',sent_at:h.at,attribution:h.type==='initial'?'owner_gmail':'owner_form_unverified',updated_at:iso});stats.marked_sent++}
+  Object.assign(stats,trackOutcomes(state,{now}));
   const cands=Object.values(state.prospects||{}).filter(p=>p&&PLANNABLE.has(p.status)).sort((a,b)=>(Number(b.score)||0)-(Number(a.score)||0));
   for(const p of cands){
     if(stats.proposed+stats.refreshed>=max)break;
@@ -142,7 +143,7 @@ export function planPartnerships({state,sites=[],assets=[],blocked=new Set(),pau
     if(score<MIN_SCORE){reject(id,'weak_match');continue}
     const arm=pilotArm(p.domain),fresh=!L[id];
     // One proposal per publisher, and a small pilot: at most PILOT.perArm open (unsent) proposals per arm at a time.
-    if(Object.values(L).some(x=>x&&x.id!==id&&x.domain===p.domain&&['proposed','sent'].includes(x.status))){reject(id,'duplicate_publisher');continue}
+    if(Object.values(L).some(x=>x&&x.id!==id&&x.domain===p.domain&&['proposed',...LIFECYCLE].includes(x.status))){reject(id,'duplicate_publisher');continue}
     if(fresh&&Object.values(L).filter(x=>x?.status==='proposed'&&x.arm===arm).length>=PILOT.perArm){reject(id,'pilot_full');continue}
     const entry={...(L[id]||{}),id,v:PARTNERSHIP_VERSION,prospect_id:p.id,site:p.site,domain:p.domain,page_url:p.page_url,asset_url:asset.url,offer_type:offer.type,
       evidence:offer.evidence,score,score_parts:parts,arm,status:'proposed',owner_approval:null,conditional:false,compensated:false,channel:p.email?'email':'contact_form',
@@ -165,8 +166,38 @@ const DAY=864e5;
  * contacted, matured (≥ matureDays since sent), replied, positive, won, opted_out, bounced; plus whether a stop condition holds.
  * With fewer than minPerArmForComparison matured publishers per arm the result is exploratory: no winner is declared.
  */
+export const RETAIN_DAYS=90;
+const LIFECYCLE=['sent','accepted','declined','fulfilled','link_lost'];
+/**
+ * The ledger after 'sent' (read from stored records only, nothing fetched): the reply and the publisher's answer (prospect status),
+ * the link once the backlink ledger saw it from that publisher after the send, its attributes as last verified, whether it is
+ * qualified (sponsored/nofollow) and therefore never earned, and retention (still live 90 days after it was first seen).
+ * Returns counts: {accepted, fulfilled, link_lost, retained}.
+ */
+export function trackOutcomes(state,{now=new Date()}={}){
+  const L=state.partnerships||{},iso=now.toISOString(),t=now.getTime(),out={accepted:0,fulfilled:0,link_lost:0,retained:0};
+  const bare=d=>String(d||'').toLowerCase().replace(/^www\./,'');
+  const links=Object.values(state.backlinks||{}).filter(Boolean);
+  for(const e of Object.values(L)){if(!e||!LIFECYCLE.includes(e.status)||!e.sent_at)continue;const p=state.prospects?.[e.prospect_id];
+    const st=p?.status;
+    if(['replied','positive','won','declined'].includes(st)&&!e.replied_at)e.replied_at=(p.history||[]).filter(h=>h?.type==='reply'&&String(h.at||'')>=e.sent_at).map(h=>h.at).sort()[0]||iso;
+    if(['positive','won'].includes(st)&&!e.accepted_at){e.accepted_at=iso;if(e.status==='sent')e.status='accepted';out.accepted++}
+    if(st==='declined'&&e.status==='sent')e.status='declined';
+    const l=links.filter(x=>(x.prospect_id&&x.prospect_id===e.prospect_id)||bare(x.source_domain)===bare(e.domain)).filter(x=>String(x.first_seen||'')>=e.sent_at)
+      .sort((a,b)=>String(a.first_seen).localeCompare(String(b.first_seen)))[0];
+    if(!l)continue;
+    const compensated=Boolean(e.compensated||l.sponsored),q=qualifyLink({compensated});
+    e.link={state:l.state,rel:l.rel||'',followed:l.nofollow===false&&l.sponsored===false&&l.ugc===false,sponsored:!!l.sponsored,ugc:!!l.ugc,placement:l.placement||null,
+      first_seen:l.first_seen,last_checked:l.last_checked||null,earned:q.earned&&!l.nofollow&&!l.ugc,compensated};
+    if(!e.fulfilled_at){e.fulfilled_at=l.first_seen;out.fulfilled++}
+    if(l.state==='lost'&&e.status!=='link_lost'){e.status='link_lost';e.link_lost_at=l.lost_at||iso;out.link_lost++}
+    else if(l.state==='live'&&['sent','accepted'].includes(e.status))e.status='fulfilled';
+    if(l.state==='live'&&t-Date.parse(l.first_seen)>=RETAIN_DAYS*DAY&&!e.retained_at){e.retained_at=iso;out.retained++}
+    e.updated_at=iso}
+  return out;
+}
 export function pilotStatus(state,{now=Date.now()}={}){
-  const arms={value_led:null,resource_pitch:null};for(const k of Object.keys(arms))arms[k]={proposed:0,approved:0,rejected:0,contacted:0,matured:0,replied:0,positive:0,won:0,opted_out:0,bounced:0};
+  const arms={value_led:null,resource_pitch:null};for(const k of Object.keys(arms))arms[k]={proposed:0,approved:0,rejected:0,contacted:0,matured:0,replied:0,positive:0,won:0,links:0,earned_links:0,compensated_links:0,retained_90d:0,links_lost:0,opted_out:0,bounced:0};
   const seen=new Set();let unattributed=0;
   for(const e of Object.values(state?.partnerships||{})){
     if(!e||!arms[e.arm]||seen.has(e.arm+'|'+e.domain))continue;
@@ -178,6 +209,8 @@ export function pilotStatus(state,{now=Date.now()}={}){
     if(why==='Opt-out')a.opted_out++;if(st==='bounced'||/delivery failure|refused/i.test(why))a.bounced++;
     if(now-sentAt<PILOT.matureDays*DAY)continue;a.matured++;
     if(['replied','positive','won','declined'].includes(st))a.replied++;if(['positive','won'].includes(st))a.positive++;if(st==='won')a.won++;
+    // Links from the ledger's own verification; compensated (sponsored) ones are reported apart and never counted as earned.
+    if(e.link){if(e.link.compensated)a.compensated_links++;else a.links++;if(e.link.earned)a.earned_links++;if(e.retained_at)a.retained_90d++;if(e.status==='link_lost')a.links_lost++}
   }
   for(const a of Object.values(arms)){a.reply_rate=wilson(a.replied,a.matured);a.positive_rate=wilson(a.positive,a.matured)}
   const stops=[];

@@ -197,3 +197,29 @@ test('a whole cycle runs the partnerships stage draft-only and the public summar
     assert.ok(s.partnerships&&typeof s.partnerships==='object','the ledger lives in the sealed vault');
   }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+// ---- Lifecycle: acceptance, fulfilment, attributes, verification, retention; compensated apart ----
+test('the ledger follows a sent proposal through acceptance, the verified link, its attributes and retention',async()=>{
+  const {trackOutcomes,RETAIN_DAYS}=await import('../../scripts/autopilot/partnership.mjs');
+  const sent=ago(120),mk=(id,extra={})=>({id,arm:'value_led',domain:`${id}.example`,prospect_id:id,status:'sent',sent_at:sent,created_at:ago(125),...extra});
+  const state={suppression:{},prospects:{
+      a:{id:'a',status:'won',history:[{type:'reply',at:ago(110)}]},b:{id:'b',status:'positive'},c:{id:'c',status:'declined'},d:{id:'d',status:'won'},e:{id:'e',status:'won'}},
+    partnerships:{a:mk('a'),b:mk('b'),c:mk('c'),d:mk('d'),e:mk('e')},
+    backlinks:{
+      la:{prospect_id:'a',source_domain:'www.a.example',state:'live',rel:'',nofollow:false,sponsored:false,ugc:false,placement:'content',first_seen:ago(100),last_checked:ago(2)},
+      ld:{prospect_id:'d',source_domain:'d.example',state:'live',rel:'sponsored',nofollow:false,sponsored:true,ugc:false,placement:'content',first_seen:ago(30),last_checked:ago(2)},
+      le:{prospect_id:'e',source_domain:'e.example',state:'lost',lost_at:ago(5),rel:'',nofollow:false,sponsored:false,ugc:false,placement:'content',first_seen:ago(60),last_checked:ago(5)},
+      old:{prospect_id:'b',source_domain:'b.example',state:'live',first_seen:ago(400),nofollow:false,sponsored:false,ugc:false}}};
+  const r=trackOutcomes(state,{now:new Date()});
+  const P=state.partnerships;
+  assert.equal(P.a.status,'fulfilled');assert.ok(P.a.accepted_at);assert.equal(P.a.replied_at,state.prospects.a.history[0].at);
+  assert.equal(P.a.link.earned,true);assert.equal(P.a.link.followed,true);assert.ok(P.a.retained_at,`live ${RETAIN_DAYS}+ days`);
+  assert.equal(P.b.status,'accepted');assert.equal(P.b.link,undefined,'a link seen before the send is not this proposal\'s');
+  assert.equal(P.c.status,'declined');
+  assert.equal(P.d.link.compensated,true);assert.equal(P.d.link.earned,false,'sponsored: never earned');assert.equal(P.d.retained_at,undefined);
+  assert.equal(P.e.status,'link_lost');
+  assert.deepEqual(r,{accepted:4,fulfilled:3,link_lost:1,retained:1});
+  const s=pilotStatus(state).arms.value_led;
+  assert.equal(s.links,2);assert.equal(s.compensated_links,1);assert.equal(s.earned_links,2);assert.equal(s.retained_90d,1);assert.equal(s.links_lost,1);
+  assert.deepEqual(trackOutcomes(state,{now:new Date()}),{accepted:0,fulfilled:0,link_lost:0,retained:0},'idempotent');
+});

@@ -145,3 +145,10 @@ test('a whole cycle: the restorations stage runs, nothing is sent, and the publi
     assert.ok(p&&p.draft&&p.status==='proposed','the draft lives in the sealed vault');
   }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test('a second run with the same clock counts refreshes, not new proposals (no timing dependence)',()=>{
+  const now=new Date(),T=`https://${OURS}/gone/`;
+  const state={prospects:{},suppression:{},backlinks:{a:link('https://pub-a.example/1/',T,{target_issue:'not_found'})}};
+  assert.equal(planRestorations({state,pages:PAGES,now}).proposed,1);
+  const again=planRestorations({state,pages:PAGES,now});assert.equal(again.proposed,0);assert.equal(again.refreshed,1);
+});

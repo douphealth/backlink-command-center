@@ -52,7 +52,8 @@ export function causeOf(e,{now=Date.now()}={}){
   if(BROKEN.has(e.target_issue))return 'target_broken';
   if(e.target_issue==='redirect_review')return 'target_redirect';
   const f=Array.isArray(e.flags)?e.flags:[];
-  if(f.some(x=>SOURCE_FLAGS.includes(x)||LINK_FLAGS.includes(x)))return 'degraded';
+  // A page canonicalized elsewhere whose canonical page carries the same link consolidates there: not weaker (backlinks.mjs).
+  if(f.some(x=>(SOURCE_FLAGS.includes(x)&&!(x==='canonicalized'&&e.canonical_has_link===true))||LINK_FLAGS.includes(x)))return 'degraded';
   return null;
 }
 
@@ -110,6 +111,7 @@ export function planRestorations({state,pages=[],paused=[],senderName='',now=new
   // ---- our side: one proposal per page of ours ----
   for(const [k,g] of byTarget){const e0=g.entries[0],target=raw(liveTarget(e0)),id=hashId('restore|target|'+k);seen.add(id);
     if(R[id]&&R[id].status!=='proposed')continue;
+    const fresh=!R[id];
     const issue=g.entries.find(e=>BROKEN.has(e.target_issue))?.target_issue||e0.target_issue;
     const doms=new Set(g.entries.map(e=>String(e.source_domain||hostOf(e.source_url)).toLowerCase())),fol=new Set(g.entries.filter(e=>followed(e)&&e.placement==='content').map(e=>String(e.source_domain||'').toLowerCase()));
     const anchors=[...new Set(g.entries.map(e=>e.anchor).filter(Boolean))].slice(0,10);
@@ -124,11 +126,12 @@ export function planRestorations({state,pages=[],paused=[],senderName='',now=new
     R[id]={...(R[id]||{}),id,v:RESTORATION_VERSION,side:'ours',cause:g.cause,issue,site:e0.site,target_url:target,final_url:final||null,links:g.entries.length,referring_domains:doms.size,
       followed_editorial_domains:fol.size,sources:g.entries.map(e=>e.source_url).slice(0,10),anchors,replacement,redirect:to?{from:pathOf(target)||target,to,code:301}:null,action,
       priority:fol.size*10+doms.size*3+g.entries.length,status:'proposed',created_at:R[id]?.created_at||iso,updated_at:iso};
-    R[id].created_at===iso?stats.proposed++:stats.refreshed++;
+    fresh?stats.proposed++:stats.refreshed++;
   }
   // ---- the publisher's side: one proposal per publisher page ----
   for(const [k,g] of bySource){const e0=g.entries[0],id=hashId('restore|source|'+k);seen.add(id);
     if(R[id]&&R[id].status!=='proposed')continue;
+    const fresh=!R[id];
     const p=g.entries.map(e=>state.prospects?.[e.prospect_id]).find(Boolean)||null;
     const acquired=g.entries.some(e=>ACQUIRED.has(e.origin)),targetBad=g.entries.some(e=>BROKEN.has(e.target_issue));
     const moved_to=g.cause==='source_moved'?raw(e0.final_url||'')||null:null,target=raw(liveTarget(e0)),domain=String(e0.source_domain||hostOf(e0.source_url)).toLowerCase();
@@ -140,7 +143,7 @@ export function planRestorations({state,pages=[],paused=[],senderName='',now=new
       origin:acquired?'acquired':'preexisting',followed:g.entries.some(followed),lost_at:lostAt,channel:why?null:'email',no_draft_reason:why,
       draft:why?null:restoreDraft({prospect:p,source_url:raw(e0.source_url),moved_to,target_url:target,target_title:crawl.get(same(target))?.title||'',anchor:e0.anchor,senderName,site:e0.site}),
       priority:(acquired?20:10)+(g.entries.some(followed)?10:0)+(g.entries.some(e=>e.placement==='content')?5:0),status:'proposed',created_at:R[id]?.created_at||iso,updated_at:iso};
-    R[id].created_at===iso?stats.proposed++:stats.refreshed++;
+    fresh?stats.proposed++:stats.refreshed++;
   }
   // ---- closed loop: an open proposal whose problem is gone is resolved (the link is back, or our page answers again) ----
   // Anything else that dropped out (aged past the window, pruned, or now only transient) is closed as 'expired', never counted as

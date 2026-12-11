@@ -132,6 +132,14 @@ All three are optional and free. Autopilot only reads from Google (the read-only
 - **Not yet confirmed** (missing, unverifiable): the ledger re-checks them; nothing is proposed.
 - A proposal closes as **resolved** only when a check sees the link live again or your page healthy; one that ages out (180 days) closes as **expired**. The public summary carries counts only (`restoration`).
 
+## Reading the backlink and outcome counts
+
+- **Units.** In `backlinks`, every count is of link records (one page linking to one page of ours) unless it is named `*_domains` (referring domains) or `*_pages` (distinct pages of ours). `broken_targets` counts links to failing pages of ours and `broken_target_pages` the pages; one page can carry many links, so they differ.
+- **Canonicals.** A link counts as degraded for a canonical elsewhere only when the publisher's page names another page; scheme, `www.`, a trailing slash, the query and the fragment never do (until Dec 2026 an `http` page or a www/non-www pair counted, which made 26 of 37 live links read as degraded). For a genuine one, the canonical page is read (at most 10 a cycle, every 30 days): when it carries the same link, the link is `canonical_consolidated`, not degraded.
+- **`publisher_outcomes`** counts each contacted publisher once, in its best outcome. Rates are on publishers 21+ days past the first pitch, with 95% intervals, and `exploratory` stays true below 30 matured publishers or while nothing is won: read them as associations, not causes. Links split into earned editorial, earned but qualified (nofollow, ugc, sponsored: not ranking equity), preexisting, and exchange. Cost is DataForSEO spend per earned editorial referring domain (null with none).
+- **`exchange_diagnosis`** compares matured publishers that got a 3-way exchange offer with those that did not, and splits the offers by channel, status and relevance score. Exchanges stay retired whatever it shows.
+- **Search footprints** are ranked by ready prospects found per search and, once 20+ publishers from a footprint were contacted, by what they answered (held within 0.5–2×), so a footprint that finds sendable addresses nobody answers is not scaled.
+
 ## Partnership proposals (draft-only pilot)
 
 `scripts/autopilot/partnership.mjs` plans editorial proposals for qualified publishers not yet contacted, each resting on a benefit to the publisher alone: a dead citation on their page to replace, an existing unlinked mention, a free tool or original data for their readers, an alternative to a resource they already cite, or a resource-list addition. It never sends, never drafts in Gmail and never promises anything; the proposals and their drafts are in the sealed vault and on Prospects (**Partnership proposals**).
