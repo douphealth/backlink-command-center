@@ -37,6 +37,7 @@ import {PitchWriter,aiProviders} from './pitch.mjs';
 import {planPartnerships,pilotStatus} from './partnership.mjs';
 import {planRestorations,restorationCounts} from './restoration.mjs';
 import {publisherCohorts,exchangeDiagnosis} from './cohorts.mjs';
+import {guardPublicSummary} from './public-guard.mjs';
 import {paidDiscoveryGate,holdAcquisition,backlogDays} from './discovery-gate.mjs';
 import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,linkCheckSoon,gmailTransport,dailyCap,outreachStatus,backlinkOf} from './outreach.mjs';
 import {seedLedger,recheckLedger,targetHealth,ledgerCounts,pruneLedger,reconcileCanonicals,checkCanonicals,consolidated,TARGET_FAILURES as TARGET_FAILURE_SET} from './backlinks.mjs';
@@ -969,6 +970,12 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     history,sender:summary.sender,signals});
   // Which watchdog rules this cycle could evaluate, so the issue notifier never reads a paused rule as "resolved".
   summary.watchdog=watchdogStatus({signals,stages});
+  // SEC-1's last gate: only allowlisted top-level keys, and no address, secret-shaped token or foreign URL anywhere (each is
+  // withheld, the rest is published). What it removed is counted, never quoted.
+  const guard=guardPublicSummary(summary,{own:SITES.map(s=>s.domain)});
+  if(guard.dropped_keys.length||guard.withheld){log(`! public summary: ${guard.dropped_keys.length} unlisted key(s) dropped${guard.dropped_keys.length?` (${guard.dropped_keys.join(', ')})`:''}, ${guard.withheld} value(s) withheld (${Object.entries(guard.kinds).map(([k,n])=>`${k} ${n}`).join(', ')})`);
+    summary.log=logs.slice(-80)}
+  summary.public_guard={dropped_keys:guard.dropped_keys.length,withheld:guard.withheld,kinds:guard.kinds};
   if(write&&!cfg.dryRun){
     await mkdir(dirname(P.summary),{recursive:true});
     const vault=sealer?await sealer.seal():null;if(vault)summary.capabilities.vault_bytes=vault.bytes;

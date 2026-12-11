@@ -299,6 +299,16 @@ const PERMANENT=new Set([301,308]);
 const targetIssue=({status,redirected,codes,noindex,canonicalElsewhere,blocked,offsite,loop})=>
   offsite?'redirect_offsite':loop?'redirect_loop':status===404||status===410?'not_found':!status?'unreachable':status>=500?'server_error':blocked||status!==200?'unverifiable'
   :noindex?'noindex':canonicalElsewhere?'canonical_elsewhere':redirected?(Array.isArray(codes)&&codes.length&&codes.every(c=>PERMANENT.has(c))?'redirect_ok':'redirect_review'):null;
+/**
+ * A failure of our page is confirmed (definitive) only when observed again later: a 404/410, noindex, canonical elsewhere, offsite
+ * redirect or loop on 2 checks at least 20 h apart; a server error on 3 checks across at least 48 h (often transient). Until then
+ * it is listed for re-checking and nothing is proposed as a fix.
+ */
+export function targetConfirmed(e,{now=Date.now()}={}){
+  if(!e||!BROKEN.has(e.target_issue))return false;
+  const n=Number(e.target_fail_checks)||0,span=now-ms(e.target_failing_since);
+  return e.target_issue==='server_error'?n>=3&&span>=48*3600e3:n>=2&&span>=20*3600e3;
+}
 export const TARGET_FAILURES=new Set(['not_found','server_error','noindex','canonical_elsewhere','redirect_offsite','redirect_loop','redirect']);
 export const TARGET_REDIRECTS=new Set(['redirect_ok','redirect_review']);
 const BROKEN=TARGET_FAILURES;
@@ -315,8 +325,13 @@ export async function targetHealth(ledger,crawlPages,{fetchImpl=fetch,ourDomains
   const ours=domains(ourDomains),pages=Array.isArray(crawlPages)?crawlPages.flatMap(x=>Array.isArray(x?.pages)?x.pages:[x]):Object.values(crawlPages||{});
   const crawl=new Map();for(const p of pages)if(p?.url&&!crawl.has(same(p.url)))crawl.set(same(p.url),p);
   const stats={live:0,from_crawl:0,fetched:0,not_ours:0,broken:0,redirects:0,issues:{}},queue=new Map();
-  const put=(e,v)=>{Object.assign(e,v);if(v.target_issue&&BROKEN.has(v.target_issue)){stats.broken++;stats.issues[v.target_issue]=(stats.issues[v.target_issue]||0)+1}
-    else if(TARGET_REDIRECTS.has(v.target_issue))stats.redirects++};
+  // Each new observation (a new check time) is kept in target_history (last 5); a failure counts its observations and when it began,
+  // so one bad answer is told apart from a confirmed failure (targetConfirmed). A healthy answer clears both.
+  const put=(e,v)=>{const fresh=v.target_checked_at!==e.target_checked_at;Object.assign(e,v);
+    if(fresh)e.target_history=[...(Array.isArray(e.target_history)?e.target_history:[]),{at:v.target_checked_at,status:v.target_status??null,issue:v.target_issue||null}].slice(-5);
+    if(v.target_issue&&BROKEN.has(v.target_issue)){e.target_failing_since??=v.target_checked_at;if(fresh||!e.target_fail_checks)e.target_fail_checks=(e.target_fail_checks||0)+1;
+      stats.broken++;stats.issues[v.target_issue]=(stats.issues[v.target_issue]||0)+1}
+    else{delete e.target_failing_since;delete e.target_fail_checks;if(TARGET_REDIRECTS.has(v.target_issue))stats.redirects++}};
   for(const e of Object.values(ledger||{})){if(e?.state!=='live')continue;stats.live++;
     const t=normUrl(liveTarget(e));
     if(!t||!ourSite(t,ours)||!safePublicUrl(t)){stats.not_ours++;continue}

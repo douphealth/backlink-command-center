@@ -84,7 +84,7 @@ test('the whole page: the production summary of 2026-12-03 renders with the not-
   assert.match(pane(base,'index'),/Google Analytics \(observed\)[\s\S]*Not connected/);
   files['/data/autopilot.json']=synthetic;
   const locked=await view.renderAutopilot(h);
-  assert.match(pane(locked,'index'),/1,200/);assert.doesNotMatch(locked,/777/);
+  assert.match(pane(locked,'index'),/1,200/);assert.doesNotMatch(locked,/777\.25/); // the locked revenue itself (a bare /777/ also matched bar widths such as 0.3478…7772868)
   localStorage.setItem('linkforge-autopilot-key',KEY);
   const open=await view.renderAutopilot(h);
   assert.match(pane(open,'index'),/777\.25/);

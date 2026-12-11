@@ -88,9 +88,10 @@ test('DataForSEO client enforces caps, records cost and parks forbidden endpoint
     return resp(JSON.stringify({status_code:20000,cost:0.004,tasks:[{status_code:20000,result:[{items:[{type:'organic',url:'https://a.com/x',domain:'a.com',title:'A'}]}]}]}),{type:'application/json'})};
   const dfs=new DataForSEO({login:'l',password:'p',state,dailyUsd:0.01,monthlyUsd:1,reserve:{},fetchImpl:f}); // caps alone (no reserved share)
   assert.equal((await dfs.serp('q')).length,1);
-  await dfs.serp('q2');
-  assert.equal(await dfs.serp('q3'),null,'daily cap reached: search not run (and not marked done)');
-  assert.equal(calls,2);assert.ok(Math.abs(dfs.spend('day')-0.008)<1e-9);
+  // Dec 2026: each attempt reserves the worst case (0.006 x 1.25 = 0.0075) first; after 0.004 spent only 0.006 is left under the
+  // 0.01 cap, so the second search is not started: a cap can no longer be overrun by a charge above the average.
+  assert.equal(await dfs.serp('q2'),null,'daily cap cannot hold a worst-case charge: search not run (and not marked done)');
+  assert.equal(calls,1);assert.ok(Math.abs(dfs.spend('day')-0.004)<1e-9);
   assert.equal(await dfs.relevantPages('a.com').then(()=>dfs.canSpend('relevant_pages')),false,'forbidden endpoint parked');
 });
 
@@ -180,6 +181,11 @@ test('full autopilot cycle with mocked network publishes a clean summary',async(
   assert.ok(summary.best_urls.length>0);
   assert.equal(summary.stages.prospects.ok,null,'private stages skipped without a vault key');
   assert.ok(!/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(JSON.stringify(summary)),'no email in public summary');
+  // The explicit gate (public-guard.mjs): every key is allowlisted, nothing leaks, and a normal cycle has nothing removed.
+  {const {PUBLIC_SUMMARY_KEYS,publicLeaks}=await import('../../scripts/autopilot/public-guard.mjs');
+    assert.deepEqual(Object.keys(summary).filter(k=>!PUBLIC_SUMMARY_KEYS.includes(k)),[]);
+    const {SITES}=await import('../../functions/_lib/sites.js');assert.deepEqual(publicLeaks(summary,{own:SITES.map(s=>s.domain)}),[]);
+    assert.deepEqual(summary.public_guard,{dropped_keys:0,withheld:0,kinds:{}})}
   assert.ok(summary.setup.some(x=>x.key==='LINKFORGE_DATA_KEY'&&!x.done));
   assert.ok(chooseAssets(summary.best_urls,{}).length>0);
 });

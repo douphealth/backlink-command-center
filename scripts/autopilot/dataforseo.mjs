@@ -32,6 +32,7 @@ export function trackExternalSpend(state,balance,now=NOW()){
   const sum=days=>Number(state.dfs_external.filter(x=>ageDays(x.at)<days).reduce((n,x)=>n+x.usd,0).toFixed(2));
   return {since_last_cycle_usd:external,last_7d_usd:sum(7),last_30d_usd:sum(30)};
 }
+export const RESERVE_MARGIN=1.25,UNKNOWN_STOP=2;
 const ESTIMATE={serp:0.006,relevant_pages:0.025,traffic:0.03,backlinks:0.03}; // calibrated from the ledger's real averages
 /** Days the balance must last at least: no day spends more than (balance at the day's first read - MIN_BALANCE) / RUNWAY_DAYS. */
 export const RUNWAY_DAYS=30;
@@ -90,27 +91,43 @@ export class DataForSEO{
       return {status:'connected',balance_usd:this.balance,...(this.outOfFunds?{out_of_funds:true}:{})};
     }catch{return {status:'unverified',error:'DataForSEO could not be reached'}}
   }
+  /**
+   * Spent in the period: Autopilot's own charges (including worst-case charges for calls whose outcome was unknown) plus spend the
+   * shared account showed beyond them (trackExternalSpend: another tool, or a cycle cancelled before its vault was saved). Both
+   * count against the caps (Dec 2026 audit: the caps must hold for the account, not only for what this cycle remembers).
+   */
   spend(period){const key=period==='day'?NOW().slice(0,10):NOW().slice(0,7);
-    return this.state.ledger.filter(x=>x.at.startsWith(key)).reduce((n,x)=>n+Number(x.cost||0),0)}
+    const own=this.state.ledger.filter(x=>String(x.at||'').startsWith(key)).reduce((n,x)=>n+Number(x.cost||0),0);
+    const ext=(Array.isArray(this.state.dfs_external)?this.state.dfs_external:[]).filter(x=>String(x?.at||'').startsWith(key)).reduce((n,x)=>n+(Number(x.usd)||0),0);
+    return own+ext}
   /** Expected cost of one call: the average of the last 20 real charges of this kind, else the calibrated default. */
   estimate(kind){
     const recent=this.state.ledger.filter(x=>x.kind===kind).slice(-20);
     return recent.length>=3?recent.reduce((n,x)=>n+Number(x.cost||0),0)/recent.length:(ESTIMATE[kind]??0.05);
   }
+  /**
+   * The conservative reservation for one attempt: the highest of the last 20 real charges of this kind (else the calibrated
+   * default), never below the average, plus a 25% margin. Every attempt must fit it under both caps before it is made.
+   */
+  worstCase(kind){
+    const recent=this.state.ledger.filter(x=>x.kind===kind&&!x.estimated).slice(-20).map(x=>Number(x.cost||0));
+    return Math.max(this.estimate(kind),recent.length?Math.max(...recent):(ESTIMATE[kind]??0.05))*RESERVE_MARGIN;
+  }
   canSpend(kind){
-    if(!this.enabled||this.outOfFunds||this.costCapped)return false;
+    if(!this.enabled||this.outOfFunds||this.costCapped||this.uncertain>=UNKNOWN_STOP)return false;
     const b=this.state.dfs_blocked[kind];if(b&&ageDays(b)<7)return false;
-    return this.estimate(kind)<=this.roomFor(kind);
+    return this.worstCase(kind)<=this.roomFor(kind);
   }
   /** How many calls of this kind fit under both spend caps right now (for parallel batches). */
   affordable(kind){
     if(!this.canSpend(kind))return 0;
-    const est=Math.max(1e-4,this.estimate(kind));
+    const est=Math.max(1e-4,this.worstCase(kind));
     return Math.max(0,Math.floor(this.roomFor(kind)/est));
   }
   async post(kind,endpoint,task){
     if(!this.canSpend(kind))return null;
     for(let attempt=0;attempt<2;attempt++){
+      if(attempt>0&&!this.canSpend(kind))return null; // the retry is a second billable attempt: it needs its own reservation
       let body;
       try{
         const res=await this.fetch(API+endpoint,{method:'POST',headers:{Authorization:'Basic '+this.auth,'Content-Type':'application/json'},body:JSON.stringify([task]),signal:AbortSignal.timeout(60000)});
@@ -119,6 +136,13 @@ export class DataForSEO{
       }catch{body=null}
       const cost=Number(body?.cost||0);
       if(cost>0){this.state.ledger.push({at:NOW(),kind,endpoint,cost});this.spent+=cost}
+      else if(!body){
+        // No answer (timeout, reset): the provider may have run and billed the task. Charge the worst case so the caps stay safe;
+        // the account balance check reconciles it (an over-estimate is then not counted as outside spend). After UNKNOWN_STOP of
+        // these in one run, paid calls stop for the run.
+        const w=Number(this.worstCase(kind).toFixed(4));this.state.ledger.push({at:NOW(),kind,endpoint,cost:w,estimated:true});this.spent+=w;this.uncertain=(this.uncertain||0)+1;
+        if(this.uncertain>=UNKNOWN_STOP){this.log(`dataforseo: ${this.uncertain} calls ended without an answer; paid lookups stop for this run`);return null}
+      }
       this.calls++;
       const t=body?.tasks?.[0],code=Number(t?.status_code||body?.status_code||0);
       if(code===20000)return t.result||[];

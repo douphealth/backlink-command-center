@@ -24,6 +24,7 @@ import {hashId,normUrl,hostOf,sameSite} from './util.mjs';
 import {isSuppressed} from './recipient-policy.mjs';
 import {ownerHold} from './owner-actions.mjs';
 import {OPT_OUT,greetName} from './pitch.mjs';
+import {targetConfirmed} from './backlinks.mjs';
 
 export const RESTORATION_VERSION=1;
 const DAY=864e5;
@@ -119,11 +120,15 @@ export function planRestorations({state,pages=[],paused=[],senderName='',now=new
     const replacement=g.cause==='target_redirect'?null:['not_found','server_error','redirect_offsite','noindex'].includes(issue)
       ?bestReplacement(target,{site:e0.site,anchors,previousTitle:crawl.get(k)?.title||'',pages:list}):null;
     const to=g.cause==='target_redirect'||issue==='redirect_loop'?final:replacement?.url||'';
-    const action=issue==='canonical_elsewhere'?'Confirm the canonical is intended, or correct it to this URL.'
+    // Confirmed only after a later check saw it again (backlinks.mjs targetConfirmed); a redirect needs no confirmation (no fix is urged).
+    const confirmed=g.cause==='target_redirect'||g.entries.some(e=>targetConfirmed(e,{now:t}));
+    const ev=g.entries.find(e=>Array.isArray(e.target_history))||e0;
+    const evidence={history:(ev.target_history||[]).slice(-5),failing_since:ev.target_failing_since||null,checks:Number(ev.target_fail_checks)||0,status:ev.target_status??null,checked_at:ev.target_checked_at||null};
+    const action=!confirmed?'Seen failing, not yet confirmed: the next checks confirm it before any fix (one bad answer is often transient).':issue==='canonical_elsewhere'?'Confirm the canonical is intended, or correct it to this URL.'
       :g.cause==='target_redirect'?'Make the redirect a single 301 to its final page.'
       :to?`301-redirect ${pathOf(target)||target} to ${to} (or restore the page if it was removed by mistake).`
       :'Restore the page, or 301-redirect it to the page that replaces it: no healthy page of the site matched it confidently.';
-    R[id]={...(R[id]||{}),id,v:RESTORATION_VERSION,side:'ours',cause:g.cause,issue,site:e0.site,target_url:target,final_url:final||null,links:g.entries.length,referring_domains:doms.size,
+    R[id]={...(R[id]||{}),id,v:RESTORATION_VERSION,side:'ours',cause:g.cause,issue,confirmed,evidence,site:e0.site,target_url:target,final_url:final||null,links:g.entries.length,referring_domains:doms.size,
       followed_editorial_domains:fol.size,sources:g.entries.map(e=>e.source_url).slice(0,10),anchors,replacement,redirect:to?{from:pathOf(target)||target,to,code:301}:null,action,
       priority:fol.size*10+doms.size*3+g.entries.length,status:'proposed',created_at:R[id]?.created_at||iso,updated_at:iso};
     fresh?stats.proposed++:stats.refreshed++;
@@ -161,6 +166,6 @@ export function restorationCounts(state,{now=Date.now()}={}){
   const R=Object.values(state?.restorations||{}).filter(r=>r&&typeof r==='object');
   const open=R.filter(r=>r.status==='proposed');
   const causes=Object.fromEntries(CAUSES.map(c=>[c,0]));for(const e of Object.values(state?.backlinks||{})){const c=causeOf(e,{now});if(c)causes[c]++}
-  return {causes,open_ours:open.filter(r=>r.side==='ours').length,open_source:open.filter(r=>r.side==='source').length,
+  return {causes,open_ours:open.filter(r=>r.side==='ours').length,open_ours_confirmed:open.filter(r=>r.side==='ours'&&r.confirmed).length,open_source:open.filter(r=>r.side==='source').length,
     drafts_ready:open.filter(r=>r.side==='source'&&r.draft).length,resolved_30d:R.filter(r=>r.status==='resolved'&&now-ms(r.resolved_at)<=30*DAY).length};
 }

@@ -385,7 +385,7 @@ async function renderSummary(h,s){
       :empty('No revenue paths yet','They appear once pages with affiliate or sponsored links are found next to pages that earn links (each page is read again within a few days).'))}</div>`:'';
   const internalPanel=`<div class="ap-gap">${panel('Internal link plan','Add these links on your own pages: highest-ROI, zero-cost ranking boost',internal.length?stacked(h,['On this page','Add anchor','Linking to'],internal):empty('No internal gaps found','Your best URLs are already well linked.'))}</div>`;
   const winsPanel=`<div class="ap-gap ap-anchor" id="ap-backlinks">${headed(backlinksPanel(s,h,{prospects:vp,ledger:ui.vault?.backlinks||null,restorations:ui.vault?.restorations||null,filter:ui.blFilter}),'ap-backlinks-title')}</div>`;
-  const today=`<div class="today-grid"><div class="today-main">${todoPanel(todo,h,{vaultOpen:!!vp,token,lastActions:s.owner_actions,marks,now,unlockError:ui.error,stopped,keptAt,recoveryHtml:recoveryLine(recovery.state,{e:h.escapeHTML,busy:recovery.busy,hasToken:!!control.token.get()})})}</div>
+  const today=`<div class="ap-gap brief-wrap">${briefPanel(s,h,{now})}</div><div class="today-grid"><div class="today-main">${todoPanel(todo,h,{vaultOpen:!!vp,token,lastActions:s.owner_actions,marks,now,unlockError:ui.error,stopped,keptAt,recoveryHtml:recoveryLine(recovery.state,{e:h.escapeHTML,busy:recovery.busy,hasToken:!!control.token.get()})})}</div>
     <div class="today-side">${progressPanel(s,h,{now})}${pipelinePanel(s,h,{now})}</div></div>`+engineRoom(s,h,{tasks:ny,control:ui.control,open:!!ui.open.engine,now,keyOpens});
   return `<h1 class="sr-only">Autopilot</h1>`+hero+msgs+banner+setup+attention+tabBar+
     pane('overview',today)+
@@ -949,6 +949,63 @@ export function barChart(rows,{e,id,title,unit,cap=null,stack=null,empty='No dat
     <svg class="pg-chart" viewBox="0 0 ${W} ${H}" aria-hidden="true" focusable="false"><line class="pg-base" x1="${X}" x2="${W-X}" y1="${base}" y2="${base}"/>${capLine}${cols}</svg>
     <table class="sr-only"><caption>${e(title)}</caption><thead><tr><th scope="col">Day</th><th scope="col">${e(unit)}</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${e(shortDate(r.date))}</th><td>${r.value==null?'not recorded':r.value}</td></tr>`).join('')}</tbody></table></figure>`;
 }
+/**
+ * Today's brief: the six things that decide whether the work turns into links and traffic, each from the public summary's
+ * own counts (never a placeholder): link recovery first, then missing search data, sending, measured outcomes, freshness and
+ * reliability, and cost. A row whose source is not in the summary is left out rather than shown as zero.
+ */
+export function briefPanel(s,h,{now=Date.now()}={}){
+  const {escapeHTML:e,n,panel}=h,rows=[],num=x=>x!=null&&x!==''&&Number.isFinite(Number(x))?Number(x):null;
+  const row=(key,label,tone,text,action='')=>rows.push(`<li class="brief-row ${tone}" data-brief="${key}"><span class="brief-mark" aria-hidden="true"></span><div><strong>${e(label)}</strong><p>${text}</p></div>${action}</li>`);
+  const go=(field,label)=>`<button type="button" class="linklike brief-go" data-ap="open-connect" data-field="${e(field)}">${e(label)} →</button>`;
+  // 1. Recovery: our pages that earned links but now fail. "Confirmed" means seen failing again on a later check.
+  const r=s?.restoration,b=s?.backlinks;
+  if(r&&typeof r==='object'){
+    const open=toInt(r.open_ours),conf=r.open_ours_confirmed==null?null:toInt(r.open_ours_confirmed),src=toInt(r.open_source),redirected=toInt(b?.redirected_target_pages);
+    const parts=[open?`${plural(open,'page')} of ours that publishers link to ${open===1?'is':'are'} failing${conf==null?'':` (${n(conf)} confirmed, ${n(Math.max(0,open-conf))} being re-checked)`}`:'No failing page of ours has a live link pointing at it',
+      src?`${plural(src,'link')} to ask a publisher to restore`:'',redirected?`${plural(redirected,'linked page')} now redirect (review only)`:'',`${n(toInt(r.resolved_30d))} resolved in 30 days`].filter(Boolean);
+    row('recovery','Link recovery',conf?'bad':open||src?'warn':'good',e(parts.join(' · ')+'. Fixes are proposals for you to approve; nothing on your sites is changed.'),
+      open||src?`<button type="button" class="linklike brief-go" data-ap="goto-backlinks">Review the proposals →</button>`:'');
+  }
+  // 2. Search data: without it page demand is estimated or assumed, and no traffic change can be measured.
+  const c=s?.capabilities||{},sc=c.search_console?.connected===true,ga=c.analytics?.connected===true,bg=c.bing?.status==='connected'||c.connections?.bing?.status==='connected';
+  const db=s?.stages?.rank?.result?.demand_basis;
+  const conn=[['Search Console',sc],['Google Analytics',ga],['Bing',bg]].map(([k,on])=>`${k}: ${on?'connected':'not connected'}`).join(' · ');
+  const basis=db&&typeof db==='object'?` Page demand behind the rankings: ${n(toInt(db.observed_gsc))} observed, ${n(toInt(db.estimate_dataforseo))} estimated, ${n(toInt(db.imputed_prior))} assumed.`:'';
+  row('data','Search data',!sc&&!ga?'bad':sc&&ga&&bg?'good':'warn',e(conn+'.'+basis+(sc?'':' Traffic and click changes cannot be measured until Search Console is connected.')),sc?'':go('GSC_SERVICE_ACCOUNT_JSON','Connect Search Console'));
+  // 3. Sending: the gate's own verdict and the first blocker's fix.
+  const sr=s?.send_readiness;
+  if(sr&&typeof sr==='object'){
+    const bl=Array.isArray(sr.blockers)?sr.blockers.filter(x=>x&&typeof x==='object'):[];
+    const FIELD={postal_address_missing:'SENDER_POSTAL_ADDRESS'};
+    row('sending','Sending',sr.effective==='send'?'good':sr.effective==='blocked'?'bad':'warn',
+      e((sr.effective==='send'?'Automatic sending is on.':sr.effective==='blocked'?`Paused: ${String(bl[0]?.fix||'a required setting is missing')}`:`Mode: ${String(sr.effective||sr.configured_mode||'off')}.`)+(bl.length>1?` (+${bl.length-1} more)`:'')),
+      bl[0]&&FIELD[bl[0].code]?go(FIELD[bl[0].code],'Fix it'):'');
+  }
+  // 4. Outcomes per unique publisher, matured cohorts only, with the 95% interval and the sample size.
+  const po=s?.publisher_outcomes;
+  if(po&&typeof po==='object'){
+    const rr=po.reply_rate||{},pct=x=>`${Math.round(1000*Number(x||0))/10}%`,L=po.links||{};
+    const rate=num(rr.rate)!=null&&toInt(rr.n)?`reply rate ${pct(rr.rate)} (95% interval ${pct(rr.low)}–${pct(rr.high)}, n=${n(toInt(rr.n))})`:'no matured publishers yet';
+    row('outcomes','Outcomes',toInt(L.earned_editorial_domains)?'good':'warn',
+      e(`${n(toInt(po.publishers_contacted))} publishers contacted, ${n(toInt(po.matured))} matured (${n(toInt(po.mature_days)||21)}+ days): ${rate}; ${n(toInt(po.positive))} positive, ${n(toInt(po.won))} won. Earned editorial domains: ${n(toInt(L.earned_editorial_domains))}; links that predate outreach: ${n(toInt(L.existing_domains))}.`)+(po.exploratory?' <small>Small sample: read as direction, not proof.</small>':''));
+  }
+  // 5. Freshness and reliability of this very summary.
+  const at=Date.parse(s?.generated_at||''),age=Number.isFinite(at)?(now-at)/36e5:null,st=s?.stages&&typeof s.stages==='object'?Object.entries(s.stages):[];
+  const failed=st.filter(([,v])=>v&&v.ok===false).map(([k])=>k),g=s?.public_guard;
+  if(age!=null)row('fresh','Freshness and reliability',age>30||failed.length?'bad':age>8?'warn':'good',
+    e(`Last cycle ${agoAt(at,now)}${num(s.duration_s)!=null?`, ${n(toInt(s.duration_s))} s`:''}${num(s.http_total?.requests)!=null?`, ${n(toInt(s.http_total.requests))} requests`:''}. `+
+      (failed.length?`${plural(failed.length,'stage')} failed: ${failed.slice(0,4).join(', ')}${failed.length>4?'…':''}.`:st.length?`No stage failed (${n(st.length)} ran or were skipped by rule).`:'')+
+      (g&&(toInt(g.withheld)||toInt(g.dropped_keys))?` The public summary gate withheld ${n(toInt(g.withheld))} value(s) and dropped ${n(toInt(g.dropped_keys))} key(s): see the run log.`:'')));
+  // 6. Cost against the caps, and spending made outside Autopilot from the same account.
+  const sp=s?.spend;
+  if(sp&&typeof sp==='object'&&num(sp.month_usd)!=null){
+    const usd=x=>`$${Number(x||0).toFixed(2)}`,m=Number(sp.month_usd),cap=num(sp.monthly_cap_usd),ext=num(sp.external?.last_7d_usd);
+    row('cost','Cost',cap&&m>=cap?'bad':cap&&m>=0.8*cap?'warn':'good',
+      e(`DataForSEO ${usd(m)} this month${cap!=null?` of ${usd(cap)}`:''}; today ${usd(sp.today_usd)}${num(sp.daily_cap_usd)!=null?` of ${usd(sp.daily_cap_usd)}`:''}.${ext?` Outside Autopilot, same account: ${usd(ext)} in 7 days (counted against the caps).`:''}${num(sp.balance_usd)!=null?` Balance ${usd(sp.balance_usd)}.`:''}`));
+  }
+  return panel('Today at a glance','Recovery, data, sending, outcomes, freshness and cost, from the latest cycle',`<ul class="brief-list">${rows.join('')}</ul>`);
+}
 export function progressPanel(s,h,{now=Date.now()}={}){
   const {escapeHTML:e,n,panel}=h,w=weekCompare(s,{now}),series=dailySeries(s,{days:14,now});
   const tile=(label,cur,prev)=>{const v=cur?.value,p=prev?.value,d=v!=null&&p!=null?v-p:null;
@@ -1129,7 +1186,7 @@ const RS_NODRAFT={site_paused:'site paused',owner_hold:'you skipped this publish
 export function restorationSection(list,h,{max=25}={}){
   const {escapeHTML:e,external,n}=h,open=(Array.isArray(list)?list:[]).filter(x=>x&&x.status==='proposed');if(!open.length)return '';
   const ours=open.filter(x=>x.side==='ours'),src=open.filter(x=>x.side==='source'),link=u=>{const v=httpUrl(u);return v?external(v,blPath(v)):e(u||'')};
-  const oursRows=ours.slice(0,max).map(x=>`<tr><td>${link(x.target_url)}<small>${e(x.site)}</small></td><td><span class="tag red">${e(own(RS_CAUSE,x.cause)||x.cause)}</span><small>${n(toInt(x.links))} links, ${n(toInt(x.followed_editorial_domains))} followed in content</small></td>`
+  const oursRows=ours.slice(0,max).map(x=>`<tr><td>${link(x.target_url)}<small>${e(x.site)}</small></td><td><span class="tag ${x.confirmed===false?'':'red'}">${e(own(RS_CAUSE,x.cause)||x.cause)}</span><small>${x.confirmed===false?'Re-checking: not confirmed yet':'Confirmed'}${x.evidence?.checks?` · seen failing ${n(toInt(x.evidence.checks))}×${utcDay(x.evidence.failing_since)?` since ${utcDay(x.evidence.failing_since)}`:''}`:''}${x.evidence?.status!=null?` · HTTP ${toInt(x.evidence.status)||'—'}`:''}</small><small>${n(toInt(x.links))} links, ${n(toInt(x.followed_editorial_domains))} followed in content</small></td>`
     +`<td>${x.redirect?`<code>${e(x.redirect.from)}</code> → ${link(x.redirect.to)}${x.replacement?`<small>matched on: ${e((x.replacement.shared||[]).join(', '))} (${Math.round(100*Number(x.replacement.score)||0)}%)</small>`:''}`:'<small>No confident match</small>'}</td><td>${e(x.action||'')}</td></tr>`);
   const srcRows=src.slice(0,max).map(x=>`<tr><td><strong>${e(x.domain)}</strong>${link(x.source_url)}${x.moved_to?`<small>now at ${link(x.moved_to)}</small>`:''}</td>`
     +`<td><span class="tag ${x.origin==='acquired'?'blue':''}">${e(own(RS_CAUSE,x.cause)||x.cause)}</span><small>${x.origin==='acquired'?'acquired link':'preexisting link'}${x.followed?', followed':''}${utcDay(x.lost_at)?` · lost ${utcDay(x.lost_at)}`:''}</small></td>`
@@ -1887,7 +1944,7 @@ export function exchangesPanel(all,h,now=Date.now()){
   const f=closed.filter(p=>p.exchange.status==='fulfilled').length,gone=closed.length-f;
   const closedHtml=closed.length?`<details class="ap-closed"><summary>${[f&&`${f} fulfilled`,gone&&`${gone} declined or lapsed`].filter(Boolean).join(' · ')}</summary><div class="ap-stack">${table(HEAD,closed.map((p,i)=>row(p,open.length+i)))}</div></details>`:'';
   const body=open.length?`<div class="ap-stack">${table(HEAD,open.map(row))}</div>`:closed.length?`<p class="ap-note ap-pad">No open exchanges right now.</p>`:'';
-  return panel('Exchanges',owed?`${owed} return link${owed===1?'':'s'} to add${late?` (${late} overdue)`:''}. Autopilot verifies each one from the next crawl. Decrypted locally.`:'3-way exchanges: they link to one of your sites, you link back from a related page on another of your sites. Decrypted locally.',
+  return panel('Exchanges (legacy, retired)',owed?`${owed} return link${owed===1?'':'s'} to add${late?` (${late} overdue)`:''}. Autopilot verifies each one from the next crawl. Decrypted locally.`:'3-way exchanges: they link to one of your sites, you link back from a related page on another of your sites. Decrypted locally.',
     list.length?body+closedHtml:empty('No link exchanges yet','Pitches offer one when a genuinely related page on another of your sites can link back.'));
 }
 /** Is this domain one the owner skipped (vault owner_skipped): the key itself, a subdomain of it, or its parent (owner-actions.mjs)? */
@@ -2157,6 +2214,7 @@ export function bindAutopilot(reload){
     if(a==='more-rows'){ui.rows=Math.min(PROSPECT_ROWS,Math.max(PROSPECT_PAGE,ui.rows||0)+PROSPECT_PAGE);await reload({soft:true});if(!focusEl('ap-more-rows'))focusEl('ap-search');return}
     if(a==='needs-you'){ui.filter='needs_you';ui.rows=0;showApTab('prospects');await reload();window.scrollTo({top:0});return}
     if(a==='goto-exchanges'||a==='goto-forms')return jumpTo(a==='goto-forms'?'ap-forms':'ap-exchanges');
+    if(a==='goto-backlinks')return jumpTo('ap-backlinks');
     // The Engine room's Sending panel (a stall's to-do): open the folded section, then its heading takes focus.
     if(a==='goto-sending'){showApTab('overview');ui.open.engine=true;const d=document.querySelector('details.engine');if(d)d.open=true;
       const t=document.getElementById('ap-sending-title');if(t){t.scrollIntoView({behavior:'smooth',block:'start'});t.focus({preventScroll:true})}return}

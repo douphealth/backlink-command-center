@@ -805,7 +805,8 @@ export async function classifyQueue(state,mailer,list,{max=80}={}){
  return due.length;
 }
 /**
- * Expected value of spending one verification credit here: chance the inbox verifies x chance the pitch earns a link.
+ * Priority of spending one verification credit here: the measured chance the inbox verifies x the prospect's priority
+ * score (linkLikelihood, a ranking heuristic, not a probability), so the product only orders inboxes.
  * A recent weekend screen that found the mailbox deliverable makes a pass likely, so that inbox goes first in its window
  * (the screen itself is never a send proof: a fresh check is still bought).
  */
@@ -939,7 +940,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  // only credits that expire anyway (the last 5 hours before the reset) are spent, on screens that are never a proof.
  if(sendBlocked){stats.send_blocked=true;if(toReset<=5*36e5&&typeof mailer.prescreenRecipient==='function'){const list=screenable();if(list.length)await runScreens(await ranked(list))}}
  else if([...fus,...fresh].some(backable)){
-  // Credits are the scarce resource: follow-ups first, then where (chance to verify) x (chance of a link) is highest.
+  // Credits are the scarce resource: follow-ups first, then where (chance to verify) x (priority score) is highest.
   const due=fus.filter(x=>inH(x)&&!proofUntil(x.p)&&!waiting(x.p)).sort((a,b)=>a.w-b.w);
   const queue=[...due.map(x=>({...x,followup:true})),...await ranked(fresh.filter(x=>inH(x)&&!proofUntil(x.p)&&!waiting(x.p)))];
   // One proof per publisher (v8 CV-1): only one of its ready prospects can be emailed within 90 days, so none is checked while

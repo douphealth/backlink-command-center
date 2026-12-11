@@ -17,7 +17,7 @@ const PS_FIELDS=['id','site','domain','page_url','asset_url','offer_type','evide
 export const projectPartnerships=L=>obj(L)?Object.values(L).filter(obj).map(e=>Object.fromEntries(PS_FIELDS.filter(k=>k in e).map(k=>[k,e[k]])))
   .sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))):null;
 /** Restoration proposals (restoration.mjs): open ones first, most valuable first; only the fields the panel shows; null for an older vault. */
-const RS_FIELDS=['id','side','cause','issue','site','target_url','final_url','links','referring_domains','followed_editorial_domains','sources','anchors','replacement','redirect','action',
+const RS_FIELDS=['id','side','cause','issue','confirmed','evidence','site','target_url','final_url','links','referring_domains','followed_editorial_domains','sources','anchors','replacement','redirect','action',
   'domain','source_url','moved_to','targets','origin','followed','lost_at','no_draft_reason','draft','priority','status','created_at','resolved_at'];
 export const projectRestorations=L=>obj(L)?Object.values(L).filter(obj).map(e=>Object.fromEntries(RS_FIELDS.filter(k=>k in e).map(k=>[k,e[k]])))
   .sort((a,b)=>(a.status==='proposed'?0:1)-(b.status==='proposed'?0:1)||(Number(b.priority)||0)-(Number(a.priority)||0)):null;
