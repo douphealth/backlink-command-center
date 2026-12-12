@@ -48,8 +48,10 @@ test('search data names each missing connection and what it blocks; sending show
   assert.match(d,/0 observed, 67 estimated, 488 assumed/);assert.match(d,/data-field="GSC_SERVICE_ACCOUNT_JSON"/);
   const sd=row(html,'sending');
   assert.match(sd,/brief-row bad/);assert.match(sd,/Paused: Add your real postal address &lt;now&gt;/,'escaped');assert.match(sd,/data-field="SENDER_POSTAL_ADDRESS"/);
-  const ok=view.briefPanel({capabilities:{search_console:{connected:true},analytics:{connected:true},bing:{status:'connected'}},send_readiness:{effective:'send',blockers:[]}},h);
-  assert.match(row(ok,'data'),/brief-row good/);assert.doesNotMatch(row(ok,'data'),/brief-go/);assert.match(row(ok,'sending'),/brief-row good/);
+  const ok=view.briefPanel({capabilities:{search_console:{connected:true},analytics:{connected:true},bing:{status:'connected'}},send_readiness:{configured_mode:'send',effective:'sending',blockers:[]}},h);
+  assert.match(row(ok,'data'),/brief-row good/);assert.doesNotMatch(row(ok,'data'),/brief-go/);assert.match(row(ok,'sending'),/brief-row good/);assert.match(row(ok,'sending'),/Automatic sending is on/);
+  // The real values sendReadiness publishes (run.mjs): 'sending' and 'drafts', never 'send'.
+  assert.match(row(view.briefPanel({send_readiness:{configured_mode:'draft',effective:'drafts',blockers:[]}},h),'sending'),/brief-row warn[\s\S]*Draft mode/);
 });
 
 test('rows without a source are left out, a failed stage and the public gate show up, and costs warn near the cap',()=>{
@@ -59,4 +61,17 @@ test('rows without a source are left out, a failed stage and the public gate sho
   assert.deepEqual(rows(html),['data','fresh','cost']);
   const f=row(html,'fresh');assert.match(f,/brief-row bad/);assert.match(f,/1 stage failed: prospects/);assert.match(f,/withheld 2 value\(s\) and dropped 1 key\(s\)/);
   const c=row(html,'cost');assert.match(c,/brief-row warn/);assert.match(c,/\$8\.50 this month of \$10\.00/);assert.match(c,/Outside Autopilot, same account: \$2\.03 in 7 days/);
+});
+
+test('a restoration patch renders escaped, collapsed, as text to copy: no button applies anything',()=>{
+  const hh={...h,external:(u,l)=>`<a href="${escapeHTML(u)}">${escapeHTML(l||u)}</a>`,table:(hd,rows)=>`<table>${rows.join('')}</table>`,empty:()=>''};
+  const x={id:'r1',side:'ours',status:'proposed',confirmed:true,cause:'target_broken',issue:'not_found',site:'gearuptofit.com',target_url:'https://gearuptofit.com/old/',
+    redirect:{from:'/old/',to:'https://gearuptofit.com/new/',code:301},action:'301-redirect /old/',
+    patch:{redirection_csv:'"/old/","https://gearuptofit.com/new/",0,301',htaccess:'Redirect 301 /old/ <img src=x onerror=alert(1)>',nginx:'location = /old/ { return 301 https://gearuptofit.com/new/; }',
+      backup:'export first',validate:"curl -sS '...'",rollback:'Delete the rule'}};
+  const html=view.restorationSection([x],hh);
+  assert.match(html,/<details class="rs-patch"><summary>Exact rule, check and rollback<\/summary>/);
+  assert.match(html,/&lt;img src=x onerror=alert\(1\)&gt;/);assert.doesNotMatch(html,/<img/);
+  assert.match(html,/Rollback/);assert.doesNotMatch(html.slice(html.indexOf('rs-patch')),/<button/,'nothing to click that applies it');
+  assert.doesNotMatch(view.restorationSection([{...x,patch:null}],hh),/rs-patch/);
 });

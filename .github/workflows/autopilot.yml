@@ -209,6 +209,8 @@ jobs:
           LINKFORGE_DATA_KEY: ${{ secrets.LINKFORGE_DATA_KEY }}
           LINKFORGE_DATA_KEY_NEXT: ${{ secrets.LINKFORGE_DATA_KEY_NEXT }}
           LINKFORGE_VAULT_RESET_AT: ${{ secrets.LINKFORGE_VAULT_RESET_AT || vars.LINKFORGE_VAULT_RESET_AT }}
+          # Opt-in chunked vault (v3: ~61-69% less repository growth per cycle, ~1.7x the file size); unset = v2. Both are always read.
+          LINKFORGE_VAULT_FORMAT: ${{ vars.LINKFORGE_VAULT_FORMAT }}
           LINKFORGE_SETTINGS: ${{ secrets.LINKFORGE_SETTINGS }}
           DATAFORSEO_LOGIN: ${{ secrets.DATAFORSEO_LOGIN }}
           DATAFORSEO_PASSWORD: ${{ secrets.DATAFORSEO_PASSWORD }}
@@ -284,7 +286,7 @@ jobs:
           node -e "
           const fs=require('fs');const s=fs.readFileSync('public/data/autopilot.json','utf8');JSON.parse(s);
           if(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(s))throw Error('Public summary contains an email address');
-          if(fs.existsSync('public/data/vault.json')){const v=JSON.parse(fs.readFileSync('public/data/vault.json','utf8'));if(v.alg!=='AES-256-GCM'||!v.ct)throw Error('Vault is not sealed')}"
+          if(fs.existsSync('public/data/vault.json')){const v=JSON.parse(fs.readFileSync('public/data/vault.json','utf8'));if(v.alg!=='AES-256-GCM'||!(v.ct||v.v===3&&Array.isArray(v.chunks)&&v.chunks.length&&Array.isArray(v.manifest)))throw Error('Vault is not sealed')}"
       # Only once the guard passed: the two files the publish job commits, kept 1 day (the vault is ciphertext, and both files
       # are public once committed). A summary that failed the guard never leaves this runner (SEC-2).
       - name: Hand this cycle's results to the publish job
@@ -361,7 +363,7 @@ jobs:
           const fs=require('fs'),dir=process.env.RUNNER_TEMP+'/cycle-results';
           const s=fs.readFileSync(dir+'/autopilot.json','utf8');JSON.parse(s);
           if(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(s))throw Error('Public summary contains an email address');
-          if(fs.existsSync(dir+'/vault.json')){const v=JSON.parse(fs.readFileSync(dir+'/vault.json','utf8'));if(v.alg!=='AES-256-GCM'||!v.ct)throw Error('Vault is not sealed')}"
+          if(fs.existsSync(dir+'/vault.json')){const v=JSON.parse(fs.readFileSync(dir+'/vault.json','utf8'));if(v.alg!=='AES-256-GCM'||!(v.ct||v.v===3&&Array.isArray(v.chunks)&&v.chunks.length&&Array.isArray(v.manifest)))throw Error('Vault is not sealed')}"
       # Optimistic concurrency (audit Dec 2026): the sealed state is published only if the state on main is still the one
       # this cycle started from (compare-and-swap on the vault's blob id). A state file changed by anything else is never
       # overwritten (the old `pull --rebase -X theirs` kept this cycle's file silently): the job fails, nothing is published,

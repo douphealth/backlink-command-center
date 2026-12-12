@@ -16,7 +16,11 @@ const KEY='e2e-vault-key-0123456789abcdef',TOKEN='github_pat_e2e_test_token';
 const now=()=>new Date().toISOString();
 const VAULT={v:1,created_at:now(),domains:{},suppression:{},contacted:{},queries:{},ledger:[],
   prospects:{p1:{id:'p1',site:'gearuptofit.com',domain:'e2e-publisher.example',page_url:'https://e2e-publisher.example/resources/',title:'Fitness resources',status:'ready',score:80,history:[]}}};
-const vaultText=JSON.stringify(await sealJson(JSON.stringify(VAULT),KEY));
+// E2E_VAULT_V=3: the same run against a chunked v3 vault (300 extra prospects so the prospects map is split into runs).
+const V3=process.env.E2E_VAULT_V==='3';
+if(V3)for(let i=0;i<300;i++)VAULT.prospects[`f${i}`]={id:`f${i}`,site:'gearuptofit.com',domain:`filler-${i}.example`,status:'rejected',history:[]};
+const vaultText=JSON.stringify(await sealJson(JSON.stringify(VAULT),KEY,V3?{version:3}:{}));
+if(V3&&!(JSON.parse(vaultText).chunks.length>3))throw Error('v3 fixture was not split');
 const TYPES={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml'};
 const server=createServer(async(req,res)=>{
   const u=new URL(req.url,'http://x');let p=u.pathname==='/'?'/index.html':u.pathname;

@@ -978,8 +978,8 @@ export function briefPanel(s,h,{now=Date.now()}={}){
   if(sr&&typeof sr==='object'){
     const bl=Array.isArray(sr.blockers)?sr.blockers.filter(x=>x&&typeof x==='object'):[];
     const FIELD={postal_address_missing:'SENDER_POSTAL_ADDRESS'};
-    row('sending','Sending',sr.effective==='send'?'good':sr.effective==='blocked'?'bad':'warn',
-      e((sr.effective==='send'?'Automatic sending is on.':sr.effective==='blocked'?`Paused: ${String(bl[0]?.fix||'a required setting is missing')}`:`Mode: ${String(sr.effective||sr.configured_mode||'off')}.`)+(bl.length>1?` (+${bl.length-1} more)`:'')),
+    row('sending','Sending',sr.effective==='sending'?'good':sr.effective==='blocked'?'bad':'warn',
+      e((sr.effective==='sending'?'Automatic sending is on.':sr.effective==='drafts'?'Draft mode: pitches are saved as Gmail drafts for you to send.':sr.effective==='blocked'?`Paused: ${String(bl[0]?.fix||'a required setting is missing')}`:`Mode: ${String(sr.effective||sr.configured_mode||'off')}.`)+(bl.length>1?` (+${bl.length-1} more)`:'')),
       bl[0]&&FIELD[bl[0].code]?go(FIELD[bl[0].code],'Fix it'):'');
   }
   // 4. Outcomes per unique publisher, matured cohorts only, with the 95% interval and the sample size.
@@ -1183,11 +1183,15 @@ const RS_NODRAFT={site_paused:'site paused',owner_hold:'you skipped this publish
  * Restoration proposals (restoration.mjs) from the vault: suggested 301s for pages of yours that links reach broken, and drafts
  * for publishers who removed a link or moved the page without it. Read-only: nothing here sends or changes a site.
  */
+/** An approved 301 to apply by hand (restoration.mjs redirectPatch): each form, backup, check and rollback. Text only, escaped. */
+const rsPatch=(p,e)=>!p||typeof p!=='object'||typeof p.htaccess!=='string'?'':`<details class="rs-patch"><summary>Exact rule, check and rollback</summary>`
+  +[['Redirection plugin (CSV import)',p.redirection_csv],['.htaccess',p.htaccess],['nginx',p.nginx],['Backup first',p.backup],['Check after',p.validate],['Rollback',p.rollback]]
+    .filter(([,v])=>typeof v==='string'&&v).map(([k,v])=>`<p class="ap-note"><b>${e(k)}</b></p><pre class="pre-detail">${e(v)}</pre>`).join('')+'</details>';
 export function restorationSection(list,h,{max=25}={}){
   const {escapeHTML:e,external,n}=h,open=(Array.isArray(list)?list:[]).filter(x=>x&&x.status==='proposed');if(!open.length)return '';
   const ours=open.filter(x=>x.side==='ours'),src=open.filter(x=>x.side==='source'),link=u=>{const v=httpUrl(u);return v?external(v,blPath(v)):e(u||'')};
   const oursRows=ours.slice(0,max).map(x=>`<tr><td>${link(x.target_url)}<small>${e(x.site)}</small></td><td><span class="tag ${x.confirmed===false?'':'red'}">${e(own(RS_CAUSE,x.cause)||x.cause)}</span><small>${x.confirmed===false?'Re-checking: not confirmed yet':'Confirmed'}${x.evidence?.checks?` · seen failing ${n(toInt(x.evidence.checks))}×${utcDay(x.evidence.failing_since)?` since ${utcDay(x.evidence.failing_since)}`:''}`:''}${x.evidence?.status!=null?` · HTTP ${toInt(x.evidence.status)||'—'}`:''}</small><small>${n(toInt(x.links))} links, ${n(toInt(x.followed_editorial_domains))} followed in content</small></td>`
-    +`<td>${x.redirect?`<code>${e(x.redirect.from)}</code> → ${link(x.redirect.to)}${x.replacement?`<small>matched on: ${e((x.replacement.shared||[]).join(', '))} (${Math.round(100*Number(x.replacement.score)||0)}%)</small>`:''}`:'<small>No confident match</small>'}</td><td>${e(x.action||'')}</td></tr>`);
+    +`<td>${x.redirect?`<code>${e(x.redirect.from)}</code> → ${link(x.redirect.to)}${x.replacement?`<small>matched on: ${e((x.replacement.shared||[]).join(', '))} (${Math.round(100*Number(x.replacement.score)||0)}%)</small>`:''}`:'<small>No confident match</small>'}</td><td>${e(x.action||'')}${rsPatch(x.patch,e)}</td></tr>`);
   const srcRows=src.slice(0,max).map(x=>`<tr><td><strong>${e(x.domain)}</strong>${link(x.source_url)}${x.moved_to?`<small>now at ${link(x.moved_to)}</small>`:''}</td>`
     +`<td><span class="tag ${x.origin==='acquired'?'blue':''}">${e(own(RS_CAUSE,x.cause)||x.cause)}</span><small>${x.origin==='acquired'?'acquired link':'preexisting link'}${x.followed?', followed':''}${utcDay(x.lost_at)?` · lost ${utcDay(x.lost_at)}`:''}</small></td>`
     +`<td>${link(x.target_url)}</td><td>${x.draft?`<details><summary>Draft</summary><div class="pre-detail">${e(x.draft)}</div></details>`:`<small>No draft: ${e(own(RS_NODRAFT,x.no_draft_reason)||x.no_draft_reason||'')}</small>`}</td></tr>`);

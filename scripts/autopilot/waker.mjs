@@ -48,16 +48,28 @@ export function sundaySlot(from,hours=WAKER.sundayHours){
  * Saturday sending off). On Sundays with inboxes queued, the next Sunday verification slot is used instead of the
  * keep-alive when it comes first.
  */
+/**
+ * Send blockers only the owner can lift (a setting, or their own hold): while every blocker is one of these, no send window or
+ * Sunday verification slot is worth a cycle (nothing can go out), so the schedule falls back to the keep-alive, which still
+ * reads replies, re-checks links and keeps monitoring. Blockers a later cycle clears by itself (the Sent-folder read, an
+ * unsettled stage, the mailbox rebuild, a Gmail or vault hiccup) keep the window schedule.
+ */
+export const OWNER_SEND_BLOCKERS=new Set(['postal_address_missing','sender_name_missing','verifier_missing','outreach_hold']);
+export function ownerBlocked(summary){
+  const r=summary?.send_readiness,b=Array.isArray(r?.blockers)?r.blockers:[];
+  return r?.effective==='blocked'&&b.length>0&&b.every(x=>OWNER_SEND_BLOCKERS.has(x?.code));
+}
 export function planWake(summary,now=Date.now(),{minGapHours=WAKER.minGapHours,windowGapMinutes=WAKER.windowGapMinutes,keepaliveHours=WAKER.keepaliveHours,after=null,sundayHours=WAKER.sundayHours}={}){
   if(!summary?.generated_at)return {wake:false,reason:'no published summary'};
   if(summary.dry_run)return {wake:false,reason:'last cycle was a dry run'};
   const last=Date.parse(summary.generated_at),base=Number.isFinite(last)?last:now;
   // Inboxes the owner holds (a paused site, a skipped publisher) are not pitches waiting for a send window.
   const o0=summary.outreach||{},o={...o0,ready:Math.max(0,(Number(o0.ready)||0)-(Number(o0.held_owner)||0))},next=Date.parse(o.next_send_at||'');
-  const sending=summary.capabilities?.outreach_mode==='send'&&o.ready>0&&(!o.reply_health||o.reply_health==='ok')&&Number.isFinite(next);
+  const held=ownerBlocked(summary);
+  const sending=!held&&summary.capabilities?.outreach_mode==='send'&&o.ready>0&&(!o.reply_health||o.reply_health==='ok')&&Number.isFinite(next);
   const keepalive=base+keepaliveHours*36e5;
   // The reply scan failed (mailbox timeout): sending was blocked, so try again at the minimum gap.
-  const retry=summary.capabilities?.outreach_mode==='send'&&o.ready>0&&o.reply_health==='failed';
+  const retry=!held&&summary.capabilities?.outreach_mode==='send'&&o.ready>0&&o.reply_health==='failed';
   const window=(sending&&next<keepalive)||retry;
   // `after`: when the waker itself started the previous cycle. Even if that cycle published nothing (it failed),
   // the next one is never started sooner than minGapHours after it, so the chain cannot spin.
@@ -68,12 +80,12 @@ export function planWake(summary,now=Date.now(),{minGapHours=WAKER.minGapHours,w
   // No spin: a cycle inside the window publishes next_send_at at or before its own time, so the 2 h gap applies again.
   const gap=window&&!retry&&next>base?Math.min(minGapHours*36e5,windowGapMinutes*6e4):minGapHours*36e5;
   // Sunday: with inboxes queued, the next verification slot replaces the keep-alive when it comes first (gaps unchanged).
-  const sunday=!window&&!retry&&summary.capabilities?.outreach_mode==='send'&&o.ready>0?sundaySlot(Math.max(base+gap,notBefore,now),sundayHours):null;
+  const sunday=!held&&!window&&!retry&&summary.capabilities?.outreach_mode==='send'&&o.ready>0?sundaySlot(Math.max(base+gap,notBefore,now),sundayHours):null;
   const onSunday=sunday!=null&&sunday<keepalive;
   const at=Math.max(retry?0:window?next:onSunday?sunday:keepalive,base+gap,notBefore,now);
   return {wake:true,at:new Date(at).toISOString(),wait_s:Math.max(0,Math.round((at-now)/1000)),
     reason:retry?`${o.ready} pitches queued; the last reply scan failed, retrying`:window?`${o.ready} pitches queued; next send window ${new Date(next).toISOString().slice(0,16)}Z`
-      :onSunday?`Sunday verification cycle (${new Date(sunday).toISOString().slice(11,16)}Z): today's free checks prepare Monday's send windows`:`keep-alive: next cycle ${keepaliveHours} h after the last one`};
+      :onSunday?`Sunday verification cycle (${new Date(sunday).toISOString().slice(11,16)}Z): today's free checks prepare Monday's send windows`:held?`keep-alive: sending waits for the owner (${summary.send_readiness.blockers.map(x=>x.code).join(', ')}), so no send-window cycles; next cycle ${keepaliveHours} h after the last one`:`keep-alive: next cycle ${keepaliveHours} h after the last one`};
 }
 
 /** Has a cycle published results since `after` (ISO time)? */

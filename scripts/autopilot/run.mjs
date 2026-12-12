@@ -43,7 +43,7 @@ import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLink
 import {seedLedger,recheckLedger,targetHealth,ledgerCounts,pruneLedger,reconcileCanonicals,checkCanonicals,consolidated,TARGET_FAILURES as TARGET_FAILURE_SET} from './backlinks.mjs';
 import {assetStats,learningSummary} from './learn.mjs';
 import {answerReplies,ownerDecisionPending,answerDue} from './replies.mjs';
-import {sealJson,open,vaultFormat} from './vault.mjs';
+import {sealJson,open,vaultFormat,vaultText} from './vault.mjs';
 import {requireRebuild,rebuildHold,rebuildFromMailbox,linkRestoredSends,pruneRestoredSends} from './rebuild.mjs';
 import {verifyLedger,mxClassStats} from './recipient-policy.mjs';
 import {buildPartnerIndex,pickPartner,failingSites,trackExchanges,exchangeCounts,exchangeSummary,offerStillRelated} from './exchange.mjs';
@@ -405,9 +405,12 @@ export function prune(state,{rejectedDays=REJECTED_KEEP_DAYS}={}){
  * Seals the vault for writing: once before self-diagnosis (so this cycle's size is published and checked against
  * Cloudflare's 25 MiB per-file limit), and again at write time only if something changed the state in between.
  */
-export function vaultSealer(state,key){
+/** The vault format to write: 'v3' (chunked, LINKFORGE_VAULT_FORMAT=v3) or the default v2. Every format is always read. */
+export const vaultWriteVersion=env=>String(env?.LINKFORGE_VAULT_FORMAT||'').trim().toLowerCase()==='v3'?3:2;
+/** `reuse`: the salt and iterations of a v3 vault this run opened with the same key, so unchanged chunks keep their bytes. */
+export function vaultSealer(state,key,{version=2,reuse=null}={}){
   let from=null,out=null;
-  return {async seal(){const json=JSON.stringify(state);if(json!==from){const box=await sealJson(json,key),text=JSON.stringify(box)+'\n';from=json;out={box,text,bytes:Buffer.byteLength(text)}}return out}};
+  return {async seal(){const json=JSON.stringify(state);if(json!==from){const box=await sealJson(json,key,{version,reuse:version===3?reuse:null}),text=vaultText(box);from=json;out={box,text,bytes:Buffer.byteLength(text)}}return out}};
 }
 
 export function funnel(state){
@@ -529,10 +532,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const {stage,unsettled}=stageRunner({http,stages,log});
   const previous=await readJson(P.summary,{});
   // ---- Private state ----
-  let state={v:1,created_at:NOW(),prospects:{},domains:{},suppression:{},contacted:{},queries:{},ledger:[]},vaultOk=false,freshVault='';
+  let state={v:1,created_at:NOW(),prospects:{},domains:{},suppression:{},contacted:{},queries:{},ledger:[]},vaultOk=false,freshVault='',vaultReuse=null;
   const box=await readJson(P.vault,null);
   if(cfg.dataKey){
-    if(box){try{state={...state,...await open(box,cfg.dataKey)};vaultOk=true}catch(e){
+    if(box){try{state={...state,...await open(box,cfg.dataKey)};vaultOk=true;if(box.v===3)vaultReuse={salt:box.salt,iterations:box.iterations}}catch(e){
       // A new key with the data kept (LINKFORGE_DATA_KEY_NEXT): the vault is still sealed with the previous key. Open it with that
       // key once; this run seals it with the new key (vaultSealer always seals on its first call), so nothing is lost.
       if(cfg.dataKeyPrevious&&await open(box,cfg.dataKeyPrevious).then(v=>{state={...state,...v};return true},()=>false)){vaultOk=true;
@@ -959,7 +962,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // A stopped stage still unwinding may record an email it had already started: seal only after it settles (bounded).
   if(unsettled.size){let g;await Promise.race([Promise.allSettled([...unsettled]),new Promise(res=>{g=setTimeout(res,STAGE_GRACE_MS)})]);clearTimeout(g);
     if(unsettled.size)log(`! ${unsettled.size} stopped stage(s) still running at seal time; their later changes are not saved this cycle`)}
-  const sealer=write&&!cfg.dryRun&&vaultOk?vaultSealer(state,cfg.dataKey):null,sealed=sealer?await sealer.seal():null;
+  const sealer=write&&!cfg.dryRun&&vaultOk?vaultSealer(state,cfg.dataKey,{version:vaultWriteVersion(env),reuse:vaultReuse}):null,sealed=sealer?await sealer.seal():null;
   Object.assign(summary.capabilities,{vault_bytes:sealed?sealed.bytes:await stat(P.vault).then(s=>s.size,()=>null),vault_format:vaultFormat(sealed?.box||box),rebuild_required:vaultOk&&!!state.rebuild_required});
   // Self-diagnosis: what Autopilot cannot fix by itself, with the exact fix.
   // History and signals are counts only; the outcome rules (stalls, throughput, inflow) never fire on weekends, holds or dry runs.
