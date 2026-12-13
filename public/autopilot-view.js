@@ -473,12 +473,14 @@ export function heroStatus(s,{control=null,now=Date.now(),todo=0,next=null,when=
   // like a stale summary otherwise (UX4-4, R5UI-7). Cancelled and skipped runs are not failures.
   const runAt=Date.parse(ctl?.run?.started||''),conclusion=ctl?.run?.conclusion||null;
   const failedRun=!!ctl&&!ctl.running&&ctl.enabled!==false&&!!conclusion&&!RUN_OK.has(conclusion)&&Number.isFinite(runAt)&&!(runAt<=at);
+  const blocked=s?.send_readiness?.effective==='blocked';
   const [tone,title]=ctl?.running?['run','Running a cycle now']:ctl&&ctl.enabled===false?['off','Stopped']
     :failedRun?[ageH<7?'warn':'bad','The last run failed']
     :ageH>13?['bad',Number.isFinite(ageH)?`No cycle for ${Math.round(ageH)} hours`:'No cycle recorded']
+    :blocked?['warn','Outreach blocked']
     :problems?['warn',`Working, ${plural(problems,'problem')} to fix`]:['ok','Working on its own'];
   const sub=tone==='off'?'No automatic runs until you press Run.':failedRun?'Nothing was published from it. Open the run log to see why.':tone==='bad'?'GitHub may have skipped the schedule. Press Run to start a cycle.'
-    :tone==='run'?'Results appear here by themselves when it finishes.':todo?`${plural(todo,'thing')} on your to-do list.${next?.title?` Next: ${next.title}`:''}`:'Nothing needs you today.';
+    :tone==='run'?'Results appear here by themselves when it finishes.':blocked?'Research and link checks can continue. Delivery waits for the checks below.':todo?`${plural(todo,'thing')} on your to-do list.${next?.title?` Next: ${next.title}`:''}`:'Nothing needs you today.';
   // No cycle can run while stopped, and none has published lately when the last run failed or the schedule went quiet: the
   // summary's next send time is not a promise then (UX4-3).
   const quiet=failedRun||tone==='bad';
@@ -489,6 +491,7 @@ export function heroStatus(s,{control=null,now=Date.now(),todo=0,next=null,when=
   const capa=['send','draft'].includes(mode)?capacityToday(s,{now}):null,stuck=!!capa&&!capa.canSend;
   const facts=[{k:'last',label:'Last cycle',value:Number.isFinite(at)?agoAt(at,now):'never',note:Number.isFinite(at)?when(s.generated_at):'No run published yet',tone:ageH>13?'bad':ageH>7?'warn':''}];
   if(tone==='off')facts.push({k:'next',label:'Sending',value:'Stopped',note:'Nothing is sent until you press ▶ Run',tone:'warn'});
+  else if(blocked)facts.push({k:'next',label:'Outreach',value:'Blocked',note:'Last cycle could not deliver',tone:'warn'});
   else if(mode!=='send')facts.push({k:'next',label:'Sending',value:mode==='draft'?'Drafts only':'Off',note:mode==='draft'?'Pitches are written into Gmail Drafts':'Research only: nothing is written or sent'});
   // A run can fail after it sent (its results were not published): only what is known is said (R5UI-6).
   else if(quiet)facts.push({k:'next',label:'Next sends',value:'After the next cycle',note:failedRun?'The last run failed before publishing; any emails it sent are read back from Gmail\'s Sent folder next cycle':'No cycle has published lately',tone:'warn'});
@@ -501,7 +504,33 @@ export function heroStatus(s,{control=null,now=Date.now(),todo=0,next=null,when=
   facts.push(failedRun?{k:'health',label:'Health',value:'Last run failed',note:`${RUN_SAID[conclusion]||'It ended: '+String(conclusion).replaceAll('_',' ')} (started ${agoAt(runAt,now)}); see the run log`,tone:'bad'}
     :tone==='bad'?{k:'health',label:'Health',value:'No recent cycle',note:Number.isFinite(at)?`The last one published ${agoAt(at,now)}`:'No run published yet',tone:'bad'}
     :{k:'health',label:'Health',value:problems?`${problems} to fix`:'Healthy',note:failed?`${plural(failed,'stage')} failed last cycle`:faults?'See your to-do list':`${plural(ran,'stage')} ran last cycle`,tone:problems?'warn':''});
+  if(blocked){
+    const today=facts.find(f=>f.k==='sent'),health=facts.find(f=>f.k==='health');
+    if(today)today.note='Delivery paused at last check';
+    if(health?.value==='Healthy')Object.assign(health,{value:'Needs attention',note:'Outreach blocked',tone:'warn'});
+  }
   return {tone,title,sub,facts,ctl,failedRun,runLog:failedRun&&httpUrl(ctl.run.url)||''};
+}
+// Use the last published readiness and current workflow separately. A stopped
+// schedule and a blocked sender can both be true.
+export function launchPanel(s,e,{stopped=false,token=false,busy=false,secrets=null}={}){
+  const r=s?.send_readiness,o=s?.outreach||{},f=s?.funnel||{};
+  if(!r)return '';
+  const blockers=Array.isArray(r.blockers)?r.blockers.filter(Boolean):[];
+  const postal=blockers.some(b=>b.code==='postal_address_missing');
+  const inline=postal&&stopped&&token&&secrets&&!secrets.has('SENDER_POSTAL_ADDRESS');
+  const facts=[[s.totals?.sites,'sites'],[o.ready,'queued'],[o.verified_ready,'inboxes verified'],[f.won,'links won']]
+    .filter(([n])=>Number.isSafeInteger(n)&&n>=0).map(([n,label])=>n+' '+label).join(' / ');
+  const mode={blocked:'Outreach blocked',drafts:'Drafts only',off:'Research only',sending:'Automatic outreach configured'}[r.effective]||'Status unavailable';
+  const details=blockers.filter(b=>!postal||b.code!=='postal_address_missing').map(b=>e(String(b.fix||b.code||''))).join(' ');
+  return `<div class="launch-strip" data-launch="${e(String(r.effective))}">
+    <div><strong>Last check &middot; ${mode}</strong><span>${facts}</span></div>
+    ${r.effective==='blocked'&&details?`<p>${details}</p>`:''}
+    ${inline?`<label for="launch-postal">One-time setup for automatic email</label>
+      <input id="launch-postal" type="text" maxlength="300" autocomplete="off" spellcheck="false" aria-describedby="launch-help" placeholder="Postal address for the email footer" ${busy?'disabled':''}>
+      <p id="launch-help">Run now encrypts and saves this address for your email footer. Leave it blank to run research and link checks while email stays blocked.</p>`:
+      postal?`<p>Postal address missing at last check. ${secrets?.has('SENDER_POSTAL_ADDRESS')?'Saved since then. The next cycle checks it.':'<button type="button" class="linklike" data-ap="open-connect" data-field="SENDER_POSTAL_ADDRESS">Set sender address</button>'}</p>`:''}
+    </div>`;
 }
 export function heroPanel(s,h,{control=null,now=Date.now(),todo=0,busy='',token=false,next=null,tab=currentApTab()}={}){
   const {escapeHTML:e,niceTime}=h,x=heroStatus(s,{control,now,todo,next,when:niceTime}),ctl=x.ctl;
@@ -515,6 +544,7 @@ export function heroPanel(s,h,{control=null,now=Date.now(),todo=0,busy='',token=
   // data-tab (DASH-M2): on a phone, tabs other than Today get a one-line hero with Run and Stop (styles.css); showApTab keeps it current.
   return `<section class="hero hero-${x.tone}" data-tab="${AP_TABS.includes(tab)?tab:'overview'}" aria-labelledby="hero-title"><div class="hero-top"><div class="hero-state"><span class="hero-dot" aria-hidden="true"></span><div><p class="hero-eyebrow">Autopilot status</p><h2 id="hero-title">${e(x.title)}</h2><p class="hero-sub">${e(x.sub)}</p></div></div>
     <div class="hero-buttons"><button type="button" class="ap-run" id="hero-run" data-ap="run" ${running||busy?'disabled':''}>${busy==='run'?'Starting…':running?'Running…':'▶ Run now'}</button><button type="button" class="ap-stop" id="hero-stop" data-ap="stop" ${ctl&&!ctl.enabled&&!running&&!ui.stopAgain||busy?'disabled':''}>${busy==='stop'?'Stopping…':'■ Stop'}</button><button type="button" class="hero-settings" id="hero-settings" data-ap="connect" aria-expanded="${!!ui.showConnect}">⚙ Settings</button></div></div>
+    ${launchPanel(s,e,{stopped:x.tone==='off',token,busy,secrets:ui.configured?.secrets})}
     ${x.runLog?`<a class="hero-next hero-log" href="${e(x.runLog)}" target="_blank" rel="noopener noreferrer">Open the run log ↗</a>`:''}${next&&x.tone!=='run'&&x.tone!=='off'&&!x.failedRun?`<button type="button" class="linklike hero-next" data-ap="goto-todo">Go to your to-do list →</button>`:''}<dl class="hero-facts">${x.facts.map(fact).join('')}</dl>${gh}${token?'':'<p class="hero-gh hero-hint">Run, Stop and one-tap actions need your GitHub control token once on this device: <button type="button" class="linklike" data-ap="open-connect">add it in Settings</button>.</p>'}</section>`;
 }
 
@@ -1554,7 +1584,7 @@ const LEDGER_NEW=[['rechecks','Re-checks'],['recheck_valid','Re-check valid'],['
 /** When pitches can go out, in the recipient's own time: weekdays, plus Saturday mornings unless the owner turned them off. */
 const sendDays=s=>s?.sender?.saturday===false?'weekdays':'weekdays and Saturday mornings';
 /** A send time worth printing: still ahead, and after the summary that published it (a past one only means "this cycle"). */
-const futureSend=(s,now)=>{const t=Date.parse(s?.outreach?.next_send_at||''),g=Date.parse(s?.generated_at||'');return Number.isFinite(t)&&t>now&&!(t<=g)};
+const futureSend=(s,now)=>{if(s?.send_readiness?.effective==='blocked')return false;const t=Date.parse(s?.outreach?.next_send_at||''),g=Date.parse(s?.generated_at||'');return Number.isFinite(t)&&t>now&&!(t<=g)};
 export function sendingPanel(s,h,{now=Date.now()}={}){
   const {escapeHTML:e,n,niceTime,panel}=h,c=s.capabilities||{},o=s.outreach||{},v=c.verifier||{},mode=c.outreach_mode||o.mode;
   const capa=capacityToday(s,{now}),reset=`00:00 UTC (${untilText(capa.resetAt,now)})`,next=futureSend(s,now);
@@ -1562,7 +1592,8 @@ export function sendingPanel(s,h,{now=Date.now()}={}){
   const meter=(label,value,note,fill,tone='')=>`<div class="ap-meter ${tone}"><div class="ap-meter-top"><span>${e(label)}</span><strong>${e(value)}</strong></div>${fill==null?'':`<div class="pipeline-track"><div class="pipeline-fill" data-w="${fill}"></div></div>`}<small>${e(note)}</small></div>`;
   // Today's numbers (capacityToday): after 00:00 UTC, before the next cycle publishes, they start again at 0 (R1UX-7).
   const sent=capa.sent,cap=Number(o.cap_today??c.daily_send_cap)||0;
-  const sendM=mode==='send'?meter('Sent today',`${n(sent)} / ${n(cap)}`,cap&&sent>=cap?'Today\'s cap is used; more tomorrow (warm-up ramp)':o.sending_now&&capa.sameDay?'Sending during this cycle'
+  const sendM=s.send_readiness?.effective==='blocked'?meter('Outreach','Blocked','Delivery paused at last check',null,'muted')
+    :mode==='send'?meter('Sent today',`${n(sent)} / ${n(cap)}`,cap&&sent>=cap?'Today\'s cap is used; more tomorrow (warm-up ramp)':o.sending_now&&capa.sameDay?'Sending during this cycle'
       :capa.reason==='credits'&&!(next&&Date.parse(o.next_send_at)>=capa.resetAt)?`No queued inbox is verified and ${capa.cause==='free_credits'?'Verifalia\'s free credits for today are used up':'today\'s checks are used'}: sends resume after ${reset}`
       :next?`Next pitches from ${niceTime(o.next_send_at)}`:`Waiting for recipients' business hours (${sendDays(s)})`,pct(sent,cap))
     :meter('Sending',mode==='draft'?'Drafts only':'Off',mode==='draft'?'Pitches are written into Gmail Drafts; nothing is sent automatically':'Research only: nothing is written or sent',null,'muted');
@@ -2305,10 +2336,21 @@ export function bindAutopilot(reload){
       return queueOwnerAction(x);
     }
     // Run takes along the actions this device kept (while stopped, or not sent yet), so the run applies them first.
-    if(a==='run')return act('run',async()=>{const list=carryMarks(PENDING.get(),lastSummary);
-      const r=await control.run({pending:list.map(m=>m.x),key:(await vaultKey.keys())?.hmac||'',enable:true});
+    if(a==='run'){
+      if(ui.busy)return;
+      const field=document.getElementById('launch-postal'),postal=field?.value?.trim()||'';
+      if(postal&&postal.length<8){field.setCustomValidity('Enter your complete mailing address.');field.reportValidity();field.oninput=()=>field.setCustomValidity('');return}
+      if(field)field.value='';
+      return act('run',async()=>{const list=carryMarks(PENDING.get(),lastSummary);
+      const r=await control.run({pending:list.map(m=>m.x),key:(await vaultKey.keys())?.hmac||'',enable:true,postal});
       if(r.count)settleMarks(list.filter(m=>r.sent.some(x=>pendingKey(x)===pendingKey(m.x))),{digest:r.digest});
-      ui.settleUntil=Date.now()+600000},'Autopilot started. This page refreshes on its own while it runs.');
+      ui.settleUntil=Date.now()+600000;
+      if(postal)ui.forceDiag=true;
+      ui.showConnect=false;
+      return [r.alreadyRunning?'A cycle is already running.':'Run requested. The dashboard refreshes automatically.',
+        postal?'Sender address saved. Delivery checks run before outreach.':lastSummary?.send_readiness?.effective==='blocked'?'Outreach was blocked at the last check.':'',r.scheduler].filter(Boolean).join(' ');
+      });
+    }
     if(a==='stop'){if(!confirm('Stop Autopilot? Automatic runs pause until you press Run.'))return;
       return act('stop',async()=>{try{await control.stop()}catch(err){if(err?.scheduleOff){keepCancelled();ui.stopAgain=true}
         // GitHub limited, failed or could not be reached: its own Actions page still works without API quota, so the owner can
