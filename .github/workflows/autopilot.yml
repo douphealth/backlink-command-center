@@ -118,7 +118,7 @@ jobs:
           // Saturdays 07-18 UTC too (Saturday-morning windows: EU 08-12, US 14-18 UTC), unless the last cycle reports Saturday sending off.
           const saturday=day===6&&s.sender?.saturday!==false,busy=weekday&&h>=7&&h<21||saturday&&h>=7&&h<18;
           const hours=(Date.now()-last)/36e5;
-          const b=Array.isArray(s.send_readiness?.blockers)?s.send_readiness.blockers:[],ownerCodes=new Set(['postal_address_missing','sender_name_missing','verifier_missing','outreach_hold']);
+          const b=Array.isArray(s.send_readiness?.blockers)?s.send_readiness.blockers:[],ownerCodes=new Set(['postal_address_missing','sender_name_missing','verifier_missing','outreach_hold','recipient_permission_required']);
           const ownerBlocked=s.send_readiness?.effective==='blocked'&&b.length>0&&b.every(x=>ownerCodes.has(x?.code));
           // Owner actions from the dashboard are always applied: such a run is always due (only the count is logged; the input is public anyway).
           let owner=0;try{const a=JSON.parse(process.env.OWNER_ACTIONS||'[]');owner=Array.isArray(a)?a.length:0}catch{}

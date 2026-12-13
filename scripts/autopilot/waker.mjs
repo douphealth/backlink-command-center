@@ -54,7 +54,7 @@ export function sundaySlot(from,hours=WAKER.sundayHours){
  * reads replies, re-checks links and keeps monitoring. Blockers a later cycle clears by itself (the Sent-folder read, an
  * unsettled stage, the mailbox rebuild, a Gmail or vault hiccup) keep the window schedule.
  */
-export const OWNER_SEND_BLOCKERS=new Set(['postal_address_missing','sender_name_missing','verifier_missing','outreach_hold']);
+export const OWNER_SEND_BLOCKERS=new Set(['postal_address_missing','sender_name_missing','verifier_missing','outreach_hold','recipient_permission_required']);
 export function ownerBlocked(summary){
   const r=summary?.send_readiness,b=Array.isArray(r?.blockers)?r.blockers:[];
   return r?.effective==='blocked'&&b.length>0&&b.every(x=>OWNER_SEND_BLOCKERS.has(x?.code));

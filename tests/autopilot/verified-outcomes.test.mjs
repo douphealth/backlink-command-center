@@ -19,3 +19,12 @@ test('only exact mature verified editorial outcomes steer acquisition, one publi
 test('delivery brake blocks paid acquisition while free work remains available',()=>{
  const x=paidDiscoveryGate({mode:'send',deliveryBlocked:true,sendable:0,cap:12});assert.equal(x.hold,true);assert.equal(x.reason,'delivery_blocked');
 });
+
+test('parent and subdomain share a cohort; retention is backed by observation dates',()=>{
+ const state={prospects:{parent:{...p('parent','a',110),domain:'publisher.example'},child:{...p('child','b',90),domain:'blog.publisher.example'}},backlinks:{parent:l('parent','a',{source_domain:'blog.publisher.example',first_seen:at(100),last_checked:at(2)})}};
+ const x=verifiedOutcomes(state,p=>p.footprint,{now:NOW});assert.equal(x.matured,1);assert.equal(x.earned,1);assert.equal(x.retained_30d,1);assert.equal(x.retained_60d,1);assert.equal(x.retained_90d,1);
+});
+test('relative value uses evidence confidence and queue pressure, never an invented probability',async()=>{
+ const {acquisitionValue}=await import('../../scripts/autopilot/score.mjs');const a={linkability:80,demand_used:65,demand_basis:'observed_gsc'};
+ const v=acquisitionValue(a);assert.equal(v.basis,'relative_value_policy_prior');assert.ok(v.score>acquisitionValue({...a,demand_basis:'imputed_prior'}).score);assert.ok(v.score>acquisitionValue(a,{queued:10}).score);assert.ok(acquisitionValue(a,{lift:1.5}).score>v.score);
+});

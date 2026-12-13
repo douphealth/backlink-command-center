@@ -19,7 +19,7 @@ import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SITES} from '../../functions/_lib/sites.js';
 import {crawlPortfolio,mergeCrawlCache,writeCacheAtomic,listedCache,CRAWL_BUDGET} from './crawl.mjs';
-import {rankPortfolio,internalLinkPlan,revenuePathPlan,demandBasisCounts} from './score.mjs';
+import {rankPortfolio,internalLinkPlan,revenuePathPlan,demandBasisCounts,acquisitionValue} from './score.mjs';
 import {pageSignals} from './citation.mjs';
 import {measureLinkImpact,linkImpactSummary} from './impact.mjs';
 import {DataForSEO,trackExternalSpend} from './dataforseo.mjs';
@@ -45,6 +45,7 @@ import {seedLedger,recheckLedger,targetHealth,ledgerCounts,pruneLedger,reconcile
 import {assetStats,learningSummary} from './learn.mjs';
 import {answerReplies,ownerDecisionPending,answerDue} from './replies.mjs';
 import {sealJson,open,vaultFormat,vaultText} from './vault.mjs';
+import {permissionValid,permissionCounts,stampPermissionScopes} from './contact-permission.mjs';
 import {requireRebuild,rebuildHold,rebuildFromMailbox,linkRestoredSends,pruneRestoredSends} from './rebuild.mjs';
 import {verifyLedger,mxClassStats} from './recipient-policy.mjs';
 import {buildPartnerIndex,pickPartner,failingSites,trackExchanges,exchangeCounts,exchangeSummary,offerStillRelated} from './exchange.mjs';
@@ -222,7 +223,7 @@ export function deliverability(state,{now=Date.now(),days=DELIVERABILITY.days,mi
  * Jurisdiction and consent are enforced per recipient (recipient-policy.mjs: DACH, role inboxes, suppression), so they are
  * reported here as the per-recipient rule they are, never as a global pass.
  */
-export function sendReadiness({mode,dryRun=false,vaultOk=true,gmailOk=false,senderName=true,postalMissing=false,noVerifier=false,hold=false,sentUnknown=false,unsettled=0,rebuildRequired=false,delivery=null}){
+export function sendReadiness({mode,dryRun=false,vaultOk=true,gmailOk=false,senderName=true,postalMissing=false,noVerifier=false,hold=false,sentUnknown=false,unsettled=0,rebuildRequired=false,delivery=null,permissions=null}){
   const b=[],add=(code,fix)=>b.push({code,fix});
   if(dryRun)add('dry_run','A dry run never sends.');
   if(!vaultOk)add('vault_locked','The vault did not open: check LINKFORGE_DATA_KEY.');
@@ -235,6 +236,7 @@ export function sendReadiness({mode,dryRun=false,vaultOk=true,gmailOk=false,send
   if(unsettled>0)add('stage_unsettled','A stopped stage had not finished: sending waits for the next cycle.');
   if(rebuildRequired)add('rebuild_required','The send history must be rebuilt from the mailbox first (runs automatically).');
   if(delivery?.brake)add('bounce_rate_high',`${Math.round(1000*delivery.rate)/10}% of the last ${delivery.days} days' sends bounced (${delivery.bounced} of ${delivery.sent}; the limit is ${DELIVERABILITY.maxRate*100}%): sending pauses until it falls. Review the inbox checks (Verifalia) and the held prospects.`);
+  if(mode==='send'&&permissions&&permissions.approved===0)add('recipient_permission_required','Review exact recipient permission in Acquire. A public address or successful mailbox check is not permission.');
   const effective=mode==='off'?'off':b.length?'blocked':mode==='draft'?'drafts':'sending';
   const has=c=>b.some(x=>x.code===c),st=(fail,unknown=false)=>fail?'fail':unknown?'unknown':'pass';
   const gates=[
@@ -244,8 +246,8 @@ export function sendReadiness({mode,dryRun=false,vaultOk=true,gmailOk=false,send
     {key:'duplicate_guard',state:st(has('sent_check_incomplete')||has('stage_unsettled')||has('rebuild_required')),evidence:'Gmail Sent folder reconciled this cycle'},
     {key:'verification',state:mode==='send'?st(has('verifier_missing')):'pass',evidence:'inbox verifier configured for automatic sends'},
     {key:'deliverability',state:delivery?st(delivery.brake,delivery.sent<DELIVERABILITY.minSent):'unknown',evidence:delivery?`${delivery.bounced} bounces in ${delivery.sent} sends, last ${delivery.days} days`:'not measured'},
-    {key:'jurisdiction_consent',state:'per_recipient',evidence:'checked for every recipient before sending (recipient policy)'}];
-  return {configured_mode:mode,effective,blockers:b,gates,...(delivery?{deliverability:delivery}:{})};
+    {key:'jurisdiction_consent',state:'per_recipient',evidence:permissions?`${permissions.approved} current scoped owner attestations; every recipient is still checked before delivery`:'checked for every recipient before sending (recipient policy)'}];
+  return {configured_mode:mode,effective,blockers:b,gates,...(delivery?{deliverability:delivery}:{}),...(permissions?{permissions}:{})};
 }
 export function senderSummary(cfg,{hold=false,configuredMode=null}={}){
   const o=cfg.outreach;
@@ -366,7 +368,7 @@ export function chooseAssets(ranked,state,{perSite=3,minLinkability=50,sites=nul
     const l=bySite.get(a.site)||[];if(l.length<perSite*(siteBy?4:2))l.push(a);bySite.set(a.site,l)}
   // Verified editorial outcomes can adjust allocation; replies alone never do. Deep queues still reduce allocation.
   const learned=assetStats(state);
-  const value=a=>(learned.get(a.url)?.acquisition_lift??1)/(1+(counts.get(a.url)||0)/10);
+  const value=a=>{const lift=learned.get(a.url)?.acquisition_lift??1,queued=counts.get(a.url)||0;return a.demand_basis?acquisitionValue(a,{lift,queued}).score:lift/(1+queued/10)};
   const out=[];
   for(const list of bySite.values())out.push(...list.sort((x,y)=>value(y)-value(x)||y.promotion-x.promotion).slice(0,perSite));
   return out.sort((a,b)=>b.promotion-a.promotion);
@@ -744,7 +746,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   if(webclaw&&vaultOk)await webclaw.checkBalance();
   if(webclaw&&cfg.dryRun)log(`webclaw: dry run key check: ${dryRunKeyCheck(webclaw,vaultOk)} (the free balance read only; a dry run never searches with Webclaw)`);
   // Backpressure (discovery-gate.mjs): paid acquisition runs only while what it buys can be emailed before it goes stale.
-  const gate=vaultOk?paidDiscoveryGate({mode:cfg.outreach.mode,postalMissing:postalAddressMissing(cfg),deliveryBlocked:env.OUTREACH_HOLD==='YES'||(cfg.outreach.mode==='send'&&(!cfg.outreach.gmail||!cfg.outreach.senderName||!verifierReady(cfg)||deliverability(state).brake||cfg.outreach.dailyLimit===0)),days:backlogDays(env),
+  const permissionsNow=()=>mailer?.requiresDocumentedPermission&&vaultOk?permissionCounts(state,{eligible:p=>!ownerHold(state,p)}):null;
+  const gate=vaultOk?paidDiscoveryGate({mode:cfg.outreach.mode,postalMissing:postalAddressMissing(cfg),deliveryBlocked:env.OUTREACH_HOLD==='YES'||(cfg.outreach.mode==='send'&&(!cfg.outreach.gmail||!cfg.outreach.senderName||!verifierReady(cfg)||deliverability(state).brake||cfg.outreach.dailyLimit===0||(permissionsNow()?.approved===0&&permissionsNow()?.held>0))),days:backlogDays(env),
     sendable:outreachStatus(state,{limit:cfg.outreach.dailyLimit,mode:cfg.outreach.mode,qualifyVersion:QUALIFY_VERSION}).sendable_now,
     cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit}):{hold:false};
   if(gate.hold)log(`paid discovery held: ${gate.why} (free sources still run)`);
@@ -806,8 +809,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // Only a check that ran and completed allows delivery: failed (ok false) and skipped (ok null) both block it.
     const sentUnknown=!sentCheckPassed(stages.sent_check);
     readiness=sendReadiness({mode:cfg.outreach.mode,dryRun:cfg.dryRun,vaultOk,gmailOk,senderName:!!cfg.outreach.senderName,postalMissing,noVerifier,
-      hold:env.OUTREACH_HOLD==='YES',sentUnknown,unsettled:unsettled.size,rebuildRequired:!!state.rebuild_required,delivery:vaultOk?deliverability(state):null});
-    const bounceBrake=readiness.blockers.some(x=>x.code==='bounce_rate_high');
+      hold:env.OUTREACH_HOLD==='YES',sentUnknown,unsettled:unsettled.size,rebuildRequired:!!state.rebuild_required,delivery:vaultOk?deliverability(state):null,permissions:permissionsNow()});
+    const bounceBrake=readiness.blockers.some(x=>x.code==='bounce_rate_high'),permissionBrake=readiness.blockers.some(x=>x.code==='recipient_permission_required');
     await stage('screen',vaultOk&&!!mailer,()=>screenQueue({state,mailer,deadline:deadline-4*60e3,log}),privateWhy,{until:deadline-3.5*60e3});
     // Screening may have switched addresses or returned retired prospects to the queue: link them to emails sent before the vault was replaced.
     if(vaultOk){const n=linkRestoredSends(state);if(n)log(`rebuild: ${n} more prospects matched to emails sent before the vault was replaced after screening`)}
@@ -818,7 +821,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     await stage('reply_drafts',vaultOk&&gmailOk&&cfg.outreach.replyMode!=='off'&&typeof mailer?.draft==='function',()=>answerReplies({state,writer,mailer,config:{...cfg.outreach,replyMode:unsettled.size?'draft':cfg.outreach.replyMode,outboundBlock:readiness.blockers[0]?.code||(unsettled.size?'stage_unsettled':null),exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,failingSites:failing,sentIndex},exchangePartner,assets:ranked,deadline:deadline-4*60e3,log}),!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error:cfg.outreach.replyMode==='off'?'REPLY_MODE=off':'transport cannot save drafts',{until:deadline-3.5*60e3});
     // Contact-form-only publishers: messages for the owner to paste by hand (never submitted), counted as contacted (forms.mjs).
     await stage('forms',vaultOk,()=>import('./forms.mjs').then(m=>m.prepareForms({state,writer,exchangePartner,sites:SITES,assets:ranked,fetchImpl,log,deadline:deadline-3.5*60e3,config:{...cfg.outreach,daily:cfg.forms.daily,backlog:cfg.forms.backlog,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,pickAsset,blockedAssets,failingSites:failing,hold:!gmailOk?'gmail_not_connected':cfg.outreach.mode==='off'?'outreach_off':env.OUTREACH_HOLD==='YES'?'outreach_hold':sentUnknown?'sent_check_failed':state.rebuild_required?'mailbox_rebuild_pending':''}})),privateWhy,{until:deadline-3*60e3});
-    await stage('outreach',vaultOk&&gmailOk&&cfg.outreach.mode!=='off'&&!noVerifier&&!postalMissing&&!!cfg.outreach.senderName&&!sentUnknown&&!unsettled.size&&!state.rebuild_required&&!bounceBrake,()=>runOutreach({state,assets:ranked,sites:SITES,writer,mailer,config:{...cfg.outreach,blockedAssets,pickAsset,sentIndex,demand,exchange:cfg.exchange,exchangePartner,exchangeRelated:p=>offerStillRelated(p,partnerIndex),failingSites:failing,fetchImpl},deadline:deadline-2*60e3,log}),mailWhy||rebuildHold(state,stages.rebuild)||(sentUnknown?'Sent-folder check did not complete (failed or skipped), so nothing is sent this cycle (prevents duplicate emails)':bounceBrake?'bounce rate above the deliverability limit: sending pauses until it falls':'SENDER_NAME not set'));
+    await stage('outreach',vaultOk&&gmailOk&&cfg.outreach.mode!=='off'&&!noVerifier&&!postalMissing&&!!cfg.outreach.senderName&&!sentUnknown&&!unsettled.size&&!state.rebuild_required&&!bounceBrake&&!permissionBrake,()=>runOutreach({state,assets:ranked,sites:SITES,writer,mailer,config:{...cfg.outreach,blockedAssets,pickAsset,sentIndex,demand,exchange:cfg.exchange,exchangePartner,exchangeRelated:p=>offerStillRelated(p,partnerIndex),failingSites:failing,fetchImpl},deadline:deadline-2*60e3,log}),mailWhy||rebuildHold(state,stages.rebuild)||(sentUnknown?'Sent-folder check did not complete (failed or skipped), so nothing is sent this cycle (prevents duplicate emails)':bounceBrake?'bounce rate above the deliverability limit: sending pauses until it falls':permissionBrake?'documented recipient permission required':'SENDER_NAME not set'));
     if(stages.outreach?.ok)stages.outreach.writer={claude:writer.used,free_ai:writer.usedAi,template_fallbacks:writer.fallbacks,...(writer.aiModel?{ai_provider:writer.aiProvider,ai_model:writer.aiModel}:{}),...(Object.keys(writer.reasons||{}).length?{fallback_reasons:writer.reasons}:{})};
     aiWriter=writer.ai;
     if(stages.outreach?.ok&&(writer.used+writer.usedAi+writer.fallbacks)>0){const why=Object.entries(writer.reasons||{}).map(([k,n])=>`${k} x${n}`).join(', ');
@@ -833,7 +836,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     const braked=cfg.outreach.mode==='off'||env.OUTREACH_HOLD==='YES'||bounceBrake;
     // Parity with the send loop (v8 CV-3): only prospects of a site of ours, paired with a page Google may index, on a site with a
     // page worth pitching this cycle, get a proof. And none while the send stage cannot run this cycle (CV-7): a proof lasts 24 h.
-    const eligible=p=>siteByDomain.has(p.site)&&!blockedAssets.has(normUrl(p.asset_url))&&(!crawl.length||(pitchBySite.get(p.site)||[]).length>0);
+    const eligible=p=>(!mailer?.requiresDocumentedPermission||permissionValid(p))&&siteByDomain.has(p.site)&&!blockedAssets.has(normUrl(p.asset_url))&&(!crawl.length||(pitchBySite.get(p.site)||[]).length>0);
     const sendBlocked=readiness.blockers.length>0||!gmailOk||!cfg.outreach.senderName||postalMissing||sentUnknown||unsettled.size>0;
     await stage('preverify',vaultOk&&!braked&&!noVerifier&&typeof mailer?.authorizeRecipient==='function'&&!state.rebuild_required,
       ()=>preverify({state,mailer,max:cfg.preverifyMax,followups:cfg.outreach.mode==='send',followupDays:cfg.outreach.followupDays,maxFollowupDays:cfg.outreach.followupMaxDays,drafts:cfg.outreach.mode==='draft',sentIndex,
@@ -999,6 +1002,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // A stopped stage still unwinding may record an email it had already started: seal only after it settles (bounded).
   if(unsettled.size){let g;await Promise.race([Promise.allSettled([...unsettled]),new Promise(res=>{g=setTimeout(res,STAGE_GRACE_MS)})]);clearTimeout(g);
     if(unsettled.size)log(`! ${unsettled.size} stopped stage(s) still running at seal time; their later changes are not saved this cycle`)}
+  if(vaultOk)stampPermissionScopes(state);
   const sealer=write&&!cfg.dryRun&&vaultOk?vaultSealer(state,cfg.dataKey,{version:vaultWriteVersion(env),reuse:vaultReuse}):null,sealed=sealer?await sealer.seal():null;
   Object.assign(summary.capabilities,{vault_bytes:sealed?sealed.bytes:await stat(P.vault).then(s=>s.size,()=>null),vault_format:vaultFormat(sealed?.box||box),rebuild_required:vaultOk&&!!state.rebuild_required});
   // Self-diagnosis: what Autopilot cannot fix by itself, with the exact fix.
