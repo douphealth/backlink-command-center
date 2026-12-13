@@ -238,6 +238,17 @@ The repository name and the Pages hostname are written into the code. A rename o
 
 Then reconnect the Cloudflare Pages project to the new repository (production branch `main`), and check `/api/setup` and `/api/ai/v1/models` as in README, "One Cloudflare deployment".
 
+## Deploys and dashboard data (measured 2026-12-13)
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Cloudflare Pages builds from data-only cycle commits | 9–11 a day (Dec 7–11, one per cycle commit on `main`) | 0 (cycle commits carry the Pages skip flag; code commits still deploy) |
+| Cycles a day while sending waits for the owner (waker keep-alive) | 9–11 (12 in the replayed day) | 5 |
+| Outbound requests a day while blocked (445 per cycle, Dec 13 cycle) | about 4,000–4,900 | about 2,200 |
+| Initial dashboard payload, Brotli (index, CSS, preloaded modules, summary) | about 184 KB (`autopilot-view.js` 84 KB, summary 37 KB, CSS 18 KB) | unchanged: every tab is rendered at first paint, so a large cut needs per-tab code splitting (not done) |
+
+The first cycle after this merges shows whether Cloudflare honours the skip flag on `main`: its commit has a `test` check and no `Cloudflare Pages` check. If it still deploys, nothing breaks (the dashboard reads GitHub's copy either way).
+
 ## Repository growth
 
 Every published cycle commits the sealed vault (about 2 MB; it is encrypted, so git cannot delta-compress it) and the public summary (about 250 KB). At about 8 cycles a day the repository grows by roughly 15 MB a day, or about 0.45 GB a month (estimates). GitHub recommends keeping a repository under 1 GB (and strongly under 5 GB), and every Cloudflare Pages build clones it.
