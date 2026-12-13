@@ -1438,7 +1438,10 @@ export function readinessLine(s,{escapeHTML:e}){
   const r=s?.send_readiness;if(!r||typeof r!=='object'||!Array.isArray(r.blockers))return '';
   const label={sending:'sending automatically',drafts:'saving drafts for you',off:'off',blocked:'blocked'}[r.effective]||'unknown';
   const fixes=r.blockers.filter(b=>b&&typeof b.fix==='string').slice(0,10).map(b=>`<li>${e(b.fix)}</li>`).join('');
-  return `<p class="ap-note" data-readiness="${e(String(r.effective))}">Configured: <b>${e(String(r.configured_mode||'—'))}</b>; effective now: <b>${e(label)}</b>.</p>${fixes?`<ul class="ap-list">${fixes}</ul>`:''}`;
+  const GATE={identity:'Identity',permission:'Permission',suppression:'Suppression',duplicate_guard:'Duplicate guard',verification:'Inbox verification',deliverability:'Deliverability',jurisdiction_consent:'Jurisdiction and consent'};
+  const ST={pass:'✓ pass',fail:'✗ blocked',unknown:'? not measured yet',per_recipient:'checked per recipient'};
+  const gates=Array.isArray(r.gates)?r.gates.filter(g=>g&&own(GATE,g.key)).map(g=>`<li data-gate="${e(g.key)}" data-state="${e(String(g.state))}"><b>${e(GATE[g.key])}</b>: ${e(own(ST,g.state)?ST[g.state]:String(g.state))}${g.evidence?` <small>(${e(String(g.evidence))})</small>`:''}</li>`).join(''):'';
+  return `<p class="ap-note" data-readiness="${e(String(r.effective))}">Configured: <b>${e(String(r.configured_mode||'—'))}</b>; effective now: <b>${e(label)}</b>.</p>${fixes?`<ul class="ap-list">${fixes}</ul>`:''}${gates?`<details class="ap-gates"><summary>Send gate, check by check</summary><ul class="ap-list">${gates}</ul></details>`:''}`;
 }
 /**
  * Dec 2026 audit (item 12): one step per distinct state, each from its own published count and never inferred from another.

@@ -188,7 +188,9 @@ test('a whole cycle runs the partnerships stage draft-only and the public summar
     assert.equal(summary.stages.partnerships.ok,true);
     assert.equal(sent,0,'the planner never sends or drafts in Gmail');
     assert.ok(summary.partnership_pilot&&summary.partnership_pilot.arms,'pilot counts are published');
-    assert.deepEqual(Object.keys(summary.send_readiness).sort(),['blockers','configured_mode','effective']);
+    assert.deepEqual(Object.keys(summary.send_readiness).sort(),['blockers','configured_mode','deliverability','effective','gates']);
+    assert.ok(summary.send_readiness.gates.every(g=>Object.keys(g).sort().join()==='evidence,key,state'),'gates carry a key, a state and fixed evidence text only');
+    assert.deepEqual(Object.keys(summary.send_readiness.deliverability).sort(),['bounced','brake','days','rate','sent'],'counts only');
     assert.equal(summary.send_readiness.effective,'off');
     const pub=JSON.stringify({pilot:summary.partnership_pilot,stage:summary.stages.partnerships,readiness:summary.send_readiness});
     assert.doesNotMatch(pub,/secret|@|https?:/,'counts and codes only in public');
@@ -222,4 +224,21 @@ test('the ledger follows a sent proposal through acceptance, the verified link, 
   const s=pilotStatus(state).arms.value_led;
   assert.equal(s.links,2);assert.equal(s.compensated_links,1);assert.equal(s.earned_links,2);assert.equal(s.retained_90d,1);assert.equal(s.links_lost,1);
   assert.deepEqual(trackOutcomes(state,{now:new Date()}),{accepted:0,fulfilled:0,link_lost:0,retained:0},'idempotent');
+});
+
+// ---- Deliverability gate and per-gate evidence ----
+test('deliverability: bounces per real send over 30 days brake sending above 5% with at least 20 sends; opt-outs never do',async()=>{
+  const {deliverability}=await import('../../scripts/autopilot/run.mjs');
+  const now=Date.now(),at=d=>new Date(now-d*DAY).toISOString(),P=(sends,bounces,extra=[])=>({history:[...Array.from({length:sends},(_,i)=>({type:'initial',at:at(1+i%20)})),...Array.from({length:bounces},()=>({type:'bounce',at:at(2)})),...extra]});
+  const state={prospects:{a:P(30,2),b:{history:[{type:'initial',at:at(1),mode:'draft'},{type:'initial',at:at(45)},{type:'bounce',at:at(45)},{type:'reply',at:at(1),optout:true}]}}};
+  const d=deliverability(state,{now});
+  assert.deepEqual(d,{days:30,sent:30,bounced:2,rate:0.067,brake:true},'drafts and sends older than 30 days are left out');
+  assert.equal(deliverability({prospects:{a:P(10,3)}},{now}).brake,false,'too few sends to judge');
+  assert.equal(deliverability({prospects:{a:P(40,2)}},{now}).brake,false,'5% is the limit, not above it');
+  const r=sendReadiness({mode:'send',gmailOk:true,delivery:d});
+  assert.equal(r.effective,'blocked');assert.equal(r.blockers[0].code,'bounce_rate_high');assert.match(r.blockers[0].fix,/6\.7%.*2 of 30/);
+  assert.equal(r.gates.find(g=>g.key==='deliverability').state,'fail');
+  const ok=sendReadiness({mode:'send',gmailOk:true,postalMissing:true,delivery:{days:30,sent:3,bounced:0,rate:0,brake:false}});
+  assert.deepEqual(Object.fromEntries(ok.gates.map(g=>[g.key,g.state])),{identity:'fail',permission:'pass',suppression:'pass',duplicate_guard:'pass',verification:'pass',deliverability:'unknown',jurisdiction_consent:'per_recipient'});
+  assert.equal(sendReadiness({mode:'send',gmailOk:true}).gates.find(g=>g.key==='deliverability').state,'unknown','never a pass without the data');
 });

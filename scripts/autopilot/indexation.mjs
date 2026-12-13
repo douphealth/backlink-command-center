@@ -53,7 +53,10 @@ export function pageIssue(p){
 }
 
 /** What a failed sitemap read did, in words (ACT-1): a not_xml answer is a page served instead of the sitemap, not a success. */
-export const sitemapProblem=e=>e.reason==='not_xml'?`answered with a page instead of sitemap XML (HTTP ${e.status||200})`:e.status?`answered HTTP ${e.status}`:`read failed (${e.reason||'no answer'})`;
+const FIREWALL={cloudflare_challenge:'a Cloudflare challenge',cloudflare:'Cloudflare',sucuri:'the Sucuri firewall',akamai:'Akamai'};
+export const sitemapProblem=e=>e.reason==='not_xml'?`answered with a page instead of sitemap XML (HTTP ${e.status||200})`
+  :e.status&&FIREWALL[e.firewall]?`answered HTTP ${e.status} from ${FIREWALL[e.firewall]} to Autopilot's crawler (it runs on GitHub's servers, which bot rules often refuse): this blocks Autopilot, not necessarily Google; Search Console's Sitemaps report shows whether Google reads it`
+  :e.status?`answered HTTP ${e.status}`:`read failed (${e.reason||'no answer'})`;
 const mostCommon=list=>{const c=new Map();for(const x of list)c.set(x,(c.get(x)||0)+1);return [...c].sort((a,b)=>b[1]-a[1])[0]?.[0]};
 /**
  * Problems that come and go (a 5xx, no answer, a bot block) count only from answers of the last 24 hours (CC-2): the crawl

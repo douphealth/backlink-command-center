@@ -198,7 +198,30 @@ const verifierReady=cfg=>cfg.verifier.providers.length>0&&cfg.verifier.enabled&&
  * first pitch could actually go out this cycle and, if not, every reason (codes and fixes only: no address, no secret).
  * effective: 'sending' (automatic sends allowed), 'drafts' (draft mode), 'off', or 'blocked' (send mode with a blocker).
  */
-export function sendReadiness({mode,dryRun=false,vaultOk=true,gmailOk=false,senderName=true,postalMissing=false,noVerifier=false,hold=false,sentUnknown=false,unsettled=0,rebuildRequired=false}){
+/**
+ * Deliverability over the last `days` days of first pitches and follow-ups actually sent (not drafts): hard bounces per send.
+ * Opt-outs are honoured (suppressed) but are not a deliverability failure, so they never brake sending here.
+ * {sent, bounced, rate|null, brake}: brake when at least `minSent` sends and the bounce rate is above `maxRate` (5%: past it,
+ * mailbox providers start treating the sender as careless with its list).
+ */
+export const DELIVERABILITY={days:30,minSent:20,maxRate:0.05};
+export function deliverability(state,{now=Date.now(),days=DELIVERABILITY.days,minSent=DELIVERABILITY.minSent,maxRate=DELIVERABILITY.maxRate}={}){
+  const from=now-days*864e5,t=x=>Date.parse(x?.at||'');let sent=0,bounced=0;
+  for(const p of Object.values(state?.prospects||{}))for(const h of Array.isArray(p?.history)?p.history:[]){
+    if(!(t(h)>=from))continue;
+    if((h.type==='initial'||h.type==='followup')&&h.mode!=='draft')sent++;else if(h.type==='bounce')bounced++}
+  const rate=sent?Math.round(1000*bounced/sent)/1000:null;
+  return {days,sent,bounced,rate,brake:sent>=minSent&&rate>maxRate};
+}
+/**
+ * The send gate (fail closed): every condition that must hold before any automatic pitch, follow-up or answer goes out, with the
+ * evidence for each (`gates`, in the order checked: pass, fail or unknown) and the blockers with their fix. Identity (sender name,
+ * postal address), permission (Gmail connected, owner hold), safety (vault open so suppression and history are loaded, Sent
+ * folder reconciled, no unfinished stage, no pending rebuild), verification (an inbox verifier) and deliverability (bounce rate).
+ * Jurisdiction and consent are enforced per recipient (recipient-policy.mjs: DACH, role inboxes, suppression), so they are
+ * reported here as the per-recipient rule they are, never as a global pass.
+ */
+export function sendReadiness({mode,dryRun=false,vaultOk=true,gmailOk=false,senderName=true,postalMissing=false,noVerifier=false,hold=false,sentUnknown=false,unsettled=0,rebuildRequired=false,delivery=null}){
   const b=[],add=(code,fix)=>b.push({code,fix});
   if(dryRun)add('dry_run','A dry run never sends.');
   if(!vaultOk)add('vault_locked','The vault did not open: check LINKFORGE_DATA_KEY.');
@@ -210,8 +233,18 @@ export function sendReadiness({mode,dryRun=false,vaultOk=true,gmailOk=false,send
   if(sentUnknown)add('sent_check_incomplete','The Gmail Sent folder could not be fully read this cycle: nothing is sent until it is (duplicate guard).');
   if(unsettled>0)add('stage_unsettled','A stopped stage had not finished: sending waits for the next cycle.');
   if(rebuildRequired)add('rebuild_required','The send history must be rebuilt from the mailbox first (runs automatically).');
+  if(delivery?.brake)add('bounce_rate_high',`${Math.round(1000*delivery.rate)/10}% of the last ${delivery.days} days' sends bounced (${delivery.bounced} of ${delivery.sent}; the limit is ${DELIVERABILITY.maxRate*100}%): sending pauses until it falls. Review the inbox checks (Verifalia) and the held prospects.`);
   const effective=mode==='off'?'off':b.length?'blocked':mode==='draft'?'drafts':'sending';
-  return {configured_mode:mode,effective,blockers:b};
+  const has=c=>b.some(x=>x.code===c),st=(fail,unknown=false)=>fail?'fail':unknown?'unknown':'pass';
+  const gates=[
+    {key:'identity',state:st(has('sender_name_missing')||has('postal_address_missing')),evidence:'sender name and postal address set'},
+    {key:'permission',state:st(has('gmail_unavailable')||has('outreach_hold')||has('dry_run')),evidence:'Gmail connected, no owner hold, not a dry run'},
+    {key:'suppression',state:st(has('vault_locked')),evidence:'vault open: opt-outs, bounces and owner skips loaded'},
+    {key:'duplicate_guard',state:st(has('sent_check_incomplete')||has('stage_unsettled')||has('rebuild_required')),evidence:'Gmail Sent folder reconciled this cycle'},
+    {key:'verification',state:mode==='send'?st(has('verifier_missing')):'pass',evidence:'inbox verifier configured for automatic sends'},
+    {key:'deliverability',state:delivery?st(delivery.brake,delivery.sent<DELIVERABILITY.minSent):'unknown',evidence:delivery?`${delivery.bounced} bounces in ${delivery.sent} sends, last ${delivery.days} days`:'not measured'},
+    {key:'jurisdiction_consent',state:'per_recipient',evidence:'checked for every recipient before sending (recipient policy)'}];
+  return {configured_mode:mode,effective,blockers:b,gates,...(delivery?{deliverability:delivery}:{})};
 }
 export function senderSummary(cfg,{hold=false,configuredMode=null}={}){
   const o=cfg.outreach;
@@ -772,7 +805,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // Only a check that ran and completed allows delivery: failed (ok false) and skipped (ok null) both block it.
     const sentUnknown=!sentCheckPassed(stages.sent_check);
     readiness=sendReadiness({mode:cfg.outreach.mode,dryRun:cfg.dryRun,vaultOk,gmailOk,senderName:!!cfg.outreach.senderName,postalMissing,noVerifier,
-      hold:env.OUTREACH_HOLD==='YES',sentUnknown,unsettled:unsettled.size,rebuildRequired:!!state.rebuild_required});
+      hold:env.OUTREACH_HOLD==='YES',sentUnknown,unsettled:unsettled.size,rebuildRequired:!!state.rebuild_required,delivery:vaultOk?deliverability(state):null});
+    const bounceBrake=readiness.blockers.some(x=>x.code==='bounce_rate_high');
     await stage('screen',vaultOk&&!!mailer,()=>screenQueue({state,mailer,deadline:deadline-4*60e3,log}),privateWhy,{until:deadline-3.5*60e3});
     // Screening may have switched addresses or returned retired prospects to the queue: link them to emails sent before the vault was replaced.
     if(vaultOk){const n=linkRestoredSends(state);if(n)log(`rebuild: ${n} more prospects matched to emails sent before the vault was replaced after screening`)}
@@ -783,7 +817,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     await stage('reply_drafts',vaultOk&&gmailOk&&cfg.outreach.replyMode!=='off'&&typeof mailer?.draft==='function',()=>answerReplies({state,writer,mailer,config:{...cfg.outreach,replyMode:unsettled.size?'draft':cfg.outreach.replyMode,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,failingSites:failing,sentIndex},exchangePartner,assets:ranked,deadline:deadline-4*60e3,log}),!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error:cfg.outreach.replyMode==='off'?'REPLY_MODE=off':'transport cannot save drafts',{until:deadline-3.5*60e3});
     // Contact-form-only publishers: messages for the owner to paste by hand (never submitted), counted as contacted (forms.mjs).
     await stage('forms',vaultOk,()=>import('./forms.mjs').then(m=>m.prepareForms({state,writer,exchangePartner,sites:SITES,assets:ranked,fetchImpl,log,deadline:deadline-3.5*60e3,config:{...cfg.outreach,daily:cfg.forms.daily,backlog:cfg.forms.backlog,exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,pickAsset,blockedAssets,failingSites:failing,hold:!gmailOk?'gmail_not_connected':cfg.outreach.mode==='off'?'outreach_off':env.OUTREACH_HOLD==='YES'?'outreach_hold':sentUnknown?'sent_check_failed':state.rebuild_required?'mailbox_rebuild_pending':''}})),privateWhy,{until:deadline-3*60e3});
-    await stage('outreach',vaultOk&&gmailOk&&cfg.outreach.mode!=='off'&&!noVerifier&&!postalMissing&&!!cfg.outreach.senderName&&!sentUnknown&&!unsettled.size&&!state.rebuild_required,()=>runOutreach({state,assets:ranked,sites:SITES,writer,mailer,config:{...cfg.outreach,blockedAssets,pickAsset,sentIndex,demand,exchange:cfg.exchange,exchangePartner,exchangeRelated:p=>offerStillRelated(p,partnerIndex),failingSites:failing,fetchImpl},deadline:deadline-2*60e3,log}),mailWhy||rebuildHold(state,stages.rebuild)||(sentUnknown?'Sent-folder check did not complete (failed or skipped), so nothing is sent this cycle (prevents duplicate emails)':'SENDER_NAME not set'));
+    await stage('outreach',vaultOk&&gmailOk&&cfg.outreach.mode!=='off'&&!noVerifier&&!postalMissing&&!!cfg.outreach.senderName&&!sentUnknown&&!unsettled.size&&!state.rebuild_required&&!bounceBrake,()=>runOutreach({state,assets:ranked,sites:SITES,writer,mailer,config:{...cfg.outreach,blockedAssets,pickAsset,sentIndex,demand,exchange:cfg.exchange,exchangePartner,exchangeRelated:p=>offerStillRelated(p,partnerIndex),failingSites:failing,fetchImpl},deadline:deadline-2*60e3,log}),mailWhy||rebuildHold(state,stages.rebuild)||(sentUnknown?'Sent-folder check did not complete (failed or skipped), so nothing is sent this cycle (prevents duplicate emails)':bounceBrake?'bounce rate above the deliverability limit: sending pauses until it falls':'SENDER_NAME not set'));
     if(stages.outreach?.ok)stages.outreach.writer={claude:writer.used,free_ai:writer.usedAi,template_fallbacks:writer.fallbacks,...(writer.aiModel?{ai_provider:writer.aiProvider,ai_model:writer.aiModel}:{}),...(Object.keys(writer.reasons||{}).length?{fallback_reasons:writer.reasons}:{})};
     aiWriter=writer.ai;
     if(stages.outreach?.ok&&(writer.used+writer.usedAi+writer.fallbacks)>0){const why=Object.entries(writer.reasons||{}).map(([k,n])=>`${k} x${n}`).join(', ');
