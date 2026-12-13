@@ -66,6 +66,10 @@ Everything on the page comes from the public summary, which carries counts only.
 
 Buttons that change something (▶ Run, ■ Stop, one-tap actions, Settings) need the GitHub control token, pasted once per device under ⚙ Settings, step 1. Without a token the page is read-only; contact-form messages can then only be hidden on that device.
 
+The five primary workspaces are **Command Center**, **Acquire**, **Recover**, **Portfolio** (Sites, Best pages and Indexation), and **Impact**. Hidden workspaces mount on demand; the original pane IDs remain available for contextual links.
+
+The acquisition model in `verified-outcomes.mjs` counts exact, live editorial links from mature publisher cohorts, keeps reply activity separate, and leaves acquisition lift neutral while outcomes are sparse.
+
 ### Today
 
 1. **The status hero** says, from the public summary alone: "Running a cycle now", "Stopped", "The last run failed" (with a link to the run log), "No cycle for N hours", "Working, N problems to fix" or "Working on its own". Its four facts are the last cycle, when pitches next go out (or "Drafts only", "Off", "Stopped", "After the credits reset"), emails sent today against today's cap, and engine health. Its buttons are **▶ Run now**, **■ Stop** and **⚙ Settings**.

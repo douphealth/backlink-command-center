@@ -17,4 +17,9 @@ Review full CI on the latest head. Run browser E2E and replay the daily workload
 Vault v3 remains opt-in. Before reverting to code without v3 support, remove LINKFORGE_VAULT_FORMAT=v3 from the repository settings, run the current compatible engine and confirm the published vault format is v2-gzip and decryptable with the current key. Never roll back encrypted state to an older snapshot; reconcile all send history. Keep a secure backup and verify rollback on staging. The release commit must omit the Pages data-only skip marker.
 
 ## Remaining
-Independent browser/production benchmarks; full five-workspace lazy-load refactor; private transactional storage cutover; explicit per-recipient permission workflow; original citation assets; portfolio API contract; real outcomes after owner-authorized recovery and editorial work. No new outreach or paid services activated.
+Independent browser/production benchmarks; source-module code splitting (the five-workspace UI now defers hidden panel rendering); private transactional storage cutover; explicit per-recipient permission workflow; original citation assets; portfolio API contract; real outcomes after owner-authorized recovery and editorial work. No new outreach or paid services activated.
+
+### Follow-up implementation
+- Corrected the original CI diagnostic regression and documented the new engine module.
+- Added relative evidence-weighted acquisition value, publisher-family grouping, and observed 30/60/90-day retention.
+- Five primary workspaces with contextual portfolio views and deferred hidden-panel construction. Browser tests and compressed payload benchmarks remain required.

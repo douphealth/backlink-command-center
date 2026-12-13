@@ -19,7 +19,7 @@ import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SITES} from '../../functions/_lib/sites.js';
 import {crawlPortfolio,mergeCrawlCache,writeCacheAtomic,listedCache,CRAWL_BUDGET} from './crawl.mjs';
-import {rankPortfolio,internalLinkPlan,revenuePathPlan,demandBasisCounts} from './score.mjs';
+import {rankPortfolio,internalLinkPlan,revenuePathPlan,demandBasisCounts,acquisitionValue} from './score.mjs';
 import {pageSignals} from './citation.mjs';
 import {measureLinkImpact,linkImpactSummary} from './impact.mjs';
 import {DataForSEO,trackExternalSpend} from './dataforseo.mjs';
@@ -366,7 +366,7 @@ export function chooseAssets(ranked,state,{perSite=3,minLinkability=50,sites=nul
     const l=bySite.get(a.site)||[];if(l.length<perSite*(siteBy?4:2))l.push(a);bySite.set(a.site,l)}
   // Verified editorial outcomes can adjust allocation; replies alone never do. Deep queues still reduce allocation.
   const learned=assetStats(state);
-  const value=a=>(learned.get(a.url)?.acquisition_lift??1)/(1+(counts.get(a.url)||0)/10);
+  const value=a=>{const lift=learned.get(a.url)?.acquisition_lift??1,queued=counts.get(a.url)||0;return a.demand_basis?acquisitionValue(a,{lift,queued}).score:lift/(1+queued/10)};
   const out=[];
   for(const list of bySite.values())out.push(...list.sort((x,y)=>value(y)-value(x)||y.promotion-x.promotion).slice(0,perSite));
   return out.sort((a,b)=>b.promotion-a.promotion);
@@ -839,7 +839,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
       ()=>preverify({state,mailer,max:cfg.preverifyMax,followups:cfg.outreach.mode==='send',followupDays:cfg.outreach.followupDays,maxFollowupDays:cfg.outreach.followupMaxDays,drafts:cfg.outreach.mode==='draft',sentIndex,
         eligible,sendBlocked,failingSites:failing,
         cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit,deadline:deadline-90e3,log}),
-      !vaultOk?privateWhy:noVerifier?'mailbox verifier not configured':braked?'outreach is held, so no inbox is verified':!mailer?.authorizeRecipient?'no Gmail transport':rebuildHold(state,stages.rebuild),{until:deadline-30e3});
+      !vaultOk?privateWhy:noVerifier?'mailbox verifier not configured':braked?(bounceBrake?'delivery bounce-rate hold: no inbox is verified':'outreach is off, so no inbox is verified'):!mailer?.authorizeRecipient?'no Gmail transport':rebuildHold(state,stages.rebuild),{until:deadline-30e3});
   }finally{await mailer?.close?.().catch(()=>{})}
   // ---- 6. Link verification ----
   const linkPages=new Set(); // pages checkLinks read this cycle (W2-A): the ledger re-check does not read them again, nor (F8)

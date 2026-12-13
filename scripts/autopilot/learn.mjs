@@ -38,7 +38,7 @@ export function assetStats(state){
   for(const r of m.values()){r.rate=(score(r)+PRIOR_STRENGTH*pooled)/(r.sent+PRIOR_STRENGTH);r.lift=r.sent>=MIN_PAGE_SENDS&&pooled>0?r.rate/pooled:1}
   m.pooled=pooled;
   const verified=verifiedOutcomes(state,p=>p.asset_url);for(const [url,r] of m){const v=verified.rows.get(url);Object.assign(r,{verified_matured:v?.matured||0,verified_earned:v?.earned||0,acquisition_lift:v?.lift||1,acquisition_basis:v?.basis||'insufficient_verified_outcomes'})}
-  m.acquisition={matured:verified.matured,earned:verified.earned,pooled:verified.pooled};
+  m.acquisition={matured:verified.matured,earned:verified.earned,pooled:verified.pooled,retained_30d:verified.retained_30d,retained_60d:verified.retained_60d,retained_90d:verified.retained_90d};
   return m;
 }
 
