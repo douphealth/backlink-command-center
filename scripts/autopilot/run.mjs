@@ -838,7 +838,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
       ()=>preverify({state,mailer,max:cfg.preverifyMax,followups:cfg.outreach.mode==='send',followupDays:cfg.outreach.followupDays,maxFollowupDays:cfg.outreach.followupMaxDays,drafts:cfg.outreach.mode==='draft',sentIndex,
         eligible,sendBlocked,failingSites:failing,
         cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit,deadline:deadline-90e3,log}),
-      !vaultOk?privateWhy:noVerifier?'mailbox verifier not configured':braked?'outreach is held, so no inbox is verified':!mailer?.authorizeRecipient?'no Gmail transport':rebuildHold(state,stages.rebuild),{until:deadline-30e3});
+      !vaultOk?privateWhy:noVerifier?'mailbox verifier not configured':braked?(bounceBrake&&cfg.outreach.mode!=='off'&&env.OUTREACH_HOLD!=='YES'?'bounce rate above the deliverability limit, so no inbox is verified':'outreach is off, so no inbox is verified'):!mailer?.authorizeRecipient?'no Gmail transport':rebuildHold(state,stages.rebuild),{until:deadline-30e3});
   }finally{await mailer?.close?.().catch(()=>{})}
   // ---- 6. Link verification ----
   const linkPages=new Set(); // pages checkLinks read this cycle (W2-A): the ledger re-check does not read them again, nor (F8)

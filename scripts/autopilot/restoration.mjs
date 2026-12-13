@@ -113,7 +113,7 @@ export function redirectPatch(fromUrl,toUrl){
   const path=f.pathname;
   return {from,to,code:301,
     redirection_csv:`"${path}","${to}",0,301`,
-    htaccess:`RedirectMatch 301 ^${path.replace(/[.*+?^${}()|[\]\\]/g,'\\htaccess:`Redirect 301 ${path} ${to}`,')}$ ${to}`,
+    htaccess:`RedirectMatch 301 ^${path.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}$ ${to}`,
     nginx:`location = ${path} { return 301 ${to}; }`,
     backup:'Before adding it: export the current redirects (Redirection: Tools → Import/Export → Export CSV), or copy .htaccess / the nginx site file.',
     validate:`curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\\n' '${from}'  # expect: 301 ${to}\ncurl -sS -o /dev/null -w '%{http_code}\\n' '${to}'  # expect: 200`,
