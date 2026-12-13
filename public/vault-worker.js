@@ -33,7 +33,7 @@ export function projectGa4(g){
  * ga4}; {box:true, same:true, sealed_at} when the file is the one already open (`skipSealed`); {box:true, ok:false, sealed_at}
  * when it does not open; {box:false} when there is no file. Never an error, never the key.
  */
-export async function loadView({key,skipSealed='',fetchImpl}={}){return openView(await fetchBox(fetchImpl),key,skipSealed)}
+export async function loadView({key,skipSealed='',fetchImpl,expectedSha256=''}={}){return openView(await fetchBox(fetchImpl,{expectedSha256}),key,skipSealed)}
 /** The same, for a vault file already fetched (`box`, or null when there is none): the page's fallback fetches it itself. */
 export async function openView(box,key,skipSealed=''){
   if(!box)return {box:false};
@@ -43,5 +43,5 @@ export async function openView(box,key,skipSealed=''){
     return {box:true,ok:true,sealed_at,prospects:Object.values(v?.prospects||{}),owner_skipped:v?.owner_skipped||null,backlinks:projectBacklinks(v?.backlinks),ga4:projectGa4(v?.ga4),partnerships:projectPartnerships(v?.partnerships),restorations:projectRestorations(v?.restorations)}}
   catch{return {box:true,ok:false,sealed_at}}
 }
-export const handle=(data,{fetchImpl}={})=>loadView({key:data?.key,skipSealed:data?.skipSealed||'',fetchImpl}).catch(()=>({box:false}));
+export const handle=(data,{fetchImpl}={})=>loadView({key:data?.key,skipSealed:data?.skipSealed||'',expectedSha256:data?.expectedSha256||'',fetchImpl}).catch(()=>({box:false}));
 if(typeof WorkerGlobalScope!=='undefined'&&globalThis instanceof WorkerGlobalScope)globalThis.onmessage=async e=>globalThis.postMessage(await handle(e.data));

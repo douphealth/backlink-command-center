@@ -16,6 +16,7 @@ import {usableSection,greetName} from './pitch.mjs';
 import {deepDive,queueDeepDive,reopenable,deepdiveAllow,DEEPDIVE} from './deepdive.mjs';
 import {hnCandidates,hnSettle,HN_LIMITS} from './hn.mjs';
 import {ownerSkippedDomain} from './owner-actions.mjs';
+import {verifiedOutcomes} from './verified-outcomes.mjs';
 
 export const BLOCKED=/(^|\.)(reddit|quora|youtube|youtu|facebook|instagram|pinterest|tiktok|twitter|x|linkedin|threads|tumblr|amazon|ebay|walmart|etsy|target|bestbuy|aliexpress|temu|wikipedia|wikihow|wiktionary|medium|substack|github|stackexchange|stackoverflow|apple|google|bing|yahoo|msn|microsoft|play\.google|apps\.apple|yelp|tripadvisor|trustpilot|glassdoor|indeed|craigslist|scribd|slideshare|issuu|archive|imdb|britannica|dictionary|merriam-webster|cambridge|fandom|discord|telegram|whatsapp|twitch|vimeo|dailymotion|soundcloud|spotify|goodreads|zillow|webmd|healthline|mayoclinic|clevelandclinic|nytimes|washingtonpost|theguardian|bbc|cnn|forbes|businessinsider|wsj|usatoday|nbcnews|cbsnews|foxnews|reuters|apnews|bloomberg)\.[a-z.]+$/i;
 // Government sites essentially never add outreach links; skip them before spending a fetch.
@@ -106,6 +107,8 @@ export function footprintYield(state,sites){
   for(const v of all){v.rate=(v.ready+1)/(v.queries+3);
     const shrunk=(score(v)+pooled*OUTCOME_PRIOR)/(v.contacted+OUTCOME_PRIOR);
     v.lift=v.contacted>=OUTCOME_MIN&&pooled>0?Math.max(0.5,Math.min(2,shrunk/pooled)):1}
+  const verified=verifiedOutcomes(state,p=>p.footprint||footprintOf(p.query||'',bySite.get(p.site)));
+  for(const [fp,v] of Object.entries(y)){const r=verified.rows.get(fp);Object.assign(v,{verified_matured:r?.matured||0,verified_earned:r?.earned||0,acquisition_lift:r?.lift||1})}
   return y;
 }
 const CONTACTED_ANY=new Set(['sent','followed_up','replied','positive','won','lost','declined','bounced','delivery_uncertain']);
@@ -128,7 +131,7 @@ export function pickQueries(assets,sites,state,{perAsset=2,reuseDays=45}={}){
   const bySite=new Map(sites.map(s=>[s.domain,s])),out=[],yieldBy=footprintYield(state,sites),picked=new Set();
   // Rank by pitchable yield x novelty (share of results that are sites never evaluated before).
   const nov=fp=>{const x=state.fp_novelty?.[fp];return x?(x.n+1)/(x.q+2):0.5};
-  const score=fp=>(yieldBy[fp]?.rate??1/3)*(yieldBy[fp]?.lift??1)*nov(fp);
+  const score=fp=>(yieldBy[fp]?.rate??1/3)*(yieldBy[fp]?.acquisition_lift??1)*nov(fp);
   const refused=(a,x)=>(state.search_refused?.[`${a.site}|${x.q}`]||0)>=2?1:0;
   for(const a of assets){
     const fresh=queriesFor(a,bySite.get(a.site)).filter(x=>ageDays(state.queries[`${a.site}|${x.q}`])>reuseDays&&!picked.has(`${a.site}|${x.q}`))

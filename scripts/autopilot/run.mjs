@@ -14,6 +14,7 @@
 import {readFile,writeFile,mkdir,stat} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {createHash} from 'node:crypto';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SITES} from '../../functions/_lib/sites.js';
@@ -363,9 +364,9 @@ export function chooseAssets(ranked,state,{perSite=3,minLinkability=50,sites=nul
   const bySite=new Map();
   for(const a of ranked){if(a.linkability<minLinkability)continue;if(siteBy&&!freshQueryCount(a,siteBy.get(a.site),state))continue;
     const l=bySite.get(a.site)||[];if(l.length<perSite*(siteBy?4:2))l.push(a);bySite.set(a.site,l)}
-  // Pages that earn replies get more prospecting; pages with a deep unused queue get less.
+  // Verified editorial outcomes can adjust allocation; replies alone never do. Deep queues still reduce allocation.
   const learned=assetStats(state);
-  const value=a=>(learned.get(a.url)?.lift??1)/(1+(counts.get(a.url)||0)/10);
+  const value=a=>(learned.get(a.url)?.acquisition_lift??1)/(1+(counts.get(a.url)||0)/10);
   const out=[];
   for(const list of bySite.values())out.push(...list.sort((x,y)=>value(y)-value(x)||y.promotion-x.promotion).slice(0,perSite));
   return out.sort((a,b)=>b.promotion-a.promotion);
@@ -743,7 +744,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   if(webclaw&&vaultOk)await webclaw.checkBalance();
   if(webclaw&&cfg.dryRun)log(`webclaw: dry run key check: ${dryRunKeyCheck(webclaw,vaultOk)} (the free balance read only; a dry run never searches with Webclaw)`);
   // Backpressure (discovery-gate.mjs): paid acquisition runs only while what it buys can be emailed before it goes stale.
-  const gate=vaultOk?paidDiscoveryGate({mode:cfg.outreach.mode,postalMissing:postalAddressMissing(cfg),days:backlogDays(env),
+  const gate=vaultOk?paidDiscoveryGate({mode:cfg.outreach.mode,postalMissing:postalAddressMissing(cfg),deliveryBlocked:env.OUTREACH_HOLD==='YES'||(cfg.outreach.mode==='send'&&(!cfg.outreach.gmail||!cfg.outreach.senderName||!verifierReady(cfg)||deliverability(state).brake||cfg.outreach.dailyLimit===0)),days:backlogDays(env),
     sendable:outreachStatus(state,{limit:cfg.outreach.dailyLimit,mode:cfg.outreach.mode,qualifyVersion:QUALIFY_VERSION}).sendable_now,
     cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit}):{hold:false};
   if(gate.hold)log(`paid discovery held: ${gate.why} (free sources still run)`);
@@ -1018,6 +1019,8 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   if(write&&!cfg.dryRun){
     await mkdir(dirname(P.summary),{recursive:true});
     const vault=sealer?await sealer.seal():null;if(vault)summary.capabilities.vault_bytes=vault.bytes;
+    const vaultBytes=vault?Buffer.from(vault.text):await readFile(P.vault).catch(()=>null);
+    if(vaultBytes)summary.capabilities.vault_sha256=createHash('sha256').update(vaultBytes).digest('hex');
     await writeFile(P.summary,redact(JSON.stringify(summary,null,1))+'\n');
     if(vault)await writeFile(P.vault,vault.text);
   }

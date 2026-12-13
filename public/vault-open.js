@@ -42,10 +42,10 @@ export async function openVault(box,pass){
   return JSON.parse(new TextDecoder().decode(plain));
 }
 /** The published vault file (revalidated: unchanged, it is a 304, DASH-P7), or null (missing, not JSON, or the network down after one retry). */
-export async function fetchBox(fetchImpl=globalThis.fetch){
+export async function fetchBox(fetchImpl=globalThis.fetch,{expectedSha256=''}={}){
   for(let attempt=0;;attempt++){
     // GitHub's copy on main on the production site, else the deployed one (data-source.js); sealed either way.
-    try{const d=await fetchData('vault.json',{fetchImpl});return d?d.json:null}
+    try{const d=await fetchData('vault.json',{fetchImpl,expectedSha256});return d?d.json:null}
     catch{if(attempt>=1)return null;await new Promise(r=>setTimeout(r,1200))}
   }
 }

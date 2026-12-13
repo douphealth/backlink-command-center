@@ -39,14 +39,14 @@ if(location.hash.startsWith('#key=')){vaultKey.unlock(decodeURIComponent(locatio
  * the text), keeps nothing, and answers with only what the page reads (vault-worker.js loadView). Without module workers, or if
  * one fails to start, the same reader runs here. The worker is terminated after each open.
  */
-function readVault(keys,skipSealed=''){
+function readVault(keys,skipSealed='',expectedSha256=''){
   // The page's own fallback fetches the file while the worker module (its projection, vault-worker.js) loads: never preloaded.
-  const here=()=>Promise.all([fetchBox(),import('./vault-worker.js')]).then(([box,w])=>w.openView(box,keys,skipSealed)).catch(()=>({box:false}));
+  const here=()=>Promise.all([fetchBox(undefined,{expectedSha256}),import('./vault-worker.js')]).then(([box,w])=>w.openView(box,keys,skipSealed)).catch(()=>({box:false}));
   if(typeof Worker!=='function')return here();
   return new Promise(res=>{let w;try{w=new Worker('/vault-worker.js',{type:'module'})}catch{return res(here())}
     w.onmessage=e=>{w.terminate();res(e.data&&typeof e.data==='object'?e.data:{box:false})};
     w.onerror=e=>{e?.preventDefault?.();w.terminate();res(here())};
-    w.postMessage({key:{base:keys.base},skipSealed})});
+    w.postMessage({key:{base:keys.base},skipSealed,expectedSha256})});
 }
 // Revalidated, not re-downloaded (DASH-P7): an unchanged file is a 304. One retry on network failure, then a clear error the view can explain (instead of a raw "Failed to fetch").
 // The summary comes from GitHub's copy on main when this is the production site (data-source.js: data-only commits no longer
@@ -293,20 +293,22 @@ async function renderSummary(h,s){
   // The vault is read again whenever a newer cycle is published, so what the owner's actions changed shows up by itself.
   if(!key)ui.vault=null;
   else{
-    const stale=!!ui.vault&&ui.vaultAt!==s.generated_at;
+    const expectedSha256=/^[0-9a-f]{64}$/.test(s.capabilities?.vault_sha256||'')?s.capabilities.vault_sha256:'';
+    const stale=!!ui.vault&&(ui.vaultAt!==s.generated_at||(expectedSha256&&ui.vaultRevision!==expectedSha256));
     // A freshly created key keeps retrying until the run that re-seals the vault has deployed.
     if(stale||(!ui.vault&&(!ui.error||ui.pendingVault))){
       // Only the prospects, owner_skipped, the backlink ledger and GA4 revenue come back (DASH-P5, vault-worker.js); the same sealed
       // file as on screen is not decrypted again.
-      const r=await readVault(key,stale?ui.vaultSealed||'':''),box=r.box;if(box)ui.boxSealed=r.sealed_at||'';
+      const r=await readVault(key,stale&&(!expectedSha256||ui.vaultRevision===expectedSha256)?ui.vaultSealed||'':'',expectedSha256),box=r.box;if(box)ui.boxSealed=r.sealed_at||'';
+      if(!box&&expectedSha256){ui.vault=null;ui.vaultAt=null;ui.vaultRevision='';ui.pendingVault=true;ui.error='The latest summary and encrypted state are not available as a matching pair yet. Private actions are paused until they synchronize.';ui.settleUntil=Math.max(ui.settleUntil,Date.now()+60000)}
       // `vaultAt`: the published data the vault on screen belongs to ("Mark handled" says so). It moves on only once that data
       // is here: opened again, or the same sealed file (nothing in it changed); a failed read leaves it, and is retried.
       let here=!!box&&stale&&!!r.sealed_at&&!!r.same;
       if(box&&!here){
         if(r.ok){ui.vault={prospects:r.prospects,owner_skipped:r.owner_skipped,backlinks:Array.isArray(r.backlinks)?r.backlinks:null,ga4:r.ga4&&typeof r.ga4==='object'?r.ga4:null,partnerships:Array.isArray(r.partnerships)?r.partnerships:null,restorations:Array.isArray(r.restorations)?r.restorations:null};ui.vaultSealed=r.sealed_at||'';ui.pendingVault=false;ui.error='';here=true}
-        else{if(!stale){ui.pendingVault=vaultResetAt.get()>(r.sealed_at||'');if(ui.pendingVault)ui.settleUntil=Math.max(ui.settleUntil,Date.now()+60000);ui.error=ui.pendingVault?'New vault key saved. It unlocks automatically once the next Autopilot run finishes.':'That key does not unlock this vault. Check you pasted the vault key (not the GitHub token), or create a new vault key.'}}
+        else{if(expectedSha256){ui.vault=null;ui.vaultAt=null;ui.vaultRevision=''}if(!stale||expectedSha256){ui.pendingVault=vaultResetAt.get()>(r.sealed_at||'');if(ui.pendingVault)ui.settleUntil=Math.max(ui.settleUntil,Date.now()+60000);ui.error=ui.pendingVault?'New vault key saved. It unlocks automatically once the next Autopilot run finishes.':'That key does not unlock this vault. Check you pasted the vault key (not the GitHub token), or create a new vault key.'}}
       }
-      if(ui.vault&&here)ui.vaultAt=s.generated_at;
+      if(ui.vault&&here){ui.vaultAt=s.generated_at;ui.vaultRevision=expectedSha256}
     }
   }
   // Locked (no key here, or one that does not open the vault and is not waiting for a re-seal): the owner's browser recovers the

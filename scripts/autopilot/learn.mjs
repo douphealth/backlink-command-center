@@ -7,6 +7,7 @@
  */
 import {rankEmail} from './util.mjs';
 import {footprintYield} from './prospect.mjs';
+import {verifiedOutcomes} from './verified-outcomes.mjs';
 
 const CONTACTED=new Set(['sent','followed_up','replied','positive','won','lost','declined','bounced']);
 /**
@@ -36,6 +37,8 @@ export function assetStats(state){
   const pooled=sent?earned/sent:0;
   for(const r of m.values()){r.rate=(score(r)+PRIOR_STRENGTH*pooled)/(r.sent+PRIOR_STRENGTH);r.lift=r.sent>=MIN_PAGE_SENDS&&pooled>0?r.rate/pooled:1}
   m.pooled=pooled;
+  const verified=verifiedOutcomes(state,p=>p.asset_url);for(const [url,r] of m){const v=verified.rows.get(url);Object.assign(r,{verified_matured:v?.matured||0,verified_earned:v?.earned||0,acquisition_lift:v?.lift||1,acquisition_basis:v?.basis||'insufficient_verified_outcomes'})}
+  m.acquisition={matured:verified.matured,earned:verified.earned,pooled:verified.pooled};
   return m;
 }
 
@@ -64,7 +67,7 @@ export function linkLikelihood(p,{assets=new Map()}={}){
   // ranks in Google's top 10 for our topic is both clearly on-topic and a placement readers actually see.
   const dr=p.authority?.domain_rank;if(dr!=null)s+=dr>=400?8:dr>=200?5:dr>=100?2:0;
   if(p.serp_rank!=null&&p.serp_rank<=10)s+=5;
-  const a=assets.get(p.asset_url);if(a&&a.sent>=MIN_PAGE_SENDS)s+=Math.max(-10,Math.min(10,((a.lift??1)-1)*10)); // our page's track record, shrunk toward the pooled rate
+  const a=assets.get(p.asset_url);if(a&&a.sent>=MIN_PAGE_SENDS)s+=Math.max(-10,Math.min(10,((a.acquisition_lift??1)-1)*10)); // our page's track record, shrunk toward the pooled rate
   return Math.round(Math.max(0,Math.min(100,s)));
 }
 
@@ -72,9 +75,9 @@ export function linkLikelihood(p,{assets=new Map()}={}){
 export function learningSummary(state,sites){
   const y=footprintYield(state,sites);
   const footprints=Object.entries(y).filter(([,v])=>v.queries>0).map(([fp,v])=>({footprint:fp,queries:v.queries,ready:v.ready,rate:Number(v.rate.toFixed(3)),
-    contacted:v.contacted,replied:v.replied,positive:v.positive,won:v.won,lift:Number(v.lift.toFixed(2))}))
+    contacted:v.contacted,replied:v.replied,positive:v.positive,won:v.won,lift:Number(v.lift.toFixed(2)),verified_matured:v.verified_matured||0,verified_earned:v.verified_earned||0,acquisition_lift:v.acquisition_lift||1}))
     .sort((a,b)=>b.rate-a.rate);
   const stats=assetStats(state);
   const assets=[...stats].map(([url,v])=>({url,...v,rate:Number(v.rate.toFixed(3)),lift:Number(v.lift.toFixed(2))})).sort((a,b)=>b.rate-a.rate);
-  return {footprints,assets,asset_prior:{pooled_rate:Number(stats.pooled.toFixed(4)),strength:PRIOR_STRENGTH,min_sends:MIN_PAGE_SENDS}};
+  return {footprints,assets,acquisition_evidence:stats.acquisition,asset_prior:{pooled_rate:Number(stats.pooled.toFixed(4)),strength:PRIOR_STRENGTH,min_sends:MIN_PAGE_SENDS}};
 }
