@@ -117,7 +117,7 @@ async function openV3(box,passphrase){
   try{m=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(box.manifest[0]),additionalData:enc.encode(V3_AAD+MANIFEST)},key,unb64(box.manifest[1]))))}
   catch{throw Error(BAD)}
   // The chunk list must be exactly the sealed one: same ids, same IVs (content), same order.
-  if(!Array.isArray(m?.ids)||m.ids.length!==box.chunks.length||box.chunks.some((c,i)=>!Array.isArray(c)||c[0]!==m.ids[i]||c[1]!==m.ivs[i]))
+  if(m?.sealed_at!==box.sealed_at||!Array.isArray(m?.ids)||m.ids.length!==box.chunks.length||box.chunks.some((c,i)=>!Array.isArray(c)||c[0]!==m.ids[i]||c[1]!==m.ivs[i]))
     throw Error('Vault chunks do not match their manifest (a chunk was replaced, dropped or reordered)');
   const objs=[];
   for(const [id,iv,ct] of box.chunks){

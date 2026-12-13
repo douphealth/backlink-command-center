@@ -203,15 +203,17 @@ test('a whole cycle runs the partnerships stage draft-only and the public summar
 // ---- Lifecycle: acceptance, fulfilment, attributes, verification, retention; compensated apart ----
 test('the ledger follows a sent proposal through acceptance, the verified link, its attributes and retention',async()=>{
   const {trackOutcomes,RETAIN_DAYS}=await import('../../scripts/autopilot/partnership.mjs');
-  const sent=ago(120),mk=(id,extra={})=>({id,arm:'value_led',domain:`${id}.example`,prospect_id:id,status:'sent',sent_at:sent,created_at:ago(125),...extra});
+  const sent=ago(120),mk=(id,extra={})=>({id,arm:'value_led',domain:`${id}.example`,prospect_id:id,status:'sent',sent_at:sent,created_at:ago(125),asset_url:TOOL.url,...extra});
   const state={suppression:{},prospects:{
       a:{id:'a',status:'won',history:[{type:'reply',at:ago(110)}]},b:{id:'b',status:'positive'},c:{id:'c',status:'declined'},d:{id:'d',status:'won'},e:{id:'e',status:'won'}},
     partnerships:{a:mk('a'),b:mk('b'),c:mk('c'),d:mk('d'),e:mk('e')},
     backlinks:{
-      la:{prospect_id:'a',source_domain:'www.a.example',state:'live',rel:'',nofollow:false,sponsored:false,ugc:false,placement:'content',first_seen:ago(100),last_checked:ago(2)},
-      ld:{prospect_id:'d',source_domain:'d.example',state:'live',rel:'sponsored',nofollow:false,sponsored:true,ugc:false,placement:'content',first_seen:ago(30),last_checked:ago(2)},
-      le:{prospect_id:'e',source_domain:'e.example',state:'lost',lost_at:ago(5),rel:'',nofollow:false,sponsored:false,ugc:false,placement:'content',first_seen:ago(60),last_checked:ago(5)},
-      old:{prospect_id:'b',source_domain:'b.example',state:'live',first_seen:ago(400),nofollow:false,sponsored:false,ugc:false}}};
+      la:{prospect_id:'a',target_url:TOOL.url,origin:'outreach',checks:1,http_status:200,source_domain:'www.a.example',state:'live',rel:'',nofollow:false,sponsored:false,ugc:false,placement:'content',first_seen:ago(100),last_checked:ago(2)},
+      ld:{prospect_id:'d',target_url:TOOL.url,origin:'outreach',checks:1,http_status:200,source_domain:'d.example',state:'live',rel:'sponsored',nofollow:false,sponsored:true,ugc:false,placement:'content',first_seen:ago(30),last_checked:ago(2)},
+      le:{prospect_id:'e',target_url:TOOL.url,origin:'outreach',checks:1,http_status:200,source_domain:'e.example',state:'lost',lost_at:ago(5),rel:'',nofollow:false,sponsored:false,ugc:false,placement:'content',first_seen:ago(60),last_checked:ago(5)},
+      old:{prospect_id:'b',target_url:TOOL.url,origin:'outreach',checks:1,http_status:200,source_domain:'b.example',state:'live',first_seen:ago(400),nofollow:false,sponsored:false,ugc:false},
+      unrelated:{prospect_id:'b',source_domain:'b.example',target_url:'https://own-site.example/unrelated/',origin:'outreach',checks:1,http_status:200,last_checked:ago(1),first_seen:ago(20),state:'live'},
+      existing:{prospect_id:'b',source_domain:'b.example',target_url:TOOL.url,origin:'existing',checks:1,http_status:200,last_checked:ago(1),first_seen:ago(10),state:'live'}}};
   const r=trackOutcomes(state,{now:new Date()});
   const P=state.partnerships;
   assert.equal(P.a.status,'fulfilled');assert.ok(P.a.accepted_at);assert.equal(P.a.replied_at,state.prospects.a.history[0].at);

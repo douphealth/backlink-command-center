@@ -275,9 +275,9 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
   const proactive=exchangeScope(config)==='pitches';
   const exOn=config.exchangeMode!=='off'&&config.exchange?.mode!=='off',xr0=exOn&&['send','draft','off'].includes(config.exchange?.replies)?config.exchange.replies:'off'; // run.mjs defaults it to 'send'
   const xr=xr0==='send'&&!proactive?'draft':xr0;
-  const sendWhy=mode!=='send'&&xr!=='send'?null:config.mode!=='send'?'outreach_not_sending':state.rebuild_required?'mailbox_rebuild_required'
+  const sendWhy=mode!=='send'&&xr!=='send'?null:config.outboundBlock||(config.mode!=='send'?'outreach_not_sending':state.rebuild_required?'mailbox_rebuild_required'
     :!(state.reply_health?.status==='ok'&&fresh(state.reply_health.checked_at,t()))?'reply_scan_not_current':!fresh(state.sent_reconciled_at,t())?'sent_check_not_current'
-    :typeof mailer.send!=='function'||typeof mailer.authorizeRecipient!=='function'?'transport_cannot_verify':null;
+    :typeof mailer.send!=='function'||typeof mailer.authorizeRecipient!=='function'?'transport_cannot_verify':null);
   let sendStopped=!!sendWhy,draftErrors=0,handled=0,autoSent=0,creditsOut=false;
   // Automatic answers keep the recipient's business hours like every pitch (RECIPIENT-SAFETY "Sending limits and timing"): never on
   // Sunday or at night, and spaced like pitches (config.gapMs). Only a caller that says so (tests of other gates) turns it off.

@@ -90,6 +90,9 @@ test('a fix not in place stays open with what the check saw: still 404, a 302, t
     ['temp',{redirect:{to}},{'https://own-site.example/old/':()=>res(302,{location:to}),[to]:html('<p>x</p>')},/302, not 301/],
     ['wrong',{redirect:{to}},{'https://own-site.example/old/':()=>res(301,{location:'/'}),'https://own-site.example/':html('<p>x</p>')},/other than the proposed/],
     ['noidx',{issue:'noindex'},{'https://own-site.example/old/':html('<meta name="robots" content="noindex,follow">')},/not to be indexed/],
+    ['canonical',{issue:'canonical_elsewhere'},{'https://own-site.example/old/':html('<html><head><link rel="canonical" href="https://own-site.example/other/"></head><body>content</body></html>')},/canonical points elsewhere/],
+    ['chain',{redirect:{to}},{'https://own-site.example/old/':()=>res(301,{location:'/middle/'}),'https://own-site.example/middle/':()=>res(301,{location:to}),[to]:html('<p>x</p>')},/single permanent hop/],
+    ['external',{redirect:{to}},{'https://own-site.example/old/':()=>res(301,{location:'https://elsewhere.example/x/'})},/could not be fetched/],
   ];
   for(const [id,extra,routes,why] of cases){
     const state={restorations:{[id]:R(id,extra)}};

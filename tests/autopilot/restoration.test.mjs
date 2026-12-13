@@ -187,7 +187,7 @@ test('a confirmed 404 carries an exact, safe 301 patch; a noindexed live page is
   planRestorations({state:s,pages:PAGES});
   const by=u=>Object.values(s.restorations).find(r=>r.target_url.endsWith(u));
   const a=by('/pace-calculator-old/'),b=by('/pace-calculator/'),c=by('/pace-calc-x/');
-  assert.ok(a.redirect,'a confident replacement exists in the fixture');{assert.ok(a.patch,'confirmed + a confident match: a patch');assert.equal(a.patch.htaccess,`Redirect 301 /pace-calculator-old/ ${a.redirect.to}`);
+  assert.ok(a.redirect,'a confident replacement exists in the fixture');{assert.ok(a.patch,'confirmed + a confident match: a patch');assert.equal(a.patch.htaccess,`RedirectMatch 301 ^/pace-calculator-old/$ ${a.redirect.to}`);
     assert.match(a.patch.redirection_csv,/^"\/pace-calculator-old\/","https:\/\/[^"]+",0,301$/);assert.match(a.patch.validate,/expect: 301/);assert.match(a.patch.rollback,/Delete the rule/);assert.match(a.patch.backup,/export/i)}
   assert.equal(b.redirect,null,'noindex: no 301 for a live page');assert.equal(b.patch,null);assert.match(b.action,/remove the noindex/);
   assert.equal(c.confirmed,false);assert.equal(c.patch,null,'not confirmed: no patch yet');
@@ -198,7 +198,7 @@ test('a confirmed 404 carries an exact, safe 301 patch; a noindexed live page is
   for(const odd of [`https://${OURS}/a b/`,`https://${OURS}/a"b/`,`https://${OURS}/a\`id\`/`,`http://${OURS}/plain-http/`,`https://${OURS}/a\nb/`]){
     const p=redirectPatch(odd,`https://${OURS}/ok/`);if(!p)continue;
     for(const u of [p.from,p.to])assert.doesNotMatch(u,/[\s'"`$;\\<>]/,odd);
-    const path=new URL(p.from).pathname;assert.equal(p.htaccess,`Redirect 301 ${path} ${p.to}`);assert.equal(p.nginx,`location = ${path} { return 301 ${p.to}; }`);
+    const path=new URL(p.from).pathname;assert.equal(p.htaccess,`RedirectMatch 301 ^${path.replace(/[.*+?^${}()|[\]\\]/g,'\\`Redirect 301 ${path} ${p.to}`')}$ ${p.to}`);assert.equal(p.nginx,`location = ${path} { return 301 ${p.to}; }`);
   }
   assert.equal(redirectPatch(`https://${OURS}/ok/`,`https://${OURS}/x';id/`),null,'an unsafe destination too');
   // The dashboard shows it escaped, inside a collapsed block, with no button that applies anything.

@@ -24,7 +24,7 @@ import {hashId,normUrl,hostOf,sameSite,fetchPage} from './util.mjs';
 import {isSuppressed} from './recipient-policy.mjs';
 import {ownerHold} from './owner-actions.mjs';
 import {OPT_OUT,greetName} from './pitch.mjs';
-import {targetConfirmed} from './backlinks.mjs';
+import {targetConfirmed,inspectPage,canonicalElsewhere} from './backlinks.mjs';
 
 export const RESTORATION_VERSION=1;
 const DAY=864e5;
@@ -113,7 +113,7 @@ export function redirectPatch(fromUrl,toUrl){
   const path=f.pathname;
   return {from,to,code:301,
     redirection_csv:`"${path}","${to}",0,301`,
-    htaccess:`Redirect 301 ${path} ${to}`,
+    htaccess:`RedirectMatch 301 ^${path.replace(/[.*+?^${}()|[\]\\]/g,'\\htaccess:`Redirect 301 ${path} ${to}`,')}$ ${to}`,
     nginx:`location = ${path} { return 301 ${to}; }`,
     backup:'Before adding it: export the current redirects (Redirection: Tools → Import/Export → Export CSV), or copy .htaccess / the nginx site file.',
     validate:`curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\\n' '${from}'  # expect: 301 ${to}\ncurl -sS -o /dev/null -w '%{http_code}\\n' '${to}'  # expect: 200`,
@@ -178,7 +178,7 @@ export function planRestorations({state,pages=[],paused=[],senderName='',now=new
   const ledger=Object.values(state.backlinks||{}).filter(Boolean);stats.expired=0;
   for(const r of Object.values(R)){if(r?.status!=='proposed'||seen.has(r.id))continue;
     const fixed=r.side==='ours'?ledger.some(e=>e.state==='live'&&same(liveTarget(e))===same(r.target_url)&&!BROKEN.has(e.target_issue)&&e.target_issue!=='redirect_review')
-      :ledger.some(e=>e.state==='live'&&same(e.source_url)===same(r.source_url));
+      :ledger.some(e=>e.state==='live'&&same(e.source_url)===same(r.source_url)&&(r.targets?.length?r.targets:[r.target_url]).some(u=>u&&normUrl(u)===normUrl(liveTarget(e))));
     Object.assign(r,fixed?{status:'resolved',resolved_at:iso}:{status:'expired'},{updated_at:iso});fixed?stats.resolved++:stats.expired++}
   return stats;
 }
@@ -198,19 +198,22 @@ const NOINDEX=/<meta[^>]+name\s*=\s*["']?(?:robots|googlebot)["']?[^>]*content\s
  */
 export async function validateOwnerFixes({state,ourDomains=[],fetchImpl=fetch,now=new Date(),deadline=Infinity,max=20}={}){
   const out={checked:0,passed:0,failed:0,waiting:0},iso=now.toISOString(),t=now.getTime();
-  const ours=d=>ourDomains.some(o=>sameSite(hostOf(d),o)||sameSite(o,hostOf(d)));
+  const ours=d=>ourDomains.some(o=>sameSite(hostOf(d),o));
   const due=Object.values(state?.restorations||{}).filter(r=>r&&r.status==='proposed'&&r.owner_applied_at&&r.side==='ours'&&ours(r.target_url)
     &&(r.verify_now===true||(t-ms(r.owner_applied_at)<=VALIDATE_DAYS*DAY&&!(t-ms(r.validation?.at)<DAY))));
   for(const r of due.slice(0,max)){
     if(Date.now()>deadline){out.waiting++;continue}
-    const res=await fetchPage(r.target_url,{fetchImpl,redirects:4,timeout:15000,maxBytes:200000});out.checked++;
+    const res=await fetchPage(r.target_url,{fetchImpl,redirects:4,timeout:15000,maxBytes:200000,allow:u=>ours(u)&&sameSite(hostOf(u),hostOf(r.target_url))});out.checked++;
     const codes=res.redirect_codes||[],first=codes[0]||null,final=res.url||r.target_url,to=r.redirect?.to||'';
-    const robots=String(res.headers?.get?.('x-robots-tag')||''),noindex=/noindex/i.test(robots)||NOINDEX.test(String(res.body||''));
+    const page=inspectPage(res),robots=String(res.headers?.get?.('x-robots-tag')||''),noindex=page.noindex||/noindex/i.test(robots)||NOINDEX.test(String(res.body||''));
     let ok=false,why='';
     if(res.status!==200)why=res.status?`answers HTTP ${res.status}`:`could not be fetched (${res.error||'network'})`;
     else if(noindex)why='still asks not to be indexed';
-    else if(to){ok=[301,308].includes(first)&&same(final)===same(to);if(!ok)why=!first?'does not redirect yet':![301,308].includes(first)?`redirects with ${first}, not 301`:'redirects somewhere other than the proposed page'}
-    else{ok=!codes.length||([301,308].includes(first)&&sameSite(hostOf(final),hostOf(r.target_url)));if(!ok)why=`redirects with ${first}, not a permanent redirect on the site`}
+    else if(page.challenge)why='destination is a challenge page';
+    else if(page.canonical&&canonicalElsewhere(final,page.canonical))why='destination canonical points elsewhere';
+    else if(!ours(final)||!sameSite(hostOf(final),hostOf(r.target_url)))why='destination is outside the original site';
+    else if(to){ok=codes.length===1&&[301,308].includes(first)&&normUrl(final)===normUrl(to);if(!ok)why=!first?'does not redirect yet':![301,308].includes(first)?`redirects with ${first}, not 301`:codes.length!==1?'redirect chain must be a single permanent hop':'redirects somewhere other than the proposed page'}
+    else{ok=!codes.length||(codes.length===1&&[301,308].includes(first)&&sameSite(hostOf(final),hostOf(r.target_url)));if(!ok)why=`redirects with ${first}, not a permanent redirect on the site`}
     r.validation={at:iso,ok,status:res.status||0,first_hop:first,final_url:final,why:ok?'':why};r.verify_now=false;r.updated_at=iso;
     if(ok){Object.assign(r,{status:'resolved',resolved_at:iso,resolved_by:'owner_fix_validated'});out.passed++}else out.failed++;
   }
