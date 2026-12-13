@@ -54,10 +54,13 @@ export function planWake(summary,now=Date.now(),{minGapHours=WAKER.minGapHours,w
   const last=Date.parse(summary.generated_at),base=Number.isFinite(last)?last:now;
   // Inboxes the owner holds (a paused site, a skipped publisher) are not pitches waiting for a send window.
   const o0=summary.outreach||{},o={...o0,ready:Math.max(0,(Number(o0.ready)||0)-(Number(o0.held_owner)||0))},next=Date.parse(o.next_send_at||'');
-  const sending=summary.capabilities?.outreach_mode==='send'&&o.ready>0&&(!o.reply_health||o.reply_health==='ok')&&Number.isFinite(next);
+  // Keep the five-hour cycle for discovery and link checks, skip special
+  // sending/verification wakes until one-time setup is complete.
+  const setupHold=summary.send_readiness?.blockers?.some(b=>['postal_address_missing','sender_name_missing','verifier_missing','outreach_hold'].includes(b.code));
+  const sending=!setupHold&&summary.capabilities?.outreach_mode==='send'&&o.ready>0&&(!o.reply_health||o.reply_health==='ok')&&Number.isFinite(next);
   const keepalive=base+keepaliveHours*36e5;
   // The reply scan failed (mailbox timeout): sending was blocked, so try again at the minimum gap.
-  const retry=summary.capabilities?.outreach_mode==='send'&&o.ready>0&&o.reply_health==='failed';
+  const retry=!setupHold&&summary.capabilities?.outreach_mode==='send'&&o.ready>0&&o.reply_health==='failed';
   const window=(sending&&next<keepalive)||retry;
   // `after`: when the waker itself started the previous cycle. Even if that cycle published nothing (it failed),
   // the next one is never started sooner than minGapHours after it, so the chain cannot spin.
@@ -68,7 +71,7 @@ export function planWake(summary,now=Date.now(),{minGapHours=WAKER.minGapHours,w
   // No spin: a cycle inside the window publishes next_send_at at or before its own time, so the 2 h gap applies again.
   const gap=window&&!retry&&next>base?Math.min(minGapHours*36e5,windowGapMinutes*6e4):minGapHours*36e5;
   // Sunday: with inboxes queued, the next verification slot replaces the keep-alive when it comes first (gaps unchanged).
-  const sunday=!window&&!retry&&summary.capabilities?.outreach_mode==='send'&&o.ready>0?sundaySlot(Math.max(base+gap,notBefore,now),sundayHours):null;
+  const sunday=!setupHold&&!window&&!retry&&summary.capabilities?.outreach_mode==='send'&&o.ready>0?sundaySlot(Math.max(base+gap,notBefore,now),sundayHours):null;
   const onSunday=sunday!=null&&sunday<keepalive;
   const at=Math.max(retry?0:window?next:onSunday?sunday:keepalive,base+gap,notBefore,now);
   return {wake:true,at:new Date(at).toISOString(),wait_s:Math.max(0,Math.round((at-now)/1000)),

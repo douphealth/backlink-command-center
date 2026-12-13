@@ -29,8 +29,8 @@ async function gh(path,{method='GET',body,auth=true}={}){
   const t=token.get();
   let res;
   try{res=await fetch(API+path,{method,headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',
-    ...(auth&&t?{Authorization:'Bearer '+t}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'})}
-  catch{const e=Error("Couldn't reach GitHub (connection dropped, or a browser extension is blocking api.github.com). Nothing was changed; please try again.");e.status=0;throw e}
+    ...(auth&&t?{Authorization:'Bearer '+t}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(20000)})}
+  catch{const e=Error("Couldn't reach GitHub (connection dropped, or a browser extension is blocking api.github.com). The response was lost. Check the latest status before retrying.");e.status=0;throw e}
   if(res.status===204)return {};
   const data=await res.json().catch(()=>({}));
   if(!res.ok){
@@ -77,14 +77,53 @@ export async function status(){
  * never undoes ■ Stop. `pending`: owner actions this device kept while Autopilot was stopped (or could not send): they travel
  * with this run (see ownerActions). Resolves to {count, digest}.
  */
-export async function run({pending=null,key='',enable=false}={}){
-  const s=await status().catch(()=>null);
+// Only a deliberate Run repairs a disabled send-window scheduler. It chains from
+// completion on main, so dispatching a second waker here would be redundant.
+async function ensureScheduler(){
+  const url='/repos/'+REPO+'/actions/workflows/autopilot-waker.yml';
+  try{
+    const wf=await gh(url);
+    if(wf.state==='active')return '';
+    if(['disabled_manually','disabled_inactivity'].includes(wf.state)){
+      await gh(url+'/enable',{method:'PUT'});
+      return '';
+    }
+  }catch{}
+  return 'Could not confirm the send-window scheduler. The backup schedule remains available.';
+}
+let starting=null;
+export function run(options={}){
+  if(!options.enable)return startCycle(options);
+  if(!starting)starting=startCycle(options).finally(()=>{starting=null});
+  return starting;
+}
+async function startCycle({pending=null,key='',enable=false,postal=''}={}){
+  const s=await status().catch(err=>{if(enable)throw err;return null});
+  if(enable&&s?.enabled&&s.running&&!pending?.length&&!postal)return {count:0,alreadyRunning:true,scheduler:await ensureScheduler()};
   if(!enable&&!s)throw Object.assign(Error("Couldn't check whether Autopilot is stopped, so no run was started."),{unknown:true});
   if(!enable&&!s.enabled)throw Object.assign(Error('Autopilot is stopped, so no run was started: press ▶ Run to start it again.'),{stopped:true});
   const p=Array.isArray(pending)&&pending.length?await ownerActionPayload(pending,{key,skipLocked:true}):null;
-  if(!s?.enabled)await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/enable`,{method:'PUT'});
-  await gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,{method:'POST',body:{ref:'main',...(p?.items.length?{inputs:{owner_actions:p.input}}:{})}});
-  return p?.items.length?{count:p.items.length,digest:p.digest,sent:p.sent}:{count:0};
+  // A footer is a secret, never a public workflow input or a browser preference.
+  if(enable&&postal){
+    if(!s||s.enabled||s.running)throw Error('The schedule changed. Refresh before saving a sender address.');
+    if(postal.trim().length<8||postal.length>300||/[\r\n\x00]/.test(postal))throw Error('Enter your complete mailing address on one line.');
+    const secrets=await gh('/repos/'+REPO+'/actions/secrets?per_page=100');
+    if(!Array.isArray(secrets.secrets)||secrets.total_count>secrets.secrets.length||secrets.secrets.some(x=>x.name==='SENDER_POSTAL_ADDRESS'))
+      throw Error('Could not confirm that the address is missing. Check Settings before replacing it.');
+    await setSecret('SENDER_POSTAL_ADDRESS',postal.trim());
+  }
+  const scheduler=enable?await ensureScheduler():'';
+  const base='/repos/'+REPO+'/actions/workflows/'+WORKFLOW;
+  if(!s.enabled)await gh(base+'/enable',{method:'PUT'});
+  try{
+    await gh(base+'/dispatches',{method:'POST',body:{ref:'main',...(p?.items.length?{inputs:{owner_actions:p.input}}:{})}});
+  }catch(err){
+    // A lost POST response is ambiguous. Never dispatch twice or undo a concurrent Stop.
+    if(!s.enabled)err.message='Schedule enabled. Immediate run unconfirmed. '+err.message;
+    throw err;
+  }
+  const result=p?.items.length?{count:p.items.length,digest:p.digest,sent:p.sent}:{count:0};
+  return scheduler?{...result,scheduler}:result;
 }
 /**
  * Remote control: start a cycle that first applies the owner's actions (scripts/autopilot/owner-actions.mjs).
