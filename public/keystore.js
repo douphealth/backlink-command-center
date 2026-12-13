@@ -26,10 +26,10 @@ export async function fingerprint(k){
   return hex(await crypto.subtle.sign('HMAC',key,enc.encode(FP)));
 }
 /** One record in IndexedDB (CryptoKeys are stored as they are, never exported); null when the browser has no IndexedDB. */
-export function idbBackend(idb=globalThis.indexedDB){
+export function idbBackend(idb=globalThis.indexedDB,database=DB){
   if(!idb||typeof idb.open!=='function')return null;
   let db=null;
-  const conn=()=>db??=new Promise((res,rej)=>{const r=idb.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);
+  const conn=()=>db??=new Promise((res,rej)=>{const r=idb.open(database,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);
     r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error||Error('IndexedDB failed'));r.onblocked=()=>rej(Error('IndexedDB blocked'))});
   const tx=(mode,fn)=>conn().then(d=>new Promise((res,rej)=>{const t=d.transaction(STORE,mode),q=fn(t.objectStore(STORE));
     t.oncomplete=()=>res(q?.result);t.onerror=t.onabort=()=>rej(t.error||Error('IndexedDB failed'))}));
