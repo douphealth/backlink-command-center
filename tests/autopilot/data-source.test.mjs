@@ -30,6 +30,14 @@ test('anything but a well-formed file from GitHub falls back to the deployed cop
   await assert.rejects(fetchData('../secrets.json',{fetchImpl:f}),/unknown data file/);
 });
 
+test('a summary hash binds its exact vault; mismatched current or fallback bytes never unlock',async()=>{
+  const {createHash}=await import('node:crypto'),expectedSha256=createHash('sha256').update(JSON.stringify(BOX)).digest('hex'),host='backlink-command-center.pages.dev';
+  const wrong={...BOX,ct:'other'},f=mock({[GITHUB_DATA('vault.json')]:()=>res(wrong),'/data/vault.json':()=>res(BOX)});
+  assert.deepEqual(await fetchData('vault.json',{fetchImpl:f,host,expectedSha256}),{json:BOX,source:'deployed'});
+  const bad=mock({[GITHUB_DATA('vault.json')]:()=>res(wrong),'/data/vault.json':()=>res(wrong)});
+  assert.equal(await fetchData('vault.json',{fetchImpl:bad,host,expectedSha256}),null);
+});
+
 test('rate-limited: GitHub is not asked again until the reset; both unreachable is "offline"',async()=>{
   const reset=String(Math.floor(Date.now()/1000)+600);
   const f=mock({[GITHUB_DATA('autopilot.json')]:()=>res({message:'API rate limit exceeded'},403,{'x-ratelimit-remaining':'0','x-ratelimit-reset':reset}),'/data/autopilot.json':()=>res(OLD)});

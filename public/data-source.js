@@ -10,6 +10,12 @@
 export const DATA_REPO='douphealth/backlink-command-center';
 export const GITHUB_DATA=name=>`https://api.github.com/repos/${DATA_REPO}/contents/public/data/${encodeURIComponent(name)}?ref=main`;
 const NAMES=new Set(['autopilot.json','vault.json']);
+const SHA256=/^[0-9a-f]{64}$/;
+async function readJson(r,name,expectedSha256){
+  if(name==='vault.json'&&expectedSha256){if(!SHA256.test(expectedSha256))return null;const bytes=await r.arrayBuffer();if(bytes.byteLength>25*1024*1024)return null;
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');if(hash!==expectedSha256)return null;return JSON.parse(new TextDecoder().decode(bytes));}
+  return r.json();
+}
 /** What each file must look like to be used: anything else from GitHub (an error body, a moved path) falls back to the deployed copy. */
 const SHAPE={'autopilot.json':j=>!!j&&typeof j==='object'&&typeof j.generated_at==='string','vault.json':j=>!!j&&typeof j==='object'&&j.alg==='AES-256-GCM'};
 /** Whether this host reads published data from GitHub: the production site and its *.pages.dev previews only. */
@@ -20,21 +26,22 @@ const hostNow=()=>{try{return globalThis.location?.hostname||''}catch{return ''}
  * The newest published copy of `name` (autopilot.json or vault.json): {json, source:'github'|'deployed'} or null when neither
  * has it. Throws Error('offline') with .offline only when both could not be reached at all (network down).
  */
-export async function fetchData(name,{fetchImpl=globalThis.fetch,host=hostNow(),timeout=8000}={}){
+export async function fetchData(name,{fetchImpl=globalThis.fetch,host=hostNow(),timeout=8000,expectedSha256=''}={}){
   if(!NAMES.has(name))throw Error('unknown data file');
   if(readsFromGitHub(host)&&Date.now()>=githubWaitUntil){
     try{
       const r=await fetchImpl(GITHUB_DATA(name),{cache:'no-cache',headers:{Accept:'application/vnd.github.raw+json'}, // a safelisted header only: no CORS preflight
         ...(typeof AbortSignal?.timeout==='function'?{signal:AbortSignal.timeout(timeout)}:{})});
-      if(r.ok){const json=await r.json().catch(()=>null);if(SHAPE[name](json))return {json,source:'github'}}
+      if(r.ok){const json=await readJson(r,name,expectedSha256).catch(()=>null);if(SHAPE[name](json))return {json,source:'github'}}
       // Rate-limited: GitHub is not asked again for data until its limit resets (the deployed copy answers meanwhile).
       else if((r.status===403||r.status===429)&&(r.headers?.get?.('x-ratelimit-remaining')==='0'||r.status===429)){
-        const reset=Number(r.headers?.get?.('x-ratelimit-reset'))*1000;githubWaitUntil=Number.isFinite(reset)&&reset>Date.now()?Math.min(reset,Date.now()+3600e3):Date.now()+15*60e3}
+        const retry=r.headers?.get?.('retry-after'),retryAt=retry?(Number.isFinite(Number(retry))?Date.now()+Number(retry)*1000:Date.parse(retry)):NaN,reset=Number(r.headers?.get?.('x-ratelimit-reset'))*1000;
+        githubWaitUntil=Math.min(Date.now()+3600e3,Math.max(Date.now()+1000,Number.isFinite(retryAt)?retryAt:0,Number.isFinite(reset)&&reset>Date.now()?reset:0,!retry&&!(reset>Date.now())?Date.now()+15*60e3:0))}
     }catch{} // GitHub unreachable or too slow: the deployed copy answers instead
   }
   try{
     const r=await fetchImpl('/data/'+name,{cache:'no-cache'});
     if(!r.ok||!(r.headers.get('content-type')||'').includes('json'))return null;
-    return {json:await r.json(),source:'deployed'};
+    const json=await readJson(r,name,expectedSha256).catch(()=>null);return SHAPE[name](json)?{json,source:'deployed'}:null;
   }catch{const err=Error('offline');err.offline=true;throw err}
 }
