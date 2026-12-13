@@ -284,6 +284,7 @@ The engine is `scripts/autopilot/`:
 - Vault formats: v1 and v2 (one sealed box) and v3 (chunked, opt-in with `LINKFORGE_VAULT_FORMAT=v3`; see OPERATIONS → Repository growth). The waker falls back to its keep-alive while sending waits for the owner.
 - Public summary gate: `public-guard` (the summary's top-level keys are an explicit allowlist; any address, credential-shaped token, high-entropy string or URL on a host that is not ours is withheld before the file is written; `public_guard` publishes only counts of what it removed).
 - Partnerships: `partnership` (draft-only editorial proposals and the pilot; nothing is sent, no link is asked in return, link exchanges stay retired).
+- Outcome learning: `verified-outcomes` (verified editorial acquisitions per publisher, earliest real first contact, 21-day maturity, shrunk toward the pooled rate; allocation moves only after at least 5 verified wins and 20 matured publishers in a group: replies alone never do).
 - State and control: `vault`, `owner-actions`, `unpublished` (live cycles that never published), `health`.
 
 The Pages Functions and shared configuration are in `functions/` (`_lib/sites.js`, `_lib/ai-writer.js`, `_lib/actions-oidc.js`, `_lib/gsc.js` with `_lib/db.js`), the dashboard in `public/` (`autopilot-view.js`, `github-control.js`, `sealed-box.js`, `app.js`), and the workflows in `.github/workflows/` (`autopilot.yml`, `autopilot-waker.yml`, `ci.yml`).
