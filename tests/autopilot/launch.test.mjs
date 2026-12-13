@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import nacl from 'tweetnacl';
 import {planWake} from '../../scripts/autopilot/waker.mjs';
-import {portfolioOrder} from '../../scripts/autopilot/outreach.mjs';
+import {portfolioOrder,preverify} from '../../scripts/autopilot/outreach.mjs';
 import {run,token} from '../../public/github-control.js';
 globalThis.location={hash:''};
 const {heroStatus,launchPanel}=await import('../../public/autopilot-view.js');
@@ -79,4 +79,12 @@ test('Unknown status never enables, dispatches or writes a secret',async t=>{
 test('A lost dispatch response reports partial success without a duplicate POST',async t=>{
   const writes=mock(t,{reject:true});await assert.rejects(run({enable:true}),/Schedule enabled.*unconfirmed/);
   assert.equal(writes.filter(w=>w.path.endsWith('/dispatches')).length,1);
+});
+
+test('A setup hold keeps local maintenance but contacts no verifier even before the credit reset',async()=>{
+  const calls=[],mailer=Object.fromEntries(['verifierCredits','authorizeRecipient','prescreenRecipient']
+    .map(name=>[name,async()=>{calls.push(name);return 20}]));
+  const result=await preverify({state:{prospects:{}},mailer,creditHold:true,sendBlocked:true,
+    now:()=>new Date('2026-12-14T21:00:00Z')});
+  assert.equal(result.credit_hold,true);assert.equal(result.checked,0);assert.deepEqual(calls,[]);
 });

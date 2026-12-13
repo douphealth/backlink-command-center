@@ -811,11 +811,11 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     const sendBlocked=!!deliveryFailed||!gmailOk||!cfg.outreach.senderName||postalMissing||sentUnknown||unsettled.size>0;
     // Permanent setup holds must not spend even expiring screen credits.
     const setupHold=postalMissing||deliverySetupBlocked||allPaused||!!deliveryFailed;
-    await stage('preverify',vaultOk&&!setupHold&&!braked&&!noVerifier&&typeof mailer?.authorizeRecipient==='function'&&!state.rebuild_required,
+    await stage('preverify',vaultOk&&!braked&&!noVerifier&&typeof mailer?.authorizeRecipient==='function'&&!state.rebuild_required,
       ()=>preverify({state,mailer,max:cfg.preverifyMax,followups:cfg.outreach.mode==='send',followupDays:cfg.outreach.followupDays,maxFollowupDays:cfg.outreach.followupMaxDays,drafts:cfg.outreach.mode==='draft',sentIndex,
-        eligible,sendBlocked,failingSites:failing,
+        eligible,sendBlocked,creditHold:setupHold,failingSites:failing,
         cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit,deadline:deadline-90e3,log}),
-      !vaultOk?privateWhy:postalMissing?POSTAL_WHY:setupHold?'delivery on hold':noVerifier?'mailbox verifier not configured':braked?'outreach is off, so no inbox is verified':!mailer?.authorizeRecipient?'no Gmail transport':rebuildHold(state,stages.rebuild),{until:deadline-30e3});
+      !vaultOk?privateWhy:noVerifier?'mailbox verifier not configured':braked?'outreach is off, so no inbox is verified':!mailer?.authorizeRecipient?'no Gmail transport':rebuildHold(state,stages.rebuild),{until:deadline-30e3});
   }finally{await mailer?.close?.().catch(()=>{})}
   // ---- 6. Link verification ----
   const linkPages=new Set(); // pages checkLinks read this cycle (W2-A): the ledger re-check does not read them again, nor (F8)

@@ -865,7 +865,7 @@ const utcDay=ms=>new Date(ms).toISOString().slice(0,10);
  * Follow-ups past FOLLOWUP_MAX_DAYS (`maxFollowupDays`) leave the queue without a credit, and a follow-up whose check gives
  * an answer no wait can change is retired here, by the send loop's rule (retireFollowup).
  */
-export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,maxFollowupDays,cap=Infinity,drafts=false,sentIndex=null,eligible=null,sendBlocked=false,failingSites=null,log=()=>{}}){
+export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,maxFollowupDays,cap=Infinity,drafts=false,sentIndex=null,eligible=null,sendBlocked=false,creditHold=false,failingSites=null,log=()=>{}}){
  const stats={checked:0,verified:0,held:0},extra={followups_checked:0,followups_verified:0,followups_retired:0,followups_expired:0,followups_sent_elsewhere:0,reserved_for_followups:0,capacity_full:0,catch_all_retired:0,screened:0,prescreen_valid:0,prescreen_retired:0,owner_held:0};
  const fuRetiredBy={},heldBy={};
  if(typeof mailer?.authorizeRecipient!=='function')return stats;
@@ -874,6 +874,9 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  // Catch-all servers accept every address, so no check can ever pass there: such holds leave the queue at once.
  for(const p of all)if(p.status==='ready'&&p.contact_quality?.status==='held'&&CATCH_ALL_HOLD.test(p.contact_quality.detail||'')){
   p.status='contact_unverifiable';p.reason=`No verifiable editorial inbox (${p.contact_quality.detail})`;extra.catch_all_retired++}
+ // Setup blocks still allow local queue maintenance. No credit query,
+ // third-party prescreen or mailbox proof may start during this hold.
+ if(creditHold)return {...stats,send_blocked:true,credit_hold:true,catch_all_retired:extra.catch_all_retired};
  const learned=assetStats(state);
  const waiting=p=>heldByPublisher(p)|| // only publisher-side holds wait 3 days
   coolingDown(p,nowMs); // a cached "inconclusive" answer cannot change yet
