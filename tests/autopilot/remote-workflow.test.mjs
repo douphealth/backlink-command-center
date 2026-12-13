@@ -39,7 +39,7 @@ test('workflow: an owner_actions input exists, reaches the due check and the cyc
   assert.equal(stepEnv('Is a cycle due?').OWNER_ACTIONS,'${{ inputs.owner_actions }}');
   assert.equal(stepEnv('Run Autopilot cycle').OWNER_ACTIONS,'${{ inputs.owner_actions }}');
   // Never interpolated into a script (that would let the input run as code).
-  for(const name of ['Is a cycle due?','Run Autopilot cycle','Guard against leaking private data','Commit results (redeploys Cloudflare Pages)'])
+  for(const name of ['Is a cycle due?','Run Autopilot cycle','Guard against leaking private data','Commit results (data only, no Pages rebuild)'])
     assert.doesNotMatch(stepScript(name),/inputs\.owner_actions|github\.event\.inputs/,name);
 });
 

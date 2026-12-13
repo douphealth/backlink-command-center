@@ -3,6 +3,7 @@
  * once unlocked with LINKFORGE_DATA_KEY, decrypts prospect details from
  * /data/vault.json entirely in this browser. The key never leaves the device.
  */
+import {fetchData} from './data-source.js';
 import * as control from './github-control.js';
 import {createKeystore} from './keystore.js';
 import {fetchBox,openVault} from './vault-open.js';
@@ -48,9 +49,12 @@ function readVault(keys,skipSealed=''){
     w.postMessage({key:{base:keys.base},skipSealed})});
 }
 // Revalidated, not re-downloaded (DASH-P7): an unchanged file is a 304. One retry on network failure, then a clear error the view can explain (instead of a raw "Failed to fetch").
+// The summary comes from GitHub's copy on main when this is the production site (data-source.js: data-only commits no longer
+// redeploy Pages), else the deployed copy; which one answered is kept on the object (not enumerable) for the freshness line.
 const fetchJson=async url=>{
   for(let attempt=0;;attempt++){
-    try{const r=await fetch(url,{cache:'no-cache'});if(!r.ok||!(r.headers.get('content-type')||'').includes('json'))return null;return await r.json()}
+    try{const d=await fetchData(String(url).replace(/^\/data\//,''));if(!d)return null;
+      try{Object.defineProperty(d.json,'_source',{value:d.source,enumerable:false})}catch{}return d.json}
     catch(err){if(attempt>=1){const e=Error('offline');e.offline=true;throw e}await new Promise(r=>setTimeout(r,1200))}
   }
 };
@@ -1029,7 +1033,7 @@ export function briefPanel(s,h,{now=Date.now()}={}){
   const at=Date.parse(s?.generated_at||''),age=Number.isFinite(at)?(now-at)/36e5:null,st=s?.stages&&typeof s.stages==='object'?Object.entries(s.stages):[];
   const failed=st.filter(([,v])=>v&&v.ok===false).map(([k])=>k),g=s?.public_guard;
   if(age!=null)row('fresh','Freshness and reliability',age>30||failed.length?'bad':age>8?'warn':'good',
-    e(`Last cycle ${agoAt(at,now)}${num(s.duration_s)!=null?`, ${n(toInt(s.duration_s))} s`:''}${num(s.http_total?.requests)!=null?`, ${n(toInt(s.http_total.requests))} requests`:''}. `+
+    e(`Last cycle ${agoAt(at,now)}${s._source==='github'?' (read from GitHub)':s._source==='deployed'?' (read from the deployed copy: GitHub did not answer, so it may lag)':''}${num(s.duration_s)!=null?`, ${n(toInt(s.duration_s))} s`:''}${num(s.http_total?.requests)!=null?`, ${n(toInt(s.http_total.requests))} requests`:''}. `+
       (failed.length?`${plural(failed.length,'stage')} failed: ${failed.slice(0,4).join(', ')}${failed.length>4?'…':''}.`:st.length?`No stage failed (${n(st.length)} ran or were skipped by rule).`:'')+
       (g&&(toInt(g.withheld)||toInt(g.dropped_keys))?` The public summary gate withheld ${n(toInt(g.withheld))} value(s) and dropped ${n(toInt(g.dropped_keys))} key(s): see the run log.`:'')));
   // 6. Cost against the caps, and spending made outside Autopilot from the same account.

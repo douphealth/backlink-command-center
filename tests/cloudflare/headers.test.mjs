@@ -22,8 +22,11 @@ test('every static file revalidates (private, no-cache), never no-store; the sec
 });
 test('the dashboard fetches its data with no-cache (a conditional request); the API and GitHub stay no-store',()=>{
   const view=read('public/autopilot-view.js'),reader=read('public/vault-open.js');
-  assert.match(view.match(/const fetchJson=[\s\S]*?\n\};/)[0],/cache:'no-cache'/);
-  assert.match(reader.match(/export async function fetchBox[\s\S]*?\n\}/)[0],/cache:'no-cache'/);
+  // Both data files go through data-source.js (GitHub's copy on main, else the deployed one): each request revalidates.
+  assert.match(view.match(/const fetchJson=[\s\S]*?\n\};/)[0],/fetchData\(/);
+  assert.match(reader.match(/export async function fetchBox[\s\S]*?\n\}/)[0],/fetchData\('vault\.json'/);
+  const src=read('public/data-source.js').match(/export async function fetchData[\s\S]*?\n\}/)[0];
+  assert.equal(src.match(/fetchImpl\([^;]*?cache:'no-cache'/g)?.length,2,'the GitHub read and the deployed read both revalidate');
   assert.match(read('public/github-control.js').match(/async function gh\([\s\S]*?\n\}/)[0],/cache:'no-store'/);
   assert.match(read('functions/api/[[path]].js'),/'cache-control':'no-store, private'/);
 });

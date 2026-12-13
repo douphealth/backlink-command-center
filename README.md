@@ -253,7 +253,7 @@ Publishers that sell what a pitch asks for are not pitched (`placementSeller` in
 
 ## One Cloudflare deployment
 
-The dashboard is a Git-connected Cloudflare Pages project. Autopilot runs in GitHub Actions and publishes by committing, which redeploys Pages about half a minute after each cycle. There is no D1 database, Access application, Worker, server or administrator password to set up.
+The dashboard is a Git-connected Cloudflare Pages project. Autopilot runs in GitHub Actions and publishes by committing data only (`[CF-Pages-Skip]`: Pages rebuilds for code changes only); the dashboard reads the published data from GitHub's copy on `main`, falling back to the deployed copy. There is no D1 database, Access application, Worker, server or administrator password to set up.
 
 - **Pages build settings**: production branch `main`, framework None, root `/`, build command `npm run build`, output directory `public`.
 - **`wrangler.toml`** at the repository root is the Pages project's own configuration and the source of truth for its bindings and plain variables: the Workers AI binding (`AI`) for the free pitch writer, and `LINKFORGE_REPO`. Bindings and variables can no longer be edited in the Cloudflare dashboard once it is deployed. Never add a `wrangler.jsonc` (CI checks that none exists).

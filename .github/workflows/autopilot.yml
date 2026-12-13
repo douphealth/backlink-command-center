@@ -2,7 +2,7 @@ name: LinkForge Autopilot
 # The autonomous engine. The send-window waker (autopilot-waker.yml) starts a cycle at each recipient send window and
 # within 5 hours of the last cycle (scripts/autopilot/waker.mjs). The cron slots below are the backup: "Is a cycle due?"
 # starts one when the last cycle is AUTOPILOT_MIN_HOURS (default 5) old, or 2 hours old in the busy hours. Each cycle
-# commits its results, which redeploys Cloudflare Pages. No Cloudflare credentials needed.
+# commits its results (data only, "[CF-Pages-Skip]": no Pages rebuild); the dashboard reads them from GitHub. No Cloudflare credentials needed.
 #
 # Three jobs (SEC-2, SEC-3; tests/autopilot/workflow-publish.test.mjs reads this file):
 #  - autopilot: the cycle. It parses untrusted publisher pages and mail, so its token can only read and is never written
@@ -347,7 +347,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write # commits the cycle's results, which redeploys Cloudflare Pages
+      contents: write # commits the cycle's results (data only; the Pages build is skipped)
     steps:
       - uses: actions/checkout@v4
         with:
@@ -369,7 +369,7 @@ jobs:
       # overwritten (the old `pull --rebase -X theirs` kept this cycle's file silently): the job fails, nothing is published,
       # and the next cycle starts from main's state. No email is lost or repeated: every cycle must complete the Sent-folder
       # check before it may send (run.mjs sentCheckPassed), which restores send records from Gmail.
-      - name: Commit results (redeploys Cloudflare Pages)
+      - name: Commit results (data only, no Pages rebuild)
         env:
           START_VAULT: ${{ needs.autopilot.outputs.start_vault }}
         run: |
@@ -390,7 +390,7 @@ jobs:
           git add public/data/autopilot.json
           [ -f public/data/vault.json ] && git add public/data/vault.json
           if git diff --cached --quiet; then echo "No changes"; exit 0; fi
-          git commit -m "autopilot: $(date -u +%Y-%m-%dT%H:%MZ) cycle"
+          git commit -m "[CF-Pages-Skip] autopilot: $(date -u +%Y-%m-%dT%H:%MZ) cycle"
           # A plain push is itself a compare-and-swap on main: rejected if main moved. Then re-check the state and replay this
           # commit on the new main without any conflict strategy (a conflict fails the job instead of picking a side).
           for i in 1 2 3; do

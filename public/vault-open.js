@@ -3,6 +3,7 @@
  * v2 (the JSON gzipped before encryption, {z:'gzip'}), v3 (chunked, LINKFORGE_VAULT_FORMAT=v3), the PBKDF2 iterations read from each box. Pure: it keeps nothing and
  * writes no storage. Runs in public/vault-worker.js, or on the page when the browser has no module worker.
  */
+import {fetchData} from './data-source.js';
 // Native decode, else a plain loop: never a callback per byte (DASH-P1).
 export const b64=s=>{if(typeof Uint8Array.fromBase64==='function')return Uint8Array.fromBase64(s);const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u};
 /** `pass`: the key text, or the keystore's keys ({base}: the non-extractable PBKDF2 key made from the same text). */
@@ -37,7 +38,8 @@ export async function openVault(box,pass){
 /** The published vault file (revalidated: unchanged, it is a 304, DASH-P7), or null (missing, not JSON, or the network down after one retry). */
 export async function fetchBox(fetchImpl=globalThis.fetch){
   for(let attempt=0;;attempt++){
-    try{const r=await fetchImpl('/data/vault.json',{cache:'no-cache'});if(!r.ok||!(r.headers.get('content-type')||'').includes('json'))return null;return await r.json()}
+    // GitHub's copy on main on the production site, else the deployed one (data-source.js); sealed either way.
+    try{const d=await fetchData('vault.json',{fetchImpl});return d?d.json:null}
     catch{if(attempt>=1)return null;await new Promise(r=>setTimeout(r,1200))}
   }
 }

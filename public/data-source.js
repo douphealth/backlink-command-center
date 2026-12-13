@@ -1,0 +1,40 @@
+/**
+ * Where the dashboard reads Autopilot's published data (Dec 2026: data publishing separated from code deploys).
+ * Each cycle commits public/data/autopilot.json and vault.json to main with "[CF-Pages-Skip]", so a data-only commit no longer
+ * rebuilds and redeploys Cloudflare Pages. The page therefore reads the newest committed copy from GitHub's public contents API
+ * (raw, on main; unauthenticated, revalidated, so an unchanged file is a 304, which GitHub does not count against the rate limit),
+ * and falls back to the copy deployed with the code (/data/<name>) when GitHub does not answer, refuses, or rate-limits.
+ * The vault is AES-GCM sealed: where its bytes come from changes nothing about how it is opened or checked.
+ * Only the production site and its preview deployments read from GitHub; any other host (local, tests) reads its own copy.
+ */
+export const DATA_REPO='douphealth/backlink-command-center';
+export const GITHUB_DATA=name=>`https://api.github.com/repos/${DATA_REPO}/contents/public/data/${encodeURIComponent(name)}?ref=main`;
+const NAMES=new Set(['autopilot.json','vault.json']);
+/** What each file must look like to be used: anything else from GitHub (an error body, a moved path) falls back to the deployed copy. */
+const SHAPE={'autopilot.json':j=>!!j&&typeof j==='object'&&typeof j.generated_at==='string','vault.json':j=>!!j&&typeof j==='object'&&j.alg==='AES-256-GCM'};
+/** Whether this host reads published data from GitHub: the production site and its *.pages.dev previews only. */
+export const readsFromGitHub=host=>/(^|\.)backlink-command-center\.pages\.dev$/i.test(String(host||''));
+let githubWaitUntil=0;
+const hostNow=()=>{try{return globalThis.location?.hostname||''}catch{return ''}};
+/**
+ * The newest published copy of `name` (autopilot.json or vault.json): {json, source:'github'|'deployed'} or null when neither
+ * has it. Throws Error('offline') with .offline only when both could not be reached at all (network down).
+ */
+export async function fetchData(name,{fetchImpl=globalThis.fetch,host=hostNow(),timeout=8000}={}){
+  if(!NAMES.has(name))throw Error('unknown data file');
+  if(readsFromGitHub(host)&&Date.now()>=githubWaitUntil){
+    try{
+      const r=await fetchImpl(GITHUB_DATA(name),{cache:'no-cache',headers:{Accept:'application/vnd.github.raw+json'}, // a safelisted header only: no CORS preflight
+        ...(typeof AbortSignal?.timeout==='function'?{signal:AbortSignal.timeout(timeout)}:{})});
+      if(r.ok){const json=await r.json().catch(()=>null);if(SHAPE[name](json))return {json,source:'github'}}
+      // Rate-limited: GitHub is not asked again for data until its limit resets (the deployed copy answers meanwhile).
+      else if((r.status===403||r.status===429)&&(r.headers?.get?.('x-ratelimit-remaining')==='0'||r.status===429)){
+        const reset=Number(r.headers?.get?.('x-ratelimit-reset'))*1000;githubWaitUntil=Number.isFinite(reset)&&reset>Date.now()?Math.min(reset,Date.now()+3600e3):Date.now()+15*60e3}
+    }catch{} // GitHub unreachable or too slow: the deployed copy answers instead
+  }
+  try{
+    const r=await fetchImpl('/data/'+name,{cache:'no-cache'});
+    if(!r.ok||!(r.headers.get('content-type')||'').includes('json'))return null;
+    return {json:await r.json(),source:'deployed'};
+  }catch{const err=Error('offline');err.offline=true;throw err}
+}
