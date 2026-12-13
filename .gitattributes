@@ -1,0 +1,4 @@
+# The workflow and dashboard contract tests inspect literal line breaks.
+.github/workflows/*.yml text eol=lf
+public/*.js text eol=lf
+wrangler.toml text eol=lf

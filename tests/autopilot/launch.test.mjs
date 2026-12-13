@@ -7,7 +7,7 @@ import {run,token} from '../../public/github-control.js';
 globalThis.location={hash:''};
 const {heroStatus,launchPanel}=await import('../../public/autopilot-view.js');
 
-const blocked={generated_at:'2026-12-13T10:00:00Z',capabilities:{outreach_mode:'send'},
+const blocked={generated_at:'2026-12-13T09:00:00Z',capabilities:{outreach_mode:'send'},
   send_readiness:{effective:'blocked',blockers:[{code:'postal_address_missing'}]},
   outreach:{ready:64,verified_ready:0,next_send_at:'2026-12-14T07:00:00Z'},totals:{sites:21},funnel:{won:0}};
 const now=Date.parse(blocked.generated_at);

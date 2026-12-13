@@ -38,7 +38,7 @@ const allYml=Object.values(yml).join('\n');
 function files(dir,re){
   const out=[];
   for(const n of readdirSync(join(ROOT,dir))){const p=join(dir,n),s=statSync(join(ROOT,p));
-    if(s.isDirectory()){if(!['node_modules','data','vendor','__pycache__'].includes(n))out.push(...files(p,re))}else if(re.test(n))out.push(p)}
+    if(s.isDirectory()){if(!['node_modules','data','vendor','__pycache__'].includes(n))out.push(...files(p,re))}else if(re.test(n))out.push(p.replaceAll('\\','/'))}
   return out;
 }
 const CODE_FILES=[...files('scripts',/\.(mjs|py)$/),...files('functions',/\.js$/),...files('public',/\.js$/),...WORKFLOWS.map(f=>`.github/workflows/${f}`),'wrangler.toml'];
