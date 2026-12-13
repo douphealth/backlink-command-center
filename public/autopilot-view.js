@@ -537,7 +537,7 @@ export function heroPanel(s,h,{control=null,now=Date.now(),todo=0,busy='',token=
 // sd? (digests of the slot contents that carried it), t? (a prospect's keyed token, so the slot carries it while the vault is
 // locked here), vault? (the run that got it could not open the vault: it waits for the vault, DOA-2)}.
 const PENDING=local('linkforge-owner-actions',{});
-export function pendingKey(x){const a=String(x?.a||'');return x?.site?'site:'+x.site:(a==='form_sent'||a==='form_skip'?'form:':a.startsWith('partner_')?'partner:':a.startsWith('restore_')?'restore:':a+':')+x?.id}
+export function pendingKey(x){const a=String(x?.a||'');return x?.site?'site:'+x.site:(a==='form_sent'||a==='form_skip'?'form:':a==='permit_contact'||a==='revoke_contact'?'permission:':a.startsWith('partner_')?'partner:':a.startsWith('restore_')?'restore:':a+':')+x?.id}
 /** Decisions on partnership and restoration proposals: their records live in their own vault ledgers, not among the prospects. */
 const LEDGER_ACTION=/^(?:partner|restore)_/;
 /** Whether a partnership or restoration record shows the action (a record gone from the vault counts as settled). */
@@ -557,6 +557,7 @@ export function actionShown(x,{byId=null,paused=null,since='',partners=null,rest
   if(x?.site){if(!Array.isArray(paused))return false;const on=paused.includes(x.site);return x.a==='pause_site'?on:!on}
   if(LEDGER_ACTION.test(String(x?.a||'')))return ledgerShown(x,String(x.a).startsWith('partner_')?partners:restorations);
   if(!byId)return false;
+  if(['permit_contact','revoke_contact'].includes(x.a)){const p=[...byId.values()].find(p=>p.permission_scope===x.id);if(!p)return true;const r=p.contact_permission;return !!r&&r.scope===x.id&&String(r.changed_at||'')>=String(since||'')&&(x.a==='revoke_contact'?!!r.revoked_at:!r.revoked_at)}
   const p=byId.get(x?.id);if(!p)return true;
   if(x.a==='decided')return !!p.owner_decided_at||(!p.awaiting_us&&!needsOwner(p));
   if(x.a==='form_sent'||x.a==='form_skip')return p.status!=='form_ready';
@@ -989,6 +990,7 @@ export function decisionQueue(s){
   if(failed)out.push({key:'restore_failed',n:failed,tone:'bad',go:'backlinks',text:`${plural(failed,'fix','fixes')} you marked applied ${failed===1?'is':'are'} not live yet.`});
   const FIELD={postal_address_missing:'SENDER_POSTAL_ADDRESS',sender_name_missing:'SENDER_NAME'};
   for(const b of bl.filter(x=>x&&FIELD[x.code]).slice(0,1))out.push({key:'sending',n:1,tone:'bad',field:FIELD[b.code],text:`Sending is blocked: set ${FIELD[b.code]} in Settings.`});
+  if(bl.some(x=>x?.code==='recipient_permission_required'))out.push({key:'permission',n:1,tone:'warn',go:'prospects',text:'Review documented recipient permission in Acquire; no automatic email until it is recorded.'});
   if(t.replies)out.push({key:'replies',n:t.replies,tone:'warn',text:`Answer ${plural(t.replies,'publisher reply','publisher replies')} (drafts are in Gmail).`});
   if(toInt(pp.waiting))out.push({key:'partnerships',n:toInt(pp.waiting),tone:'warn',text:`Approve or reject ${plural(toInt(pp.waiting),'partnership proposal')}.`});
   if(toInt(pp.approved_unsent))out.push({key:'partnerships_send',n:toInt(pp.approved_unsent),tone:'warn',text:`Send ${plural(toInt(pp.approved_unsent),'approved proposal')} from Gmail.`});
@@ -1003,7 +1005,7 @@ export function briefPanel(s,h,{now=Date.now()}={}){
   // did not take, sending blocked by a missing setting, replies, partnership proposals, form messages. Counts from the summary only.
   const missions=decisionQueue(s);
   if(missions.length)row('decisions','Your top decisions',missions[0].tone,e(missions.slice(0,3).map((m,i)=>`${i+1}. ${m.text}`).join(' ')+(missions.length>3?` (+${missions.length-3} more below)`:'')),
-    missions[0].go==='backlinks'?`<button type="button" class="linklike brief-go" data-ap="goto-backlinks">Open the fixes →</button>`:missions[0].field?go(missions[0].field,'Fix it'):'');
+    missions[0].go==='backlinks'?`<button type="button" class="linklike brief-go" data-ap="goto-backlinks">Open the fixes →</button>`:missions[0].go==='prospects'?`<button type="button" class="linklike brief-go" data-ap="goto-tab" data-tab="prospects">Open Acquire →</button>`:missions[0].field?go(missions[0].field,'Fix it'):'');
   else if(s?.restoration&&s?.send_readiness)row('decisions','Your top decisions','good',e('Nothing waits for you.')); // never said without the data
   // 1. Recovery: our pages that earned links but now fail. "Confirmed" means seen failing again on a later check.
   const r=s?.restoration,b=s?.backlinks;
@@ -1560,8 +1562,8 @@ export const ALERT_FIX={
   gsc_api_disabled:()=>[{type:'link',href:'https://console.cloud.google.com/apis/library/searchconsole.googleapis.com',label:'Enable the API'}],
   gsc_no_access:()=>[{type:'link',href:'https://search.google.com/search-console/users',label:'Open Search Console users'}],
   bing_site_missing:()=>[{type:'link',href:'https://www.bing.com/webmasters',label:'Open Bing Webmaster Tools'},settingsAct('BING_WEBMASTER_API_KEY')],
-  exchange_offers_proactive:()=>[settingsAct('LINK_EXCHANGE')],backlinks_lost:()=>[{type:'tab',tab:'prospects',label:'Open Backlinks'}],
-  restoration_fixes:()=>[{type:'tab',tab:'prospects',label:'Open Restoration proposals'}],restoration_check_failed:()=>[{type:'tab',tab:'prospects',label:'Open Restoration proposals'}],
+  exchange_offers_proactive:()=>[settingsAct('LINK_EXCHANGE')],backlinks_lost:()=>[{type:'tab',tab:workspaceMode?'recover':'prospects',label:'Open Backlinks'}],
+  restoration_fixes:()=>[{type:'tab',tab:workspaceMode?'recover':'prospects',label:'Open Restoration proposals'}],restoration_check_failed:()=>[{type:'tab',tab:workspaceMode?'recover':'prospects',label:'Open Restoration proposals'}],
   partnership_decisions:()=>[{type:'tab',tab:'prospects',label:'Open Partnership proposals'}],
   no_pitchable_page:()=>[{type:'tab',tab:'sites',label:'Open Sites'}],site_failing:()=>[{type:'tab',tab:'index',label:'Open Indexation'}],
   // A locked vault: this device's key is offered only once it is proven to open the published vault; else GitHub's secrets page.
@@ -2073,7 +2075,7 @@ function privatePanel(h,s=null,tasks=ownerTasks(s),marks={},keptAt='stopped'){
   const limit=Math.min(PROSPECT_ROWS,Math.max(PROSPECT_PAGE,ui.rows||0)),capped=Math.min(shown.length,PROSPECT_ROWS);
   const moreRows=shown.length>limit&&limit<PROSPECT_ROWS?`<p class="ap-note ap-pad ap-more-rows">Showing ${n(limit)} of ${n(shown.length)}. <button type="button" class="outline-btn" id="ap-more-rows" data-ap="more-rows">Show ${n(Math.min(PROSPECT_PAGE,capped-limit))} more</button></p>`:'';
   const rows=shown.slice(0,limit)
-    .map(p=>{const last=(p.history||[]).at(-1);const lastReply=[...(p.history||[])].reverse().find(h=>h.type==='reply');return `<tr><td data-th="Publisher"><strong>${e(p.domain)}</strong><small>${e(p.site)} · fit ${n(p.score)}</small></td><td data-th="Their page">${external(p.page_url,p.title||p.page_url)}<small>${e(p.reason||p.fit_section||p.query||'')}</small>${p.broken_link?`<small class="ap-why">Dead link to replace: “${e(p.broken_link.anchor||p.broken_link.host)}” (${e(p.broken_link.host)}, ${e(String(p.broken_link.reason).replaceAll('_',' '))})</small>`:''}</td><td data-th="Contact">${p.email?e(p.email):p.contact_form?external(p.contact_form,'Contact form'):'—'}${p.contact_quality?`<small>${e(p.contact_quality.status==='verified'?'✓ inbox verified':'held: '+String(p.contact_quality.reason||'').replaceAll('_',' '))}</small>`:''}</td><td data-th="Our asset">${external(p.asset_url,(p.asset_title||'').slice(0,60))}</td><td data-th="Status">${prospectTag(p.status,h)}${replyBadge(p,h)}${lastReply?.excerpt?`<small>“${e(lastReply.excerpt.slice(0,160))}”</small>`:''}<small>${last?e(last.type+' · '+niceTime(last.at)):''}</small>${skipControl(p,marks,h,{keptAt})}</td></tr>`});
+    .map(p=>{const last=(p.history||[]).at(-1);const lastReply=[...(p.history||[])].reverse().find(h=>h.type==='reply');return `<tr><td data-th="Publisher"><strong>${e(p.domain)}</strong><small>${e(p.site)} · fit ${n(p.score)}</small></td><td data-th="Their page">${external(p.page_url,p.title||p.page_url)}<small>${e(p.reason||p.fit_section||p.query||'')}</small>${p.broken_link?`<small class="ap-why">Dead link to replace: “${e(p.broken_link.anchor||p.broken_link.host)}” (${e(p.broken_link.host)}, ${e(String(p.broken_link.reason).replaceAll('_',' '))})</small>`:''}</td><td data-th="Contact">${p.email?e(p.email):p.contact_form?external(p.contact_form,'Contact form'):'—'}${p.contact_quality?`<small>${e(p.contact_quality.status==='verified'?'✓ inbox verified':'held: '+String(p.contact_quality.reason||'').replaceAll('_',' '))}</small>`:''}</td><td data-th="Our asset">${external(p.asset_url,(p.asset_title||'').slice(0,60))}</td><td data-th="Status">${prospectTag(p.status,h)}${replyBadge(p,h)}${lastReply?.excerpt?`<small>“${e(lastReply.excerpt.slice(0,160))}”</small>`:''}<small>${last?e(last.type+' · '+niceTime(last.at)):''}</small>${skipControl(p,marks,h,{keptAt})}${permissionControl(p,marks,h)}</td></tr>`});
   const opts=prospectFilterOptions(all,ui.filter),q=String(ui.q||'').trim();
   const search=`<input type="search" class="search-input ap-search" id="ap-search" value="${e(ui.q||'')}" placeholder="Search all: domain, email or page URL" aria-label="Search all prospects by domain, email or page URL" autocomplete="off">`;
   return panel('Prospects & conversations',`${n(all.length)} publishers tracked · decrypted locally`,
@@ -2082,6 +2084,13 @@ function privatePanel(h,s=null,tasks=ownerTasks(s),marks={},keptAt='stopped'){
 
 /** Statuses a publisher can still be contacted from: "Never contact" (owner action skip) stops every path, follow-ups included. */
 const SKIPPABLE=new Set(['ready','drafted','form_ready','contact_form','no_contact','contact_unverifiable','sent','followed_up']);
+export function permissionControl(p,marks,{escapeHTML:e},{now=Date.now()}={}){
+  const scope=p?.permission_scope;if(!/^[a-f0-9]{32}$/.test(scope||'')||!['ready','drafted','sent','followed_up','replied','positive'].includes(p.status))return '';
+  const r=p.contact_permission,approved=r?.scope===scope&&!r.revoked_at&&Date.parse(r.expires_at)>now&&Date.parse(r.approved_at)<=now;
+  const q=marks?.['permission:'+scope];if(q)return `<small class="st-queued" data-queued="${e('permission:'+scope)}">Permission decision queued</small>`;
+  const src=httpUrl(p.email_source),evidence=src?`<a href="${e(src)}" target="_blank" rel="noopener noreferrer">Review contact source ↗</a>`:'';
+  return `<div class="ap-permission"><small>${approved?'Permission attested until '+e(utcDay(r.expires_at)):'Documented permission required'}</small>${evidence}<button type="button" class="outline-btn ap-mark" data-ap="do" data-act="${approved?'revoke_contact':'permit_contact'}" data-id="${e(scope)}">${approved?'Revoke permission':'Record permission'}</button></div>`;
+}
 export function skipControl(p,marks,{escapeHTML:e},{keptAt='stopped'}={}){
   if(!SKIPPABLE.has(p?.status)||!p.id)return '';
   const q=marks?.['skip:'+p.id];
@@ -2371,6 +2380,8 @@ export function bindAutopilot(reload){
       // "Mark handled" says which published data was on screen, so a reply that arrived since is never settled unseen (R5E-3).
       const act=b.dataset.act,x=b.dataset.site?{site:b.dataset.site,a:act}:{id:b.dataset.id,a:act,...(act==='decided'&&ui.vaultAt?{seen:ui.vaultAt}:{})};
       try{control.ownerActionList([x])}catch(err){ui.err=err.message;return reload()}
+      if(act==='permit_contact'&&!confirm('Record editorial contact permission?\n\nOnly confirm if you reviewed the actual recipient, their explicit invitation or documented permission for this particular asset, and the applicable rules. A public email address alone is not consent. This expires in 30 days or when the contact scope changes.'))return;
+      if(act==='revoke_contact'&&!confirm('Revoke this contact permission? Future automatic delivery to this scope is blocked.'))return;
       if(act==='partner_reject'&&!confirm('Reject this proposal?\n\nIt closes, and no proposal is made to this publisher again. Nothing is sent either way.'))return;
       if(act==='restore_dismiss'&&!confirm('Leave this page as it is?\n\nThe proposal closes. Links to the page keep pointing at it as they do now.'))return;
       if(act==='restore_applied'&&!confirm('Did you apply this fix on your site?\n\nThe next run fetches the live page and closes the proposal only if the fix is there. If it is not, it stays open and says what the check saw.'))return;

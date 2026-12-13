@@ -58,7 +58,7 @@ Manual runs: **Actions → LinkForge Autopilot → Run workflow**, on `main` (on
 
 ## The dashboard
 
-Open `https://backlink-command-center.pages.dev`. The sidebar opens the engine's sections: **Today**, **Prospects & links**, **Sites**, **Best pages**, **Indexation** and **Learning**, each with a live count. The old manual tracker, which only holds records typed into that browser, is folded under "Legacy tools".
+Open `https://backlink-command-center.pages.dev`. The sidebar opens five primary workspaces: **Command Center**, **Acquire**, **Recover**, **Portfolio** and **Impact**, with contextual access to Sites, Best pages and Indexation. The old manual tracker, which only holds records typed into that browser, is folded under "Legacy tools".
 
 Everything on the page comes from the public summary, which carries counts only. Names, addresses, pages and replies come from the vault, which is decrypted in the browser once the vault key (`LINKFORGE_DATA_KEY`) has been pasted on that device ("Unlock"). The key never leaves the device; a bookmark of `https://…pages.dev/#key=YOUR_KEY` unlocks too, because the part after `#` is never sent to a server.
 
@@ -67,6 +67,8 @@ Everything on the page comes from the public summary, which carries counts only.
 Buttons that change something (▶ Run, ■ Stop, one-tap actions, Settings) need the GitHub control token, pasted once per device under ⚙ Settings, step 1. Without a token the page is read-only; contact-form messages can then only be hidden on that device.
 
 The five primary workspaces are **Command Center**, **Acquire**, **Recover**, **Portfolio** (Sites, Best pages and Indexation), and **Impact**. Hidden workspaces mount on demand; the original pane IDs remain available for contextual links.
+
+Recipient authorization in `contact-permission.mjs` uses `permit_contact` and `revoke_contact` from Acquire. Record permission only when a specific editorial invitation or documented permission and applicable rules have been reviewed. The attestation expires after 30 days and is invalidated by a different address, contact source, publisher page or promoted asset. A verified mailbox does not constitute permission. Automatic delivery is fail-closed; free research and manual review remain available.
 
 The acquisition model in `verified-outcomes.mjs` counts exact, live editorial links from mature publisher cohorts, keeps reply activity separate, and leaves acquisition lift neutral while outcomes are sparse.
 

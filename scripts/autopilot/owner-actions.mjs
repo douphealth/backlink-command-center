@@ -45,9 +45,11 @@
 import {createHmac} from 'node:crypto';
 import {SITES} from '../../functions/_lib/sites.js';
 import {DAY} from './util.mjs';
+import {contactScope,setContactPermission} from './contact-permission.mjs';
 
 export const MAX_OWNER_ACTIONS=50;
-export const PROSPECT_ACTIONS=new Set(['decided','skip','form_sent','form_skip','link_placed']);
+export const PROSPECT_ACTIONS=new Set(['decided','skip','form_sent','form_skip','link_placed','permit_contact','revoke_contact']);
+const PERMISSION_ACTIONS=new Set(['permit_contact','revoke_contact']);
 export const SITE_ACTIONS=new Set(['pause_site','resume_site']);
 /** Decisions on records other than prospects: each names its own ledger, keyed with the same token scheme. */
 export const PARTNER_ACTIONS=new Set(['partner_approve','partner_reject']),RESTORE_ACTIONS=new Set(['restore_applied','restore_dismiss']);
@@ -133,7 +135,7 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
   const t=typeof now==='function'?now():now,at=new Date(t??Date.now()).toISOString(),ours=siteSet(sites);
   // When the owner tapped (never later than now: a device clock ahead must not outrank newer actions); else now.
   const tapped=x=>{const v=Date.parse(typeof x?.at==='string'?x.at:'');return Number.isFinite(v)?new Date(Math.min(v,Date.parse(at))).toISOString():at};
-  const byToken={};
+  const byToken={};let permissionTokens=null;
   // Only a keyed token names a record. A bare id is never looked up (R4R2-P-1): its outcome must not depend on the vault.
   // Each action maps its token over its own ledger only: a prospect token never names a restoration, and the other way round.
   const idOf=(x,ledger='prospects')=>{
@@ -182,6 +184,13 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
       if(r.status!=='proposed'){reject('not_applicable');return}
       if(r.owner_applied_at&&r.verify_now===true)return ok(a,false);
       Object.assign(r,{owner_applied_at:when,verify_now:true,updated_at:at});return ok(a,true);
+    }
+    if(PERMISSION_ACTIONS.has(a)){
+      if(typeof x.t!=='string'||!key||!/^[0-9a-f]{16}$/.test(x.t)){reject('legacy_id');return}
+      if(!permissionTokens){permissionTokens=new Map();for(const p of Object.values(state.prospects||{})){const scope=contactScope(p);if(scope)permissionTokens.set(ownerActionToken(key,scope),p)}}
+      const p=permissionTokens.get(x.t);if(!p){reject('permission_scope_stale');return}
+      if(a==='permit_contact'&&ownerHold(state,p)){reject('owner_hold');return}
+      const result=setContactPermission(p,a,{at:Date.parse(tapped(x)),now:Date.parse(at)});if(!result.ok){reject(result.reason);return}return ok(a,result.changed);
     }
     if(!PROSPECT_ACTIONS.has(a)){reject('unknown_action');return}
     if(typeof x.t!=='string'&&x.id!==undefined){reject('legacy_id');return}

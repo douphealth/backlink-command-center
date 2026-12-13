@@ -150,3 +150,7 @@ Tests run with in-memory mailers and faked networks: no test sends a message or 
 | The public summary, logs, inputs and issues carry counts only; the leak guard runs twice | `scripts/autopilot/run.mjs`: `backlinkCounts()`; `.github/workflows/autopilot.yml`: `"Guard against leaking private data"`; `scripts/autopilot/notify.mjs`: `clean()` | `public-summary-counts.test.mjs`, `workflow-publish.test.mjs`, `watchdog-notify.test.mjs` |
 | Owner actions travel as keyed tokens, never a prospect id (a bare id is rejected unread) | `scripts/autopilot/owner-actions.mjs`: `ownerActionToken()`, `applyOwnerInputs()` | `remote-workflow.test.mjs`, `durable-owner-actions.test.mjs`, `fix-round2-engine.test.mjs` |
 | Paid search stays within the DataForSEO caps | `scripts/autopilot/dataforseo.mjs`: `canSpend()` | `autopilot.test.mjs` |
+
+## Documented recipient authorization
+
+Production Gmail transport requires a current private, scope-bound owner attestation before spending verification credits or sending. The owner must independently verify a specific editorial invitation or documented permission and the applicable rules; public addresses, mailbox checks, and blanket settings are not permission. The scope includes the recipient, publisher page, source and promoted asset and expires after 30 days. Revoke in Acquire at any time. The SMTP boundary rechecks the live scope, suppression and owner holds. This is a conservative operational safeguard, not a legal determination.

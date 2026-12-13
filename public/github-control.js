@@ -100,7 +100,7 @@ export async function run({pending=null,key='',enable=false}={}){
  * and the error says so (`stopped` / `unknown`); the actions stay with the caller and go out with the next ▶ Run.
  * Resolves to {count, at, digest}: the cycle that applies them publishes summary.owner_actions.recent with that digest.
  */
-export const OWNER_ACTIONS=new Set(['decided','skip','form_sent','form_skip','link_placed','partner_approve','partner_reject','restore_applied','restore_dismiss']),SITE_ACTIONS=new Set(['pause_site','resume_site']);
+export const OWNER_ACTIONS=new Set(['decided','skip','form_sent','form_skip','link_placed','partner_approve','partner_reject','restore_applied','restore_dismiss','permit_contact','revoke_contact']),SITE_ACTIONS=new Set(['pause_site','resume_site']);
 export function ownerActionList(list){
   if(!Array.isArray(list)||!list.length)throw Error('Nothing to send: choose at least one action.');
   const out=[],seen=new Set();
