@@ -545,7 +545,7 @@ export function heroPanel(s,h,{control=null,now=Date.now(),todo=0,busy='',token=
   return `<section class="hero hero-${x.tone}" data-tab="${AP_TABS.includes(tab)?tab:'overview'}" aria-labelledby="hero-title"><div class="hero-top"><div class="hero-state"><span class="hero-dot" aria-hidden="true"></span><div><p class="hero-eyebrow">Autopilot status</p><h2 id="hero-title">${e(x.title)}</h2><p class="hero-sub">${e(x.sub)}</p></div></div>
     <div class="hero-buttons"><button type="button" class="ap-run" id="hero-run" data-ap="run" ${running||busy?'disabled':''}>${busy==='run'?'Starting…':running?'Running…':'▶ Run now'}</button><button type="button" class="ap-stop" id="hero-stop" data-ap="stop" ${ctl&&!ctl.enabled&&!running&&!ui.stopAgain||busy?'disabled':''}>${busy==='stop'?'Stopping…':'■ Stop'}</button><button type="button" class="hero-settings" id="hero-settings" data-ap="connect" aria-expanded="${!!ui.showConnect}">⚙ Settings</button></div></div>
     ${launchPanel(s,e,{stopped:x.tone==='off',token,busy,secrets:ui.configured?.secrets})}
-    ${x.runLog?`<a class="hero-next hero-log" href="${e(x.runLog)}" target="_blank" rel="noopener noreferrer">Open the run log ↗</a>`:''}${next&&x.tone!=='run'&&x.tone!=='off'&&!x.failedRun?`<button type="button" class="linklike hero-next" data-ap="goto-todo">Go to your to-do list →</button>`:''}<dl class="hero-facts">${x.facts.map(fact).join('')}</dl>${gh}${token?'':'<p class="hero-gh hero-hint">Run, Stop and one-tap actions need your GitHub control token once on this device: <button type="button" class="linklike" data-ap="open-connect">add it in Settings</button>.</p>'}</section>`;
+    ${x.runLog?`<a class="hero-next hero-log" href="${e(x.runLog)}" target="_blank" rel="noopener noreferrer">Open the run log ↗</a>`:''}${next&&x.tone!=='run'&&x.tone!=='off'&&!x.failedRun?`<button type="button" class="linklike hero-next" data-ap="goto-todo">Go to your to-do list →</button>`:''}<dl class="hero-facts">${x.facts.map(fact).join('')}</dl>${gh}${token?'':'<p class="hero-gh hero-hint">This browser has no saved connection. Use your connected browser profile or <button type="button" class="linklike" data-ap="open-connect">add it in Settings</button>.</p>'}</section>`;
 }
 
 // ---- Owner actions sent from this browser, until a published run shows them applied ----
@@ -1836,13 +1836,13 @@ function tokenStep(h){
       ${d?.valid?row(d.actions,'Can press Run / Stop',`${EDIT} → <b>Permissions → Actions</b>: <b>Read and write</b> → <b>Update</b>.`):''}
     </div>${d?.valid&&!ok?'<p class="ap-hint">After updating the token on GitHub, click <b>Check again</b>. You do not need a new token.</p>':''}`:'';
   const storage=has&&!control.token.persistent?'<div class="alert-warning">This browser blocks saving data for this site (private window or strict privacy setting), so the token lasts only until you close this tab. Allow site data for this page to keep it.</div>':'';
-  const intro=has?'':`<ol class="ap-steps">
+  const intro=has?'':`<p class="ap-hint">Already connected? Open <a href="https://backlink-command-center.pages.dev/" rel="noopener">the production dashboard</a> in the same browser profile. Private windows and preview links have separate storage.</p><ol class="ap-steps">
       <li><a class="primary" href="${e(control.TOKEN_URL)}" target="_blank" rel="noopener">Create control token ↗</a> The name and permissions (Actions and Secrets: read &amp; write) are pre-filled. <b>Already made one?</b> Just paste it below.</li>
       <li>On GitHub, set <b>Repository access</b> to <b>Only select repositories</b> → <b>backlink-command-center</b>. This is the step that's easy to miss: the default ("Public repositories") ignores the permissions. Then click <b>Generate token</b>.</li>
       <li>Copy the token (starts with <code>github_pat_</code>) and paste it below.</li></ol>`;
   // Why the owner was sent here (▶ Run, ■ Stop or a one-tap action without a token), next to the field it is about (R2UX-1).
   const why=!has&&ui.tokenWhy?`<p class="ap-hint ap-warn-hint" id="ap-token-why">${e(ui.tokenWhy)}</p>`:'';
-  return `<section class="ap-step-card"><h3 id="ap-token-title" tabindex="-1">1 · GitHub control token ${ok?'<b class="ap-ok">✓ ready</b>':''}</h3>${why}${intro}${checks}${storage}
+  return `<section class="ap-step-card"><h3 id="ap-token-title" tabindex="-1">1 · ${ok?'GitHub connection':'GitHub control token'} ${ok?'<b class="ap-ok">✓ ready</b>':''}</h3>${why}${intro}${checks}${storage}
     <form id="ap-token-form" class="inline-form ap-token-row"><input id="ap-token" type="password" autocomplete="off" placeholder="${has?'Replace token (optional)':'Paste github_pat_… here'}" ${has?'':'required'} minlength="20">
       <button class="primary" type="submit">${has?'Replace token':'Save token'}</button>${has?'<button class="outline-btn" type="button" data-ap="recheck">Check again</button><button class="outline-btn" type="button" data-ap="forget">Forget token</button>':''}</form></section>`;
 }
@@ -2263,7 +2263,10 @@ export function bindAutopilot(reload){
     if(a==='form-pasted'){const marks={...(PASTED.get()||{})},id=b.dataset.id;if(marks[id])delete marks[id];else marks[id]=new Date().toISOString();PASTED.set(marks);return reload()}
     // Each of these lands focus on its outcome, never on the page body (R1UX-5): the token field to paste a new one, the token
     // checklist after a re-check, the result line (announced too) after a copy.
-    if(a==='forget'){control.token.set('');ui.configured=null;ui.diag=null;await reload();focusEl('ap-token');return}
+    if(a==='forget'){
+      try{await control.token.set('');ui.err='';ui.msg='Control connection removed from this browser.'}
+      catch(err){ui.err=err.message}
+      ui.configured=null;ui.diag=null;await reload();focusEl('ap-token');return}
     if(a==='recheck'){ui.msg='';ui.err='';ui.showConnect=true;ui.forceDiag=true;ui.probeActions=true;await reload();focusEl('ap-token-title');return}
     // The key text is kept in this tab's memory only, from an unlock in this session (DASH-P6), while the store still holds it.
     // Unlock automatically / Retry: a manual start, whatever failed before (vault-recovery.js keeps one request at a time).
@@ -2310,7 +2313,9 @@ export function bindAutopilot(reload){
       },stopped?'New vault key saved in this browser and on GitHub. Autopilot is still stopped: the next run you start with ▶ Run creates the new vault, and it unlocks here automatically afterwards. Use "Copy vault key" to unlock on other devices.'
         :'New vault key saved in this browser and on GitHub. The run that just started creates the new vault; it unlocks here automatically afterwards. Use "Copy vault key" to unlock on other devices.');
     }
-    if(!control.token.get()){ui.showConnect=true;ui.err=a==='do'?'One-tap actions need your GitHub control token: add it in step 1 below (once on this device).':'Connect the dashboard to GitHub first (one-time token below).';
+    // A second tab may have finished setup since this one was loaded.
+    if(a==='run'||a==='stop')await control.token.restore();
+    if(!control.token.get()){ui.showConnect=true;ui.err=a==='do'?'One-tap actions need your GitHub control token: add it in step 1 below (once on this device).':'This browser has no saved connection. Open LinkForge in your connected browser profile or connect this one below.';
       // The reason is said aloud and shown next to the field, and focus lands in the token field itself (R2UX-1).
       ui.tokenWhy=ui.err;await reload();announce(ui.err);if(!focusEl('ap-token'))document.querySelector('.ap-connect')?.scrollIntoView({behavior:'smooth',block:'start'});return}
     if(a==='resend'){clearTimeout(flushTimer);return flushOwnerActions()}
@@ -2360,7 +2365,7 @@ export function bindAutopilot(reload){
         throw err}keepCancelled();ui.stopAgain=false},'Autopilot stopped. Press Run to start it again.')}
   });
   document.addEventListener('submit',async ev=>{
-    if(ev.target.id==='ap-token-form'){ev.preventDefault();const v=document.getElementById('ap-token').value.trim();if(v){control.token.set(v);ui.tokenWhy='';ui.forceDiag=true;ui.probeActions=true;ui.ghWaitUntil=0;ui.controlAt=0}ui.showConnect=true;ui.err='';
+    if(ev.target.id==='ap-token-form'){ev.preventDefault();const v=document.getElementById('ap-token').value.trim();if(v){await control.token.set(v);ui.tokenWhy='';ui.forceDiag=true;ui.probeActions=true;ui.ghWaitUntil=0;ui.controlAt=0}ui.showConnect=true;ui.err='';
       await reload();focusEl('ap-token-title');return}
     if(ev.target.id!=='ap-connect-form')return;
     ev.preventDefault();

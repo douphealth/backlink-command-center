@@ -4,6 +4,7 @@
  * (read & write) only. Secret values are encrypted in the browser with the
  * repository's public key before upload; GitHub can't return them.
  */
+import {idbBackend} from './keystore.js';
 import {sealedBox,toB64,fromB64} from './sealed-box.js';
 
 export const REPO='douphealth/backlink-command-center';
@@ -15,15 +16,92 @@ export const TOKEN_URL='https://github.com/settings/personal-access-tokens/new?'
   name:'LinkForge Autopilot control',description:'Run/Stop and connect credentials from the LinkForge dashboard',
   target_name:REPO.split('/')[0],expires_in:'366',actions:'write',secrets:'write'});
 
-// localStorage when the browser allows it; otherwise this tab's memory only.
-let memoryToken='';
-export const token={
-  persistent:true,
-  get(){try{return localStorage.getItem(TOKEN_KEY)||memoryToken}catch{return memoryToken}},
-  set(v){memoryToken=v||'';
-    try{v?localStorage.setItem(TOKEN_KEY,v):localStorage.removeItem(TOKEN_KEY);this.persistent=!v||localStorage.getItem(TOKEN_KEY)===v}
-    catch{this.persistent=!v}},
+// Independently scoped to this origin and profile. Only the GitHub client
+// receives the decrypted value. Other tabs receive an invalidation, never a token.
+const CONTROL_DB='linkforge-control-v1';
+const legacy={
+  get(){try{return localStorage.getItem(TOKEN_KEY)||''}catch{return ''}},
+  remove(){localStorage.removeItem(TOKEN_KEY)}
 };
+export function controlSession({store,old=legacy,notify=()=>{}}){
+  let current='',chain=Promise.resolve(),temporary=false;
+  const serial=fn=>{
+    const task=chain.then(fn);
+    chain=task.catch(()=>{});
+    return task;
+  };
+  async function unseal(record){
+    if(!record)return '';
+    const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:record.iv},record.key,record.data);
+    return new TextDecoder().decode(data);
+  }
+  async function persist(value){
+    const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(value));
+    await store.put({iv,key,data});
+    if(await unseal(await store.get())!==value)throw Error('Control connection did not persist.');
+  }
+  const session={
+    persistent:false,
+    get:()=>current,
+    restore:()=>serial(async()=>{
+      if(temporary)return;
+      const previous=old.get();
+      try{
+        if(previous){
+          current=previous;
+          // A legacy connection must survive private mode, quota and upgrade errors.
+          if(store){
+            await persist(previous);
+            if(old.get()===previous)old.remove();
+          }
+        }else current=store?await unseal(await store.get()):'';
+        session.persistent=!!current;
+      }catch{
+        current=previous;
+        session.persistent=!!previous;
+      }
+    }),
+    set(value){
+      current=value||'';temporary=!!value;session.persistent=false;
+      return serial(async()=>{
+        if(!value){
+          let failed=false;
+          try{if(old.get())old.remove()}catch{failed=true}
+          try{await store?.delete()}catch{failed=true}
+          notify();
+          if(failed)throw Error('Could not clear this browser. Clear site data or revoke the token on GitHub.');
+          return;
+        }
+        try{
+          if(!store)return;
+          await persist(value);
+          if(old.get())old.remove();
+          if(current===value){session.persistent=true;temporary=false}
+          notify();
+        }catch{
+          // An unsavable replacement must never silently revert to a prior account.
+          try{await store?.delete()}catch{}
+          try{if(old.get())old.remove()}catch{}
+          notify();
+        }
+      });
+    },
+    invalidate(){current='';temporary=false;session.persistent=false}
+  };
+  return session;
+}
+function deviceStore(){
+  try{return idbBackend(globalThis.indexedDB,CONTROL_DB)}catch{return null}
+}
+let changes;
+try{if(typeof window!=='undefined'&&typeof window.BroadcastChannel==='function')changes=new window.BroadcastChannel(CONTROL_DB)}catch{}
+export const token=controlSession({store:deviceStore(),notify:()=>changes?.postMessage('changed')});
+if(changes)changes.onmessage=()=>{token.invalidate();void token.restore()};
+// The dashboard and Google Connect import this module. Neither should decide
+// whether to prompt before the device has finished checking its saved session.
+await token.restore();
 
 async function gh(path,{method='GET',body,auth=true}={}){
   const t=token.get();

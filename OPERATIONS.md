@@ -59,6 +59,8 @@ or Actions → LinkForge Send-Window Waker → Run workflow (leave "after" empty
 
 ### The GitHub control token
 
+The production dashboard automatically restores the saved connection in the same browser profile before displaying Run. An older local storage token migrates to the encrypted device store on first load. The migration makes no request to GitHub. On a new browser, a private window, a preview URL or after clearing all site data, return to the connected profile at https://backlink-command-center.pages.dev/ or authorize the new profile. Forget token clears the connection. Revoke a lost device’s token on GitHub.
+
 A fine-grained personal access token for this repository only, with **Actions** and **Secrets** read and write (the dashboard's "Create control token" link pre-fills both and a 366-day expiry). Each device keeps its own copy in the browser. Autopilot keeps running without it; only the dashboard's buttons and Settings need it.
 
 - **Renew** before it expires (GitHub emails a reminder): Settings → Developer settings → Fine-grained tokens → the token → Regenerate, then paste the new value under ⚙ Settings, step 1 → Replace token, on every device. An expired token shows "GitHub rejected the token (expired or mistyped)" and a to-do card "Your GitHub control token needs a fix".
