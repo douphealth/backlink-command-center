@@ -20,7 +20,7 @@
  * Links from the retired 3-way exchanges are kept visible but never get a draft. Preexisting links (origin 'existing', found
  * already linking) are told apart from acquired ones (outreach, won elsewhere) and ranked below them.
  */
-import {hashId,normUrl,hostOf,sameSite} from './util.mjs';
+import {hashId,normUrl,hostOf,sameSite,fetchPage} from './util.mjs';
 import {isSuppressed} from './recipient-policy.mjs';
 import {ownerHold} from './owner-actions.mjs';
 import {OPT_OUT,greetName} from './pitch.mjs';
@@ -183,11 +183,47 @@ export function planRestorations({state,pages=[],paused=[],senderName='',now=new
   return stats;
 }
 
+/** After the owner says a fix is applied: re-checked daily for this long, then left to the ledger's own re-checks. */
+export const VALIDATE_DAYS=14;
+const NOINDEX=/<meta[^>]+name\s*=\s*["']?(?:robots|googlebot)["']?[^>]*content\s*=\s*["'][^"']*noindex/i;
+/**
+ * Post-change validation (owner action restore_applied): the live page is fetched and the fix counts only when the check passes.
+ *  - a proposed 301: the first hop is a 301/308 and the chain ends on the proposed page, answering 200;
+ *  - a noindex: the page answers 200 without a robots noindex (meta or X-Robots-Tag);
+ *  - a restore (no confident replacement) or a temporary redirect made permanent: 200 at the URL itself, or a 301/308 chain to a 200
+ *    page on the same site.
+ * Only our own pages are fetched (side 'ours', the target on one of `ourDomains`); a publisher-side proposal the owner acted on
+ * waits for the backlink ledger to see the link again. Pass: status 'resolved' (resolved_by 'owner_fix_validated'). Fail: the
+ * proposal stays open with what the check saw (validation), re-checked once a day for VALIDATE_DAYS. Returns counts only.
+ */
+export async function validateOwnerFixes({state,ourDomains=[],fetchImpl=fetch,now=new Date(),deadline=Infinity,max=20}={}){
+  const out={checked:0,passed:0,failed:0,waiting:0},iso=now.toISOString(),t=now.getTime();
+  const ours=d=>ourDomains.some(o=>sameSite(hostOf(d),o)||sameSite(o,hostOf(d)));
+  const due=Object.values(state?.restorations||{}).filter(r=>r&&r.status==='proposed'&&r.owner_applied_at&&r.side==='ours'&&ours(r.target_url)
+    &&(r.verify_now===true||(t-ms(r.owner_applied_at)<=VALIDATE_DAYS*DAY&&!(t-ms(r.validation?.at)<DAY))));
+  for(const r of due.slice(0,max)){
+    if(Date.now()>deadline){out.waiting++;continue}
+    const res=await fetchPage(r.target_url,{fetchImpl,redirects:4,timeout:15000,maxBytes:200000});out.checked++;
+    const codes=res.redirect_codes||[],first=codes[0]||null,final=res.url||r.target_url,to=r.redirect?.to||'';
+    const robots=String(res.headers?.get?.('x-robots-tag')||''),noindex=/noindex/i.test(robots)||NOINDEX.test(String(res.body||''));
+    let ok=false,why='';
+    if(res.status!==200)why=res.status?`answers HTTP ${res.status}`:`could not be fetched (${res.error||'network'})`;
+    else if(noindex)why='still asks not to be indexed';
+    else if(to){ok=[301,308].includes(first)&&same(final)===same(to);if(!ok)why=!first?'does not redirect yet':![301,308].includes(first)?`redirects with ${first}, not 301`:'redirects somewhere other than the proposed page'}
+    else{ok=!codes.length||([301,308].includes(first)&&sameSite(hostOf(final),hostOf(r.target_url)));if(!ok)why=`redirects with ${first}, not a permanent redirect on the site`}
+    r.validation={at:iso,ok,status:res.status||0,first_hop:first,final_url:final,why:ok?'':why};r.verify_now=false;r.updated_at=iso;
+    if(ok){Object.assign(r,{status:'resolved',resolved_at:iso,resolved_by:'owner_fix_validated'});out.passed++}else out.failed++;
+  }
+  return out;
+}
+
 /** Counts for the public summary: no URL, domain, anchor or draft. */
 export function restorationCounts(state,{now=Date.now()}={}){
   const R=Object.values(state?.restorations||{}).filter(r=>r&&typeof r==='object');
   const open=R.filter(r=>r.status==='proposed');
   const causes=Object.fromEntries(CAUSES.map(c=>[c,0]));for(const e of Object.values(state?.backlinks||{})){const c=causeOf(e,{now});if(c)causes[c]++}
   return {causes,open_ours:open.filter(r=>r.side==='ours').length,open_ours_confirmed:open.filter(r=>r.side==='ours'&&r.confirmed).length,open_source:open.filter(r=>r.side==='source').length,
-    drafts_ready:open.filter(r=>r.side==='source'&&r.draft).length,resolved_30d:R.filter(r=>r.status==='resolved'&&now-ms(r.resolved_at)<=30*DAY).length};
+    drafts_ready:open.filter(r=>r.side==='source'&&r.draft).length,resolved_30d:R.filter(r=>r.status==='resolved'&&now-ms(r.resolved_at)<=30*DAY).length,
+    owner_applied:open.filter(r=>r.owner_applied_at).length,validation_failed:open.filter(r=>r.owner_applied_at&&r.validation&&r.validation.ok===false).length,
+    validated_30d:R.filter(r=>r.resolved_by==='owner_fix_validated'&&now-ms(r.resolved_at)<=30*DAY).length,dismissed:R.filter(r=>r.status==='dismissed').length};
 }

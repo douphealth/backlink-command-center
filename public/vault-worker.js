@@ -13,12 +13,12 @@ const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
 /** state.backlinks ({key: entry}) as a list of entries with only those fields; null when the vault has no ledger (an older vault). */
 export const projectBacklinks=L=>obj(L)?Object.values(L).filter(obj).map(e=>Object.fromEntries(BL_FIELDS.filter(k=>k in e).map(k=>[k,e[k]]))):null;
 /** Draft-only partnership proposals (partnership.mjs), newest first, only the fields the panel shows; null for an older vault. */
-const PS_FIELDS=['id','site','domain','page_url','asset_url','offer_type','evidence','score','arm','status','channel','draft','created_at','sent_at','withdrawn_reason'];
+const PS_FIELDS=['id','site','domain','page_url','asset_url','offer_type','evidence','score','arm','status','channel','draft','created_at','sent_at','withdrawn_reason','owner_approval','approved_at','rejected_at'];
 export const projectPartnerships=L=>obj(L)?Object.values(L).filter(obj).map(e=>Object.fromEntries(PS_FIELDS.filter(k=>k in e).map(k=>[k,e[k]])))
   .sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))):null;
 /** Restoration proposals (restoration.mjs): open ones first, most valuable first; only the fields the panel shows; null for an older vault. */
 const RS_FIELDS=['id','side','cause','issue','confirmed','evidence','site','target_url','final_url','links','referring_domains','followed_editorial_domains','sources','anchors','replacement','redirect','patch','action',
-  'domain','source_url','moved_to','targets','origin','followed','lost_at','no_draft_reason','draft','priority','status','created_at','resolved_at'];
+  'domain','source_url','moved_to','targets','origin','followed','lost_at','no_draft_reason','draft','priority','status','created_at','resolved_at','resolved_by','owner_applied_at','verify_now','validation','dismissed_at'];
 export const projectRestorations=L=>obj(L)?Object.values(L).filter(obj).map(e=>Object.fromEntries(RS_FIELDS.filter(k=>k in e).map(k=>[k,e[k]])))
   .sort((a,b)=>(a.status==='proposed'?0:1)-(b.status==='proposed'?0:1)||(Number(b.priority)||0)-(Number(a.priority)||0)):null;
 /** GA4 revenue per own site (GA-3), for the unlocked view only: {domain: {revenue: 'observed'|'restricted', revenue_28d?, to}}. */

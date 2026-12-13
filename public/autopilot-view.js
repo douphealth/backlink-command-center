@@ -384,12 +384,12 @@ async function renderSummary(h,s){
     rp.length?stacked(h,['On this page','Add anchor','Linking to'],rp.map(x=>`<tr><td>${external(x.from,x.from_title||x.from)}<small>${e(x.site)}</small></td><td><strong>“${e(x.anchor)}”</strong></td><td>${external(x.to,x.to_title||x.to)}<small>${n(toInt(x.affiliate_links))} affiliate link${toInt(x.affiliate_links)===1?'':'s'} on it (observed)</small></td></tr>`))
       :empty('No revenue paths yet','They appear once pages with affiliate or sponsored links are found next to pages that earn links (each page is read again within a few days).'))}</div>`:'';
   const internalPanel=`<div class="ap-gap">${panel('Internal link plan','Add these links on your own pages: highest-ROI, zero-cost ranking boost',internal.length?stacked(h,['On this page','Add anchor','Linking to'],internal):empty('No internal gaps found','Your best URLs are already well linked.'))}</div>`;
-  const winsPanel=`<div class="ap-gap ap-anchor" id="ap-backlinks">${headed(backlinksPanel(s,h,{prospects:vp,ledger:ui.vault?.backlinks||null,restorations:ui.vault?.restorations||null,filter:ui.blFilter}),'ap-backlinks-title')}</div>`;
+  const winsPanel=`<div class="ap-gap ap-anchor" id="ap-backlinks">${headed(backlinksPanel(s,h,{prospects:vp,ledger:ui.vault?.backlinks||null,restorations:ui.vault?.restorations||null,filter:ui.blFilter,marks}),'ap-backlinks-title')}</div>`;
   const today=`<div class="ap-gap brief-wrap">${briefPanel(s,h,{now})}</div><div class="today-grid"><div class="today-main">${todoPanel(todo,h,{vaultOpen:!!vp,token,lastActions:s.owner_actions,marks,now,unlockError:ui.error,stopped,keptAt,recoveryHtml:recoveryLine(recovery.state,{e:h.escapeHTML,busy:recovery.busy,hasToken:!!control.token.get()})})}</div>
     <div class="today-side">${progressPanel(s,h,{now})}${pipelinePanel(s,h,{now})}</div></div>`+engineRoom(s,h,{tasks:ny,control:ui.control,open:!!ui.open.engine,now,keyOpens});
   return `<h1 class="sr-only">Autopilot</h1>`+hero+msgs+banner+setup+attention+tabBar+
     pane('overview',today)+
-    pane('prospects',`<div class="ap-gap ap-anchor" id="ap-private">${privatePanel(h,s,ny,marks,keptAt)}</div>`+(vp&&ui.vault?.partnerships?.length?`<div class="ap-gap ap-anchor" id="ap-partnerships">${partnershipsPanel(ui.vault.partnerships,h,s.partnership_pilot)}</div>`:'')+(vp?`<div class="ap-gap ap-anchor" id="ap-exchanges">${headed(exchangesPanel(vp,h),'ap-exchanges-title')}</div><div class="ap-gap ap-anchor" id="ap-forms">${headed(formsPanel(vp,h,pasted,marks,{token,held,keptAt}),'ap-forms-title')}</div>`:'')+winsPanel)+
+    pane('prospects',`<div class="ap-gap ap-anchor" id="ap-private">${privatePanel(h,s,ny,marks,keptAt)}</div>`+(vp&&ui.vault?.partnerships?.length?`<div class="ap-gap ap-anchor" id="ap-partnerships">${partnershipsPanel(ui.vault.partnerships,h,s.partnership_pilot,{marks})}</div>`:'')+(vp?`<div class="ap-gap ap-anchor" id="ap-exchanges">${headed(exchangesPanel(vp,h),'ap-exchanges-title')}</div><div class="ap-gap ap-anchor" id="ap-forms">${headed(formsPanel(vp,h,pasted,marks,{token,held,keptAt}),'ap-forms-title')}</div>`:'')+winsPanel)+
     pane('sites',sitesPanel(sites,h,{vaultOpen:!!vp,token,s,keptAt}))+
     pane('pages',bestPanel+internalPanel+revenuePanel)+
     pane('index',indexSetupLine(s,h)+ixPanel+spPanel+`<div class="ap-gap" id="ap-analytics">${analyticsPanel(s,h,{revenue:ui.vault?.ga4||null})}</div>${(x=>x?`<div class="ap-gap" id="ap-sitemaps">${x}</div>`:'')(sitemapsPanel(s,h))}`+giPanel+bgLine)+
@@ -525,14 +525,25 @@ export function heroPanel(s,h,{control=null,now=Date.now(),todo=0,busy='',token=
 // sd? (digests of the slot contents that carried it), t? (a prospect's keyed token, so the slot carries it while the vault is
 // locked here), vault? (the run that got it could not open the vault: it waits for the vault, DOA-2)}.
 const PENDING=local('linkforge-owner-actions',{});
-export function pendingKey(x){return x?.site?'site:'+x.site:(x?.a==='form_sent'||x?.a==='form_skip'?'form:':String(x?.a)+':')+x?.id}
+export function pendingKey(x){const a=String(x?.a||'');return x?.site?'site:'+x.site:(a==='form_sent'||a==='form_skip'?'form:':a.startsWith('partner_')?'partner:':a.startsWith('restore_')?'restore:':a+':')+x?.id}
+/** Decisions on partnership and restoration proposals: their records live in their own vault ledgers, not among the prospects. */
+const LEDGER_ACTION=/^(?:partner|restore)_/;
+/** Whether a partnership or restoration record shows the action (a record gone from the vault counts as settled). */
+function ledgerShown(x,map){
+  if(!(map instanceof Map))return false;const r=map.get(x?.id);if(!r)return true;
+  if(x.a==='partner_approve')return r.status!=='proposed';
+  if(x.a==='partner_reject')return r.status==='rejected'||!['proposed','approved'].includes(r.status);
+  if(x.a==='restore_dismiss')return r.status!=='proposed';
+  return r.status!=='proposed'||r.verify_now===true||!!r.validation&&String(r.validation.at||'')>=String(r.owner_applied_at||'\uffff');
+}
 /**
  * Whether the published data already shows an action's effect (then it is no longer pending). "I placed it" counts as shown
  * once its check is queued in the vault (verify_now), or a check ran after the tap (`since`): found or not, the task then
  * says what the check saw.
  */
-export function actionShown(x,{byId=null,paused=null,since=''}={}){
+export function actionShown(x,{byId=null,paused=null,since='',partners=null,restorations=null}={}){
   if(x?.site){if(!Array.isArray(paused))return false;const on=paused.includes(x.site);return x.a==='pause_site'?on:!on}
+  if(LEDGER_ACTION.test(String(x?.a||'')))return ledgerShown(x,String(x.a).startsWith('partner_')?partners:restorations);
   if(!byId)return false;
   const p=byId.get(x?.id);if(!p)return true;
   if(x.a==='decided')return !!p.owner_decided_at||(!p.awaiting_us&&!needsOwner(p));
@@ -577,8 +588,9 @@ export const DEPLOY_GRACE=5*60e3,LOST_AFTER=60*60e3,MAX_TRIES=3;
  * GitHub carries it to the first cycle that can (DOA-2). It is kept up to `keep` from the tap.
  */
 export const KEEP_UNSENT=30*864e5;
-export function prunePending(marks,{prospects=null,paused=null,summary=null,control=null,readAt=NaN,now=Date.now(),ttl=36*36e5,keep=KEEP_UNSENT}={}){
+export function prunePending(marks,{prospects=null,paused=null,summary=null,control=null,readAt=NaN,now=Date.now(),ttl=36*36e5,keep=KEEP_UNSENT,partnerships=null,restorations=null}={}){
   const byId=Array.isArray(prospects)?new Map(prospects.map(p=>[p?.id,p])):null,out={};
+  const idMap=l=>Array.isArray(l)?new Map(l.filter(x=>x&&typeof x==='object').map(x=>[x.id,x])):null,partners=idMap(partnerships),rsMap=idMap(restorations);
   const last=Date.parse(control?.run?.updated||control?.run?.started||''),published=Date.parse(summary?.generated_at||'');
   const idle=!!control&&!control.error&&!control.running&&!(last>now-DEPLOY_GRACE),stopped=!!control&&!control.error&&control.enabled===false;
   for(const [k,mark] of Object.entries(marks&&typeof marks==='object'?marks:{})){
@@ -586,7 +598,7 @@ export function prunePending(marks,{prospects=null,paused=null,summary=null,cont
     // A dispatched mark expires `ttl` after its dispatch, not after the tap: a kept action sent days after the tap is still
     // watched for a lost run like any other dispatch (R5C-2).
     const at=Date.parse(m?.at||''),sentAt=Date.parse(m?.sent_at||'')||at;
-    if(!m?.x||!Number.isFinite(at)||acknowledged(m,summary)||actionShown(m.x,{byId,paused,since:m.at}))continue;
+    if(!m?.x||!Number.isFinite(at)||acknowledged(m,summary)||actionShown(m.x,{byId,paused,since:m.at,partners,restorations:rsMap}))continue;
     if(heldFor(m,summary)){if(now-at<=keep)out[k]={...m,vault:true};continue}
     // The stopped check comes before the dispatched limit: a tap whose run a Stop elsewhere cancelled is kept on this device
     // however long this device was closed (a phone shut over a weekend), up to `keep` from the tap like any kept tap (R7C-1).
@@ -599,7 +611,7 @@ export function prunePending(marks,{prospects=null,paused=null,summary=null,cont
 }
 function pendingMarks(vp,s,now,ctl=null){
   // `readAt`: when the GitHub state on screen was asked for (the request went out after this moment).
-  const all=PENDING.get()||{},kept=prunePending(all,{prospects:vp,paused:Array.isArray(s?.paused_sites)?s.paused_sites:null,summary:s,control:ctl,readAt:ui.controlAt||NaN,now});
+  const all=PENDING.get()||{},kept=prunePending(all,{prospects:vp,paused:Array.isArray(s?.paused_sites)?s.paused_sites:null,summary:s,control:ctl,readAt:ui.controlAt||NaN,now,partnerships:ui.vault?.partnerships||null,restorations:ui.vault?.restorations||null});
   if(JSON.stringify(kept)!==JSON.stringify(all))PENDING.set(kept);
   return kept;
 }
@@ -954,10 +966,33 @@ export function barChart(rows,{e,id,title,unit,cap=null,stack=null,empty='No dat
  * own counts (never a placeholder): link recovery first, then missing search data, sending, measured outcomes, freshness and
  * reliability, and cost. A row whose source is not in the summary is left out rather than shown as zero.
  */
+/**
+ * The owner's decision queue from the public summary (counts only), ordered by leverage: [{key, n, tone, text, go?, field?}].
+ * Every item is something only the owner can do; each has its one-tap place on this page.
+ */
+export function decisionQueue(s){
+  const out=[],r=s?.restoration||{},pp=s?.partnership_pilot?.decisions||{},t=ownerTasks(s),bl=Array.isArray(s?.send_readiness?.blockers)?s.send_readiness.blockers:[];
+  const fixes=Math.max(0,toInt(r.open_ours_confirmed)-toInt(r.owner_applied)),failed=toInt(r.validation_failed);
+  if(fixes)out.push({key:'restore',n:fixes,tone:'bad',go:'backlinks',text:`Apply ${plural(fixes,'confirmed fix','confirmed fixes')} for pages of yours that backlinks reach broken (exact 301, backup and rollback ready), then tap "I applied it".`});
+  if(failed)out.push({key:'restore_failed',n:failed,tone:'bad',go:'backlinks',text:`${plural(failed,'fix','fixes')} you marked applied ${failed===1?'is':'are'} not live yet.`});
+  const FIELD={postal_address_missing:'SENDER_POSTAL_ADDRESS',sender_name_missing:'SENDER_NAME'};
+  for(const b of bl.filter(x=>x&&FIELD[x.code]).slice(0,1))out.push({key:'sending',n:1,tone:'bad',field:FIELD[b.code],text:`Sending is blocked: set ${FIELD[b.code]} in Settings.`});
+  if(t.replies)out.push({key:'replies',n:t.replies,tone:'warn',text:`Answer ${plural(t.replies,'publisher reply','publisher replies')} (drafts are in Gmail).`});
+  if(toInt(pp.waiting))out.push({key:'partnerships',n:toInt(pp.waiting),tone:'warn',text:`Approve or reject ${plural(toInt(pp.waiting),'partnership proposal')}.`});
+  if(toInt(pp.approved_unsent))out.push({key:'partnerships_send',n:toInt(pp.approved_unsent),tone:'warn',text:`Send ${plural(toInt(pp.approved_unsent),'approved proposal')} from Gmail.`});
+  if(t.forms)out.push({key:'forms',n:t.forms,tone:'warn',text:`Paste or skip ${plural(t.forms,'prepared contact-form message')}.`});
+  return out;
+}
 export function briefPanel(s,h,{now=Date.now()}={}){
   const {escapeHTML:e,n,panel}=h,rows=[],num=x=>x!=null&&x!==''&&Number.isFinite(Number(x))?Number(x):null;
   const row=(key,label,tone,text,action='')=>rows.push(`<li class="brief-row ${tone}" data-brief="${key}"><span class="brief-mark" aria-hidden="true"></span><div><strong>${e(label)}</strong><p>${text}</p></div>${action}</li>`);
   const go=(field,label)=>`<button type="button" class="linklike brief-go" data-ap="open-connect" data-field="${e(field)}">${e(label)} →</button>`;
+  // 0. Decisions only the owner can make, highest leverage first (top three shown): equity already earned and leaking, a fix that
+  // did not take, sending blocked by a missing setting, replies, partnership proposals, form messages. Counts from the summary only.
+  const missions=decisionQueue(s);
+  if(missions.length)row('decisions','Your top decisions',missions[0].tone,e(missions.slice(0,3).map((m,i)=>`${i+1}. ${m.text}`).join(' ')+(missions.length>3?` (+${missions.length-3} more below)`:'')),
+    missions[0].go==='backlinks'?`<button type="button" class="linklike brief-go" data-ap="goto-backlinks">Open the fixes →</button>`:missions[0].field?go(missions[0].field,'Fix it'):'');
+  else if(s?.restoration&&s?.send_readiness)row('decisions','Your top decisions','good',e('Nothing waits for you.')); // never said without the data
   // 1. Recovery: our pages that earned links but now fail. "Confirmed" means seen failing again on a later check.
   const r=s?.restoration,b=s?.backlinks;
   if(r&&typeof r==='object'){
@@ -1004,7 +1039,7 @@ export function briefPanel(s,h,{now=Date.now()}={}){
     row('cost','Cost',cap&&m>=cap?'bad':cap&&m>=0.8*cap?'warn':'good',
       e(`DataForSEO ${usd(m)} this month${cap!=null?` of ${usd(cap)}`:''}; today ${usd(sp.today_usd)}${num(sp.daily_cap_usd)!=null?` of ${usd(sp.daily_cap_usd)}`:''}.${ext?` Outside Autopilot, same account: ${usd(ext)} in 7 days (counted against the caps).`:''}${num(sp.balance_usd)!=null?` Balance ${usd(sp.balance_usd)}.`:''}`));
   }
-  return panel('Today at a glance','Recovery, data, sending, outcomes, freshness and cost, from the latest cycle',`<ul class="brief-list">${rows.join('')}</ul>`);
+  return panel('Today at a glance','Your decisions, recovery, data, sending, outcomes, freshness and cost, from the latest cycle',`<ul class="brief-list">${rows.join('')}</ul>`);
 }
 export function progressPanel(s,h,{now=Date.now()}={}){
   const {escapeHTML:e,n,panel}=h,w=weekCompare(s,{now}),series=dailySeries(s,{days:14,now});
@@ -1177,6 +1212,19 @@ export function recoverySection(ledger,h,{max=25}={}){
   return `<div class="panel-pad rq"><h3 class="ap-sub">Recovery queue</h3><p class="ap-note">${n(fail)} page${fail===1?'':'s'} of yours with a genuine failure${q.length>fail?`, ${n(q.length-fail)} reached through a redirect to a healthy page (not broken)`:''}. Most valuable first: followed in-content referring domains, then all referring domains. Private: built here from the vault.</p></div>`
     +stacked(h,['Your page','Problem','Links affected','Fix'],rows)+(q.length>max?`<p class="ap-note ap-pad" role="status">Showing ${max} of ${n(q.length)} pages.</p>`:'');
 }
+/**
+ * The owner's one-tap decision on a partnership or restoration proposal: two buttons, or what is queued (the tap waits for the
+ * next run, which applies it and publishes it back). Each button sends {id, a} through the same owner-action path as a form or
+ * a skip (a token keyed with the vault key, never the id itself).
+ */
+const LEDGER_DONE={partner_approve:'Approved',partner_reject:'Rejected',restore_applied:'Marked applied: the next run checks the live page',restore_dismiss:'Left as is'};
+export function ledgerButtons(x,{marks=null,e,yes,no,yesLabel,noLabel,what=''}){
+  const q=marks?.[(yes.startsWith('partner_')?'partner:':'restore:')+x.id];
+  if(q)return `<small class="st-queued" data-queued="${e(pendingKey(q.x))}">${e(own(LEDGER_DONE,q.x.a)||'Queued')}${q.sent?' (sent to Autopilot)':' (waiting to be sent)'}</small>`;
+  const b=(a,label,cls)=>`<button type="button" class="${cls} ap-mark" data-ap="do" data-act="${e(a)}" data-id="${e(x.id)}" aria-label="${e(label+(what?': '+what:''))}">${e(label)}</button>`;
+  return `<span class="ap-formacts">${yesLabel?b(yes,yesLabel,'primary'):''}${b(no,noLabel,'outline-btn')}</span>`;
+}
+const RS_VALID=v=>!v||typeof v!=='object'?'':v.ok?'Live check passed':`Live check ${utcDay(v.at)||''}: ${v.why||'not fixed yet'}`;
 const RS_CAUSE={target_broken:'Your page fails',target_redirect:'Temporary redirect',link_removed:'Link removed',source_moved:'Their page moved'};
 const RS_NODRAFT={site_paused:'site paused',owner_hold:'you skipped this publisher',suppressed:'opted out or suppressed',no_contact:'no contact on record',fix_our_page_first:'fix your page first'};
 /**
@@ -1187,18 +1235,18 @@ const RS_NODRAFT={site_paused:'site paused',owner_hold:'you skipped this publish
 const rsPatch=(p,e)=>!p||typeof p!=='object'||typeof p.htaccess!=='string'?'':`<details class="rs-patch"><summary>Exact rule, check and rollback</summary>`
   +[['Redirection plugin (CSV import)',p.redirection_csv],['.htaccess',p.htaccess],['nginx',p.nginx],['Backup first',p.backup],['Check after',p.validate],['Rollback',p.rollback]]
     .filter(([,v])=>typeof v==='string'&&v).map(([k,v])=>`<p class="ap-note"><b>${e(k)}</b></p><pre class="pre-detail">${e(v)}</pre>`).join('')+'</details>';
-export function restorationSection(list,h,{max=25}={}){
+export function restorationSection(list,h,{max=25,marks=null}={}){
   const {escapeHTML:e,external,n}=h,open=(Array.isArray(list)?list:[]).filter(x=>x&&x.status==='proposed');if(!open.length)return '';
   const ours=open.filter(x=>x.side==='ours'),src=open.filter(x=>x.side==='source'),link=u=>{const v=httpUrl(u);return v?external(v,blPath(v)):e(u||'')};
   const oursRows=ours.slice(0,max).map(x=>`<tr><td>${link(x.target_url)}<small>${e(x.site)}</small></td><td><span class="tag ${x.confirmed===false?'':'red'}">${e(own(RS_CAUSE,x.cause)||x.cause)}</span><small>${x.confirmed===false?'Re-checking: not confirmed yet':'Confirmed'}${x.evidence?.checks?` · seen failing ${n(toInt(x.evidence.checks))}×${utcDay(x.evidence.failing_since)?` since ${utcDay(x.evidence.failing_since)}`:''}`:''}${x.evidence?.status!=null?` · HTTP ${toInt(x.evidence.status)||'—'}`:''}</small><small>${n(toInt(x.links))} links, ${n(toInt(x.followed_editorial_domains))} followed in content</small></td>`
-    +`<td>${x.redirect?`<code>${e(x.redirect.from)}</code> → ${link(x.redirect.to)}${x.replacement?`<small>matched on: ${e((x.replacement.shared||[]).join(', '))} (${Math.round(100*Number(x.replacement.score)||0)}%)</small>`:''}`:'<small>No confident match</small>'}</td><td>${e(x.action||'')}${rsPatch(x.patch,e)}</td></tr>`);
+    +`<td>${x.redirect?`<code>${e(x.redirect.from)}</code> → ${link(x.redirect.to)}${x.replacement?`<small>matched on: ${e((x.replacement.shared||[]).join(', '))} (${Math.round(100*Number(x.replacement.score)||0)}%)</small>`:''}`:'<small>No confident match</small>'}</td><td>${e(x.action||'')}${rsPatch(x.patch,e)}${x.owner_applied_at?`<small>You marked it applied ${e(utcDay(x.owner_applied_at)||'')}. ${e(RS_VALID(x.validation)||'Checked on the live page in the next run.')}</small>`:''}${x.confirmed===false?'':ledgerButtons(x,{marks,e,yes:'restore_applied',no:'restore_dismiss',yesLabel:x.owner_applied_at?'Check again':'I applied it',noLabel:'Leave as is',what:x.target_url})}</td></tr>`);
   const srcRows=src.slice(0,max).map(x=>`<tr><td><strong>${e(x.domain)}</strong>${link(x.source_url)}${x.moved_to?`<small>now at ${link(x.moved_to)}</small>`:''}</td>`
     +`<td><span class="tag ${x.origin==='acquired'?'blue':''}">${e(own(RS_CAUSE,x.cause)||x.cause)}</span><small>${x.origin==='acquired'?'acquired link':'preexisting link'}${x.followed?', followed':''}${utcDay(x.lost_at)?` · lost ${utcDay(x.lost_at)}`:''}</small></td>`
     +`<td>${link(x.target_url)}</td><td>${x.draft?`<details><summary>Draft</summary><div class="pre-detail">${e(x.draft)}</div></details>`:`<small>No draft: ${e(own(RS_NODRAFT,x.no_draft_reason)||x.no_draft_reason||'')}</small>`}</td></tr>`);
   return `<div class="panel-pad rs"><h3 class="ap-sub">Restoration proposals</h3><p class="ap-note">${n(ours.length)} fix${ours.length===1?'':'es'} on your side, ${n(src.length)} publisher page${src.length===1?'':'s'} that dropped a link. Nothing is sent and no site is changed: apply a 301 in your redirect plugin, or send a draft by hand if it fits. Weaker links (rel or placement changed) and pages gone are recorded, not asked about.</p></div>`
     +(oursRows.length?stacked(h,['Your page','Problem','Suggested 301','Fix'],oursRows):'')+(srcRows.length?stacked(h,['Publisher page','Cause','Linked to','Draft'],srcRows):'');
 }
-export function backlinksPanel(s,h,{prospects=null,ledger=null,restorations=null,filter='all'}={}){
+export function backlinksPanel(s,h,{prospects=null,ledger=null,restorations=null,filter='all',marks=null}={}){
   const {escapeHTML:e,n,panel,empty}=h,b=s?.backlinks&&typeof s.backlinks==='object'?s.backlinks:null,f=s?.funnel||{};
   const won=toInt(b?b.won:f.won),already=toInt(b?b.already_linking:f.existing_links),has=k=>!!b&&b[k]!=null;
   const live=toInt(b?.live),lost30=toInt(b?.lost_30d),ledgerOn=has('live')||has('lost_30d')||has('verified_14d')||has('monitored');
@@ -1213,7 +1261,7 @@ export function backlinksPanel(s,h,{prospects=null,ledger=null,restorations=null
       :`${n(w)} won after outreach, ${n(list.length-w)} already linking to you${c.lost?` (${n(c.lost)} lost since)`:''}${missing?`, ${n(missing)} missing`:''}. Won links are re-checked every 14 days; ${list.some(x=>x.recheck)?'pages that already linked are re-checked every 30 days':'a page that already linked is checked when found'}.`;
     const cap=shown.length>BL_ROWS?`<p class="ap-note ap-pad" role="status">Showing ${BL_ROWS} of ${n(shown.length)} links.</p>`:'';
     const rows=shown.slice(0,BL_ROWS).map(x=>backlinkRow(x,h));
-    return panel('Backlinks',`${sub} Decrypted locally.`,(fromLedger?recoverySection(ledger,h)+restorationSection(restorations,h):'')+`<div class="panel-pad bl-bar">${chips}</div>`+(rows.length?stacked(h,['Source page','Links to','Attributes','First seen','Last seen','Status','Source indexable'],rows)+cap
+    return panel('Backlinks',`${sub} Decrypted locally.`,(fromLedger?recoverySection(ledger,h)+restorationSection(restorations,h,{marks}):'')+`<div class="panel-pad bl-bar">${chips}</div>`+(rows.length?stacked(h,['Source page','Links to','Attributes','First seen','Last seen','Status','Source indexable'],rows)+cap
       :empty(pick==='lost'?'No lost links':'No live links',pick==='lost'?'None of the links on record is lost.':'None of the links on record is live right now.')));
   }
   const sub=ledgerOn?`Won after outreach, or already linking to you. ${BL_CADENCE}`:'Won after outreach, or already linking to you when it was found.';
@@ -1374,16 +1422,16 @@ const OFFER_LABEL={broken_citation_fix:'Replace a dead citation',unlinked_mentio
  * Draft-only partnership proposals (partnership.mjs) from the vault: the offer, the evidence it rests on, the pilot arm and the
  * draft to review. Nothing here sends: the owner copies a draft, edits it and sends it from Gmail if it is right.
  */
-export function partnershipsPanel(list,h,pilot=null,{max=30}={}){
-  const {escapeHTML:e,external,n,panel,empty}=h,open=(Array.isArray(list)?list:[]).filter(x=>x&&x.status==='proposed');
+export function partnershipsPanel(list,h,pilot=null,{max=30,marks=null}={}){
+  const {escapeHTML:e,external,n,panel,empty}=h,all=Array.isArray(list)?list:[],open=all.filter(x=>x&&x.status==='proposed'),approved=all.filter(x=>x&&x.status==='approved');
   const arms=pilot?.arms?`Pilot: ${['value_led','resource_pitch'].map(k=>`${k==='value_led'?'value-led':'resource pitch'} ${n(toInt(pilot.arms[k]?.contacted))} sent, ${n(toInt(pilot.arms[k]?.matured))} matured, ${n(toInt(pilot.arms[k]?.positive))} positive${pilot.arms[k]?.reply_rate?` (reply rate ${Math.round(100*pilot.arms[k].reply_rate.rate)}%, 95% CI ${Math.round(100*pilot.arms[k].reply_rate.low)}–${Math.round(100*pilot.arms[k].reply_rate.high)}%)`:''}`).join('; ')}.${pilot.exploratory?' Exploratory: too few matured publishers to compare the arms.':''}${pilot.stop?' Stopped: '+(pilot.stops||[]).join('; '):''}`:'';
-  const rows=open.slice(0,max).map(x=>{const pg=httpUrl(x.page_url),as=httpUrl(x.asset_url);
+  const rows=[...approved,...open].slice(0,max).map(x=>{const pg=httpUrl(x.page_url),as=httpUrl(x.asset_url);
     return `<tr><td><strong>${e(x.domain)}</strong>${pg?external(pg,blPath(pg)):''}<small>${e(x.site)} · ${e(x.channel==='email'?'email':'contact form')}</small></td>`
       +`<td><span class="tag blue">${e(own(OFFER_LABEL,x.offer_type)||x.offer_type)}</span>${as?`<small>${external(as,blPath(as))}</small>`:''}<small>score ${n(toInt(x.score))} · ${e(x.arm==='value_led'?'value-led arm':'resource-pitch arm')}</small></td>`
       +`<td>${(Array.isArray(x.evidence)?x.evidence:[]).slice(0,4).map(v=>`<small>${e(v?.fact||'')}</small>`).join('')}</td>`
-      +`<td><details><summary>Draft</summary><div class="pre-detail">${e(x.draft||'')}</div></details></td></tr>`});
-  return panel('Partnership proposals (draft-only)',`${n(open.length)} open. Each rests on a benefit to the publisher alone; no link is asked in return. Nothing is sent: review, edit and send by hand if it fits. ${arms}`,
-    rows.length?stacked(h,['Publisher','Offer','Evidence','Draft'],rows)+(open.length>max?`<p class="ap-note ap-pad">Showing ${max} of ${n(open.length)}.</p>`:''):empty('No open proposals','They appear once qualified publishers have a concrete reason to link.'));
+      +`<td><details><summary>Draft</summary><div class="pre-detail">${e(x.draft||'')}</div></details>${x.status==='approved'?`<small>Approved ${e(utcDay(x.approved_at)||'')}: send it from Gmail yourself; the Sent-folder check marks it sent.</small>`+ledgerButtons(x,{marks,e,yes:'partner_approve',no:'partner_reject',yesLabel:'',noLabel:'Withdraw approval',what:x.domain}):ledgerButtons(x,{marks,e,yes:'partner_approve',no:'partner_reject',yesLabel:'Approve',noLabel:'Reject',what:x.domain})}</td></tr>`});
+  return panel('Partnership proposals (draft-only)',`${n(open.length)} waiting for your decision${approved.length?`, ${n(approved.length)} approved and not sent yet`:''}. Each rests on a benefit to the publisher alone; no link is asked in return. Nothing is sent: review, edit and send by hand if it fits. ${arms}`,
+    rows.length?stacked(h,['Publisher','Offer','Evidence','Draft'],rows)+(open.length+approved.length>max?`<p class="ap-note ap-pad">Showing ${max} of ${n(open.length)}.</p>`:''):empty('No open proposals','They appear once qualified publishers have a concrete reason to link.'));
 }
 /** The engine's effective send readiness (run.mjs sendReadiness): the configured mode, what actually happens, and each blocker's fix. */
 export function readinessLine(s,{escapeHTML:e}){
@@ -1497,6 +1545,8 @@ export const ALERT_FIX={
   gsc_no_access:()=>[{type:'link',href:'https://search.google.com/search-console/users',label:'Open Search Console users'}],
   bing_site_missing:()=>[{type:'link',href:'https://www.bing.com/webmasters',label:'Open Bing Webmaster Tools'},settingsAct('BING_WEBMASTER_API_KEY')],
   exchange_offers_proactive:()=>[settingsAct('LINK_EXCHANGE')],backlinks_lost:()=>[{type:'tab',tab:'prospects',label:'Open Backlinks'}],
+  restoration_fixes:()=>[{type:'tab',tab:'prospects',label:'Open Restoration proposals'}],restoration_check_failed:()=>[{type:'tab',tab:'prospects',label:'Open Restoration proposals'}],
+  partnership_decisions:()=>[{type:'tab',tab:'prospects',label:'Open Partnership proposals'}],
   no_pitchable_page:()=>[{type:'tab',tab:'sites',label:'Open Sites'}],site_failing:()=>[{type:'tab',tab:'index',label:'Open Indexation'}],
   // A locked vault: this device's key is offered only once it is proven to open the published vault; else GitHub's secrets page.
   vault_locked:(a,{keyOpens})=>keyOpens?[{type:'ap',ap:'savekey',label:'Save this device\'s vault key to GitHub'}]:[{type:'link',href:`${REPO}/settings/secrets/actions`,label:'Open the Actions secrets'}],
@@ -2305,6 +2355,9 @@ export function bindAutopilot(reload){
       // "Mark handled" says which published data was on screen, so a reply that arrived since is never settled unseen (R5E-3).
       const act=b.dataset.act,x=b.dataset.site?{site:b.dataset.site,a:act}:{id:b.dataset.id,a:act,...(act==='decided'&&ui.vaultAt?{seen:ui.vaultAt}:{})};
       try{control.ownerActionList([x])}catch(err){ui.err=err.message;return reload()}
+      if(act==='partner_reject'&&!confirm('Reject this proposal?\n\nIt closes, and no proposal is made to this publisher again. Nothing is sent either way.'))return;
+      if(act==='restore_dismiss'&&!confirm('Leave this page as it is?\n\nThe proposal closes. Links to the page keep pointing at it as they do now.'))return;
+      if(act==='restore_applied'&&!confirm('Did you apply this fix on your site?\n\nThe next run fetches the live page and closes the proposal only if the fix is there. If it is not, it stays open and says what the check saw.'))return;
       if(act==='skip'&&!confirm('Never contact this publisher again?\n\nAutopilot stops every pitch, follow-up, form message and automatic answer to it, and discovery never brings it back.'))return;
       return queueOwnerAction(x);
     }

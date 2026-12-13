@@ -20,6 +20,12 @@
  *                contacted from now, and the page is checked for a link like after an emailed pitch.
  *  - form_skip   form_ready -> form_skipped (the message was never sent, so a 3-way offer it carried lapses).
  *  - link_placed the owner placed the return link of a 3-way exchange: the exchanges stage checks that page first.
+ *  - partner_approve / partner_reject  (keyed on a partnership proposal id, partnership.mjs) the owner's decision on a
+ *                draft-only proposal: 'proposed' -> 'approved' (the owner sends it by hand from Gmail; the Sent-folder check then
+ *                marks it sent) or -> 'rejected' (never proposed again for that publisher). Nothing is sent by this.
+ *  - restore_applied / restore_dismiss  (keyed on a restoration proposal id, restoration.mjs) the owner applied the fix (a 301,
+ *                a restored page, a removed noindex, or a restoration request sent by hand): the next cycle checks the live
+ *                page (validateOwnerFixes) and resolves the proposal only when the check passes; or the owner leaves it as is.
  *  - pause_site / resume_site  a paused site sends nothing (pitches, follow-ups, forms, automatic answers) and gets no
  *                verification credits; its replies are still read and opt-outs still honoured.
  * Invalid input is counted as rejected, never thrown. Applying the same list twice changes nothing more.
@@ -43,6 +49,8 @@ import {DAY} from './util.mjs';
 export const MAX_OWNER_ACTIONS=50;
 export const PROSPECT_ACTIONS=new Set(['decided','skip','form_sent','form_skip','link_placed']);
 export const SITE_ACTIONS=new Set(['pause_site','resume_site']);
+/** Decisions on records other than prospects: each names its own ledger, keyed with the same token scheme. */
+export const PARTNER_ACTIONS=new Set(['partner_approve','partner_reject']),RESTORE_ACTIONS=new Set(['restore_applied','restore_dismiss']);
 /** Statuses that record an outcome: a skip keeps them (the publisher is still never contacted again). */
 const KEEP_STATUS=new Set(['won','already_linked']);
 const MAX_INPUT=64*1024;
@@ -125,11 +133,13 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
   const t=typeof now==='function'?now():now,at=new Date(t??Date.now()).toISOString(),ours=siteSet(sites);
   // When the owner tapped (never later than now: a device clock ahead must not outrank newer actions); else now.
   const tapped=x=>{const v=Date.parse(typeof x?.at==='string'?x.at:'');return Number.isFinite(v)?new Date(Math.min(v,Date.parse(at))).toISOString():at};
-  let byToken=null;
-  // Only a keyed token names a prospect. A bare id is never looked up (R4R2-P-1): its outcome must not depend on the vault.
-  const idOf=x=>{
+  const byToken={};
+  // Only a keyed token names a record. A bare id is never looked up (R4R2-P-1): its outcome must not depend on the vault.
+  // Each action maps its token over its own ledger only: a prospect token never names a restoration, and the other way round.
+  const idOf=(x,ledger='prospects')=>{
     if(typeof x.t!=='string'||!key||!/^[0-9a-f]{16}$/.test(x.t))return null;
-    byToken??=new Map(Object.keys(state.prospects||{}).map(id=>[ownerActionToken(key,id),id]));return byToken.get(x.t)??null;
+    const L=state[ledger]&&typeof state[ledger]==='object'?state[ledger]:{};
+    byToken[ledger]??=new Map(Object.keys(L).map(id=>[ownerActionToken(key,id),id]));return byToken[ledger].get(x.t)??null;
   };
   // Only the last pause/resume per site counts, so a list that pauses and resumes a site ends the same however often it runs.
   const siteOf=x=>String(x?.site??'').trim().toLowerCase(),lastFor=new Map();
@@ -147,6 +157,31 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
       const note=changed=>{if(changed||when&&when!==last)(state.site_actions??={})[d]={a,at:when||at};return ok(a,changed)};
       if(a==='pause_site'){if(own(state.paused_sites,d))return note(false);(state.paused_sites??={})[d]=at;return note(true)}
       if(!own(state.paused_sites,d))return note(false);delete state.paused_sites[d];return note(true);
+    }
+    if(PARTNER_ACTIONS.has(a)||RESTORE_ACTIONS.has(a)){
+      if(typeof x.t!=='string'&&x.id!==undefined){reject('legacy_id');return}
+      const ledger=PARTNER_ACTIONS.has(a)?'partnerships':'restorations',id=idOf(x,ledger),r=id&&state[ledger][id];
+      if(!r||typeof r!=='object'){reject('unknown_id');return}
+      const when=tapped(x);
+      if(a==='partner_approve'){
+        if(r.status==='approved')return ok(a,false);
+        if(r.status!=='proposed'){reject('not_applicable');return}
+        Object.assign(r,{status:'approved',owner_approval:'approved',approved_at:when,updated_at:at});return ok(a,true);
+      }
+      if(a==='partner_reject'){
+        if(r.status==='rejected')return ok(a,false);
+        if(!['proposed','approved'].includes(r.status)){reject('not_applicable');return}
+        Object.assign(r,{status:'rejected',owner_approval:'rejected',rejected_at:when,updated_at:at});return ok(a,true);
+      }
+      if(a==='restore_dismiss'){
+        if(r.status==='dismissed')return ok(a,false);
+        if(r.status!=='proposed'){reject('not_applicable');return}
+        Object.assign(r,{status:'dismissed',dismissed_at:when,verify_now:false,updated_at:at});return ok(a,true);
+      }
+      // restore_applied: the fix is checked on the live page by the next cycle (validateOwnerFixes), never taken on trust.
+      if(r.status!=='proposed'){reject('not_applicable');return}
+      if(r.owner_applied_at&&r.verify_now===true)return ok(a,false);
+      Object.assign(r,{owner_applied_at:when,verify_now:true,updated_at:at});return ok(a,true);
     }
     if(!PROSPECT_ACTIONS.has(a)){reject('unknown_action');return}
     if(typeof x.t!=='string'&&x.id!==undefined){reject('legacy_id');return}

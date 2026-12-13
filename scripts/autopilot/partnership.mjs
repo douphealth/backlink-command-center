@@ -113,7 +113,13 @@ export function planPartnerships({state,sites=[],assets=[],blocked=new Set(),pau
   // reconciled) counts as this proposal sent. An automatic pitch by the engine supersedes it; a contact form the owner marked
   // submitted is recorded but unattributed (it may carry the ordinary prepared message), so the pilot leaves it out.
   stats.marked_sent=0;stats.superseded=0;
-  for(const e of Object.values(L)){if(e?.status!=='proposed')continue;const p=state.prospects?.[e.prospect_id];
+  // An approved proposal waits for the owner to send it by hand. It is withdrawn (the approval kept on record) as soon as sending
+  // it would no longer be allowed: the publisher opted out or was suppressed, the owner skipped it, or its site was paused.
+  stats.approved_withdrawn=0;
+  for(const e of Object.values(L)){if(e?.status!=='approved')continue;const p=state.prospects?.[e.prospect_id];
+    const why=!p?'prospect_gone':pausedSet.has(p.site)?'site_paused':ownerHold(state,p)?'owner_hold':isSuppressed(state,p.email,p.domain)||state.suppression?.[p.domain]?'suppressed':null;
+    if(why){Object.assign(e,{status:'withdrawn',withdrawn_reason:why,updated_at:iso});stats.approved_withdrawn++}}
+  for(const e of Object.values(L)){if(e?.status!=='proposed'&&e?.status!=='approved')continue;const p=state.prospects?.[e.prospect_id];
     const after=(p?.history||[]).filter(h=>h&&String(h.at||'')>=String(e.created_at||'')).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
     const h=after.find(h=>(h.type==='initial'&&h.mode!=='draft')||h.type==='form_submitted');if(!h)continue;
     if(h.type==='initial'&&!h.reconciled){Object.assign(e,{status:'superseded',withdrawn_reason:'engine_pitch',updated_at:iso});stats.superseded++;continue}
@@ -143,8 +149,9 @@ export function planPartnerships({state,sites=[],assets=[],blocked=new Set(),pau
     if(score<MIN_SCORE){reject(id,'weak_match');continue}
     const arm=pilotArm(p.domain),fresh=!L[id];
     // One proposal per publisher, and a small pilot: at most PILOT.perArm open (unsent) proposals per arm at a time.
-    if(Object.values(L).some(x=>x&&x.id!==id&&x.domain===p.domain&&['proposed',...LIFECYCLE].includes(x.status))){reject(id,'duplicate_publisher');continue}
-    if(fresh&&Object.values(L).filter(x=>x?.status==='proposed'&&x.arm===arm).length>=PILOT.perArm){reject(id,'pilot_full');continue}
+    // A publisher the owner rejected is never proposed again (any prospect of it); approved ones still waiting count as open.
+    if(Object.values(L).some(x=>x&&x.id!==id&&x.domain===p.domain&&['proposed','approved','rejected',...LIFECYCLE].includes(x.status))){reject(id,'duplicate_publisher');continue}
+    if(fresh&&Object.values(L).filter(x=>(x?.status==='proposed'||x?.status==='approved')&&x.arm===arm).length>=PILOT.perArm){reject(id,'pilot_full');continue}
     const entry={...(L[id]||{}),id,v:PARTNERSHIP_VERSION,prospect_id:p.id,site:p.site,domain:p.domain,page_url:p.page_url,asset_url:asset.url,offer_type:offer.type,
       evidence:offer.evidence,score,score_parts:parts,arm,status:'proposed',owner_approval:null,conditional:false,compensated:false,channel:p.email?'email':'contact_form',
       created_at:L[id]?.created_at||iso,updated_at:iso};
@@ -220,5 +227,8 @@ export function pilotStatus(state,{now=Date.now()}={}){
     if(a.approved+a.rejected>=6&&a.rejected/(a.approved+a.rejected)>PILOT.stop.ownerRejectRate)stops.push(`${k}: the owner rejected most proposals`);
   }
   const exploratory=Object.values(arms).some(a=>a.matured<PILOT.minPerArmForComparison);
-  return {arms,stop:stops.length>0,stops,exploratory,unattributed};
+  // The owner's queue: proposals waiting for a decision, and approved ones not sent yet (counts only).
+  const all=Object.values(state?.partnerships||{}).filter(Boolean);
+  const decisions={waiting:all.filter(e=>e.status==='proposed').length,approved_unsent:all.filter(e=>e.status==='approved').length,rejected:all.filter(e=>e.status==='rejected').length};
+  return {arms,stop:stops.length>0,stops,exploratory,unattributed,decisions};
 }
