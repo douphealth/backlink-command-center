@@ -285,3 +285,8 @@ The engine is `scripts/autopilot/`:
 - State and control: `vault`, `owner-actions`, `unpublished` (live cycles that never published), `health`.
 
 The Pages Functions and shared configuration are in `functions/` (`_lib/sites.js`, `_lib/ai-writer.js`, `_lib/actions-oidc.js`, `_lib/gsc.js` with `_lib/db.js`), the dashboard in `public/` (`autopilot-view.js`, `github-control.js`, `sealed-box.js`, `app.js`), and the workflows in `.github/workflows/` (`autopilot.yml`, `autopilot-waker.yml`, `ci.yml`).
+
+
+### Verified recovery and editorial evidence
+
+The `verified-outcomes` module learns from exact, observed editorial link acquisitions and retention, not replies. The recovery ledger provides reviewable exact redirects, backups, checks and rollback instructions. `partner_approve`, `partner_reject`, `restore_applied` and `restore_dismiss` are owner decisions; none sends a message or writes to a site. Marking a fix applied schedules a live validation, not automatic success. All existing recipient and delivery safeguards remain in force.
