@@ -18,7 +18,7 @@ import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SITES} from '../../functions/_lib/sites.js';
 import {crawlPortfolio,mergeCrawlCache,writeCacheAtomic,listedCache,CRAWL_BUDGET} from './crawl.mjs';
-import {rankPortfolio,internalLinkPlan,revenuePathPlan,demandBasisCounts} from './score.mjs';
+import {rankPortfolio,internalLinkPlan,revenuePathPlan,demandBasisCounts,acquisitionValue} from './score.mjs';
 import {pageSignals} from './citation.mjs';
 import {measureLinkImpact,linkImpactSummary} from './impact.mjs';
 import {DataForSEO,trackExternalSpend} from './dataforseo.mjs';
@@ -35,7 +35,7 @@ import {googleAuthKind} from './google.mjs';
 import {submitToBing,bingStatus} from './bing.mjs';
 import {PitchWriter,aiProviders} from './pitch.mjs';
 import {planPartnerships,pilotStatus} from './partnership.mjs';
-import {planRestorations,restorationCounts} from './restoration.mjs';
+import {planRestorations,restorationCounts,validateOwnerFixes} from './restoration.mjs';
 import {publisherCohorts,exchangeDiagnosis} from './cohorts.mjs';
 import {guardPublicSummary} from './public-guard.mjs';
 import {paidDiscoveryGate,holdAcquisition,backlogDays} from './discovery-gate.mjs';
@@ -330,9 +330,9 @@ export function chooseAssets(ranked,state,{perSite=3,minLinkability=50,sites=nul
   const bySite=new Map();
   for(const a of ranked){if(a.linkability<minLinkability)continue;if(siteBy&&!freshQueryCount(a,siteBy.get(a.site),state))continue;
     const l=bySite.get(a.site)||[];if(l.length<perSite*(siteBy?4:2))l.push(a);bySite.set(a.site,l)}
-  // Pages that earn replies get more prospecting; pages with a deep unused queue get less.
+  // Only verified editorial outcomes adjust acquisition value; deep unused queues reduce allocation.
   const learned=assetStats(state);
-  const value=a=>(learned.get(a.url)?.lift??1)/(1+(counts.get(a.url)||0)/10);
+  const value=a=>{const lift=learned.get(a.url)?.acquisition_lift??1,queued=counts.get(a.url)||0;return a.demand_basis?acquisitionValue(a,{lift,queued}).score:lift/(1+queued/10)};
   const out=[];
   for(const list of bySite.values())out.push(...list.sort((x,y)=>value(y)-value(x)||y.promotion-x.promotion).slice(0,perSite));
   return out.sort((a,b)=>b.promotion-a.promotion);
@@ -835,8 +835,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Restoration proposals (restoration.mjs, draft-only): one cause per problem (our page failing, the publisher removing the link or
   // moving the page, a page gone, a weaker link, a check not confirmed yet), a 301 proposal for our side and a draft for the
   // publisher's. Nothing is sent and no site is changed; open proposals close as resolved once a check sees the fix.
-  await stage('restorations',vaultOk,async()=>{const r=planRestorations({state,pages:crawl,paused:paused||[],senderName:cfg.outreach.senderName,now:new Date()});
-    log(`restorations (draft-only, nothing sent): ${r.proposed} new and ${r.refreshed} refreshed proposals; ${r.resolved} resolved, ${r.expired} expired`);return r},privateWhy);
+  // A fix the owner marked applied (owner action restore_applied) is checked on the live page first: resolved only when it passes.
+  await stage('restorations',vaultOk,async()=>{const v=await validateOwnerFixes({state,ourDomains:SITES.map(s=>s.domain),fetchImpl,now:new Date(),deadline:deadline+60e3});
+    const r=planRestorations({state,pages:crawl,paused:paused||[],senderName:cfg.outreach.senderName,now:new Date()});
+    log(`restorations (draft-only, nothing sent): ${r.proposed} new and ${r.refreshed} refreshed proposals; ${r.resolved} resolved, ${r.expired} expired; owner fixes checked ${v.checked} (${v.passed} passed, ${v.failed} not yet)`);return {...r,owner_fixes:v}},privateWhy);
   // GA-4: observed before/after per won link (read-only Search Console on the shared client; GA4 referrals when Analytics found the
   // site's property). At most 20 links make queries a cycle, within the cycle deadline; the summary gets counts only.
   // F5: the property ga4Daily read the site's data from (by_site, tracking), else the first candidate of the discovery map.
@@ -982,7 +984,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Self-diagnosis: what Autopilot cannot fix by itself, with the exact fix.
   // History and signals are counts only; the outcome rules (stalls, throughput, inflow) never fire on weekends, holds or dry runs.
   const signals={now:now.toISOString(),dry_run:cfg.dryRun,hold,paused_all:paused?.length>0&&SITES.every(s=>paused.includes(s.domain)),brake:env.OUTREACH_HOLD==='YES',mode:cfg.outreach.mode,reply_mode:cfg.outreach.replyMode,saturday:cfg.outreach.saturday,vault:{key:!!cfg.dataKey,open:vaultOk},
-      ...(vaultOk?{discovery:state.discovery_log||[],paid_discovery:paidDiscovery,...replySignals(state,now),backlinks:lostSignal(state.backlinks,now),
+      ...(vaultOk?{discovery:state.discovery_log||[],paid_discovery:paidDiscovery,...replySignals(state,now),backlinks:lostSignal(state.backlinks,now),decisions:{restoration:summary.restoration||null,partnerships:summary.partnership_pilot?.decisions||null},
         ...(state.rebuild_required?{rebuild_days:Math.max(0,Math.floor((now-Date.parse(state.rebuild?.requested_at||state.rebuild_required))/864e5))||0}:{})}:{})};
   summary.attention=diagnose({stages,capabilities:summary.capabilities,outreach:summary.outreach||{},funnel:summary.funnel||{},spend:summary.spend,held:cfg.outreach.mode==='off',noPitchSites,indexation,
     history,sender:summary.sender,signals});

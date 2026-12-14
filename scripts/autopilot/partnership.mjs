@@ -113,7 +113,13 @@ export function planPartnerships({state,sites=[],assets=[],blocked=new Set(),pau
   // reconciled) counts as this proposal sent. An automatic pitch by the engine supersedes it; a contact form the owner marked
   // submitted is recorded but unattributed (it may carry the ordinary prepared message), so the pilot leaves it out.
   stats.marked_sent=0;stats.superseded=0;
-  for(const e of Object.values(L)){if(e?.status!=='proposed')continue;const p=state.prospects?.[e.prospect_id];
+  // An approved proposal waits for the owner to send it by hand. It is withdrawn (the approval kept on record) as soon as sending
+  // it would no longer be allowed: the publisher opted out or was suppressed, the owner skipped it, or its site was paused.
+  stats.approved_withdrawn=0;
+  for(const e of Object.values(L)){if(e?.status!=='approved')continue;const p=state.prospects?.[e.prospect_id];
+    const why=!p?'prospect_gone':pausedSet.has(p.site)?'site_paused':ownerHold(state,p)?'owner_hold':isSuppressed(state,p.email,p.domain)||state.suppression?.[p.domain]?'suppressed':null;
+    if(why){Object.assign(e,{status:'withdrawn',withdrawn_reason:why,updated_at:iso});stats.approved_withdrawn++}}
+  for(const e of Object.values(L)){if(e?.status!=='proposed'&&e?.status!=='approved')continue;const p=state.prospects?.[e.prospect_id];
     const after=(p?.history||[]).filter(h=>h&&String(h.at||'')>=String(e.created_at||'')).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
     const h=after.find(h=>(h.type==='initial'&&h.mode!=='draft')||h.type==='form_submitted');if(!h)continue;
     if(h.type==='initial'&&!h.reconciled){Object.assign(e,{status:'superseded',withdrawn_reason:'engine_pitch',updated_at:iso});stats.superseded++;continue}
@@ -143,8 +149,9 @@ export function planPartnerships({state,sites=[],assets=[],blocked=new Set(),pau
     if(score<MIN_SCORE){reject(id,'weak_match');continue}
     const arm=pilotArm(p.domain),fresh=!L[id];
     // One proposal per publisher, and a small pilot: at most PILOT.perArm open (unsent) proposals per arm at a time.
-    if(Object.values(L).some(x=>x&&x.id!==id&&x.domain===p.domain&&['proposed',...LIFECYCLE].includes(x.status))){reject(id,'duplicate_publisher');continue}
-    if(fresh&&Object.values(L).filter(x=>x?.status==='proposed'&&x.arm===arm).length>=PILOT.perArm){reject(id,'pilot_full');continue}
+    // A publisher the owner rejected is never proposed again (any prospect of it); approved ones still waiting count as open.
+    if(Object.values(L).some(x=>x&&x.id!==id&&x.domain===p.domain&&['proposed','approved','rejected',...LIFECYCLE].includes(x.status))){reject(id,'duplicate_publisher');continue}
+    if(fresh&&Object.values(L).filter(x=>(x?.status==='proposed'||x?.status==='approved')&&x.arm===arm).length>=PILOT.perArm){reject(id,'pilot_full');continue}
     const entry={...(L[id]||{}),id,v:PARTNERSHIP_VERSION,prospect_id:p.id,site:p.site,domain:p.domain,page_url:p.page_url,asset_url:asset.url,offer_type:offer.type,
       evidence:offer.evidence,score,score_parts:parts,arm,status:'proposed',owner_approval:null,conditional:false,compensated:false,channel:p.email?'email':'contact_form',
       created_at:L[id]?.created_at||iso,updated_at:iso};
@@ -183,15 +190,16 @@ export function trackOutcomes(state,{now=new Date()}={}){
     if(['replied','positive','won','declined'].includes(st)&&!e.replied_at)e.replied_at=(p.history||[]).filter(h=>h?.type==='reply'&&String(h.at||'')>=e.sent_at).map(h=>h.at).sort()[0]||iso;
     if(['positive','won'].includes(st)&&!e.accepted_at){e.accepted_at=iso;if(e.status==='sent')e.status='accepted';out.accepted++}
     if(st==='declined'&&e.status==='sent')e.status='declined';
-    const l=links.filter(x=>(x.prospect_id&&x.prospect_id===e.prospect_id)||bare(x.source_domain)===bare(e.domain)).filter(x=>String(x.first_seen||'')>=e.sent_at)
-      .sort((a,b)=>String(a.first_seen).localeCompare(String(b.first_seen)))[0];
-    if(!l)continue;
+    const target=normUrl(e.asset_url||'');
+    const l=target&&links.filter(x=>x.prospect_id===e.prospect_id&&bare(x.source_domain)===bare(e.domain)&&normUrl(x.current_target||x.target_url||'')===target&&x.origin==='outreach'&&Number(x.checks)>0&&Number.isFinite(Date.parse(x.last_checked||''))&&((x.state==='live'&&[200,304].includes(x.http_status))||(x.state==='lost'&&([200,304].includes(x.http_status)||Number.isFinite(Date.parse(x.last_seen||'')))))&&String(x.first_seen||'')>=e.sent_at)
+      .sort((a,b)=>Number(b.state==='live')-Number(a.state==='live')||String(a.first_seen).localeCompare(String(b.first_seen)))[0];
+    if(!l){if(e.link){e.link_attribution_legacy??={link:e.link,fulfilled_at:e.fulfilled_at||null,retained_at:e.retained_at||null,link_lost_at:e.link_lost_at||null,reason:'unverified_exact_attribution'};delete e.link;delete e.fulfilled_at;delete e.retained_at;delete e.link_lost_at;if(['fulfilled','link_lost'].includes(e.status))e.status=e.accepted_at?'accepted':'sent';e.updated_at=iso}continue}
     const compensated=Boolean(e.compensated||l.sponsored),q=qualifyLink({compensated});
     e.link={state:l.state,rel:l.rel||'',followed:l.nofollow===false&&l.sponsored===false&&l.ugc===false,sponsored:!!l.sponsored,ugc:!!l.ugc,placement:l.placement||null,
-      first_seen:l.first_seen,last_checked:l.last_checked||null,earned:q.earned&&!l.nofollow&&!l.ugc,compensated};
+      first_seen:l.first_seen,last_checked:l.last_checked||null,earned:q.earned&&l.nofollow===false&&l.ugc===false&&l.sponsored===false&&l.placement==='content'&&!l.noindex&&(!l.canonical||l.canonical_has_link===true),compensated};
     if(!e.fulfilled_at){e.fulfilled_at=l.first_seen;out.fulfilled++}
     if(l.state==='lost'&&e.status!=='link_lost'){e.status='link_lost';e.link_lost_at=l.lost_at||iso;out.link_lost++}
-    else if(l.state==='live'&&['sent','accepted'].includes(e.status))e.status='fulfilled';
+    else if(l.state==='live'&&['sent','accepted','link_lost'].includes(e.status))e.status='fulfilled';
     if(l.state==='live'&&t-Date.parse(l.first_seen)>=RETAIN_DAYS*DAY&&!e.retained_at){e.retained_at=iso;out.retained++}
     e.updated_at=iso}
   return out;
@@ -220,5 +228,8 @@ export function pilotStatus(state,{now=Date.now()}={}){
     if(a.approved+a.rejected>=6&&a.rejected/(a.approved+a.rejected)>PILOT.stop.ownerRejectRate)stops.push(`${k}: the owner rejected most proposals`);
   }
   const exploratory=Object.values(arms).some(a=>a.matured<PILOT.minPerArmForComparison);
-  return {arms,stop:stops.length>0,stops,exploratory,unattributed};
+  // The owner's queue: proposals waiting for a decision, and approved ones not sent yet (counts only).
+  const all=Object.values(state?.partnerships||{}).filter(Boolean);
+  const decisions={waiting:all.filter(e=>e.status==='proposed').length,approved_unsent:all.filter(e=>e.status==='approved').length,rejected:all.filter(e=>e.status==='rejected').length};
+  return {arms,stop:stops.length>0,stops,exploratory,unattributed,decisions};
 }

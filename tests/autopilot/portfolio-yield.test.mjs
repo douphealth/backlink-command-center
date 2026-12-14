@@ -35,6 +35,6 @@ test('21-day publisher cohorts exclude drafts, follow-ups, late responses and im
   assert.ok(angleEvidence({prospects},now).rows.every(x=>x.weight===1));
   add('l19','linkgap');prospects.repeat=prospects.r1;
   const {rows}=angleEvidence({prospects},now);
-  assert.deepEqual(rows.map(r=>[r.matured,r.replied,r.weight]),[[20,0,.95],[20,3,1.05]]);
+  assert.deepEqual(rows.map(r=>[r.matured,r.replied,r.weight]),[[20,0,1],[20,3,1]]);
   assert.ok(!JSON.stringify(rows).includes('.org'));
 });
