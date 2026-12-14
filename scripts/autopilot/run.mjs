@@ -45,7 +45,7 @@ import {seedLedger,recheckLedger,targetHealth,ledgerCounts,pruneLedger,reconcile
 import {assetStats,learningSummary} from './learn.mjs';
 import {answerReplies,ownerDecisionPending,answerDue} from './replies.mjs';
 import {sealJson,open,vaultFormat,vaultText} from './vault.mjs';
-import {permissionValid,permissionCounts,stampPermissionScopes} from './contact-permission.mjs';
+import {permissionCounts,stampPermissionScopes} from './contact-permission.mjs';
 import {requireRebuild,rebuildHold,rebuildFromMailbox,linkRestoredSends,pruneRestoredSends} from './rebuild.mjs';
 import {verifyLedger,mxClassStats} from './recipient-policy.mjs';
 import {buildPartnerIndex,pickPartner,failingSites,trackExchanges,exchangeCounts,exchangeSummary,offerStillRelated} from './exchange.mjs';
@@ -223,7 +223,8 @@ export function deliverability(state,{now=Date.now(),days=DELIVERABILITY.days,mi
  * Jurisdiction and consent are enforced per recipient (recipient-policy.mjs: DACH, role inboxes, suppression), so they are
  * reported here as the per-recipient rule they are, never as a global pass.
  */
-export function sendReadiness({mode,dryRun=false,vaultOk=true,gmailOk=false,senderName=true,postalMissing=false,noVerifier=false,hold=false,sentUnknown=false,unsettled=0,rebuildRequired=false,delivery=null,permissions=null}){
+export {assessReadiness as sendReadiness};
+function assessReadiness({mode,dryRun=false,vaultOk=true,gmailOk=false,senderName=true,postalMissing=false,noVerifier=false,hold=false,sentUnknown=false,unsettled=0,rebuildRequired=false,delivery=null,permissions=null}){
   const b=[],add=(code,fix)=>b.push({code,fix});
   if(dryRun)add('dry_run','A dry run never sends.');
   if(!vaultOk)add('vault_locked','The vault did not open: check LINKFORGE_DATA_KEY.');
@@ -745,11 +746,20 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // its plan's balance first, so purchased credit packs are never spent while that balance can be read (search.mjs checkBalance).
   if(webclaw&&vaultOk)await webclaw.checkBalance();
   if(webclaw&&cfg.dryRun)log(`webclaw: dry run key check: ${dryRunKeyCheck(webclaw,vaultOk)} (the free balance read only; a dry run never searches with Webclaw)`);
-  // Backpressure (discovery-gate.mjs): paid acquisition runs only while what it buys can be emailed before it goes stale.
   const permissionsNow=()=>mailer?.requiresDocumentedPermission&&vaultOk?permissionCounts(state,{eligible:p=>!ownerHold(state,p)}):null;
-  const gate=vaultOk?paidDiscoveryGate({mode:cfg.outreach.mode,postalMissing:postalAddressMissing(cfg),deliveryBlocked:env.OUTREACH_HOLD==='YES'||(cfg.outreach.mode==='send'&&(!cfg.outreach.gmail||!cfg.outreach.senderName||!verifierReady(cfg)||deliverability(state).brake||cfg.outreach.dailyLimit===0||(permissionsNow()?.approved===0&&permissionsNow()?.held>0))),days:backlogDays(env),
+  const permissionSnapshot=permissionsNow();
+  // Backpressure (discovery-gate.mjs): paid acquisition runs only while what it buys can be emailed before it goes stale.
+  const allPaused=!!paused?.length&&SITES.every(s=>paused.includes(s.domain));
+  const deliverySetupBlocked=cfg.outreach.mode==='send'&&(!mailer||connections.gmail.status==='rejected'||!cfg.outreach.senderName||
+    (typeof mailer.authorizeRecipient==='function'&&!verifierReady(cfg))||allPaused);
+  const gate=vaultOk?paidDiscoveryGate({mode:cfg.outreach.mode,postalMissing:postalAddressMissing(cfg),days:backlogDays(env),
+    deliveryBlocked:env.OUTREACH_HOLD==='YES'||(cfg.outreach.mode==='send'&&
+      (deliverability(state).brake||cfg.outreach.dailyLimit===0||(permissionSnapshot?.approved===0&&permissionSnapshot.held>0))),
     sendable:outreachStatus(state,{limit:cfg.outreach.dailyLimit,mode:cfg.outreach.mode,qualifyVersion:QUALIFY_VERSION}).sendable_now,
     cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit}):{hold:false};
+  if(vaultOk&&deliverySetupBlocked&&!postalAddressMissing(cfg)){
+    Object.assign(gate,{hold:true,reason:'delivery_blocked',why:'delivery configuration or site pauses prevent sending'});
+  }
   if(gate.hold)log(`paid discovery held: ${gate.why} (free sources still run)`);
   await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,dfs:gate.hold?holdAcquisition(dfs):dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,
     neighborPages:cfg.neighborPages,altSearch:gate.hold?null:brave,primarySearch:gate.hold?null:webclaw,crawl,
@@ -808,10 +818,12 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     await stage('sent_check',vaultOk&&gmailOk&&canReadSent,()=>reconcileSent({state,imap:mailer.imap,index:sentIndex,log}),!vaultOk?privateWhy:!canReadSent?'transport cannot read the Sent folder':mailWhy||'Gmail not set');
     // Only a check that ran and completed allows delivery: failed (ok false) and skipped (ok null) both block it.
     const sentUnknown=!sentCheckPassed(stages.sent_check);
+    const sendReadiness=checks=>assessReadiness({...checks,delivery:vaultOk?deliverability(state):null,permissions:permissionsNow()});
     readiness=sendReadiness({mode:cfg.outreach.mode,dryRun:cfg.dryRun,vaultOk,gmailOk,senderName:!!cfg.outreach.senderName,postalMissing,noVerifier,
-      hold:env.OUTREACH_HOLD==='YES',sentUnknown,unsettled:unsettled.size,rebuildRequired:!!state.rebuild_required,delivery:vaultOk?deliverability(state):null,permissions:permissionsNow()});
-    const bounceBrake=readiness.blockers.some(x=>x.code==='bounce_rate_high'),permissionBrake=readiness.blockers.some(x=>x.code==='recipient_permission_required');
+      hold:env.OUTREACH_HOLD==='YES'||allPaused,sentUnknown,unsettled:unsettled.size,rebuildRequired:!!state.rebuild_required});
     await stage('screen',vaultOk&&!!mailer,()=>screenQueue({state,mailer,deadline:deadline-4*60e3,log}),privateWhy,{until:deadline-3.5*60e3});
+    const bounceBrake=readiness.blockers.some(x=>x.code==='bounce_rate_high');
+    const permissionBrake=readiness.blockers.some(x=>x.code==='recipient_permission_required');
     // Screening may have switched addresses or returned retired prospects to the queue: link them to emails sent before the vault was replaced.
     if(vaultOk){const n=linkRestoredSends(state);if(n)log(`rebuild: ${n} more prospects matched to emails sent before the vault was replaced after screening`)}
     // ...and may have moved a held prospect of a publisher the owner skipped to another of its addresses: that address is held
@@ -833,14 +845,22 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // publisher that was already emailed.
     // With outreach off (or the OUTREACH_HOLD brake) nothing can be sent, so no inbox is checked: no credit is spent and no
     // address is sent to the verifier without the intent to email it.
-    const braked=cfg.outreach.mode==='off'||env.OUTREACH_HOLD==='YES'||bounceBrake;
+    const braked=cfg.outreach.mode==='off'||env.OUTREACH_HOLD==='YES'||bounceBrake||permissionBrake;
     // Parity with the send loop (v8 CV-3): only prospects of a site of ours, paired with a page Google may index, on a site with a
     // page worth pitching this cycle, get a proof. And none while the send stage cannot run this cycle (CV-7): a proof lasts 24 h.
-    const eligible=p=>(!mailer?.requiresDocumentedPermission||permissionValid(p))&&siteByDomain.has(p.site)&&!blockedAssets.has(normUrl(p.asset_url))&&(!crawl.length||(pitchBySite.get(p.site)||[]).length>0);
-    const sendBlocked=readiness.blockers.length>0||!gmailOk||!cfg.outreach.senderName||postalMissing||sentUnknown||unsettled.size>0;
+    const eligible=p=>siteByDomain.has(p.site)&&!blockedAssets.has(normUrl(p.asset_url))&&(!crawl.length||(pitchBySite.get(p.site)||[]).length>0);
+    // The transport can refuse a cycle even after preliminary checks passed.
+    const deliveryFailed=stages.outreach?.ok===false||stages.outreach?.result?.blocked_reason||stages.outreach?.result?.send_blocked;
+    if(deliveryFailed&&['sending','drafts'].includes(readiness.effective)){
+      readiness.effective='blocked';
+      readiness.blockers.push({code:'delivery_failed',fix:'The last delivery check failed. The next cycle checks the mailbox again.'});
+    }
+    const sendBlocked=!!deliveryFailed||!gmailOk||!cfg.outreach.senderName||postalMissing||sentUnknown||unsettled.size>0;
+    // Permanent setup holds must not spend even expiring screen credits.
+    const setupHold=postalMissing||deliverySetupBlocked||allPaused||!!deliveryFailed;
     await stage('preverify',vaultOk&&!braked&&!noVerifier&&typeof mailer?.authorizeRecipient==='function'&&!state.rebuild_required,
       ()=>preverify({state,mailer,max:cfg.preverifyMax,followups:cfg.outreach.mode==='send',followupDays:cfg.outreach.followupDays,maxFollowupDays:cfg.outreach.followupMaxDays,drafts:cfg.outreach.mode==='draft',sentIndex,
-        eligible,sendBlocked,failingSites:failing,
+        eligible,sendBlocked,creditHold:setupHold,failingSites:failing,
         cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit,deadline:deadline-90e3,log}),
       !vaultOk?privateWhy:noVerifier?'mailbox verifier not configured':braked?(bounceBrake&&cfg.outreach.mode!=='off'&&env.OUTREACH_HOLD!=='YES'?'bounce rate above the deliverability limit, so no inbox is verified':'outreach is off, so no inbox is verified'):!mailer?.authorizeRecipient?'no Gmail transport':rebuildHold(state,stages.rebuild),{until:deadline-30e3});
   }finally{await mailer?.close?.().catch(()=>{})}
@@ -882,6 +902,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // So is pausing every site from the dashboard.
   const hold=cfg.outreach.mode==='off'||env.OUTREACH_HOLD==='YES'||(paused?.length>0&&SITES.every(s=>paused.includes(s.domain)));
   const outreach=vaultOk?outreachStatus(state,{limit:cfg.outreach.dailyLimit,mode:cfg.outreach.mode,qualifyVersion:QUALIFY_VERSION}):previous.outreach||null;
+  if(outreach&&readiness?.effective==='blocked'){
+    outreach.sending_now=false;
+    outreach.next_send_at=null;
+  }
   const sendCap=cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit;
   // Outcome watchdog inputs (vault only, counts only): what discovery found this cycle, and whether paid search still finds anything.
   const found=vaultOk?recordDiscovery(state,{stages,spentUsd:dfs.spent,now}):null;

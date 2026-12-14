@@ -818,6 +818,22 @@ const RECHECK=/^mailbox_(?:unknown|unknown_server|recently_inconclusive)$/;
 export const creditValue=(state,p,likelihood,now=Date.now())=>{
  const rate=RECHECK.test(p?.contact_quality?.detail||'')?Math.min(verifyPassRate(state,p.mx_class),recheckPassRate(state)):verifyPassRate(state,p.mx_class);
  return likelihood*(prescreened(p,now)?Math.max(0.9,rate):rate)};
+// Spread comparable first pitches across sites without overruling the quality
+// model. Score once per item, then rotate sites inside a 10% band of its leader.
+// Higher bands, verified proofs and due follow-ups retain priority.
+export function portfolioOrder(items,value,prospect=x=>x){
+ const sorted=items.map(x=>({x,v:value(x)})).sort((a,b)=>b.v-a.v),out=[];
+ for(let i=0;i<sorted.length;){
+  const floor=sorted[i].v*.9,counts=new Map(),band=[];
+  do{
+   const row=sorted[i++],key=prospect(row.x).site;
+   row.rank=counts.get(key)||0;counts.set(key,row.rank+1);band.push(row);
+  }while(i<sorted.length&&sorted[i].v>=floor);
+  band.sort((a,b)=>a.rank-b.rank);
+  for(const row of band)out.push(row.x);
+ }
+ return out;
+}
 const utcDay=ms=>new Date(ms).toISOString().slice(0,10);
 /**
  * Verify the best queued inboxes ahead of their send window (no email is sent). Runs every cycle on the day's free
@@ -850,7 +866,7 @@ const utcDay=ms=>new Date(ms).toISOString().slice(0,10);
  * Follow-ups past FOLLOWUP_MAX_DAYS (`maxFollowupDays`) leave the queue without a credit, and a follow-up whose check gives
  * an answer no wait can change is retired here, by the send loop's rule (retireFollowup).
  */
-export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,maxFollowupDays,cap=Infinity,drafts=false,sentIndex=null,eligible=null,sendBlocked=false,failingSites=null,log=()=>{}}){
+export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,maxFollowupDays,cap=Infinity,drafts=false,sentIndex=null,eligible=null,sendBlocked=false,creditHold=false,failingSites=null,log=()=>{}}){
  const stats={checked:0,verified:0,held:0},extra={followups_checked:0,followups_verified:0,followups_retired:0,followups_expired:0,followups_sent_elsewhere:0,reserved_for_followups:0,capacity_full:0,catch_all_retired:0,screened:0,prescreen_valid:0,prescreen_retired:0,owner_held:0};
  const fuRetiredBy={},heldBy={};
  if(typeof mailer?.authorizeRecipient!=='function')return stats;
@@ -859,6 +875,9 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  // Catch-all servers accept every address, so no check can ever pass there: such holds leave the queue at once.
  for(const p of all)if(p.status==='ready'&&p.contact_quality?.status==='held'&&CATCH_ALL_HOLD.test(p.contact_quality.detail||'')){
   p.status='contact_unverifiable';p.reason=`No verifiable editorial inbox (${p.contact_quality.detail})`;extra.catch_all_retired++}
+ // Setup blocks still allow local queue maintenance. No credit query,
+ // third-party prescreen or mailbox proof may start during this hold.
+ if(creditHold)return {...stats,send_blocked:true,credit_hold:true,catch_all_retired:extra.catch_all_retired};
  const learned=assetStats(state);
  const waiting=p=>heldByPublisher(p)|| // only publisher-side holds wait 3 days
   coolingDown(p,nowMs); // a cached "inconclusive" answer cannot change yet
@@ -887,6 +906,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  }
  const fresh=all.filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION&&!suppressed(state,p.email,p.domain)&&!ownerHold(state,p)&&!contactedWithin(state,p.domain,90)&&!emailedWithin(emailed,p.email))
   .filter(p=>{if(failing.has(bareSite(p.site))){extra.asset_site_failing=(extra.asset_site_failing||0)+1;return false}if(stuck.has(p)){extra.not_sendable=(extra.not_sendable||0)+1;return false}return true})
+  .filter(p=>!mailer.requiresDocumentedPermission||permissionValid(p,{now:nowMs}))
   .filter(p=>{if(typeof eligible!=='function')return true;let ok=false;try{ok=!!eligible(p)}catch{ok=false}if(!ok)extra.not_sendable=(extra.not_sendable||0)+1;return ok})
   .map(p=>({p,w:nextSendWindow(p.domain,t)?.getTime()})).filter(x=>x.w);
  const inH=x=>x.w-nowMs<=horizon; // a proof bought now must not expire before the window
@@ -907,7 +927,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  extra.reserved_for_followups=reserved;
  const credits=typeof mailer.verifierCredits==='function'?async screen=>{try{const n=await mailer.verifierCredits({state,screen});return Number.isFinite(n)?n:Infinity}catch{return Infinity}}:async()=>Infinity;
  const ranked=async list=>{await classifyQueue(state,mailer,list.map(x=>x.p));
-  return list.map(x=>({...x,v:creditValue(state,x.p,linkLikelihood(x.p,{assets:learned}),nowMs)})).sort((a,b)=>b.v-a.v)};
+  return portfolioOrder(list,x=>creditValue(state,x.p,linkLikelihood(x.p,{assets:learned}),nowMs),x=>x.p)};
  const resetAt=Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()+1),toReset=resetAt-nowMs;
  // Today's credits can still back a send if a queued inbox's window comes within the horizon before they reset.
  const backable=x=>x.w-resetAt<horizon;
@@ -1154,8 +1174,12 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  // Already-verified inboxes go first (they need no credit); the rest by expected value per verification credit.
  if(requiresProof&&!stop){
   await classifyQueue(state,mailer,ready.filter(p=>!usableVerification(p.recipient_proof?.verification,p.email)));
-  const key=p=>usableVerification(p.recipient_proof?.verification,p.email)?1e6+p.likelihood:creditValue(state,p,p.likelihood);
-  ready.sort((a,b)=>key(b)-key(a));
+  const verified=[],unverified=[];
+  for(const p of ready)(usableVerification(p.recipient_proof?.verification,p.email)?verified:unverified).push(p);
+  const nowMs=Date.now();
+  ready.length=0;
+  for(const p of portfolioOrder(verified,p=>p.likelihood))ready.push(p);
+  for(const p of portfolioOrder(unverified,p=>creditValue(state,p,p.likelihood,nowMs)))ready.push(p);
  }
  const perAsset=new Map();for(const p of Object.values(state.prospects||{}))if((p.history||[]).some(h=>h.type==='initial'&&String(h.at).startsWith(NOW().slice(0,10))))perAsset.set(p.asset_url,(perAsset.get(p.asset_url)||0)+1);
  // 3-way exchange (cfg.exchange.mode 'abc' with exchangeScope 'pitches', the default the owner turned on): exchange.mjs picks a
