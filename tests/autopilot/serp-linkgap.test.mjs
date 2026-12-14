@@ -277,3 +277,33 @@ test('Google redirect throttling gets one paced retry, and the failure reason is
   const none=await resolveWrapped({domain:'pub.com',goto:'https://google.com/goto?url=Y',crumb:{origin:'https://pub.com',segments:[]}},{fetchImpl:async u=>new Response('',{status:u.startsWith('https://google.com')?403:404}),diag,pause:async()=>{}});
   assert.equal(none,null);assert.equal(diag.goto,'403');
 });
+
+test('targeted dead-page pull shares the existing cap, skips stale hints and confirms an equivalent live citation',async()=>{
+  let filters;
+  const client=Object.create(DataForSEO.prototype);
+  client.post=async(kind,path,task)=>{assert.equal(kind,'backlinks');filters=task.filters;return [{items:[{url_to_status_code:410}]}]};
+  assert.equal((await client.backlinks('plantcaretoday.com',{deadOnly:true})).items[0].broken_to,true);
+  assert.deepEqual(filters.at(-1),['url_to_status_code','in',[404,410]]);
+  for(const status of [404,410,200]){
+    const target='https://www.plantcaretoday.com/watering-schedule.html',calls=[];
+    const state={prospects:{},queries:{},gap_next_dead:true};
+    const dfs={canSpend:()=>true,affordable:()=>0,serp:async()=>[],domainTraffic:async()=>({'plantmom.blog':3000}),
+      backlinks:async(host,options)=>{calls.push(options);return {total:1,items:[{
+        url_from:'https://plantmom.blog/watering-guide/',domain_from:'plantmom.blog',title:'How Often to Water Houseplants',
+        url_to:target,anchor:'watering schedule guide',text_pre:'Houseplant watering schedule',text_post:'',location:'article',
+        spam:2,external_links:12,broken_to:true}]}}};
+    const fetchImpl=async url=>{
+      const u=new URL(url);
+      if(u.hostname==='www.plantcaretoday.com')return resp('target',{status});
+      if(u.pathname.startsWith('/watering-guide'))return resp(article('How Often to Water Houseplants','<a href="'+target+'">watering schedule guide</a>'));
+      if(u.pathname==='/contact')return resp('<a href="mailto:hello@plantmom.blog">mail</a>');
+      return resp('<p>home</p>');
+    };
+    const stats=await discoverProspects({assets:[asset],sites:[site],state,dfs,fetchImpl,perAsset:0,linkGapCalls:1,hnQueries:0,neighborPages:0});
+    assert.equal(stats.dead_gap_calls,1);assert.deepEqual(calls,[{offset:0,deadOnly:true}]);
+    assert.equal(Object.keys(state.linkgap).length,0);assert.equal(Object.values(state.dead_linkgap)[0].offset,1);
+    const p=Object.values(state.prospects)[0];
+    if(status===200){assert.equal(p.status,'rejected');assert.ok(!p.broken_link)}
+    else{assert.equal(p.status,'ready');assert.equal(p.broken_link.status,status);assert.equal(p.asset_url,asset.url)}
+  }
+});

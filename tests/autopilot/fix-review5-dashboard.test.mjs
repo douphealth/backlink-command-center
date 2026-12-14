@@ -26,7 +26,7 @@ globalThis.FormData=class{constructor(f){this.values=f.values||{}}get(k){return 
 const realSetTimeout=globalThis.setTimeout;
 globalThis.setTimeout=(f,ms,...a)=>{const t=realSetTimeout(f,ms,...a);if(ms>=10000)t.unref?.();return t};
 const realNow=Date.now;let skew=0;Date.now=()=>realNow()+skew;
-const view=await import('../../public/autopilot-view.js');
+const view=await import('../../public/autopilot-panels.js');
 const control=await import('../../public/github-control.js');
 const {sealJson}=await import('../../scripts/autopilot/vault.mjs');
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

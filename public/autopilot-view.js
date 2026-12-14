@@ -146,6 +146,28 @@ const TAB=local('linkforge-ap-tab','overview');
 const AP_TABS=['overview','pages','index','prospects','sites','learning'];
 export const currentApTab=()=>AP_TABS.includes(TAB.get())?TAB.get():'overview';
 /** Show one Autopilot section: the tab bar, the panes and the sidebar all follow. Works before the page is rendered too. */
+const panes={
+  pages:()=>import('./ap-pages.js'),index:()=>import('./ap-index.js'),
+  sites:()=>import('./ap-sites.js'),learning:()=>import('./ap-learning.js'),
+  prospects:()=>import('./ap-prospects.js')
+};
+let activeRender=null;
+const pendingPane='<p class="ap-note" role="status" data-loading>Loading workspace...</p>';
+const failedPane='<p class="ap-note" role="alert">Workspace unavailable. <button type="button" class="outline-btn" data-ap="retry-pane">Try again</button></p>';
+async function fillPane(k){
+  const ctx=activeRender,el=document.getElementById?.('ap-pane-'+k);
+  if(!ctx||!panes[k]||!el?.querySelector?.('[data-loading],[data-ap="retry-pane"]'))return;
+  try{
+    const mod=await panes[k]();
+    if(ctx!==activeRender||ctx.vault!==ui.vault||!el.isConnected||currentApTab()!==k)return;
+    el.innerHTML=mod.default(ctx);
+    applyBars(el);
+  }catch{if(ctx===activeRender&&el.isConnected)el.innerHTML=failedPane}
+}
+function applyBars(main){
+  main.querySelectorAll('[data-w]').forEach(el=>{el.style.width=el.dataset.w+'%'});
+  main.querySelectorAll('[data-l]').forEach(el=>{el.style.left=el.dataset.l+'%'});
+}
 export function showApTab(k){
   if(!AP_TABS.includes(k))return;TAB.set(k);
   document.querySelectorAll('[data-ap-tab]').forEach(x=>{const on=x.dataset.apTab===k;x.classList.toggle('active',on);x.setAttribute('aria-selected',String(on))});
@@ -154,7 +176,7 @@ export function showApTab(k){
   document.querySelectorAll('.nav-link[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===k&&!!document.querySelector('[data-ap-pane]')));
   revealTab();
   // The quotes on Today can be measured only once their pane shows (a render while another tab was open could not: R6UI-1).
-  if(k==='overview')fitQuotes();
+  if(k==='overview')fitQuotes();else return fillPane(k);
 }
 /**
  * On a phone the tab strip scrolls sideways, so the tab shown is scrolled into it (DASH-M1), after a tap and after every render
@@ -229,10 +251,10 @@ export function prefetchAutopilot(){
   const summary=fetchJson('/data/autopilot.json');summary.catch(()=>{});
   prefetched={at:Date.now(),summary,control:refreshControl().catch(()=>{})};
 }
-export async function renderAutopilot(h,{soft=false}={}){
+export async function renderAutopilot(h,{soft=false,lazy=false}={}){
   // `soft` (a search, a status filter, Lock: only what is shown changed, DASH-P8): the summary fetched less than a minute ago is
   // used again and GitHub is not asked. Polls, ↻ Refresh and every action render hard.
-  if(soft&&lastSummary&&Date.now()-summaryAt<60000)return renderSummary(h,lastSummary);
+  if(soft&&lastSummary&&Date.now()-summaryAt<60000)return renderSummary(h,lastSummary,lazy);
   // The summary and GitHub's workflow state in parallel (the boot's prefetch once); the page waits for both, so ▶ Run and ■ Stop
   // never show a state GitHub has not confirmed.
   const pre=prefetched&&Date.now()-prefetched.at<PREFETCH_MS?prefetched:null;prefetched=null;
@@ -243,47 +265,11 @@ export async function renderAutopilot(h,{soft=false}={}){
   lastSummary=s;summaryAt=Date.now();
   if(!s){schedulePoll();return h.intro('autopilot')+`<div class="focus-bar"><div><strong>Autopilot has not published its first run yet.</strong><p>It runs in GitHub Actions several times a day and redeploys this dashboard automatically. Start it now from GitHub.</p></div><a class="primary" target="_blank" rel="noopener" href="${REPO}/actions/workflows/autopilot.yml">Run Autopilot ↗</a></div>`}
   await ctlRead;
-  return renderSummary(h,s);
+  return renderSummary(h,s,lazy);
 }
 /** A table's own entry for an engine code, never an inherited Object property (constructor, toString, __proto__). */
 const own=(t,k)=>typeof k==='string'&&Object.hasOwn(t,k)?t[k]:undefined;
-/**
- * Where a best URL's demand number comes from (v8 AEO-7/GA-5): demand_basis observed_gsc|estimate_dataforseo|imputed_prior with
- * demand_used and demand_as_of (or the GA-5 spelling demand_source gsc|dataforseo|assumed with assumed_demand). An older summary
- * has only metrics.source, and a null demand there means the ranking used the assumed prior. Plain text; the caller escapes it.
- */
-export function demandLabel(a){
-  const int=x=>Number.isFinite(Number(x))&&x!==null&&x!==''?Math.max(0,Math.round(Number(x))):0;
-  const src=a?.demand_basis??a?.demand_source,old=a?.metrics?.source;
-  const basis=['observed_gsc','gsc'].includes(src)?'gsc':['estimate_dataforseo','dataforseo'].includes(src)?'dfs':['imputed_prior','assumed'].includes(src)?'assumed'
-    :src==null&&a?.demand!=null?(old==='gsc'?'gsc':old==='dataforseo'?'dfs':'unknown'):'assumed';
-  if(basis==='assumed'){const v=a?.demand_basis==='imputed_prior'?a?.demand_used:a?.assumed_demand??a?.demand_used;return 'no demand data · assumed'+(v!=null&&Number.isFinite(Number(v))?' '+int(v):'')}
-  const d='demand '+int(a?.demand??a?.demand_used),asOf=String(a?.demand_as_of??a?.as_of??'').slice(0,10);
-  return basis==='gsc'?d+' · Search Console (observed)':basis==='dfs'?`${d} · DataForSEO estimate, ${ISO_DAY.test(asOf)?'as of '+asOf:'date unknown'}`:d+' · source not recorded';
-}
-/** Affiliate and sponsored links seen on the page (W2-C monetization, basis observed); '' when not measured or none recorded. */
-export function monetizationLabel(a){
-  const m=a?.monetization;if(!m||typeof m!=='object')return '';
-  const aff=toInt(m.affiliate_links),sp=toInt(m.sponsored),net=(Array.isArray(m.networks)?m.networks:[]).map(String).filter(Boolean).slice(0,4);
-  if(!aff&&!sp)return 'no affiliate or sponsored links (observed on the page)';
-  return [aff&&`${aff} affiliate link${aff===1?'':'s'}`,sp&&`${sp} sponsored`,net.length&&net.join(', ')].filter(Boolean).join(' · ')+' (observed on the page)';
-}
-/** The readiness features' first fix (v8 AEO-6, citation.mjs RULES order); the summary carries only the feature keys. */
-const CITE_FIX={answer_first:'Open with a 15-90 word direct answer before the first H2',question_headings:'Phrase 2+ section headings as the questions readers ask',
-  structured:'Add a table, steps or a list where the content is a comparison or procedure',statistics:'Give concrete numbers (amounts, timings, percentages) with their source',
-  cites_sources:'Cite primary or authoritative sources in the body',author:'Show a named author (byline and schema author)',dated:'Show published and updated dates (visible and in schema)'};
-/** "Citation readiness N/100 (heuristic) · first fix: …": readiness only, never a claim of AI citations; '' when the summary has no field. */
-export function citationLabel(a){
-  if(!a||!('citation' in a))return '';
-  const c=a.citation;if(c==null)return 'Citation readiness: not measured yet (the page is measured when it is next fetched)';
-  if(typeof c!=='object')return '';
-  const sc=Number(c.score),fix=(Array.isArray(c.missing)?c.missing:[]).map(k=>own(CITE_FIX,k)).find(Boolean);
-  return `Citation readiness ${Number.isFinite(sc)?Math.max(0,Math.min(100,Math.round(sc))):0}/100 (heuristic)${fix?' · first fix: '+fix:''}`;
-}
-/** AEO-3 (W2-C indexation): AI-search and Bing crawlers that robots.txt keeps out, per site; for information, nothing is excluded for it. */
-const crawlerNote=x=>{const ai=toInt(x?.ai_search_blocked),bb=toInt(x?.bingbot_blocked);if(!ai&&!bb)return '';
-  return 'robots.txt blocks '+[ai&&`AI-search crawlers on ${plural(ai,'page')}`,bb&&`Bingbot on ${plural(bb,'page')}`].filter(Boolean).join(' and ')+'.'};
-async function renderSummary(h,s){
+async function renderSummary(h,s,lazy){
   const {escapeHTML:e,external,n,niceTime,panel,table,empty}=h;
   const key=await vaultKey.keys();
   // The vault is read again whenever a newer cycle is published, so what the owner's actions changed shows up by itself.
@@ -355,20 +341,6 @@ async function renderSummary(h,s){
   const ix=s.indexation;
   const ixSum=k=>(ix?.sites||[]).reduce((a,x)=>a+(x[k]||0),0);
   const ixBlocking=ix?.blocking??ixSum('critical'),ixThin=ix?.thin??ixSum('thin'),ixReview=ix?.review??Math.max(0,(ix?.total_issues||0)-ixBlocking-ixThin);
-  const best=(s.best_urls||[]).slice(0,40).map((a,i)=>`<tr><td><strong>${String(i+1).padStart(2,'0')}</strong></td><td>${external(a.url,a.title)}<small>${e(a.site)} · ${e(String(a.type||'').replaceAll('_',' '))}${a.promoting?' · promoting now':''}</small><small class="ap-why">${e((a.reasons||[]).join(' · '))}</small></td><td><strong>${n(a.promotion)}</strong><small>link ${n(a.linkability)} · ${e(demandLabel(a))}</small>${(m=>m?`<small>${e(m)}</small>`:'')(monetizationLabel(a))}${(c=>c?`<small class="ap-why">${e(c)}</small>`:'')(citationLabel(a))}</td><td>${n(a.internal_inlinks)}<small>${n(a.internal_link_suggestions)} to add</small></td><td>${n(a.prospects)}</td></tr>`);
-  const internal=(s.internal_links||[]).slice(0,60).map(x=>`<tr><td>${external(x.from,x.from_title||x.from)}<small>${e(x.site)}</small></td><td><strong>“${e(x.anchor)}”</strong></td><td>${external(x.to,x.to_title||x.to)}${typeof x.revenue_note==='string'&&x.revenue_note?`<small>${e(x.revenue_note.slice(0,160))}</small>`:''}</td></tr>`);
-  const ixSites=(ix?.sites||[]).filter(x=>x.problems||x.alert||crawlerNote(x)).sort((a,b)=>b.critical-a.critical||b.problems-a.problems).map(x=>`<tr><td><strong>${e(x.site)}</strong><small>${n(x.checked)} sitemap URLs checked</small>${x.alert?`<small class="ap-why">${e(x.alert)}</small>`:''}${crawlerNote(x)?`<small>${e(crawlerNote(x))}</small>`:''}</td><td><strong>${n(x.critical)}</strong>${x.critical?`<small>${e([[x.not_found,'404'],[x.server_error,'server error'],[x.noindex,'noindex'],[x.canonical_mismatch,'wrong canonical'],[x.robots_blocked,'blocked by robots.txt']].filter(y=>toInt(y[0])).map(y=>toInt(y[0])+' '+y[1]).join(' · '))}</small>`:''}</td><td>${n(x.review??(x.problems-x.critical-(x.thin||0)))}</td><td>${n(x.thin||0)}</td><td>${n(x.healthy)}</td></tr>`);
-  const ixRows=(ix?.issues||[]).slice(0,60).map(x=>`<tr><td>${httpUrl(x.url)?external(x.url,new URL(x.url).pathname):e(x.url)}<small>${e(x.site)}</small></td><td><strong>${e(x.label)}</strong>${x.final_url?`<small>→ ${e(x.final_url)}</small>`:''}${x.canonical?`<small>canonical: ${e(x.canonical)}</small>`:''}${x.words?`<small>${n(x.words)} words</small>`:''}${x.detail?`<small>${e(x.detail)}</small>`:''}</td><td><small>${e(x.fix)}</small></td></tr>`);
-  const sp=s.search_performance||[],gi=s.google_index,bg=s.bing,hs=s.history||[];
-  const trend=k=>{const v=hs.filter(x=>x[k]!=null);if(v.length<2)return '';const d=v.at(-1)[k]-v[0][k];return `<small class="ap-delta ${d>0?'up':d<0?'down':''}">${d>0?'+':''}${n(d)} since ${e(v[0].date)}</small>`};
-  const spPanel=sp.length?`<div class="ap-gap">${panel('Google search performance',`Last 7 days to ${e(sp[0].to)} (Search Console data lags ~3 days). Clicks: ${n(sp.reduce((a,x)=>a+x.clicks,0))} ${trend('search_clicks_7d')} · Impressions: ${n(sp.reduce((a,x)=>a+x.impressions,0))} ${trend('search_impressions_7d')}`,
-    stacked(h,['Site','Clicks','Impressions','Avg position','Pages with impressions','Striking distance (4–20)'],[...sp].sort((a,b)=>b.impressions-a.impressions).map(x=>`<tr><td><strong>${e(x.site)}</strong></td><td>${n(x.clicks)}</td><td>${n(x.impressions)}</td><td>${x.position||'—'}</td><td>${n(x.pages_with_impressions)}</td><td>${n(x.striking_distance)}</td></tr>`)))}</div>`:'';
-  const giPanel=gi?`<div class="ap-gap">${panel('Google index status (URL Inspection)',`${n(gi.sites.reduce((a,x)=>a+x.indexed,0))} indexed · ${n(gi.sites.reduce((a,x)=>a+x.not_indexed,0))} not indexed of ${n(gi.sites.reduce((a,x)=>a+x.checked,0))} important pages checked (rotating, re-checked every 3–14 days)`,
-    stacked(h,['Site','Checked','Indexed','Unknown to Google','Discovered, not indexed','Crawled, not indexed','Other'],gi.sites.filter(x=>x.checked).map(x=>`<tr><td><strong>${e(x.site)}</strong></td><td>${n(x.checked)}</td><td>${n(x.indexed)}</td><td>${n(x.unknown||0)}</td><td>${n(x.discovered_not_indexed||0)}</td><td>${n(x.crawled_not_indexed||0)}</td><td>${n(x.not_indexed-(x.unknown||0)-(x.discovered_not_indexed||0)-(x.crawled_not_indexed||0))}</td></tr>`))+
-    (gi.pages.length?stacked(h,['Page Google is ignoring','Status','Fix'],gi.pages.slice(0,40).map(x=>`<tr><td>${external(x.url,x.title||new URL(x.url).pathname)}<small>${e(x.site)}${x.promotion?` · promotion ${n(x.promotion)}`:''}</small></td><td><strong>${e(x.class.replaceAll('_',' '))}</strong><small>${e(x.coverage)}</small></td><td><small>${e(x.fix)}</small></td></tr>`)):''))}</div>`:'';
-  const bgLine=bg?`<div class="ap-msg"><strong>Bing URL submission:</strong> ${n(bg.submitted_total)} URLs submitted so far${bg.last_run?.submitted?` (${n(bg.last_run.submitted)} this cycle)`:''}.${Object.keys(bg.errors||{}).length?` Issues: ${e(Object.entries(bg.errors).map(([d,x])=>d+': '+x.error).join(' · '))}. Add/verify those sites in Bing Webmaster Tools (import from Search Console works).`:''}</div>`:'';
-  const ixPanel=ix?`<div class="ap-gap">${panel('Indexation health',`${n(ixBlocking)} sitemap URL${ixBlocking===1?'':'s'} cannot be indexed as ${ixBlocking===1?'it is':'they are'} (404, server error, noindex or wrong canonical): fix these first. ${n(ixReview)} need a look (redirect, blocked or no canonical). ${n(ixThin)} are indexable but thin. ${ix.note||''}`,
-    ixRows.length?stacked(h,['Site','Cannot be indexed','Needs a look','Thin (indexable)','Healthy'],ixSites)+stacked(h,['URL','Problem','Fix'],ixRows):empty('No indexation problems found','Every crawled sitemap URL returns 200, is indexable and self-canonical.'))}</div>`:'';
   const tab=currentApTab(),sites=siteRows(s,{prospects:vp,pending:marks}),pausedCount=sites.filter(x=>x.paused).length;
   // The Today tab carries the to-do count; the sidebar follows the same numbers.
   const TABS=[['overview','Today',todo.count,'warn'],['prospects','Prospects',f.ready,''],['sites','Sites',pausedCount?pausedCount:0,pausedCount?'warn':''],['pages','Best pages',t.promotable,''],['index','Indexation',ixBlocking,'warn'],['learning','Learning',0,'']];
@@ -377,23 +349,20 @@ async function renderSummary(h,s){
   const tabBar=`<div class="ap-tabs" role="tablist" aria-label="Autopilot sections">${TABS.map(([k,label,count,tone])=>`<button type="button" role="tab" id="ap-tab-${k}" aria-controls="ap-pane-${k}" class="ap-tab${k===tab?' active':''}" data-ap-tab="${k}" aria-selected="${k===tab}" tabindex="${k===tab?0:-1}">${label}${count?`<span class="${tone}">${n(count)}</span>`:''}</button>`).join('')}</div>`;
   const pane=(k,html)=>`<section class="ap-pane${k===tab?'':' hidden'}" id="ap-pane-${k}" data-ap-pane="${k}" role="tabpanel" aria-labelledby="ap-tab-${k}" tabindex="-1">${html}</section>`;
   const attention=todo.count?`<button type="button" class="ap-pointer" data-ap="goto-overview"><span class="ap-needs-dot" aria-hidden="true"></span><span><b>Needs you:</b> ${n(todo.count)} thing${todo.count===1?'':'s'} on your to-do list</span><span>Open Today →</span></button>`:'';
-  const bestPanel=`<div class="ap-gap">${panel('Best URLs to promote','Linkability × search demand (each row says whether its demand was observed, estimated or assumed); templated duplicates and thin pages are demoted',best.length?stacked(h,['#','URL & why','Score','Internal links','Prospects'],best):empty('No promotable URLs yet','The next crawl will rank your pages.'))}</div>`;
-  // REV-1 (W2-C revenuePathPlan): link-earning pages that could pass readers to a monetized page; a prediction, never revenue.
-  const rp=Array.isArray(s.revenue_paths)?s.revenue_paths.filter(x=>x&&typeof x==='object'&&httpUrl(x.from)&&httpUrl(x.to)).slice(0,40):null;
-  const revenuePanel=rp?`<div class="ap-gap">${panel('Revenue paths (prediction)','Links to add from pages that earn links to pages of the same site with affiliate links: predicted to pass readers on, not observed revenue',
-    rp.length?stacked(h,['On this page','Add anchor','Linking to'],rp.map(x=>`<tr><td>${external(x.from,x.from_title||x.from)}<small>${e(x.site)}</small></td><td><strong>“${e(x.anchor)}”</strong></td><td>${external(x.to,x.to_title||x.to)}<small>${n(toInt(x.affiliate_links))} affiliate link${toInt(x.affiliate_links)===1?'':'s'} on it (observed)</small></td></tr>`))
-      :empty('No revenue paths yet','They appear once pages with affiliate or sponsored links are found next to pages that earn links (each page is read again within a few days).'))}</div>`:'';
-  const internalPanel=`<div class="ap-gap">${panel('Internal link plan','Add these links on your own pages: highest-ROI, zero-cost ranking boost',internal.length?stacked(h,['On this page','Add anchor','Linking to'],internal):empty('No internal gaps found','Your best URLs are already well linked.'))}</div>`;
-  const winsPanel=`<div class="ap-gap ap-anchor" id="ap-backlinks">${headed(backlinksPanel(s,h,{prospects:vp,ledger:ui.vault?.backlinks||null,restorations:ui.vault?.restorations||null,filter:ui.blFilter}),'ap-backlinks-title')}</div>`;
   const today=`<div class="ap-gap brief-wrap">${briefPanel(s,h,{now})}</div><div class="today-grid"><div class="today-main">${todoPanel(todo,h,{vaultOpen:!!vp,token,lastActions:s.owner_actions,marks,now,unlockError:ui.error,stopped,keptAt,recoveryHtml:recoveryLine(recovery.state,{e:h.escapeHTML,busy:recovery.busy,hasToken:!!control.token.get()})})}</div>
     <div class="today-side">${progressPanel(s,h,{now})}${pipelinePanel(s,h,{now})}</div></div>`+engineRoom(s,h,{tasks:ny,control:ui.control,open:!!ui.open.engine,now,keyOpens});
+  // The application requests only the active module. Static renderers can
+  // still request a complete HTML snapshot of every workspace.
+  const ctx={h,s,ui,vault:ui.vault,recovery,ny,marks,keptAt,vp,token,pasted,held,sites};
+  const keys=['prospects','sites','pages','index','learning'];
+  const sections=await Promise.all(keys.map(async k=>{
+    if(lazy&&tab!==k)return pane(k,pendingPane);
+    try{return pane(k,(await panes[k]()).default(ctx))}
+    catch(error){if(!lazy)throw error;return pane(k,failedPane)}
+  }));
+  activeRender=lazy?ctx:null;
   return `<h1 class="sr-only">Autopilot</h1>`+hero+msgs+banner+setup+attention+tabBar+
-    pane('overview',today)+
-    pane('prospects',`<div class="ap-gap ap-anchor" id="ap-private">${privatePanel(h,s,ny,marks,keptAt)}</div>`+(vp&&ui.vault?.partnerships?.length?`<div class="ap-gap ap-anchor" id="ap-partnerships">${partnershipsPanel(ui.vault.partnerships,h,s.partnership_pilot)}</div>`:'')+(vp?`<div class="ap-gap ap-anchor" id="ap-exchanges">${headed(exchangesPanel(vp,h),'ap-exchanges-title')}</div><div class="ap-gap ap-anchor" id="ap-forms">${headed(formsPanel(vp,h,pasted,marks,{token,held,keptAt}),'ap-forms-title')}</div>`:'')+winsPanel)+
-    pane('sites',sitesPanel(sites,h,{vaultOpen:!!vp,token,s,keptAt}))+
-    pane('pages',bestPanel+internalPanel+revenuePanel)+
-    pane('index',indexSetupLine(s,h)+ixPanel+spPanel+`<div class="ap-gap" id="ap-analytics">${analyticsPanel(s,h,{revenue:ui.vault?.ga4||null})}</div>${(x=>x?`<div class="ap-gap" id="ap-sitemaps">${x}</div>`:'')(sitemapsPanel(s,h))}`+giPanel+bgLine)+
-    pane('learning',`<div class="ap-gap">${workingPanel(s,h)}</div>`+learningPanel(h,s));
+    pane('overview',today)+sections.join('');
 }
 
 // ======================================================================================================================
@@ -1078,240 +1047,8 @@ export function pipelinePanel(s,h,{now=Date.now()}={}){
   return panel('Prospect pipeline','How long the queue lasts, and where new publishers come from',`<div class="panel-pad pg-body">${run}<h3 class="ap-sub">Where new prospects come from <small>(7 days)</small></h3>${src}</div>`);
 }
 
-// ---- Backlinks: counts in public (SEC-1); each link only from the vault, decrypted in this browser ----
-/** How often links are re-read (BL-6 ledger cadence and the pitched-page checks of outreach.mjs checkLinks). */
-const BL_CADENCE='Linked pages are re-checked every 14 days; pitched pages every 4 days for 150 days.';
-const BL_REASON={page_gone:'page gone',link_removed:'link removed',redirected:'page now redirects elsewhere'};
-const BL_UNVERIFIABLE={challenge:'bot challenge page',truncated:'page too large to read to the end',empty_body:'empty page',robots_disallowed:'blocked by robots.txt'};
-// Failures are shown in red; a redirect to a healthy page of yours is not a failure and is shown plainly (BL_TARGET_OK).
-const BL_TARGET={not_found:'your page answers 404',server_error:'your page has a server error',redirect:'your page redirects (re-checking where it ends)',noindex:'your page is noindex',
-  canonical_elsewhere:'your page is canonical elsewhere',redirect_offsite:'your page redirects off your sites',redirect_loop:'your page\'s redirects loop'};
-const BL_TARGET_OK={redirect_ok:'301 to a healthy page of yours',redirect_review:'temporary redirect to a healthy page of yours'};
-const BL_FLAG={rel_degraded:'was followed, now is not',moved_to_boilerplate:'moved out of the article',noindexed:'',canonicalized:'',target_changed:'now points to another page of yours'};
-const BL_ORDER={missing:0,lost:1,unverifiable:2,live:3};
-export const BL_ROWS=200;
-const blReason=k=>k?own(BL_REASON,k)||String(k).replaceAll('_',' '):'';
-const blUnverifiable=(code,http)=>{const m=/^http_(\d{3})$/.exec(String(code||''));if(m)return `HTTP ${m[1]}`;if(own(BL_UNVERIFIABLE,code))return own(BL_UNVERIFIABLE,code);
-  return toInt(http)&&toInt(http)!==200?`HTTP ${toInt(http)}`:code?String(code).replaceAll('_',' '):'no readable answer'};
-const relOf=rel=>{const t=String(rel||'').toLowerCase().split(/\s+/);return {nofollow:t.includes('nofollow'),sponsored:t.includes('sponsored'),ugc:t.includes('ugc')}};
-const blPath=u=>{try{const x=new URL(u);return x.pathname==='/'?x.hostname.replace(/^www\./,''):decodeURIComponent(x.pathname)}catch{return String(u||'')}};
-/** The vault's prospects that record a link (won after outreach, lost again, or a page that already linked to us), newest first. */
-function prospectLinkRows(prospects){
-  return (Array.isArray(prospects)?prospects:[]).filter(p=>p&&['won','lost','already_linked'].includes(p.status)).map(p=>{const kind=p.status==='already_linked'?'existing':p.status,l=(kind==='existing'?p.existing_link:p.won)||{};
-    // A link won on another page of the publisher's site (outreach.mjs checkLinks, CONV-3) is listed with the page it is on.
-    const away=kind!=='existing'&&l.kind==='won_elsewhere'&&httpUrl(l.page_url),gone=kind==='lost'&&!l.lost_at?[...(p.history||[])].reverse().find(x=>x?.type==='lost'):null;
-    // v8 (W2-A): the loss is two-strike on the record itself (missing_since, then lost_at/lost_reason, on p.won or p.existing_link),
-    // and links that already existed are re-checked (first_seen_at, last_seen_at, checked_at); older records have none of these.
-    const state=kind==='lost'||l.lost_at?'lost':l.missing_since?'missing':'live',recheck=kind==='existing'&&!!(l.checked_at||l.last_seen_at);
-    const found=l.first_seen_at||(kind==='existing'?'':l.found_at)||p.found_at||'',checked=kind==='existing'&&!recheck?'':l.checked_at||'';
-    const f=l.rel_flags&&typeof l.rel_flags==='object'?l.rel_flags:null,rel=relOf(l.rel);
-    return {kind,site:p.site||'',publisher:p.domain||'',source_url:away||p.page_url||'',page_url:away||p.page_url||'',title:away?'':p.title||'',target:(kind==='existing'?l.url:l.target)||'',anchor:l.anchor||'',
-      rel:l.rel||'',nofollow:f?!!f.nofollow:rel.nofollow,sponsored:f?!!f.sponsored:rel.sponsored,ugc:f?!!f.ugc:rel.ugc,placement:['content','boilerplate'].includes(l.placement)?l.placement:null,state,
-      first_seen:found,found_at:found,last_seen:l.last_seen_at||(state==='lost'?'':checked||found),lost_at:l.lost_at||gone?.at||'',lost_reason:l.lost_reason||gone?.reason||'',
-      missing_since:l.missing_since||'',missing_reason:l.missing_reason||'',recovered_at:l.recovered_at||'',recheck,
-      note:kind==='existing'&&!recheck?`not re-checked since ${utcDay(found)||'it was found'}`:checked?`${state==='live'?'last verified':'last checked'} ${utcDay(checked)}`:'',
-      exchange:!!p.exchange?.status,impact:p.link_impact||null}}).sort((a,b)=>String(b.found_at).localeCompare(String(a.found_at)));
-}
-/** The backlink ledger (state.backlinks, v8 BL-5), one row per link: problems first (missing, lost, unverifiable), newest first. */
-function ledgerRows(ledger,prospects){
-  const byId=new Map((Array.isArray(prospects)?prospects:[]).filter(Boolean).map(p=>[p.id,p]));
-  const at=w=>String(w.lost_at||w.missing_since||w.last_seen||w.first_seen||'');
-  return ledger.filter(x=>x&&typeof x==='object').map(x=>{const p=byId.get(x.prospect_id),rel=relOf(x.rel),known=[x.nofollow,x.sponsored,x.ugc].some(v=>typeof v==='boolean');
-    return {kind:x.origin==='existing'?'existing':'won',origin:String(x.origin||''),site:x.site||'',publisher:x.source_domain||hostOf(x.source_url)||'',source_url:x.source_url||'',title:p?.title||'',
-      target:x.current_target||x.target_url||'',anchor:x.anchor||'',rel:x.rel||'',nofollow:known?!!x.nofollow:rel.nofollow,sponsored:known?!!x.sponsored:rel.sponsored,ugc:known?!!x.ugc:rel.ugc,
-      placement:x.placement||null,state:Object.hasOwn(BL_ORDER,x.state)?x.state:'live',first_seen:x.first_seen||'',last_seen:x.last_seen||'',lost_at:x.lost_at||'',lost_reason:x.lost_reason||'',
-      missing_since:x.missing_since||'',missing_reason:x.missing_reason||'',recovered_at:x.recovered_at||'',http_status:x.http_status,unverifiable_reason:x.unverifiable_reason||'',
-      noindex:x.noindex,canonical_matches:x.canonical_matches,canonical:x.canonical||'',page_nofollow:x.page_nofollow,flags:Array.isArray(x.flags)?x.flags.map(String):[],target_issue:x.target_issue||'',
-      note:x.last_checked?`last checked ${utcDay(x.last_checked)}`:'not re-checked yet',
-      exchange:x.origin==='exchange'||['their_link_live','accepted','fulfilled'].includes(p?.exchange?.status),impact:p?.link_impact||null}})
-    .sort((a,b)=>(own(BL_ORDER,a.state)??9)-(own(BL_ORDER,b.state)??9)||at(b).localeCompare(at(a)));
-}
-/**
- * Each link from the vault. With the backlink ledger (`ledger`: the worker's list of entries, v8 BL-8) one row per link with its
- * state, attributes and the indexability of its page; an older vault without one falls back to the prospects that record a link.
- */
-/**
- * GA-4 (W2-C impact.mjs, vault p.link_impact): what Search Console showed around the link date, labelled as observed and never as
- * proof: observed (page vs whole-site clicks per day), pending (measurable_from), no_data or not_attributable (with the reason).
- */
-// impact.mjs stores each change as a fraction (1 = +100%).
-const pctSigned=x=>Number.isFinite(x)?`${x>0?'+':''}${Math.round(100*x)}%`:'';
-export function impactLine(r){
-  if(!r||typeof r!=='object')return '';const why=x=>typeof x==='string'&&x?` (${x.replaceAll('_',' ').slice(0,60)})`:'';
-  if(r.kind==='observed'){const pg=pctSigned(r.change?.page_clicks),st=pctSigned(r.change?.site_clicks);
-    return `Impact: ${pg?`page clicks ${pg}${st?` vs site ${st}`:''}`:r.clicks_up?'page clicks up':'no rise in page clicks'} (observed around the link date)`}
-  if(r.kind==='pending'){const d=String(r.measurable_from||'').slice(0,10);return `Impact: measurable from ${ISO_DAY.test(d)?d:'a later cycle'}`}
-  if(r.kind==='no_data')return 'Impact: no data'+why(r.reason);
-  if(r.kind==='not_attributable')return 'Impact: not attributable'+why(r.reason);
-  return '';
-}
-export function backlinkRows(prospects,ledger=null){return Array.isArray(ledger)&&ledger.length?ledgerRows(ledger,prospects):prospectLinkRows(prospects)}
-function backlinkRow(w,h){
-  const {escapeHTML:e,external}=h,d=t=>utcDay(t);
-  const src=httpUrl(w.source_url),tgt=httpUrl(w.target);
-  const page=`<strong>${e(w.publisher||'—')}</strong>${src?external(src,w.title||blPath(src)):`<small>${e(w.source_url||'—')}</small>`}`;
-  const to=`${tgt?external(tgt,blPath(tgt)):e(w.target||'—')}${w.anchor?`<small>“${e(w.anchor)}”</small>`:''}<small>${e(w.site)}</small>${own(BL_TARGET,w.target_issue)?`<small class="st-bad">${e(own(BL_TARGET,w.target_issue))}</small>`:own(BL_TARGET_OK,w.target_issue)?`<small>${e(own(BL_TARGET_OK,w.target_issue))}</small>`:''}`;
-  const attrs=[...(w.nofollow||w.sponsored||w.ugc?[w.nofollow&&'nofollow',w.sponsored&&'sponsored',w.ugc&&'ugc'].filter(Boolean):['follow'])].map(x=>`<span class="tag ${x==='follow'?'green':''}">${e(x)}</span>`).join(' ')
-    +`<small>${w.placement==='content'?'in content':w.placement==='boilerplate'?'boilerplate (navigation, sidebar or footer)':'placement not checked yet'}</small>`;
-  const flags=w.flags?.map(f=>own(BL_FLAG,f)).filter(Boolean)||[];
-  const state=w.state==='lost'?`<span class="tag red">Lost${blReason(w.lost_reason)?': '+e(blReason(w.lost_reason)):''}${d(w.lost_at)?', '+d(w.lost_at):''}</span>`
-    :w.state==='missing'?`<span class="tag amber">Missing since ${d(w.missing_since)||'—'}</span><small>${e(blReason(w.missing_reason)||'link not found')}; lost only if still missing 3 days later</small>`
-    :w.state==='unverifiable'?`<span class="tag blue">Unverifiable: ${e(blUnverifiable(w.unverifiable_reason,w.http_status))}</span>`
-    :`<span class="tag green">Live</span>${w.kind==='existing'?' <span class="tag blue">Already linking</span>':''}`;
-  const status=state+(w.exchange?' <span class="tag amber">3-way exchange</span>':'')+(w.recovered_at?`<small>recovered ${d(w.recovered_at)}</small>`:'')+flags.map(f=>`<small>${e(f)}</small>`).join('')+(impactLine(w.impact)?`<small>${e(impactLine(w.impact))}</small>`:'');
-  const canon=httpUrl(w.canonical);
-  const index=w.noindex===true||w.canonical_matches===false||w.page_nofollow===true
-    ?[w.noindex===true&&'<span class="tag red">noindex</span>',w.canonical_matches===false&&`<span class="tag amber">canonical elsewhere</span>${canon?`<small>${e(canon)}</small>`:''}`,w.page_nofollow===true&&'<span class="tag amber">page-level nofollow</span>'].filter(Boolean).join(' ')
-    :w.noindex===false?'<span class="tag green">Indexable</span>':'<span class="muted">not checked yet</span>';
-  return `<tr class="bl-${e(w.state)}"><td>${page}</td><td>${to}</td><td>${attrs}</td><td>${d(w.first_seen)||'—'}</td><td>${d(w.last_seen)||'—'}${w.note?`<small>${e(w.note)}</small>`:''}</td><td>${status}</td><td>${index}</td></tr>`;
-}
-/** BL-7 (W2-D1 backlinkCounts): what the ledger says about the live links, counts only; '' for an older summary. */
-// Per-flag counts of degraded live links (run.mjs degradedByFlag): the publisher's page vs the link itself vs our target.
-const DEGRADED_LABEL={noindexed:'on a noindexed page',canonicalized:'on a page canonicalized elsewhere',rel_degraded:'turned nofollow, sponsored or ugc',moved_to_boilerplate:'moved out of the article',target_changed:'now point at another page of yours'};
-function degradedParts(x,n){if(!x||typeof x!=='object')return '';const parts=Object.entries(DEGRADED_LABEL).filter(([k])=>toInt(x[k])>0).map(([k,l])=>`${n(toInt(x[k]))} ${l}`);
-  return parts.length?`degraded by cause (a link can have several): ${parts.join(', ')}`:''}
-function ledgerLine(b,{escapeHTML:e,n}){
-  if(!b||b.live==null)return '';const k=x=>toInt(b[x]),has=x=>b[x]!=null;
-  const first=`${n(k('live'))} live${has('live_follow')?`: ${n(k('live_follow'))} followed, ${n(k('live_nofollow'))} nofollow / sponsored / ugc`:''}${has('referring_domains_live')?`, from ${n(k('referring_domains_live'))} referring domain${k('referring_domains_live')===1?'':'s'}`:''}`;
-  const rest=[k('recovered_30d')&&`${n(k('recovered_30d'))} recovered in 30 days`,k('degraded')&&`${n(k('degraded'))} changed for the worse (rel, noindex, canonical, placement or target)`,
-    k('unverifiable')&&`${n(k('unverifiable'))} unverifiable (the page did not load)`,has('verified_14d')&&`${n(k('verified_14d'))} verified in the last 14 days`,
-    k('broken_targets')&&`${n(k('broken_targets'))} point at a page of yours that is broken`,degradedParts(b.degraded_by_flag,n),k('redirected_targets')&&`${n(k('redirected_targets'))} reach a healthy page of yours through a redirect (not broken)`].filter(Boolean);
-  return `<p class="ap-note">${e(first+(rest.length?'; '+rest.join('; '):'')+'.')}</p>`;
-}
-/** GA-4 counts (summary.link_impact, counts only): how many links were measured, and the note that this is no proof. */
-function impactCounts(c,{escapeHTML:e,n}){
-  if(!c||typeof c!=='object'||!(toInt(c.links)>0))return '';
-  const parts=[`${n(toInt(c.observed))} measured${toInt(c.observed)?` (${n(toInt(c.pages_clicks_up))} with page clicks up more than the whole site)`:''}`,toInt(c.pending)&&`${n(toInt(c.pending))} pending`,
-    toInt(c.no_data)&&`${n(toInt(c.no_data))} without data`,toInt(c.not_attributable)&&`${n(toInt(c.not_attributable))} not attributable`].filter(Boolean).join(', ');
-  return `<p class="ap-note">${e(`Impact (observed): ${parts}${toInt(c.referral_sessions)?`; ${n(toInt(c.referral_sessions))} referral sessions`:''}. An observed change around the link date; not proof the link caused it.`)}</p>`;
-}
-/**
- * The Backlinks panel. Locked: how many links were won and how many pages already link to us, plus Live and Lost (30 d) once the
- * engine publishes them (summary.backlinks; an older summary's funnel totals), in all and per site of ours, never a list: an older
- * summary's `wins` list is not shown. Unlocked: every link from the vault (the ledger, else the prospects), with the page it is on,
- * our page and anchor, its attributes, first and last seen, Live, Missing, Lost or Unverifiable, and whether the page is indexable;
- * Live, Lost and All filter the rows.
- */
-/**
- * The private recovery queue (recovery-queue.js) from the unlocked ledger: one row per page of yours that live links point at and
- * whose last check found a problem, genuine failures first, each with the links it affects and the fix. '' when there is none.
- */
-export function recoverySection(ledger,h,{max=25}={}){
-  const q=recoveryQueue(ledger);if(!q.length)return '';
-  const {escapeHTML:e,external,n}=h,fail=q.filter(r=>r.kind==='failure').length,shown=q.slice(0,max);
-  const rows=shown.map(r=>{const t=httpUrl(r.target_url),fin=httpUrl(r.final_url);
-    return `<tr class="rq-${r.kind}"><td>${t?external(t,blPath(t)):e(r.target_url)}<small>${e(r.site)}</small></td>`
-      +`<td><span class="tag ${r.kind==='failure'?'red':'blue'}">${e(r.label)}</span>${r.status!=null&&r.status!==200?`<small>HTTP ${toInt(r.status)||'—'}</small>`:''}${fin?`<small>ends at ${e(blPath(fin))}</small>`:''}${utcDay(r.checked_at)?`<small>checked ${utcDay(r.checked_at)}</small>`:''}</td>`
-      +`<td>${n(r.links)} link${r.links===1?'':'s'}<small>${n(r.referring_domains)} referring domain${r.referring_domains===1?'':'s'}, ${n(r.followed_editorial_domains)} followed in content</small></td>`
-      +`<td>${e(r.action)}${r.sources.length?`<small>linked from ${r.sources.slice(0,3).map(u=>e(hostOf(u))).join(', ')}${r.sources.length>3?' …':''}</small>`:''}</td></tr>`});
-  return `<div class="panel-pad rq"><h3 class="ap-sub">Recovery queue</h3><p class="ap-note">${n(fail)} page${fail===1?'':'s'} of yours with a genuine failure${q.length>fail?`, ${n(q.length-fail)} reached through a redirect to a healthy page (not broken)`:''}. Most valuable first: followed in-content referring domains, then all referring domains. Private: built here from the vault.</p></div>`
-    +stacked(h,['Your page','Problem','Links affected','Fix'],rows)+(q.length>max?`<p class="ap-note ap-pad" role="status">Showing ${max} of ${n(q.length)} pages.</p>`:'');
-}
-const RS_CAUSE={target_broken:'Your page fails',target_redirect:'Temporary redirect',link_removed:'Link removed',source_moved:'Their page moved'};
-const RS_NODRAFT={site_paused:'site paused',owner_hold:'you skipped this publisher',suppressed:'opted out or suppressed',no_contact:'no contact on record',fix_our_page_first:'fix your page first'};
-/**
- * Restoration proposals (restoration.mjs) from the vault: suggested 301s for pages of yours that links reach broken, and drafts
- * for publishers who removed a link or moved the page without it. Read-only: nothing here sends or changes a site.
- */
-export function restorationSection(list,h,{max=25}={}){
-  const {escapeHTML:e,external,n}=h,open=(Array.isArray(list)?list:[]).filter(x=>x&&x.status==='proposed');if(!open.length)return '';
-  const ours=open.filter(x=>x.side==='ours'),src=open.filter(x=>x.side==='source'),link=u=>{const v=httpUrl(u);return v?external(v,blPath(v)):e(u||'')};
-  const oursRows=ours.slice(0,max).map(x=>`<tr><td>${link(x.target_url)}<small>${e(x.site)}</small></td><td><span class="tag ${x.confirmed===false?'':'red'}">${e(own(RS_CAUSE,x.cause)||x.cause)}</span><small>${x.confirmed===false?'Re-checking: not confirmed yet':'Confirmed'}${x.evidence?.checks?` · seen failing ${n(toInt(x.evidence.checks))}×${utcDay(x.evidence.failing_since)?` since ${utcDay(x.evidence.failing_since)}`:''}`:''}${x.evidence?.status!=null?` · HTTP ${toInt(x.evidence.status)||'—'}`:''}</small><small>${n(toInt(x.links))} links, ${n(toInt(x.followed_editorial_domains))} followed in content</small></td>`
-    +`<td>${x.redirect?`<code>${e(x.redirect.from)}</code> → ${link(x.redirect.to)}${x.replacement?`<small>matched on: ${e((x.replacement.shared||[]).join(', '))} (${Math.round(100*Number(x.replacement.score)||0)}%)</small>`:''}`:'<small>No confident match</small>'}</td><td>${e(x.action||'')}</td></tr>`);
-  const srcRows=src.slice(0,max).map(x=>`<tr><td><strong>${e(x.domain)}</strong>${link(x.source_url)}${x.moved_to?`<small>now at ${link(x.moved_to)}</small>`:''}</td>`
-    +`<td><span class="tag ${x.origin==='acquired'?'blue':''}">${e(own(RS_CAUSE,x.cause)||x.cause)}</span><small>${x.origin==='acquired'?'acquired link':'preexisting link'}${x.followed?', followed':''}${utcDay(x.lost_at)?` · lost ${utcDay(x.lost_at)}`:''}</small></td>`
-    +`<td>${link(x.target_url)}</td><td>${x.draft?`<details><summary>Draft</summary><div class="pre-detail">${e(x.draft)}</div></details>`:`<small>No draft: ${e(own(RS_NODRAFT,x.no_draft_reason)||x.no_draft_reason||'')}</small>`}</td></tr>`);
-  return `<div class="panel-pad rs"><h3 class="ap-sub">Restoration proposals</h3><p class="ap-note">${n(ours.length)} fix${ours.length===1?'':'es'} on your side, ${n(src.length)} publisher page${src.length===1?'':'s'} that dropped a link. Nothing is sent and no site is changed: apply a 301 in your redirect plugin, or send a draft by hand if it fits. Weaker links (rel or placement changed) and pages gone are recorded, not asked about.</p></div>`
-    +(oursRows.length?stacked(h,['Your page','Problem','Suggested 301','Fix'],oursRows):'')+(srcRows.length?stacked(h,['Publisher page','Cause','Linked to','Draft'],srcRows):'');
-}
-export function backlinksPanel(s,h,{prospects=null,ledger=null,restorations=null,filter='all'}={}){
-  const {escapeHTML:e,n,panel,empty}=h,b=s?.backlinks&&typeof s.backlinks==='object'?s.backlinks:null,f=s?.funnel||{};
-  const won=toInt(b?b.won:f.won),already=toInt(b?b.already_linking:f.existing_links),has=k=>!!b&&b[k]!=null;
-  const live=toInt(b?.live),lost30=toInt(b?.lost_30d),ledgerOn=has('live')||has('lost_30d')||has('verified_14d')||has('monitored');
-  if(Array.isArray(prospects)){
-    const list=backlinkRows(prospects,ledger),fromLedger=Array.isArray(ledger)&&ledger.length>0;
-    if(!list.length)return panel('Backlinks','Won after outreach, or already linking to you. Decrypted locally.',empty('No verified backlinks yet',BL_CADENCE));
-    const c={live:list.filter(x=>x.state==='live').length,lost:list.filter(x=>x.state==='lost').length,all:list.length},missing=list.filter(x=>x.state==='missing').length,unver=list.filter(x=>x.state==='unverifiable').length;
-    const pick=['live','lost','all'].includes(filter)?filter:'all',shown=pick==='all'?list:list.filter(x=>x.state===pick);
-    const chips=`<div class="bl-chips" role="group" aria-label="Show links">${[['live','Live'],['lost','Lost'],['all','All']].map(([k,l])=>`<button type="button" class="bl-chip${k===pick?' active':''}" id="bl-f-${k}" data-ap="bl-filter" data-blf="${k}" aria-pressed="${k===pick}">${l} <b>${n(c[k])}</b></button>`).join('')}</div>`;
-    const w=list.filter(x=>x.kind==='won'||x.kind==='lost').length;
-    const sub=fromLedger?`${n(c.live)} live, ${n(missing)} missing, ${n(c.lost)} lost${unver?`, ${n(unver)} unverifiable`:''}, from the backlink ledger: each link is read on its page. ${BL_CADENCE}`
-      :`${n(w)} won after outreach, ${n(list.length-w)} already linking to you${c.lost?` (${n(c.lost)} lost since)`:''}${missing?`, ${n(missing)} missing`:''}. Won links are re-checked every 14 days; ${list.some(x=>x.recheck)?'pages that already linked are re-checked every 30 days':'a page that already linked is checked when found'}.`;
-    const cap=shown.length>BL_ROWS?`<p class="ap-note ap-pad" role="status">Showing ${BL_ROWS} of ${n(shown.length)} links.</p>`:'';
-    const rows=shown.slice(0,BL_ROWS).map(x=>backlinkRow(x,h));
-    return panel('Backlinks',`${sub} Decrypted locally.`,(fromLedger?recoverySection(ledger,h)+restorationSection(restorations,h):'')+`<div class="panel-pad bl-bar">${chips}</div>`+(rows.length?stacked(h,['Source page','Links to','Attributes','First seen','Last seen','Status','Source indexable'],rows)+cap
-      :empty(pick==='lost'?'No lost links':'No live links',pick==='lost'?'None of the links on record is lost.':'None of the links on record is live right now.')));
-  }
-  const sub=ledgerOn?`Won after outreach, or already linking to you. ${BL_CADENCE}`:'Won after outreach, or already linking to you when it was found.';
-  if(!won&&!already&&!live&&!lost30&&!toInt(b?.lost)&&!toInt(b?.missing))return panel('Backlinks',sub,empty('No verified backlinks yet',BL_CADENCE));
-  const site=x=>x&&typeof x==='object';
-  const by=b?.by_site&&typeof b.by_site==='object'?Object.entries(b.by_site).filter(([d,x])=>/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(d)&&site(x)).map(([d,x])=>[d,toInt(x.won),toInt(x.already_linking),x.live!=null?toInt(x.live):null,x.lost!=null?toInt(x.lost):null])
-    .filter(([,w,a,l,o])=>w||a||l||o).sort((x,y)=>y[1]-x[1]||y[2]-x[2]||x[0].localeCompare(y[0])):[];
-  const tile=(k,v,label,tone='')=>`<div class="ap-split-item ${tone}"><strong data-bl="${k}">${n(v)}</strong><span>${label}</span></div>`;
-  // BL-7 (live, lost_30d) and W2-A (lost, missing, monitored) counts, each only when the summary carries it.
-  const extra=[has('live')&&tile('live',live,'Live now','good'),has('missing')&&tile('missing',toInt(b.missing),'Missing (re-checking)',toInt(b.missing)?'warn':''),
-    has('lost_30d')&&tile('lost30',lost30,'Lost (30 days)',lost30?'bad':''),has('lost')&&tile('lost',toInt(b.lost),'Lost',toInt(b.lost)?'bad':'')].filter(Boolean);
-  const tiles=`<div class="ap-split bl-counts${extra.length?' bl-counts-wide':''}">${tile('won',won,'Won after outreach','good')}${tile('already',already,'Already linking to you')}${extra.join('')}</div>`
-    +(has('monitored')?`<p class="ap-note">${n(toInt(b.monitored))} link${toInt(b.monitored)===1?'':'s'} re-checked in the last 35 days.</p>`:'')+ledgerLine(b,h)+impactCounts(s?.link_impact,h);
-  const ext=by.some(r=>r[3]!=null||r[4]!=null);
-  const sites=by.length?stacked(h,['Your site','Won','Already linking',...(ext?['Live','Lost']:[])],by.map(([d,w,a,l,o])=>`<tr><td><strong>${e(d)}</strong></td><td>${n(w)}</td><td>${n(a)}</td>${ext?`<td>${l==null?'—':n(l)}</td><td>${o==null?'—':n(o)}</td>`:''}</tr>`)):'';
-  return panel('Backlinks',`${sub} The public summary carries counts only.`,`<div class="panel-pad">${tiles}<p class="ap-note">Which publisher, page and anchor is in the vault. <button type="button" class="linklike" data-ap="unlock">Unlock to see each link</button></p></div>${sites}`);
-}
-
 // ---- Google Analytics (observed), v8 GA-3: GA4 counts per own site from the public summary; revenue only from the vault ----
 const DOMAIN=/^[a-z0-9.-]+\.[a-z]{2,}$/i,ISO_DAY=/^\d{4}-\d{2}-\d{2}$/;
-const GA_WHY={no_property:'No GA4 property found for this site',no_data:'GA4 property has no data (is the tag installed?)',no_permission:'no access: add the service account as a Viewer',
-  api_disabled:'Google Analytics Data API is disabled in the key\'s Cloud project',oauth_rejected:'key rejected by Google',invalid_key:'key rejected by Google',quota:'Google\'s quota was used up; retried tomorrow',unreachable:'Google could not be reached; retried next cycle'};
-/** "+12 since Nov 20" from the published history (numbers only), '' with fewer than two days. */
-function trendOf(hist,k,{escapeHTML:e,n}){const v=(Array.isArray(hist)?hist:[]).filter(x=>Number.isFinite(x?.[k]));if(v.length<2)return '';const d=v.at(-1)[k]-v[0][k];
-  return `<small class="ap-delta ${d>0?'up':d<0?'down':''}">${d>0?'+':''}${n(d)} since ${e(v[0].date)}</small>`}
-/**
- * The "Google Analytics (observed)" panel: per own site, GA4's sessions, organic sessions, key events, AI-assistant referrals and
- * outbound clicks over 28 days (summary.analytics, counts only), or why a site has none. `revenue` (the unlocked vault's state.ga4,
- * vault-worker.js projectGa4) adds revenue; the public summary's numbers are never read for it.
- */
-export function analyticsPanel(s,h,{revenue=null}={}){
-  const {escapeHTML:e,n,panel,empty}=h,list=(Array.isArray(s?.analytics)?s.analytics:[]).filter(x=>x&&typeof x==='object'&&DOMAIN.test(String(x.site||'')));
-  const title='Google Analytics (observed)',sc=s?.capabilities?.search_console,keyed=sc&&typeof sc==='object'?sc.key===true:s?.capabilities?.gsc===true;
-  const go='<button type="button" class="linklike" id="ap-ga-go" data-ap="open-connect" data-field="GSC_SERVICE_ACCOUNT_JSON">Set up →</button>';
-  if(!list.length)return panel(title,'Sessions, organic visits and key events per site, as GA4 measured them.',keyed
-    ?empty('No Google Analytics data yet',sc?.auth==='user'?'It is read once a day with your Google sign-in: GA4 properties that account can see appear here after the next daily read. If none do, sign in again with the account that has GA4 access (Connect Google) and tick the Analytics checkbox.':'It is read once a day through the Search Console service account: in each GA4 property, Admin → Property access management → add its client_email as a Viewer.')+`<p class="ap-note ap-pad">${go}</p>`
-    :empty('Not connected','Unlocks observed GA4 sessions and key events per site: open Connect Google and sign in once (or save a service-account JSON in ⚙ Settings and add its client_email as a Viewer in each GA4 property).')+`<p class="ap-note ap-pad">${go}</p>`);
-  const tracked=list.filter(x=>x.tracking===true),sum=k=>tracked.reduce((a,x)=>a+toInt(x[k]),0),to=tracked.map(x=>x.to).find(t=>ISO_DAY.test(String(t||'')));
-  const has=k=>tracked.some(x=>x[k]!=null),rev=revenue&&typeof revenue==='object'?revenue:null;
-  const cols=[['sessions_28d','Sessions'],['organic_sessions_28d','Organic'],['key_events_28d','Key events'],...(has('ai_referral_sessions_28d')?[['ai_referral_sessions_28d','From AI assistants']]:[]),...(has('outbound_clicks_28d')?[['outbound_clicks_28d','Outbound clicks']]:[])];
-  const money=x=>Number(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const revCell=d=>{const r=rev?.[d];return r?.revenue==='observed'&&Number.isFinite(r.revenue_28d)?`<strong>${e(money(r.revenue_28d))}</strong>`:r?.revenue==='restricted'?'<span class="muted">hidden from the service account (No Revenue Metrics)</span>':'—'};
-  const why=x=>x.tracking===false?own(GA_WHY,x.error)||own(GA_WHY,x.reason)||(x.error?String(x.error).replaceAll('_',' '):'not tracked'):'not read yet';
-  const heads=['Site',...cols.map(c=>c[1]),...(rev?['Revenue (28 days)']:[])];
-  const rows=[...list].sort((a,b)=>(b.tracking===true)-(a.tracking===true)||toInt(b.sessions_28d)-toInt(a.sessions_28d)||String(a.site).localeCompare(String(b.site))).map(x=>x.tracking===true
-    ?`<tr><td><strong>${e(x.site)}</strong>${x.error?`<small class="ap-why">${e(own(GA_WHY,x.error)||String(x.error).replaceAll('_',' '))}: showing the last day read</small>`:''}</td>${cols.map(([k])=>`<td>${x[k]==null?'—':n(toInt(x[k]))}</td>`).join('')}${rev?`<td>${revCell(x.site)}</td>`:''}</tr>`
-    :`<tr><td><strong>${e(x.site)}</strong><small class="ap-why">${e(why(x))}</small></td>${cols.map(()=>'<td>—</td>').join('')}${rev?'<td>—</td>':''}</tr>`);
-  const sub=`Observed in GA4${to?`, 28 days to ${e(to)}`:''}: ${n(sum('sessions_28d'))} sessions ${trendOf(s?.history,'ga4_sessions_28d',h)}(${n(sum('organic_sessions_28d'))} organic) and ${n(sum('key_events_28d'))} key events; ${n(tracked.length)} of ${n(list.length)} sites tracked, as GA4 measured them.`;
-  const note=rev?'Revenue comes from the vault, decrypted in this browser; it is never published.':tracked.length?'Revenue stays in the vault: unlock to see it.':'';
-  return panel(title,'Per site of yours, from GA4 through the service account.',`<div class="panel-pad"><p class="ap-note">${sub}</p></div>`+stacked(h,heads,rows)+(note?`<p class="ap-note ap-pad">${e(note)}</p>`:''));
-}
-
-// ---- Sitemaps in Search Console (W2-D1 gsc_sitemaps, CC-9): what Google has of each site's sitemaps, counts and own URLs only ----
-const SM_WHY={no_property:'no Search Console property for this site',no_permission:'no access to the property',quota:'Google\'s quota was used up; retried next cycle',unreachable:'Google could not be reached; retried next cycle'};
-export function sitemapsPanel(s,h){
-  const {escapeHTML:e,n,panel,empty}=h;
-  if(!s||!('gsc_sitemaps' in s))return '';
-  // The engine publishes {day, sites:[...]} (run.mjs); a bare array is read too.
-  const sm=s.gsc_sitemaps,list=Array.isArray(sm)?sm:Array.isArray(sm?.sites)?sm.sites:null,day=String(sm?.day||'');
-  const rows=(list||[]).filter(x=>x&&typeof x==='object'&&DOMAIN.test(String(x.site||'')));
-  const title='Sitemaps in Search Console',sub='Which of each site\'s sitemaps Google has, read from Search Console every day (observed)'+(ISO_DAY.test(day)?` · checked ${day}`:'');
-  if(!list)return panel(title,sub,empty('Not connected','Unlocks the daily sitemap check: open Connect Google and sign in once (or save a service-account JSON in ⚙ Settings and add its client_email to each property).'));
-  if(!rows.length)return panel(title,sub,empty('No sitemap data yet','The first check runs in the next cycle.'));
-  const body=rows.map(x=>{
-    if(x.skipped||x.error)return `<tr><td><strong>${e(x.site)}</strong></td><td>—</td><td><small>${e(own(SM_WHY,x.skipped||x.error)||String(x.skipped||x.error).replaceAll('_',' '))}</small></td><td>—</td></tr>`;
-    const miss=(Array.isArray(x.not_submitted)?x.not_submitted:[]).map(u=>String(u)).filter(u=>httpUrl(u)).slice(0,5);
-    return `<tr><td><strong>${e(x.site)}</strong>${Number.isFinite(x.oldest_download_days)?`<small>read ${n(toInt(x.oldest_download_days))} day${toInt(x.oldest_download_days)===1?'':'s'} ago at the oldest</small>`:''}</td><td>${n(toInt(x.submitted))}</td>`
-      +`<td>${toInt(x.not_submitted?.length)?`<strong>${n(toInt(x.not_submitted.length))} not submitted</strong>${miss.map(u=>`<small>${e(u)}</small>`).join('')}`:'All submitted'}</td>`
-      +`<td>${[toInt(x.errors)&&plural(toInt(x.errors),'error'),toInt(x.warnings)&&plural(toInt(x.warnings),'warning'),toInt(x.pending)&&`${n(toInt(x.pending))} pending`].filter(Boolean).map(t=>e(String(t))).join(' · ')||'None'}</td></tr>`});
-  return panel(title,sub,stacked(h,['Site','Submitted','Found on the site','Errors and warnings'],body));
-}
-
 // ---- Sites: our sites, one row each, with Pause / Resume ----
 const hostOf=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch{return ''}};
 /**
@@ -1337,25 +1074,6 @@ export function siteRows(s,{prospects=null,pending={}}={}){
     return {domain:d,paused:paused.has(d),queued:q,requested:q?q.x.a:null,ready:v?v.ready:null,sent:v?v.sent:pub.get(d).sent,replies:v?v.replies:pub.get(d).replies,prospects:v?v.prospects:null,
       pitch,noPitch:known&&toInt(m.pitchable)===0,pitchable:known?toInt(m.pitchable):null,eligible:toInt(m?.eligible),critical:crit.get(d)||0}});
 }
-export function sitesPanel(rows,h,{vaultOpen=false,token=false,s=null,keptAt='stopped'}={}){
-  const {escapeHTML:e,n,panel,empty}=h,dash=v=>v==null?'<span class="muted" title="Unlock the vault to see this">—</span>':n(v);
-  const pathOf=u=>{try{const p=new URL(u).pathname;return p==='/'?'Homepage':decodeURIComponent(p).replace(/\/$/,'').split('/').pop().replaceAll('-',' ')}catch{return u}};
-  const row=x=>{const act=x.paused?'resume_site':'pause_site',q=x.queued,held=q&&heldWords(q,keptAt);
-    // A dispatch that failed (hold 'error') waits for Send now: it never reads "sending…" (R7C-2).
-    const failed=!held&&!q?.sent&&q?.hold==='error';
-    const ctrl=q?`<span class="st-queued" role="status" tabindex="-1" id="stq-${sid(pendingKey(q.x))}" data-queued="${e(pendingKey(q.x))}" title="${held?held.title:q.sent?'Applied by the next run':failed?'Not sent to Autopilot yet: Send now on the Today tab':'Sending it to Autopilot'}">${q.x.a==='pause_site'?'Pause':'Resume'} requested · ${held?held.tag:q.sent?'next run':failed?'not sent':'sending…'}</span>`
-      :`<button type="button" class="outline-btn st-btn${x.paused?' st-resume':''}" data-ap="do" data-act="${act}" data-site="${e(x.domain)}" aria-label="${x.paused?'Resume':'Pause'} outreach for ${e(x.domain)}">${x.paused?'▶ Resume':'❚❚ Pause'}</button>`;
-    return `<tr class="${x.paused?'st-paused':''}"><td data-th="Site"><strong>${e(x.domain)}</strong>${x.paused?' <span class="tag amber">Paused</span>':''}<small>${n(x.eligible)} pages worth promoting${x.critical?` · <b class="st-bad">${n(x.critical)} cannot be indexed</b>`:''}</small></td>
-      <td data-th="Ready" class="st-num">${dash(x.ready)}</td><td data-th="Sent" class="st-num">${n(x.sent)}</td><td data-th="Replies" class="st-num">${n(x.replies)}</td><td data-th="Prospects" class="st-num">${dash(x.prospects)}</td>
-      <td data-th="Page we pitch" class="st-page">${x.pitch?`<a href="${e(x.pitch.url)}" target="_blank" rel="noopener noreferrer" title="${e(x.pitch.title)}">${e(pathOf(x.pitch.url))} ↗</a>${x.pitchable>1?`<small>${n(x.pitchable)} pages worth pitching</small>`:''}`:x.noPitch?'<span class="tag amber">No page worth pitching</span>':'<span class="muted">—</span>'}</td><td class="st-act">${ctrl}</td></tr>`};
-  const pausedN=rows.filter(x=>x.paused).length;
-  const notes=[!vaultOpen?'Ready and prospects per site need the unlocked vault; sent and replies come from the public summary.':'',
-    s&&!Array.isArray(s.paused_sites)?'Paused sites are listed from the next cycle on.':''].filter(Boolean);
-  return panel('Your sites',`${n(rows.length)} sites${pausedN?` · ${n(pausedN)} paused`:''}. A paused site gets no pitch, follow-up, form message or automatic answer; its replies and opt-outs are still read.`,
-    rows.length?`<div class="ap-stack st-table table-wrap"><table><thead><tr><th scope="col">Site</th><th scope="col">Ready</th><th scope="col">Sent</th><th scope="col">Replies</th><th scope="col">Prospects</th><th scope="col">Page we pitch</th><th scope="col"><span class="sr-only">Pause or resume</span></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>${notes.length?`<p class="ap-note ap-pad">${e(notes.join(' '))}</p>`:''}`
-      :empty('No sites crawled yet','The next cycle crawls every configured site.'));
-}
-
 /**
  * The credentials the last run could not use ({fields: field names, items: [label, text]}): a rejected DataForSEO or Gmail login
  * (capabilities.connections) and a Webclaw key it refused or that is not a Webclaw key (spend.webclaw.blocked; Webclaw is not a
@@ -1393,23 +1111,6 @@ const HTTP_PARTS=[['ok','ok'],['redirect','redirects'],['client_error','client e
 function stageHttp(x,{escapeHTML:e,n}){
   if(!x||typeof x!=='object'||!(Number(x.requests)>0))return '';
   return `<small>${e(['HTTP: '+n(toInt(x.requests))+' requests',...HTTP_PARTS.filter(([k])=>Number(x[k])>0).map(([k,l])=>`${n(toInt(x[k]))} ${l}`)].join(' · '))}</small>`;
-}
-const OFFER_LABEL={broken_citation_fix:'Replace a dead citation',unlinked_mention:'Make an existing mention clickable',tool_resource:'Free tool for their readers',
-  original_data:'Original method or data',competitor_alternative:'Alternative to a resource they cite',resource_update:'Resource-list addition'};
-/**
- * Draft-only partnership proposals (partnership.mjs) from the vault: the offer, the evidence it rests on, the pilot arm and the
- * draft to review. Nothing here sends: the owner copies a draft, edits it and sends it from Gmail if it is right.
- */
-export function partnershipsPanel(list,h,pilot=null,{max=30}={}){
-  const {escapeHTML:e,external,n,panel,empty}=h,open=(Array.isArray(list)?list:[]).filter(x=>x&&x.status==='proposed');
-  const arms=pilot?.arms?`Pilot: ${['value_led','resource_pitch'].map(k=>`${k==='value_led'?'value-led':'resource pitch'} ${n(toInt(pilot.arms[k]?.contacted))} sent, ${n(toInt(pilot.arms[k]?.matured))} matured, ${n(toInt(pilot.arms[k]?.positive))} positive${pilot.arms[k]?.reply_rate?` (reply rate ${Math.round(100*pilot.arms[k].reply_rate.rate)}%, 95% CI ${Math.round(100*pilot.arms[k].reply_rate.low)}–${Math.round(100*pilot.arms[k].reply_rate.high)}%)`:''}`).join('; ')}.${pilot.exploratory?' Exploratory: too few matured publishers to compare the arms.':''}${pilot.stop?' Stopped: '+(pilot.stops||[]).join('; '):''}`:'';
-  const rows=open.slice(0,max).map(x=>{const pg=httpUrl(x.page_url),as=httpUrl(x.asset_url);
-    return `<tr><td><strong>${e(x.domain)}</strong>${pg?external(pg,blPath(pg)):''}<small>${e(x.site)} · ${e(x.channel==='email'?'email':'contact form')}</small></td>`
-      +`<td><span class="tag blue">${e(own(OFFER_LABEL,x.offer_type)||x.offer_type)}</span>${as?`<small>${external(as,blPath(as))}</small>`:''}<small>score ${n(toInt(x.score))} · ${e(x.arm==='value_led'?'value-led arm':'resource-pitch arm')}</small></td>`
-      +`<td>${(Array.isArray(x.evidence)?x.evidence:[]).slice(0,4).map(v=>`<small>${e(v?.fact||'')}</small>`).join('')}</td>`
-      +`<td><details><summary>Draft</summary><div class="pre-detail">${e(x.draft||'')}</div></details></td></tr>`});
-  return panel('Partnership proposals (draft-only)',`${n(open.length)} open. Each rests on a benefit to the publisher alone; no link is asked in return. Nothing is sent: review, edit and send by hand if it fits. ${arms}`,
-    rows.length?stacked(h,['Publisher','Offer','Evidence','Draft'],rows)+(open.length>max?`<p class="ap-note ap-pad">Showing ${max} of ${n(open.length)}.</p>`:''):empty('No open proposals','They appear once qualified publishers have a concrete reason to link.'));
 }
 /** The engine's effective send readiness (run.mjs sendReadiness): the configured mode, what actually happens, and each blocker's fix. */
 export function readinessLine(s,{escapeHTML:e}){
@@ -1457,14 +1158,6 @@ export function engineRoom(s,h,{tasks=ownerTasks(s),control=null,open=false,now=
     <div class="data-note"><strong>Why aren't more pitches going out?</strong>${readinessLine(s,h)}${outreachLine(s,h,now)}<ul class="ap-list">${facts.map(x=>`<li>${e(x)}</li>`).join('')}</ul></div>${log}</div></details>`;
 }
 
-const FP_LABEL={neighbor:'Sites recommended by qualified pages (free)',link_gap:'Competitor link gap (pages linking to rivals)',phrase_resources:'"page phrase" resources',phrase_links:'"page phrase" "useful links"',phrase_blog:'"page phrase" blog',link_roundup:'"link roundup" posts',weekly_roundup:'"weekly roundup" posts',best_of_web:'"best of the web" lists',further_reading:'"further reading" sections',helpful_resources:'"helpful resources" pages',recommended_tools:'"recommended tools" pages',mention:'Unlinked brand mentions',intent:'Same-topic articles',resources:'"{topic} resources"',intitle_resources:'intitle:resources',useful_links:'"useful links" pages',tools:'"{topic} tools"',free_tools:'"free {topic} tools"',best_resources:'"best {topic} resources"',useful_websites:'"useful websites"',statistics:'"{topic} statistics"',research_resources:'"research resources"',sources:'"{topic} sources"',blogs_to_follow:'"blogs to follow"',recommended_reading:'"recommended reading"',inurl_resources:'inurl:resources',inurl_links:'inurl:links',best_guides:'"best … guides"',k_resources:'"{page topic} resources"'};
-function learningPanel(h,s){
-  const {escapeHTML:e,external,n,panel,table,empty}=h,L=s.learning;
-  if(!L)return '';
-  const fps=(L.footprints||[]).slice(0,10).map(x=>`<tr><td><strong>${e(FP_LABEL[x.footprint]||x.footprint)}</strong></td><td>${n(x.queries)}</td><td>${n(x.ready)}</td><td><strong>${Math.round(x.rate*100)}%</strong><small>${x.queries<3?'still testing':''}</small></td></tr>`);
-  const assets=(L.assets||[]).slice(0,10).map(x=>`<tr><td>${external(x.url,new URL(x.url).pathname)}</td><td>${n(x.sent)}</td><td>${n(x.replied)}</td><td>${n(x.positive)}</td><td>${n(x.won)}</td></tr>`);
-  return `<div class="ap-gap">${panel('What Autopilot is learning: searches','Search patterns ranked by pitchable prospects found per search; the best ones are used first',fps.length?stacked(h,['Search pattern','Searches','Prospects','Yield'],fps):empty('Not enough data yet','Yields appear after the first searches.'))}</div><div class="ap-gap">${panel('Which of your pages earn replies','Pages with better reply and link rates get more prospecting',assets.length?stacked(h,['Page','Pitched','Replies','Positive','Links won'],assets):empty('No pitches yet','Results appear after the first pitches.'))}</div>`;
-}
 // ---- Overview: "what needs me, and is the engine working". Built from the public summary only (counts, code names). ----
 const GMAIL_INBOX='https://mail.google.com/mail/u/0/#inbox',MiB=1048576;
 /**
@@ -1623,35 +1316,6 @@ export function sendingPanel(s,h,{now=Date.now()}={}){
     :`<p class="ap-note">${Array.isArray(v.ledger)?'No mailbox checks in the last 14 days.':'The verification ledger appears after the next cycle.'}</p>`;
   return panel('Sending','Today against the caps, and what the verification credits bought',`<div class="panel-pad ap-send" id="ap-sending">${alerts}${sendM}${checkM}${cpeM}${split}<h3 class="ap-sub">Verification, last 14 days</h3>${ledger}</div>`);
 }
-const WRITER={claude:'Claude',cloudflare:'Cloudflare AI (free)',groq:'Groq (free)',gemini:'Gemini (free)',custom:'Custom AI',template:'Template'};
-export const writerLabel=k=>WRITER[k]||String(k).replaceAll('_',' ');
-export function variantLabel(k){
-  if(k==='unrecorded')return 'Before tracking began';
-  const [kind,...rest]=String(k).split(':');
-  return rest.length?`${{ai:'AI',template:'Template'}[kind]||kind.replaceAll('_',' ')} · ${rest.join(':').replaceAll('_',' ')}`:String(k).replaceAll('_',' ');
-}
-const REASON={only_non_editorial_inbox_published:'only a non-editorial inbox',no_email_published:'no email published',publisher_pages_unreachable:'publisher pages unreachable',catch_all_domain:'mail server accepts everything',
-  mailbox_accept_all:'mail server accepts everything',mailbox_invalid:'inbox does not exist',mailbox_unknown:'verifier could not decide',publisher_mismatch:'address of another domain',unrecorded:'reason not recorded'};
-export const reasonLabel=k=>REASON[k]||String(k).replaceAll('_',' ');
-/** "0.029" -> "2.9%"; whole percents from 10% up. */
-export const pctText=x=>{const v=100*(Number(x)||0);return (v>0&&v<10?v.toFixed(1):String(Math.round(v)))+'%'};
-/** Replies per email by writer and by message, with the Wilson 95% range drawn as a range, and what free screening retired. */
-export function workingPanel(s,h){
-  const {escapeHTML:e,n,panel,empty}=h,o=s.outreach||{};
-  // by_situation (ACQ-EX-2): first pitches only, keyed by the pitch situation; with_offer says how many carried a 3-way offer.
-  const groups=[['Pitch writer',o.by_writer,writerLabel],['Message',o.by_variant,variantLabel],['Situation (first pitches)',o.by_situation,k=>k==='unrecorded'?'Before tracking began':String(k).replaceAll('_',' ')],
-    ['Context (first pitches)',o.by_context,k=>k==='unrecorded'?'Before tracking began':String(k).replaceAll('_',' ')]].map(([t,m,label])=>[t,Object.entries(m&&typeof m==='object'?m:{}).filter(([,r])=>r&&Number(r.sent)>0),label]);
-  const ci=r=>Array.isArray(r.reply_ci95)&&r.reply_ci95.length===2&&r.reply_ci95.every(Number.isFinite)?r.reply_ci95:null;
-  const top=Math.max(0.1,...groups.flatMap(([,rows])=>rows.map(([,r])=>ci(r)?.[1]||0)));
-  const at=x=>Math.min(100,Math.round(1000*(Number(x)||0)/top)/10);
-  const rate=r=>{const c=ci(r);return `<strong>${pctText(r.reply_rate)}</strong>${c?`<small>range ${pctText(c[0])}–${pctText(c[1])}</small><span class="ap-range" aria-hidden="true"><i data-l="${at(c[0])}" data-w="${Math.max(1,at(c[1])-at(c[0]))}"></i><b data-l="${at(r.reply_rate)}"></b></span>`:''}`};
-  const tbl=([title,rows,label])=>rows.length?`<div class="ap-mini ap-work table-wrap"><table><thead><tr><th>${e(title)}</th><th>Sent</th><th>Replies</th><th>Positive</th><th>Reply rate</th></tr></thead><tbody>${rows.map(([k,r])=>`<tr><td><strong>${e(label(k))}</strong>${Number.isFinite(r.exposure_days)?`<small>sending for ${n(r.exposure_days)} day${r.exposure_days===1?'':'s'}</small>`:''}${Number(r.with_offer)>0?`<small>${n(r.with_offer)} with a return-link offer</small>`:''}</td><td>${n(r.sent)}</td><td>${n(r.replied)}</td><td>${n(r.positive)}</td><td class="ap-rate">${rate(r)}</td></tr>`).join('')}</tbody></table></div>`:'';
-  const tables=groups.map(tbl).join('');
-  const retired=Object.entries(o.retired_by_reason&&typeof o.retired_by_reason==='object'?o.retired_by_reason:{}).filter(([,x])=>Number(x)>0).sort((a,b)=>b[1]-a[1]);
-  const ret=retired.length?`<div class="ap-retired"><h3 class="ap-sub">Retired by free screening</h3><div class="ap-chipline">${retired.map(([k,x])=>`<span>${e(reasonLabel(k))} <b>${n(x)}</b></span>`).join('')}</div><p class="ap-note">Their address could not meet the send rules, so no verification credit was spent on them.</p></div>`:'';
-  return panel('What\'s working','Replies per email sent. The range is the 95% Wilson interval: while ranges overlap, it is too early to call a winner',
-    tables||ret?`<div class="panel-pad ap-working">${tables||'<p class="ap-note">No sends to compare yet: results per writer and message appear after the first emails.</p>'}${ret}</div>`:empty('No sends to compare yet','Results per writer and message appear after the first emails.'));
-}
 /** Size and format of the sealed vault against Cloudflare Pages' 25 MiB per-file limit (warns at 15 MiB, alarms at 22 MiB, as health.mjs does). */
 export function vaultLine(c,{escapeHTML:e}){
   const b=Number(c?.vault_bytes);if(!(b>0))return '';
@@ -1659,43 +1323,7 @@ export function vaultLine(c,{escapeHTML:e}){
   const fmt={'v2-gzip':'compressed (v2)',v1:'uncompressed (v1)'}[c.vault_format]||(c.vault_format?String(c.vault_format):'format unknown');
   return `<div class="ap-vault-line ${tone}"><span>Sealed vault: <b>${e(size)}</b> of Cloudflare's 25 MiB file limit · ${e(fmt)}${c.rebuild_required?' · mailbox read-back pending':''}</span><span class="ap-vault-bar"><i data-w="${Math.min(100,Math.round(1000*b/(25*MiB))/10)}"></i></span></div>`;
 }
-const ACTIVE=new Set(['positive','won','replied','followed_up','sent','drafted','ready','form_ready','contact_form','no_contact']);
-const waitsForUs=p=>needsOwner(p)||!!p?.awaiting_us&&!answerDue(p);
-const statusRank=s=>{const i=STATUS_ORDER.indexOf(s);return i<0?999:i};
-/**
- * The prospect table: decisions first, then replies waiting for an answer, then by status (unknown ones last) and fit.
- * 'needs_you' shows only those two. A search (`q`: part of the domain, an email or the page URL) looks through every prospect,
- * whatever the status filter, so any publisher can be found and acted on (DASH-6).
- */
-export function prospectView(all,filter='active',q=''){
-  const term=String(q||'').trim().toLowerCase();
-  const hit=p=>[p?.domain,p?.email,p?.page_url,...(Array.isArray(p?.emails)?p.emails:[])].some(x=>typeof x==='string'&&x.toLowerCase().includes(term));
-  return (all||[]).filter(p=>p&&(term?hit(p):filter==='all'||(filter==='needs_you'?waitsForUs(p):filter==='active'?ACTIVE.has(p.status)||waitsForUs(p):p.status===filter)))
-    .sort((a,b)=>(+needsOwner(b)-+needsOwner(a))||(+!!b.awaiting_us-+!!a.awaiting_us)||statusRank(a.status)-statusRank(b.status)||(b.score||0)-(a.score||0));
-}
-const STATUS_WORDS={delivery_uncertain:'Sent, outcome unknown',owner_skipped:'Never contact (you skipped it)',form_submitted:'Form message sent',form_skipped:'Form message skipped',stale_asset:'Our page is gone'};
-const statusWords=s=>STATUS_WORDS[s]||String(s||'').replaceAll('_',' ');
-/** The status options of the Prospects filter: every status present (in table order), with counts. */
-export function prospectFilterOptions(all,filter='active'){
-  const list=(all||[]).filter(Boolean),counts={needs_you:list.filter(waitsForUs).length};for(const p of list)counts[p.status]=(counts[p.status]||0)+1;
-  const extra=Object.keys(counts).filter(k=>k!=='needs_you'&&!STATUS_ORDER.includes(k)&&/^[a-z_]{1,40}$/.test(k)).sort();
-  return [...(counts.needs_you||filter==='needs_you'?['needs_you']:[]),'active','all',...STATUS_ORDER.filter(x=>counts[x]),...extra]
-    .map(x=>`<option value="${x}" ${filter===x?'selected':''}>${x==='needs_you'?'Needs you':x==='active'?'In progress':x==='all'?'All prospects':statusWords(x)} ${counts[x]?`(${counts[x]})`:''}</option>`).join('');
-}
-/** A lost link and a send of unknown outcome need a look, so they are amber; every other status keeps the shared tag. */
-export function prospectTag(status,{escapeHTML:e,statusTag}){
-  return status==='lost'?'<span class="tag amber">Lost</span>':status==='delivery_uncertain'?'<span class="tag amber">Sent, outcome unknown</span>':statusTag(status);
-}
 export const PROSPECT_ROWS=200,PROSPECT_PAGE=50;
-/** Said whenever the table shows only its first rows. */
-export const prospectCapNote=(total,{n=x=>String(x)}={})=>total>PROSPECT_ROWS?`<p class="ap-note ap-pad" role="status">Showing ${PROSPECT_ROWS} of ${n(total)}: search to find one.</p>`:'';
-/** The row badge for a reply that waits for the owner, with the condition in plain words. */
-export function replyBadge(p,{escapeHTML:e}){
-  if(!waitsForUs(p))return '';
-  const d=p.reply_draft,fresh=!!d?.at&&!(Date.parse(d.at)<Date.parse(p.last_reply_at||'')),drafted=fresh&&d.mode==='draft';
-  if(needsOwner(p))return `<span class="tag red ap-need-tag">Needs your answer</span><small class="ap-why">Condition: <b>${e(CONDITION_WORDS[p.condition]||(p.condition?'another condition':'not stated'))}</b>${p.condition==='paid'?' (a fee needs your explicit approval)':''}. ${drafted?'A draft answer is in Gmail Drafts: edit it to say yes or no.':'Answer in the same Gmail thread.'}</small>`;
-  return `<span class="tag amber ap-need-tag">Reply waiting</span><small class="ap-why">${drafted?'An answer is drafted in Gmail Drafts: check it and send.':fresh&&d.mode==='none'&&d.reason?`Not drafted (${e(String(d.reason).replaceAll('_',' '))}): answer in Gmail.`:'Answer in the same Gmail thread.'}</small>`;
-}
 // The engine's live values (public summary) for the settings it publishes, so another device never flips or resets them.
 const yesNo=(v,y,n)=>typeof v==='boolean'?(v?y:n):undefined;
 const whole=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?String(Math.floor(v)):undefined;
@@ -1871,39 +1499,6 @@ export function setupPanel(s,{escapeHTML:e}){
     <span class="ap-setup-end"><span class="tag ${r.done?'green':r.required?'red':'blue'}">${r.done?'Done':r.required?'Needed':'Optional'}</span>${r.done?'':go(r)}</span></li>`;
   return `<section class="ap-step-card ap-setup" aria-labelledby="ap-setup-title"><h3 id="ap-setup-title">Setup <small>${done} of ${rows.length} done${needed?` · ${needed} needed`:''}${optional?` · ${optional} optional left`:''}</small></h3><ul class="ap-setup-list">${rows.map(li).join('')}</ul></section>`;
 }
-const GSC_WHY={oauth_rejected:'Google rejected the key. Create a new JSON key for the same service account and paste it in ⚙ Settings.',invalid_key:'Google rejected the key. Create a new JSON key for the same service account and paste it in ⚙ Settings.',
-  api_disabled:'the Google Search Console API is disabled in the key\'s Google Cloud project: enable it under APIs & Services → Library.',
-  no_permission:'the service account has no access to any property: add its client_email in Search Console → Settings → Users and permissions.',
-  quota:'Google\'s quota was used up; it is tried again next cycle.',unreachable:'Google could not be reached; it is tried again next cycle.'};
-// The same codes for a Google sign-in (capabilities.search_console.auth 'user', saved by Connect Google): no client_email to add.
-const GSC_WHY_USER={oauth_rejected:'Google ended the sign-in (revoked, the password changed, or the app was left in Testing for 7 days). Open Connect Google and sign in again.',
-  invalid_key:'the saved Google sign-in is incomplete. Open Connect Google and sign in again.',
-  api_disabled:'the Google Search Console API is disabled in your sign-in client\'s Google Cloud project: enable it under APIs & Services → Library.',
-  no_permission:'the Google account you signed in with has no Search Console property: sign in with the account that owns them (Connect Google).'};
-const gscWhy=gsc=>gsc?.auth==='user'?{...GSC_WHY,...GSC_WHY_USER}:GSC_WHY;
-const ownDomains=list=>(Array.isArray(list)?list:[]).map(x=>String(x||'')).filter(d=>DOMAIN.test(d));
-/**
- * Indexation: what connecting Search Console or Bing would add, while either is not set up (from summary.setup), and once a key is
- * saved whether it works (v8 GA-2: capabilities.search_console {key, connected, properties, sites_without_access, error} and
- * capabilities.bing {key, status, sites_ok, missing}): a rejected key, a disabled API, or which of our sites lack access.
- */
-export function indexSetupLine(s,{escapeHTML:e}){
-  const c=s?.capabilities||{},gsc=c.search_console&&typeof c.search_console==='object'?c.search_console:null,bing=c.bing&&typeof c.bing==='object'?c.bing:null;
-  const go=f=>`<button type="button" class="linklike" id="ap-index-go-${f}" data-ap="open-connect" data-field="${f}">Set up →</button>`;
-  const keyed={GSC_SERVICE_ACCOUNT_JSON:gsc?.key===true,BING_WEBMASTER_API_KEY:bing?.key===true};
-  const lines=setupRows(s).filter(r=>!r.done&&r.field in keyed&&!keyed[r.field]).map(r=>`Not connected: <b>${e(r.label)}</b> (unlocks: ${e(r.unlocks.charAt(0).toLowerCase()+r.unlocks.slice(1))}). ${r.field==='GSC_SERVICE_ACCOUNT_JSON'?'<a class="linklike" href="/google-connect">Connect Google →</a> ':''}${go(r.field)}`);
-  if(gsc?.key===true){const no=ownDomains(gsc.sites_without_access);
-    if(!gsc.connected)lines.push(`Search Console: ${e(own(gscWhy(gsc),gsc.error)||(gsc.error?`not working (${String(gsc.error).replaceAll('_',' ')}).`:'key saved; the first check runs next cycle.'))} ${go('GSC_SERVICE_ACCOUNT_JSON')}`);
-    else if(toInt(gsc.denied))lines.push(`Search Console: ${plural(toInt(gsc.denied),'Search Console request was','Search Console requests were')} denied last cycle (${gsc.auth==='user'?'the signed-in Google account lacks access to a property: add it as an owner or user of that property in Search Console':'the service account lacks access to a property: add its client_email in Search Console → Settings → Users and permissions'}).`);
-    if(gsc.connected&&no.length)lines.push(`Search Console: connected, no access to ${plural(no.length,'site')}: ${e(no.join(', '))}. ${gsc.auth==='user'?'Add each one in Search Console with the Google account you signed in with (Connect Google), or give that account access to it.':'In Search Console, open each property → Settings → Users and permissions → Add user: the service account\'s client_email (in its JSON key).'}`);
-  }
-  if(bing?.key===true){const m=ownDomains(bing.missing);
-    if(bing.status==='rejected')lines.push(`Bing: the key was refused for every site (a wrong key, or no site verified in Bing Webmaster Tools). ${go('BING_WEBMASTER_API_KEY')}`);
-    else if(m.length)lines.push(`Bing: ${plural(m.length,'site')} not verified: ${e(m.join(', '))}. In Bing Webmaster Tools, Add site → Import from Google Search Console, or add and verify each one.`);
-    else if(bing.status==='unreachable')lines.push('Bing: Bing Webmaster Tools could not be reached last cycle; it is tried again next cycle.');
-  }
-  return lines.length?`<div class="ap-gap ap-setup-hint">${lines.map(l=>`<p class="ap-note">${l}</p>`).join('')}</div>`:'';
-}
 function connectPanel(h,s=null){
   const {escapeHTML:e,panel}=h,ready=control.diagnosisOk(ui.diag);
   const c=ui.configured||{secrets:new Set()};
@@ -1947,37 +1542,6 @@ export function exchangeView(all,now=Date.now()){
   return (all||[]).filter(p=>XCH_ORDER.includes(p?.exchange?.status))
     .sort((a,b)=>rank(a.exchange)-rank(b.exchange)||(XCH_CLOSED.includes(a.exchange.status)?ended(b.exchange).localeCompare(ended(a.exchange)):when(a.exchange).localeCompare(when(b.exchange))));
 }
-const copyBtn=(id,label)=>`<button class="outline-btn ap-copy" type="button" data-ap="copy" data-copy="${id}">${label}</button>`;
-/**
- * Prospects > Exchanges: which publisher (B) and article, which page of ours links back (C), the page they link to (A),
- * and the status. A live link of theirs gets the exact "Add this link" instruction with the HTML to paste; overdue ones
- * come first, in red. Fulfilled, declined and lapsed exchanges sit collapsed below.
- */
-export function exchangesPanel(all,h,now=Date.now()){
-  const {escapeHTML:e,external,niceTime,panel,table,empty}=h,list=exchangeView(all,now);
-  const open=list.filter(p=>XCH_OPEN.includes(p.exchange.status)),closed=list.filter(p=>XCH_CLOSED.includes(p.exchange.status));
-  const owed=open.filter(p=>p.exchange.status==='their_link_live').length,late=open.filter(p=>lateOwed(p.exchange,now)).length;
-  const HEAD=['Publisher and their article','Your page that links back','Their link goes to','Status'];
-  const row=(p,i)=>{const x=p.exchange,overdue=lateOwed(x,now),live=x.status==='their_link_live';
-    const tone=overdue?'red':live?'amber':x.status==='fulfilled'?'green':XCH_CLOSED.includes(x.status)?'':'blue';
-    const note=live?`${overdue?'Overdue since':'Due by'} ${niceTime(x.owed_by)}`:x.status==='fulfilled'?`Verified ${niceTime(x.fulfilled_at)}`
-      :x.status==='accepted'?`Agreed ${niceTime(x.accepted_at)}`:x.status==='declined'?`Declined ${niceTime(x.declined_at)}`
-      :x.status==='lapsed'?`Lapsed ${niceTime(x.lapsed_at)}${LAPSE_WORDS[x.lapse_reason]?`: ${LAPSE_WORDS[x.lapse_reason]}`:''}`
-      :`Offered ${niceTime(x.offered_at)}${x.via==='form'?' on their contact form':''}`;
-    const main=`<tr class="ap-xrow${overdue?' ap-late':live?' ap-owed':''}"><td data-th="Publisher (B)"><strong>${e(p.domain)}</strong><small>${external(x.their_url||p.page_url,(x.their_title||p.title||x.their_url||'').slice(0,80))}</small></td><td data-th="Your page that links back (C)">${external(x.partner_page,(x.partner_title||x.partner_page||'').slice(0,80))}<small>on ${e(x.partner_site)}: a contextual link to their article, in the text</small></td><td data-th="Their link goes to (A)">${external(p.asset_url,(p.asset_title||p.asset_url||'').slice(0,60))}<small>${e(p.site)}</small></td><td data-th="Status"><span class="tag ${tone}">${e(XCH_WORDS[x.status])}</span><small>${e(note)}</small></td></tr>`;
-    if(!live)return main;
-    const url=httpUrl(x.their_url),anchor=naturalAnchor(x,p),id=`apx-${i}`;
-    return main+`<tr class="ap-xdo${overdue?' ap-late':' ap-owed'}"><td colspan="4"><div class="ap-addlink"><strong>Add this link${overdue?' now: it is overdue':''}</strong>
-      <p>On ${external(x.partner_page,x.partner_page)}, add a link to ${url?external(url,url):'their article (open it from the first column)'} inside the body text, with a natural anchor such as <b>“${e(anchor)}”</b>.</p>
-      ${url?`<div class="ap-snippet"><code id="${id}">${e(returnLinkHtml(url,anchor))}</code>${copyBtn(id,'Copy HTML')}<span class="ap-hidden-copy" id="${id}-u">${e(url)}</span>${copyBtn(id+'-u','Copy URL')}</div>`:''}
-      ${x.over_cap?`<small>This page already carries 2 exchanges: you may add the link on another related page of ${e(x.partner_site)} instead; Autopilot accepts it from any page of that site.</small>`:''}
-      <small>Autopilot finds the link on the next crawl and marks this exchange done.</small></div></td></tr>`};
-  const f=closed.filter(p=>p.exchange.status==='fulfilled').length,gone=closed.length-f;
-  const closedHtml=closed.length?`<details class="ap-closed"><summary>${[f&&`${f} fulfilled`,gone&&`${gone} declined or lapsed`].filter(Boolean).join(' · ')}</summary><div class="ap-stack">${table(HEAD,closed.map((p,i)=>row(p,open.length+i)))}</div></details>`:'';
-  const body=open.length?`<div class="ap-stack">${table(HEAD,open.map(row))}</div>`:closed.length?`<p class="ap-note ap-pad">No open exchanges right now.</p>`:'';
-  return panel('Exchanges (legacy, retired)',owed?`${owed} return link${owed===1?'':'s'} to add${late?` (${late} overdue)`:''}. Autopilot verifies each one from the next crawl. Decrypted locally.`:'3-way exchanges: they link to one of your sites, you link back from a related page on another of your sites. Decrypted locally.',
-    list.length?body+closedHtml:empty('No link exchanges yet','Pitches offer one when a genuinely related page on another of your sites can link back.'));
-}
 /** Is this domain one the owner skipped (vault owner_skipped): the key itself, a subdomain of it, or its parent (owner-actions.mjs)? */
 export function skippedDomain(skipped,domain){
   const d=String(domain||'').toLowerCase().replace(/^www\./,'');if(!d||!skipped||typeof skipped!=='object')return false;
@@ -1997,58 +1561,9 @@ export function formQueueView(all,{paused=[],skipped=null}={}){
 }
 // Which prepared messages the owner marked as pasted, in this browser only (the engine cannot see a form being sent).
 const PASTED=local('linkforge-forms-pasted',{});
-/**
- * Prospects > Contact forms: the publisher, their form (new tab), the subject and message to copy, and when it was prepared.
- * With the control token, "Mark sent" and "Skip" tell Autopilot (owner actions form_sent / form_skip). Without one, the only
- * fallback is "Hide on this device", which Autopilot never learns about. Held messages (paused site, skipped publisher) are left out.
- */
-export function formsPanel(all,h,pasted={},marks={},{token=true,held=null,keptAt='stopped'}={}){
-  const {escapeHTML:e,external,niceTime,panel,table,empty}=h,list=formQueueView(all,held||{}),done=p=>!token&&!!pasted?.[p.id],heldN=formQueueView(all).length-list.length;
-  const tell=p=>{const q=marks?.['form:'+p.id];return q?`<small class="st-queued" tabindex="-1" id="apfq-${sid(p.id)}" data-queued="${e('form:'+p.id)}">${q.x.a==='form_sent'?'Marked sent':'Skipped'}: ${heldWords(q,keptAt)?.row||'applies in the next run'}</small>`
-    :`<span class="ap-formacts"><button class="primary ap-mark" type="button" id="apf-${sid(p.id)}-sent" data-ap="do" data-act="form_sent" data-id="${e(p.id)}">Mark sent</button><button class="outline-btn ap-mark" type="button" id="apf-${sid(p.id)}-skip" data-ap="do" data-act="form_skip" data-id="${e(p.id)}">Skip</button></span>`};
-  const row=p=>{const m=p.form_message,id=`apf-${sid(p.id)}`,form=httpUrl(m.form_url),was=done(p);
-    return `<tr class="${was?'ap-pasted':''}"><td data-th="Publisher"><strong>${e(p.domain)}</strong><small>${external(p.page_url,(p.title||p.page_url||'').slice(0,80))}</small><small>Prepared ${e(niceTime(m.at))}${p.exchange?.via==='form'&&p.exchange.status==='offered'?` · offers a link from ${e(p.exchange.partner_site)}`:''}</small></td><td data-th="Form">${form?`<a class="primary ap-mark ap-copy" id="${id}-open" href="${e(form)}" target="_blank" rel="noopener noreferrer" data-ap="copyopen" data-copy="${id}-b">Copy message &amp; open form ↗</a>`:'—'}<small>Opens their site in a new tab. Paste, check and send it there yourself.</small>${token?tell(p):`<button class="outline-btn ap-mark" type="button" id="${id}-hide" data-ap="form-pasted" data-id="${e(p.id)}">${was?'Show again':'Hide on this device'}</button>`}</td><td data-th="Subject and message"><div class="ap-copyhead"><span>Subject</span>${copyBtn(id+'-s','Copy subject')}</div><input id="${id}-s" class="ap-form-copy" type="text" readonly value="${e(m.subject)}"><div class="ap-copyhead"><span>Message</span>${copyBtn(id+'-b','Copy message')}</div><textarea id="${id}-b" class="ap-form-copy" rows="8" readonly>${e(m.body)}</textarea></td></tr>`};
-  const HEAD=['Publisher','Form','Subject and message'],todo=list.filter(p=>!done(p)),marked=list.filter(done);
-  const markedHtml=marked.length?`<details class="ap-closed"><summary>${marked.length} hidden on this device</summary><div class="ap-stack">${table(HEAD,marked.map(row))}</div></details>`:'';
-  return panel('Contact forms',`${list.length} ready to paste${marked.length?` (${marked.length} hidden on this device)`:''}${heldN?`; ${heldN} held for a paused site or a publisher you skipped`:''}: these publishers publish no email address. Autopilot never submits a form, and expires a message after 21 days. Decrypted locally.`,
-    list.length?(todo.length?`<div class="ap-stack">${table(HEAD,todo.map(row))}</div>`:'<p class="ap-note ap-pad">Every prepared message is hidden on this device.</p>')+markedHtml
-      :empty('No contact-form messages waiting','Up to the daily setting are prepared each day for publishers that only have a contact form.'));
-}
 /** Prepared messages still to paste (the vault is open), for the Needs-you count: not hidden here, not held. */
 export const formsLeft=(all,pasted={},held={})=>formQueueView(all,held||{}).filter(p=>!pasted?.[p.id]).length;
 
-function privatePanel(h,s=null,tasks=ownerTasks(s),marks={},keptAt='stopped'){
-  const {escapeHTML:e,external,n,niceTime,statusTag,panel,table,empty}=h;
-  const vline=vaultLine(s?.capabilities,h),vaultInfo=vline?`<div class="ap-inset">${vline}</div>`:'';
-  if(!ui.vault){
-    const canReset=!!ui.diag?.secrets;
-    const waiting=[tasks.owed&&`${n(tasks.owed)} return link${tasks.owed===1?'':'s'} to add${tasks.overdue?` (${n(tasks.overdue)} overdue)`:''}`,tasks.forms&&`${n(tasks.forms)} contact-form message${tasks.forms===1?'':'s'} to paste`].filter(Boolean);
-    return panel('Prospects & conversations','Encrypted in the public repo · unlocked only in your browser with the vault key',
-    `${vaultInfo}${waiting.length?`<div class="ap-inset ap-unlock-why"><b>Unlock to see:</b> ${e(waiting.join(' and '))}, with the exact pages and text.</div>`:''}<div class="ap-inset ap-vault-help"><p>The <b>vault key</b> is not your GitHub token. It is the separate <code>LINKFORGE_DATA_KEY</code> created during setup (saved on the setup computer in <code>.linkforge/autopilot-unlock-key.txt</code>). Don't have it? Use <b>New key, keep my data</b>: this browser and GitHub get the same new key, and the next run re-seals your vault with it, so nothing is lost.</p></div>
-    <div class="ap-inset">${recoveryLine(recovery.state,{e,busy:recovery.busy,hasToken:!!control.token.get()})}</div><form class="inline-form ap-inset" id="ap-unlock" data-unlock><input id="ap-key" aria-label="Vault key" type="password" autocomplete="off" placeholder="Paste vault key (LINKFORGE_DATA_KEY)" minlength="16" required><button class="primary" type="submit">Unlock</button>
-      <button class="outline-btn" type="button" data-ap="rekey" ${ui.busy?'disabled':''} ${canReset?'':'aria-disabled="true"'} title="${canReset?'':'Needs a GitHub control token that may write secrets (⚙ Settings, step 1)'}">${ui.busy==='rekey'?'Creating…':'New key, keep my data'}</button>
-      <button class="outline-btn" type="button" data-ap="newvault" ${ui.busy?'disabled':''} ${canReset?'':'aria-disabled="true"'} title="${canReset?'':'Needs a GitHub control token that may write secrets (⚙ Settings, step 1)'}">${ui.busy==='newvault'?'Creating…':'Create a new vault key'}</button></form>${ui.error?`<div class="alert-warning ap-inset">${e(ui.error)}</div>`:''}`);
-  }
-  const all=Object.values(ui.vault.prospects||{}),shown=prospectView(all,ui.filter,ui.q);
-  // 50 rows at a time (a phone stacks each as a card), "Show 50 more" up to the 200-row cap (DASH-M5).
-  const limit=Math.min(PROSPECT_ROWS,Math.max(PROSPECT_PAGE,ui.rows||0)),capped=Math.min(shown.length,PROSPECT_ROWS);
-  const moreRows=shown.length>limit&&limit<PROSPECT_ROWS?`<p class="ap-note ap-pad ap-more-rows">Showing ${n(limit)} of ${n(shown.length)}. <button type="button" class="outline-btn" id="ap-more-rows" data-ap="more-rows">Show ${n(Math.min(PROSPECT_PAGE,capped-limit))} more</button></p>`:'';
-  const rows=shown.slice(0,limit)
-    .map(p=>{const last=(p.history||[]).at(-1);const lastReply=[...(p.history||[])].reverse().find(h=>h.type==='reply');return `<tr><td data-th="Publisher"><strong>${e(p.domain)}</strong><small>${e(p.site)} · fit ${n(p.score)}</small></td><td data-th="Their page">${external(p.page_url,p.title||p.page_url)}<small>${e(p.reason||p.fit_section||p.query||'')}</small>${p.broken_link?`<small class="ap-why">Dead link to replace: “${e(p.broken_link.anchor||p.broken_link.host)}” (${e(p.broken_link.host)}, ${e(String(p.broken_link.reason).replaceAll('_',' '))})</small>`:''}</td><td data-th="Contact">${p.email?e(p.email):p.contact_form?external(p.contact_form,'Contact form'):'—'}${p.contact_quality?`<small>${e(p.contact_quality.status==='verified'?'✓ inbox verified':'held: '+String(p.contact_quality.reason||'').replaceAll('_',' '))}</small>`:''}</td><td data-th="Our asset">${external(p.asset_url,(p.asset_title||'').slice(0,60))}</td><td data-th="Status">${prospectTag(p.status,h)}${replyBadge(p,h)}${lastReply?.excerpt?`<small>“${e(lastReply.excerpt.slice(0,160))}”</small>`:''}<small>${last?e(last.type+' · '+niceTime(last.at)):''}</small>${skipControl(p,marks,h,{keptAt})}</td></tr>`});
-  const opts=prospectFilterOptions(all,ui.filter),q=String(ui.q||'').trim();
-  const search=`<input type="search" class="search-input ap-search" id="ap-search" value="${e(ui.q||'')}" placeholder="Search all: domain, email or page URL" aria-label="Search all prospects by domain, email or page URL" autocomplete="off">`;
-  return panel('Prospects & conversations',`${n(all.length)} publishers tracked · decrypted locally`,
-    `${vaultInfo}<div class="table-toolbar">${search}<select class="selector" id="ap-filter" aria-label="Show prospects"${q?' disabled title="Clear the search to filter by status"':''}>${opts}</select><button class="outline-btn" id="ap-lock" type="button">Lock</button><button class="outline-btn" type="button" data-ap="copykey">Copy vault key</button></div>${q?`<p class="ap-note ap-pad" role="status">${n(shown.length)} match${shown.length===1?'':'es'} “${e(q)}” among all prospects.</p>`:''}${limit>=PROSPECT_ROWS?prospectCapNote(shown.length,h):''}${rows.length?`<div class="ap-stack ap-prospects">${table(['Publisher','Their page','Contact','Our asset','Status'],rows)}</div>${moreRows}`:empty(q?'No prospect matches':'Nothing in this view',q?'Try part of the domain, the email or the page address.':'Change the filter to see more prospects.')}`);
-}
-
-/** Statuses a publisher can still be contacted from: "Never contact" (owner action skip) stops every path, follow-ups included. */
-const SKIPPABLE=new Set(['ready','drafted','form_ready','contact_form','no_contact','contact_unverifiable','sent','followed_up']);
-export function skipControl(p,marks,{escapeHTML:e},{keptAt='stopped'}={}){
-  if(!SKIPPABLE.has(p?.status)||!p.id)return '';
-  const q=marks?.['skip:'+p.id];
-  if(q)return `<small class="st-queued" tabindex="-1" id="skq-${sid(p.id)}" data-queued="${e('skip:'+p.id)}">Never contact: ${heldWords(q,keptAt)?.row||'queued for the next run'}</small>`;
-  return `<button type="button" class="outline-btn ap-mark" data-ap="do" data-act="skip" data-id="${e(p.id)}" aria-label="Never contact ${e(p.domain)} again">Never contact</button>`;
-}
 /** This browser's "pasted" marks, kept only for messages still waiting to be pasted. */
 function prunePasted(all){
   const marks=PASTED.get()||{},live=new Set(formQueueView(all).map(p=>p.id)),kept=Object.fromEntries(Object.entries(marks).filter(([id])=>live.has(id)));
@@ -2062,8 +1577,8 @@ async function copyText(el){
   try{if(typeof el.select==='function')el.select();else{const r=document.createRange();r.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(r)}return document.execCommand('copy')}catch{return false}
 }
 /** Open a Prospects section; with the vault locked, the unlock form (and the section opens once it is unlocked). */
-function jumpTo(id){
-  showApTab('prospects');const el=document.getElementById(id);
+async function jumpTo(id){
+  await showApTab('prospects');if(currentApTab()!=='prospects')return;const el=document.getElementById(id);
   // The section's heading takes focus (DASH-8): its stable id keeps it through the in-place refresh.
   if(el){ui.jump='';el.scrollIntoView({behavior:'smooth',block:'start'});const t=document.getElementById(id+'-title')||el.querySelector('h2');if(t){if(!t.hasAttribute('tabindex'))t.setAttribute('tabindex','-1');t.focus({preventScroll:true})}return}
   ui.jump=id;document.getElementById('ap-private')?.scrollIntoView({behavior:'smooth',block:'start'});document.getElementById('ap-key')?.focus({preventScroll:true});
@@ -2203,7 +1718,7 @@ export function bindAutopilot(reload){
   reloadView=reload;
   // The CSP forbids inline style attributes; set bar widths through the CSSOM instead.
   const main=document.getElementById('main');
-  if(main)new MutationObserver(()=>{main.querySelectorAll('[data-w]').forEach(el=>{el.style.width=el.dataset.w+'%'});main.querySelectorAll('[data-l]').forEach(el=>{el.style.left=el.dataset.l+'%'});fitQuotes();revealAfterRender()}).observe(main,{childList:true});
+  if(main)new MutationObserver(()=>{applyBars(main);fitQuotes();revealAfterRender()}).observe(main,{childList:true});
   if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){let t=null;window.addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(fitQuotes,150)})}
   document.fonts?.addEventListener?.('loadingdone',()=>fitQuotes());
   // Folded sections keep their state across the automatic refreshes.
@@ -2239,7 +1754,8 @@ export function bindAutopilot(reload){
     // The tab bar is sticky, so scrolling to it moves nothing: the pane itself is scrolled to (its scroll-margin clears the bar), R1UX-8.
     if(a==='goto-tab'){showApTab(b.dataset.tab);const pane=document.getElementById('ap-pane-'+b.dataset.tab);if(pane){pane.scrollIntoView({behavior:'smooth',block:'start'});pane.focus({preventScroll:true})}return}
     // The unlock field in view (Today's, or the Prospects tab's from anywhere else, e.g. the Backlinks panel), never a hidden one.
-    if(a==='unlock'){let k=document.getElementById('td-key');if(!k||!k.offsetParent){showApTab('prospects');k=document.getElementById('ap-key')}if(k){k.scrollIntoView({behavior:'smooth',block:'center'});k.focus({preventScroll:true})}return}
+    if(a==='retry-pane')return fillPane(currentApTab());
+    if(a==='unlock'){let k=document.getElementById('td-key');if(!k||!k.offsetParent){await showApTab('prospects');k=document.getElementById('ap-key')}if(k){k.scrollIntoView({behavior:'smooth',block:'center'});k.focus({preventScroll:true})}return}
     // Backlinks: Live, Lost or All (BL-8); the chip pressed keeps focus across the re-render.
     if(a==='bl-filter'){ui.blFilter=['live','lost','all'].includes(b.dataset.blf)?b.dataset.blf:'all';await reload({soft:true});focusEl('bl-f-'+ui.blFilter);return}
     if(a==='more-rows'){ui.rows=Math.min(PROSPECT_ROWS,Math.max(PROSPECT_PAGE,ui.rows||0)+PROSPECT_PAGE);await reload({soft:true});if(!focusEl('ap-more-rows'))focusEl('ap-search');return}
@@ -2429,3 +1945,6 @@ export function bindAutopilot(reload){
   let searchT=null;document.addEventListener('input',ev=>{if(ev.target.id!=='ap-search')return;clearTimeout(searchT);const v=ev.target.value;searchT=setTimeout(()=>{ui.q=v;ui.rows=0;reload({soft:true})},250)});
   document.addEventListener('click',async ev=>{if(ev.target.id==='ap-lock'){await vaultKey.lock();ui.vault=null;ui.error='';await reload({soft:true});focusEl('ap-key')}});
 }
+
+// Pure helpers shared with the on-demand workspace renderers.
+export {DOMAIN,ISO_DAY,LAPSE_WORDS,XCH_CLOSED,XCH_OPEN,XCH_WORDS,ago,headed,heldWords,hostOf,httpUrl,lastReply,lateOwed,own,plural,sid,stacked,toInt,utcDay};

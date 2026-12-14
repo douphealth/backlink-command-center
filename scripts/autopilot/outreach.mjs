@@ -6,7 +6,7 @@ import {followupPitch,reSubject,usableSection,isListPage} from './pitch.mjs';
 import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent,stripTags} from './util.mjs';
 import {QUALIFY_VERSION,mentionsUs,namesFor,placementSeller,siteKind,noteRejection} from './prospect.mjs';
 import {pitchFit} from './assets.mjs';
-import {assetStats,linkLikelihood} from './learn.mjs';
+import {assetStats,linkLikelihood,angleWeights,siteWeights} from './learn.mjs';
 import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate,recheckPassRate,deliveredProof} from './recipient-policy.mjs';
 import {checkDead,contentHtml} from './broken.mjs';
 import {blocks} from './html-blocks.mjs';
@@ -814,19 +814,32 @@ export const prescreened=(p,now=Date.now())=>p?.prescreen?.result==='valid'&&now
 // An inbox waiting to be re-checked after an inconclusive answer: ranked by the lower of its host's rate and the measured
 // re-check pass rate (v8 CV-4), so re-checks do not take credits from fresh inboxes that verify more often.
 const RECHECK=/^mailbox_(?:unknown|unknown_server|recently_inconclusive)$/;
-export const creditValue=(state,p,likelihood,now=Date.now())=>{
+export const passChance=(state,p,now=Date.now())=>{
  const rate=RECHECK.test(p?.contact_quality?.detail||'')?Math.min(verifyPassRate(state,p.mx_class),recheckPassRate(state)):verifyPassRate(state,p.mx_class);
- return likelihood*(prescreened(p,now)?Math.max(0.9,rate):rate)};
+ return prescreened(p,now)?Math.max(0.9,rate):rate};
+export const creditValue=(state,p,likelihood,now=Date.now())=>likelihood*passChance(state,p,now);
+// Reserve the rare verifier calls for likely passes first. Within comparable
+// pass rates retain topical quality and weighted rotation between sites.
+export function creditOrder(items,state,score,now,prospect=x=>x,weight=siteWeights()){
+ const bands=new Map();
+ for(const x of items){
+  const rate=passChance(state,prospect(x),now),key=Math.floor(rate*10);
+  if(!bands.has(key))bands.set(key,[]);
+  bands.get(key).push({x,value:score(x)*rate});
+ }
+ return [...bands.keys()].sort((a,b)=>b-a).flatMap(k=>
+  portfolioOrder(bands.get(k),r=>r.value,r=>prospect(r.x),weight).map(r=>r.x));
+}
 // Spread comparable first pitches across sites without overruling the quality
 // model. Score once per item, then rotate sites inside a 10% band of its leader.
 // Higher bands, verified proofs and due follow-ups retain priority.
-export function portfolioOrder(items,value,prospect=x=>x){
+export function portfolioOrder(items,value,prospect=x=>x,weight=siteWeights()){
  const sorted=items.map(x=>({x,v:value(x)})).sort((a,b)=>b.v-a.v),out=[];
  for(let i=0;i<sorted.length;){
   const floor=sorted[i].v*.9,counts=new Map(),band=[];
   do{
    const row=sorted[i++],key=prospect(row.x).site;
-   row.rank=counts.get(key)||0;counts.set(key,row.rank+1);band.push(row);
+   const next=(counts.get(key)||0)+1;counts.set(key,next);row.rank=next/weight(key);band.push(row);
   }while(i<sorted.length&&sorted[i].v>=floor);
   band.sort((a,b)=>a.rank-b.rank);
   for(const row of band)out.push(row.x);
@@ -865,7 +878,7 @@ const utcDay=ms=>new Date(ms).toISOString().slice(0,10);
  * Follow-ups past FOLLOWUP_MAX_DAYS (`maxFollowupDays`) leave the queue without a credit, and a follow-up whose check gives
  * an answer no wait can change is retired here, by the send loop's rule (retireFollowup).
  */
-export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,maxFollowupDays,cap=Infinity,drafts=false,sentIndex=null,eligible=null,sendBlocked=false,creditHold=false,failingSites=null,log=()=>{}}){
+export async function preverify({state,mailer,demand={},max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,maxFollowupDays,cap=Infinity,drafts=false,sentIndex=null,eligible=null,sendBlocked=false,creditHold=false,failingSites=null,log=()=>{}}){
  const stats={checked:0,verified:0,held:0},extra={followups_checked:0,followups_verified:0,followups_retired:0,followups_expired:0,followups_sent_elsewhere:0,reserved_for_followups:0,capacity_full:0,catch_all_retired:0,screened:0,prescreen_valid:0,prescreen_retired:0,owner_held:0};
  const fuRetiredBy={},heldBy={};
  if(typeof mailer?.authorizeRecipient!=='function')return stats;
@@ -877,7 +890,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  // Setup blocks still allow local queue maintenance. No credit query,
  // third-party prescreen or mailbox proof may start during this hold.
  if(creditHold)return {...stats,send_blocked:true,credit_hold:true,catch_all_retired:extra.catch_all_retired};
- const learned=assetStats(state);
+ const learned=assetStats(state),angle=angleWeights(state,nowMs),weight=siteWeights(demand,state.ga4);
  const waiting=p=>heldByPublisher(p)|| // only publisher-side holds wait 3 days
   coolingDown(p,nowMs); // a cached "inconclusive" answer cannot change yet
  // An address already emailed (for another publisher, or before the vault was replaced) is never pitched again: no credit for it.
@@ -925,7 +938,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  extra.reserved_for_followups=reserved;
  const credits=typeof mailer.verifierCredits==='function'?async screen=>{try{const n=await mailer.verifierCredits({state,screen});return Number.isFinite(n)?n:Infinity}catch{return Infinity}}:async()=>Infinity;
  const ranked=async list=>{await classifyQueue(state,mailer,list.map(x=>x.p));
-  return portfolioOrder(list,x=>creditValue(state,x.p,linkLikelihood(x.p,{assets:learned}),nowMs),x=>x.p)};
+  return creditOrder(list,state,x=>linkLikelihood(x.p,{assets:learned})*angle(x.p),nowMs,x=>x.p,weight)};
  const resetAt=Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()+1),toReset=resetAt-nowMs;
  // Today's credits can still back a send if a queued inbox's window comes within the horizon before they reset.
  const backable=x=>x.w-resetAt<horizon;
@@ -1175,8 +1188,9 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   for(const p of ready)(usableVerification(p.recipient_proof?.verification,p.email)?verified:unverified).push(p);
   const nowMs=Date.now();
   ready.length=0;
-  for(const p of portfolioOrder(verified,p=>p.likelihood))ready.push(p);
-  for(const p of portfolioOrder(unverified,p=>creditValue(state,p,p.likelihood,nowMs)))ready.push(p);
+  const angle=angleWeights(state,nowMs),weight=siteWeights(config.demand,state.ga4),value=p=>p.likelihood*angle(p);
+  for(const p of portfolioOrder(verified,value,p=>p,weight))ready.push(p);
+  for(const p of creditOrder(unverified,state,value,nowMs,p=>p,weight))ready.push(p);
  }
  const perAsset=new Map();for(const p of Object.values(state.prospects||{}))if((p.history||[]).some(h=>h.type==='initial'&&String(h.at).startsWith(NOW().slice(0,10))))perAsset.set(p.asset_url,(perAsset.get(p.asset_url)||0)+1);
  // 3-way exchange (cfg.exchange.mode 'abc' with exchangeScope 'pitches', the default the owner turned on): exchange.mjs picks a
