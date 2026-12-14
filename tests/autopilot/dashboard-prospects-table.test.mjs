@@ -67,7 +67,7 @@ test('search, filter and Lock render from the cached summary; a hard render fetc
   let last='';for(const k in handlers)delete handlers[k];view.bindAutopilot(async o=>{last=await view.renderAutopilot(H,o);return last});
   mem.set('linkforge-autopilot-key',KEY);
   last=await view.renderAutopilot(H);
-  const summaries=()=>calls.filter(u=>u==='/data/autopilot.json'||u.includes('/contents/public/data/autopilot.json')).length,github=()=>calls.filter(u=>u.startsWith('https://api.github.com/')&&!u.includes('/contents/')).length;
+  const summaries=()=>calls.filter(u=>u==='/data/autopilot.json'||u.includes('/contents/public/data/autopilot.json')).length,github=()=>calls.filter(u=>u.startsWith('https://api.github.com/')&&!u.includes('/contents/')&&!u.endsWith('/commits/main')).length;
   assert.equal(summaries(),1,'a hard render fetches the summary');assert.equal(github(),3);
   assert.match(last,/x1\.example/);
   const before=calls.length;

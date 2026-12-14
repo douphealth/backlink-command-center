@@ -277,3 +277,38 @@ test('Google redirect throttling gets one paced retry, and the failure reason is
   const none=await resolveWrapped({domain:'pub.com',goto:'https://google.com/goto?url=Y',crumb:{origin:'https://pub.com',segments:[]}},{fetchImpl:async u=>new Response('',{status:u.startsWith('https://google.com')?403:404}),diag,pause:async()=>{}});
   assert.equal(none,null);assert.equal(diag.goto,'403');
 });
+
+test('dead-link gap: only a competitor\'s links to dead pages are pulled, verified on the live page, and pitched as a replacement',async()=>{
+  const calls=[];
+  const backlinks=async(target,o={})=>{calls.push({target,...o});return o.dead?{total:1,items:[
+    {url_from:'https://plantmom.blog/watering-guide/',domain_from:'plantmom.blog',title:'How Often to Water Houseplants',url_to:'https://www.plantcaretoday.com/old-watering.html',anchor:'watering schedule guide',
+      text_pre:'For a full houseplant watering schedule see this',text_post:'.',location:'article',spam:2,external_links:12,broken_to:true}]}:{total:0,items:[]}};
+  const f=async url=>{const u=new URL(url);
+    if(u.hostname==='www.plantcaretoday.com')return resp('gone',{status:404});
+    if(u.hostname==='plantmom.blog'&&u.pathname.startsWith('/watering-guide'))return resp(article('How Often to Water Houseplants','<a href="https://www.plantcaretoday.com/old-watering.html">watering schedule guide</a>'));
+    if(u.hostname==='plantmom.blog'&&u.pathname==='/contact')return resp('<a href="mailto:hello@plantmom.blog">mail</a>');
+    return resp('<p>home</p>')};
+  const state={queries:{},mentions_at:{'plantastichaven.com':new Date().toISOString()}};
+  state.queries[`plantastichaven.com|"plantastichaven" OR "plantastichaven.com" -site:plantastichaven.com`]=new Date().toISOString();
+  const dfs={canSpend:()=>true,affordable:()=>0,serp:async()=>[],backlinks,domainTraffic:async()=>({'plantmom.blog':3000})};
+  const stats=await discoverProspects({assets:[asset],sites:[site],state,dfs,fetchImpl:f,perAsset:0,linkGapCalls:0,deadGapCalls:1});
+  assert.deepEqual(calls.map(c=>c.dead),[true],'one pull, of dead links only');
+  assert.equal(stats.deadgap_calls,1);assert.equal(stats.deadgap_candidates,1);assert.equal(stats.linkgap_calls,0);
+  const p=Object.values(state.prospects)[0];
+  assert.equal(p.footprint,'dead_link_gap');assert.equal(p.status,'ready',p.reason);
+  assert.equal(p.broken_link?.url,'https://www.plantcaretoday.com/old-watering.html','the dead link is confirmed on the live page');
+  assert.equal(state.deadgap['plantastichaven.com|plantcaretoday.com'].offset,1);
+  assert.equal(linkGapTargets([site],state,{ledger:'deadgap'}).length,0,'the mined dead-link profile waits');
+  assert.equal(footprintOf('deadgap:plantcaretoday.com:0',site),'dead_link_gap');
+  // Held acquisition (discovery gate) closes the pass like every other paid lookup.
+  const s2={queries:{},mentions_at:state.mentions_at};calls.length=0;
+  await discoverProspects({assets:[asset],sites:[site],state:s2,dfs:{...dfs,canSpend:k=>k!=='backlinks'},fetchImpl:f,perAsset:0,linkGapCalls:0,deadGapCalls:1});
+  assert.equal(calls.length,0);
+});
+test('the DataForSEO dead-link request adds only the is_broken filter to the usual quality filters',async()=>{
+  const bodies=[];const fetchImpl=async(url,o)=>{bodies.push(JSON.parse(o.body)[0]);return json({status_code:20000,cost:0.02,tasks:[{status_code:20000,cost:0.02,result:[{total_count:0,items:[]}]}]})};
+  const state={};const d=new DataForSEO({login:'l',password:'p',state,fetchImpl,dailyCap:1,monthlyCap:5});
+  await d.backlinks('c.com');await d.backlinks('c.com',{dead:true});
+  assert.equal(JSON.stringify(bodies[0].filters).includes('is_broken'),false);
+  assert.deepEqual(bodies[1].filters.slice(0,-2),bodies[0].filters);assert.deepEqual(bodies[1].filters.slice(-2),['and',['is_broken','=',true]]);
+});

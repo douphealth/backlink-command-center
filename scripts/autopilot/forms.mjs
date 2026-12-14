@@ -172,6 +172,18 @@ export function formBacklog(state){
 }
 /** Prospects that publish only a contact form whose form is still usable: not a cached failed check (an unreachable page may recover). */
 export const formUnusable=p=>{const fc=p?.form_check;return !!fc&&fc.v===FORM_CHECK_VERSION&&fc.url===p.contact_form&&fc.ok===false&&fc.why!=='unreachable'};
+/**
+ * A prospect the form queue may prepare a message for. Besides form-only publishers ('contact_form'), a publisher whose only
+ * address cannot be proven (accept-all or catch-all server, a general or role inbox, a mailbox that keeps answering "unknown")
+ * is reachable through its own contact form: the inbox gate keeps such addresses out of email, and the form is the channel the
+ * publisher invites. Never a prospect that was already emailed, bounced, or holds a prepared message.
+ */
+export const FORM_FALLBACK=new Set(['contact_unverifiable']);
+export function formCandidate(p){
+  if(!p?.contact_form||!p.domain||p.form_message)return false;
+  if(p.status==='contact_form')return true;
+  return FORM_FALLBACK.has(p.status)&&!(p.history||[]).some(h=>h?.type==='initial'||h?.type==='followup'||h?.type==='bounce');
+}
 /** Public counts only: messages waiting for the owner to paste, prepared this UTC day, and expired without a reply. */
 export function formQueue(state,now=new Date()){
   const today=new Date(now).toISOString().slice(0,10);let ready=0,prepared_today=0,expired=0;
@@ -224,7 +236,7 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
   const siteBy=new Map(sites.map(s=>[s.domain,s])),assetBy=new Map(assets.map(a=>[a.url,a])),learned=assetStats(state);
   // A publisher with a queued email route is emailed (verified, automatic), not sent to the form queue.
   const emailRoute=new Set(all.filter(p=>p?.status==='ready'&&p.email).map(p=>p.domain));
-  const queue=all.filter(p=>p?.status==='contact_form'&&p.contact_form&&p.domain&&(p.qv||1)>=QUALIFY_VERSION&&!p.form_message)
+  const queue=all.filter(p=>formCandidate(p)&&(p.qv||1)>=QUALIFY_VERSION)
     .map(p=>({p,v:linkLikelihood(p,{assets:learned})})).sort((a,b)=>b.v-a.v||(b.p.score||0)-(a.p.score||0)).map(x=>x.p);
   // A 3-way offer is made only while proactive offers are on (exchange scope 'pitches', the rule of outreach.mjs exchangeScope;
   // config.exchange.scope or config.exchangeScope; run.mjs sets it only with LINK_EXCHANGE=abc). With abc_replies, or no

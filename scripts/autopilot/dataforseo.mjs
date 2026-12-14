@@ -178,12 +178,13 @@ export class DataForSEO{
    * Pages that link to a competitor from inside their content (one per referring domain): proven
    * in-niche linkers. `offset` pages through big link profiles across runs.
    */
-  async backlinks(target,{limit=200,offset=0}={}){
+  /** `dead`: only links whose target page is broken (404/410 and the like): pages that need a replacement for that link. */
+  async backlinks(target,{limit=200,offset=0,dead=false}={}){
     const r=await this.post('backlinks','backlinks/backlinks/live',{target,mode:'one_per_domain',limit,offset,
       // In one_per_domain mode the filters choose WHICH link represents each domain. Filtering in-content
       // placement and 3+ outbound links here made 100 of 100 returned rows usable instead of 33 (measured 2026-11-25).
       filters:[['dofollow','=',true],'and',['item_type','=','anchor'],'and',['page_from_language','=','en'],'and',['is_lost','=',false],
-        'and',['page_from_external_links','>=',3],'and',['semantic_location','in',['article','main','section','details']]],
+        'and',['page_from_external_links','>=',3],'and',['semantic_location','in',['article','main','section','details']],...(dead?['and',['is_broken','=',true]]:[])],
       order_by:['rank,desc'],include_subdomains:true,exclude_internal_backlinks:true});
     if(!r)return null;
     const res=r[0]||{};

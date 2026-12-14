@@ -50,7 +50,7 @@ import {requireRebuild,rebuildHold,rebuildFromMailbox,linkRestoredSends,pruneRes
 import {verifyLedger,mxClassStats} from './recipient-policy.mjs';
 import {buildPartnerIndex,pickPartner,failingSites,trackExchanges,exchangeCounts,exchangeSummary,offerStillRelated} from './exchange.mjs';
 import {NOW,ageDays,normUrl} from './util.mjs';
-import {formUnusable} from './forms.mjs';
+import {formUnusable,formCandidate} from './forms.mjs';
 import {applyOwnerInputs,sumOwnerResults,PENDING_SLOTS,pausedSites,ownerHold,markRepliesShown,syncOwnerSkippedEmails} from './owner-actions.mjs';
 import {scheduleText} from './waker.mjs';
 
@@ -174,7 +174,7 @@ export function loadConfig(env=process.env,argv=process.argv){
     // retires its publisher for 90 days.
     // backlogSet: whether FORM_QUEUE_BACKLOG was given, or is the default derived from the daily number (R1UX-6).
     forms:{...formsConfig(env),backlogSet:String(env.FORM_QUEUE_BACKLOG??'').trim()!==''&&Number.isFinite(Number(env.FORM_QUEUE_BACKLOG))},
-    linkGapCalls:int(env.AUTOPILOT_LINKGAP_CALLS,2,0,4),secondLook:int(env.AUTOPILOT_SECOND_LOOK,60,0,200),
+    linkGapCalls:int(env.AUTOPILOT_LINKGAP_CALLS,2,0,4),deadGapCalls:int(env.AUTOPILOT_DEADGAP_CALLS,1,0,4),secondLook:int(env.AUTOPILOT_SECOND_LOOK,60,0,200),
     // maxQueries null: the search volume tunes itself (health.mjs autotune).
     gsc:!!env.GSC_SERVICE_ACCOUNT_JSON,bing:!!env.BING_WEBMASTER_API_KEY,preverifyMax:int(env.AUTOPILOT_PREVERIFY,10,0,50),serpDepth:50,maxQueries:null,
     verifier:{providers:[...(env.VERIFALIA_USERNAME&&env.VERIFALIA_PASSWORD?['verifalia']:[]),...(env.HUNTER_API_KEY&&env.HUNTER_API_KEY!=='test-api-key'?['hunter']:[])],
@@ -386,7 +386,7 @@ export function repairSerpOutage(state){
   state.migrations??={};
   if(state.migrations.serp_goto_2026_11)return null;
   let reopened=0;
-  for(const [k,t] of Object.entries(state.queries||{}))if(Date.parse(t)>=SERP_OUTAGE_FROM&&!k.includes('|linkgap:')){delete state.queries[k];reopened++}
+  for(const [k,t] of Object.entries(state.queries||{}))if(Date.parse(t)>=SERP_OUTAGE_FROM&&!k.includes('|linkgap:')&&!k.includes('|deadgap:')){delete state.queries[k];reopened++}
   for(const [k,t] of Object.entries(state.mentions_at||{}))if(Date.parse(t)>=SERP_OUTAGE_FROM)delete state.mentions_at[k];
   state.fp_novelty={};
   if(state.tuning)state.tuning.max_queries=TUNING.start;
@@ -457,7 +457,7 @@ export function funnel(state){
   return {prospects_evaluated:Object.keys(state.domains||{}).length+(Number(state.evaluated_expired)||0),qualified:ps.filter(p=>!['rejected','already_linked'].includes(p.status)).length,
     ready:by(['ready']),broken_link_ready:ps.filter(p=>p.status==='ready'&&p.broken_link).length,contact_form_only:by(['contact_form']),
     // Of those, the ones whose form can still be used: not a cached failed form check (no form, a sales form, a do-not-pitch notice).
-    contact_form_usable:ps.filter(p=>p.status==='contact_form'&&!formUnusable(p)).length,no_contact:by(['no_contact']),contacted,
+    contact_form_usable:ps.filter(p=>p.status==='contact_form'&&!formUnusable(p)).length,form_fallback_usable:ps.filter(p=>p.status!=='contact_form'&&formCandidate(p)&&!formUnusable(p)).length,no_contact:by(['no_contact']),contacted,
     replied:ps.filter(p=>p.replied_at).length,positive:by(['positive']),won:by(['won']),existing_links:by(['already_linked']),
     declined:by(['declined']),bounced:by(['bounced']),
     // Counts only (public): replies that wait for the owner's decision, and replies nobody has answered yet.
@@ -761,7 +761,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     Object.assign(gate,{hold:true,reason:'delivery_blocked',why:'delivery configuration or site pauses prevent sending'});
   }
   if(gate.hold)log(`paid discovery held: ${gate.why} (free sources still run)`);
-  await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,dfs:gate.hold?holdAcquisition(dfs):dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,
+  await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,dfs:gate.hold?holdAcquisition(dfs):dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,deadGapCalls:cfg.deadGapCalls,
     neighborPages:cfg.neighborPages,altSearch:gate.hold?null:brave,primarySearch:gate.hold?null:webclaw,crawl,
     pairPool:linkable,maxQueries:cfg.maxQueries??(state.tuning?.max_queries||TUNING.start),serpDepth:cfg.serpDepth,deadline:deadline-7*60e3,log}),
     privateWhy,{until:deadline-5.5*60e3});
