@@ -88,7 +88,7 @@ test('dashboard copy follows the credential type: a sign-in is never told to add
   globalThis.location??={hash:'',pathname:'/',hostname:'backlink-command-center.pages.dev',host:'backlink-command-center.pages.dev'};
   globalThis.history??={replaceState(){}};
   globalThis.document??={getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
-  const view=await import('../../public/autopilot-view.js');
+  const view=await import('../../public/autopilot-panels.js');
   const h={escapeHTML:s=>String(s)};
   const line=gsc=>view.indexSetupLine({capabilities:{search_console:{key:true,connected:false,...gsc}},setup:[]},h);
   assert.match(line({auth:'user',error:'oauth_rejected'}),/Connect Google and sign in again/);

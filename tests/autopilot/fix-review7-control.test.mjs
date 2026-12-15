@@ -32,7 +32,7 @@ const liveLong=()=>longTimers.filter(t=>t.live&&t.ms>=60000);
 // The page's clock, moved forward by `skew` (days here): Date.now() and new Date() agree, as they do in a browser.
 const RealDate=Date,realNow=RealDate.now;let skew=0;
 globalThis.Date=class extends RealDate{constructor(...a){if(a.length)super(...a);else super(realNow()+skew)}static now(){return realNow()+skew}};
-const view=await import('../../public/autopilot-view.js');
+const view=await import('../../public/autopilot-panels.js');
 const control=await import('../../public/github-control.js');
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const h={escapeHTML,n:x=>Number(x||0).toLocaleString('en-US'),external:(url,label)=>`<a href="${escapeHTML(url)}">${escapeHTML(label||url)}</a>`,niceTime:t=>t?String(t).slice(0,16):'Not recorded',

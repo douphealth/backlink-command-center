@@ -186,3 +186,22 @@ test('the page is re-paired like outreach does, and a blocked or unpitchable pag
   assert.equal(state.prospects.b.status,'contact_form');assert.equal(state.prospects.c.status,'contact_form');
   assert.deepEqual(stats.skipped_by,{no_pitchable_page:1,asset_not_indexable:1});assert.equal(stats.repaired,1);
 });
+
+test('catch-all holds only reach the manual queue after every form check and without reactivating email',async()=>{
+  const retired=(domain,detail='mailbox_accept_all',extra={})=>mk(domain,domain,{status:'contact_unverifiable',
+    email:'editor@'+domain,contact_quality:{detail,status:'held'},...extra});
+  const state=fresh({one:retired('flower.com'),two:retired('garden.com','catch_all_domain'),
+    bad:retired('invalid.com','mailbox_invalid'),dach:retired('plants.de'),cross:retired('cross.com',undefined,{contact_form:'https://other.com/contact'}),
+    sent:retired('old.com',undefined,{history:[{type:'initial',at:iso(T0-120*DAY)}]}),
+    skip:retired('skip.com'),busy:retired('busy.com'),queued:mk('mail','news.busy.com',{status:'ready',email:'editor@news.busy.com'})});
+  state.suppression['editor@skip.com']={reason:'opt_out'};
+  const fetchImpl=web();
+  const hold=await run(state,{fetchImpl,config:{backlog:0}});
+  assert.equal(hold.stats.prepared,0);assert.equal(fetchImpl.calls.length,0);
+  const {stats}=await run(state,{fetchImpl});
+  assert.equal(stats.fallback_prepared,2);assert.equal(stats.prepared,2);
+  assert.deepEqual(fetchImpl.calls.map(u=>new URL(u).hostname).sort(),['flower.com','garden.com']);
+  assert.equal(state.prospects.one.status,'form_ready');assert.equal(state.prospects.two.contact_quality.detail,'catch_all_domain');
+  assert.equal(state.prospects.skip.status,'contact_unverifiable');assertCountsOnly(formQueue(state,T0),stats);
+  assert.equal((await run(state,{fetchImpl})).stats.prepared,0);
+});

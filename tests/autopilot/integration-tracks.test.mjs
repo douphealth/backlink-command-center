@@ -12,7 +12,7 @@ globalThis.localStorage??={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,
 globalThis.location??={hash:'',pathname:'/',hostname:'backlink-command-center.pages.dev',host:'backlink-command-center.pages.dev'};
 globalThis.history??={replaceState(){}};
 globalThis.document??={getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
-const view=await import('../../public/autopilot-view.js');
+const view=await import('../../public/autopilot-panels.js');
 const {loadConfig,senderSummary}=await import('../../scripts/autopilot/run.mjs');
 const {followupMaxDays}=await import('../../scripts/autopilot/outreach.mjs');
 const F=Object.fromEntries(view.FIELDS.map(f=>[f.name,f]));

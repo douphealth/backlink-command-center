@@ -59,6 +59,21 @@ function robotsBlocked(access,p,domain){
   const bare=h=>h.toLowerCase().replace(/^www\./,''),own=bare(domain),urls=[...new Set([p.url,p.final_url].filter(Boolean))].filter(u=>{try{return bare(new URL(u).hostname)===own}catch{return false}});
   return ROBOTS_AGENTS.filter(a=>urls.some(u=>!robotsAllows(access.agents[a],u)));
 }
+/**
+ * Which edge or firewall refused a request, from its response headers only (nothing is retried around it or disguised): a
+ * Cloudflare managed challenge ('cloudflare_challenge'), another Cloudflare block ('cloudflare'), Sucuri, Akamai, or null.
+ * Autopilot runs on GitHub's servers, whose shared datacenter addresses many bot rules refuse: such a refusal says the rule
+ * blocks Autopilot, not that it blocks Google, which is checked in Search Console (Sitemaps, URL Inspection) instead.
+ */
+export function firewallOf(res){
+  const h=k=>String(res?.headers?.get?.(k)||'').toLowerCase();
+  if(![401,403,429,503].includes(res?.status))return null;
+  if(h('cf-mitigated')==='challenge')return 'cloudflare_challenge';
+  if(h('server')==='cloudflare'||h('cf-ray'))return 'cloudflare';
+  if(h('x-sucuri-id')||/sucuri|cloudproxy/.test(h('server')))return 'sucuri';
+  if(/akamaighost/.test(h('server')))return 'akamai';
+  return null;
+}
 /** Why a sitemap read failed (ACT-1). A 404/410 is not_found: no failure on a guessed URL, but a listed sitemap that is gone is. */
 const mapFailure=res=>res.status===0?(res.error==='timeout'?'timeout':'network'):res.status===401||res.status===403?'forbidden':res.status>=500||res.status===429?'server':res.status===200?'not_xml':res.status===404||res.status===410?'not_found':'http';
 /**
@@ -89,7 +104,7 @@ export async function discoverSite(site,{fetchImpl,maxSitemaps=30,maxUrls=50000,
         const reason=mapFailure(res);
         // A guessed URL that is not there (or answers with a page) says nothing about the site's sitemaps.
         if(guesses.has(map)){if(!['not_found','not_xml','http'].includes(reason))guessFailed.push({url:map,status:res.status,reason})}
-        else failed.push({url:map,status:res.status,reason});
+        else{const fw=firewallOf(res);failed.push({url:map,status:res.status,reason,...(fw?{firewall:fw}:{})})}
         continue;
       }
       sources.push(map);

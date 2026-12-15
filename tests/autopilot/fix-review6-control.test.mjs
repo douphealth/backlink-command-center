@@ -29,7 +29,7 @@ globalThis.setTimeout=(f,ms,...a)=>{if(ms<10000)return realSetTimeout(f,ms,...a)
 globalThis.clearTimeout=t=>{const x=longTimers.find(y=>y.t===t);if(x)x.live=false;return realClearTimeout(t)};
 const liveLong=()=>longTimers.filter(t=>t.live&&t.ms>=60000);
 const realNow=Date.now;let skew=0;Date.now=()=>realNow()+skew;
-const view=await import('../../public/autopilot-view.js');
+const view=await import('../../public/autopilot-panels.js');
 const control=await import('../../public/github-control.js');
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const h={escapeHTML,n:x=>Number(x||0).toLocaleString('en-US'),external:(url,label)=>`<a href="${escapeHTML(url)}">${escapeHTML(label||url)}</a>`,niceTime:t=>t?String(t).slice(0,16):'Not recorded',
