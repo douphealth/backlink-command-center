@@ -1,7 +1,7 @@
 {
  "schema": "linkforge-autopilot/1",
- "generated_at": "2026-12-15T13:21:08.776Z",
- "duration_s": 527,
+ "generated_at": "2026-12-15T15:25:26.571Z",
+ "duration_s": 120,
  "dry_run": false,
  "schedule": "Send-window waker: a cycle when a recipient send window opens (at least 2 h after the last cycle, or 15 min when the window opens after it), otherwise 5 h after the last cycle; Sunday verification cycles at 11, 15, 19 UTC. GitHub's schedule (3 slots an hour) is the backup. Sends only in recipients' business hours",
  "capabilities": {
@@ -12,7 +12,7 @@
   "connections": {
    "dataforseo": {
     "status": "connected",
-    "balance_usd": 46.048306
+    "balance_usd": 45.965826
    },
    "gmail": {
     "status": "connected"
@@ -386,7 +386,7 @@
    }
   },
   "asset_baselines": 4,
-  "vault_bytes": 3169458,
+  "vault_bytes": 3172702,
   "vault_format": "v2-gzip",
   "rebuild_required": false
  },
@@ -480,7 +480,7 @@
  },
  "publisher_outcomes": {
   "publishers_contacted": 162,
-  "matured": 81,
+  "matured": 87,
   "replied": 7,
   "positive": 1,
   "won": 0,
@@ -488,7 +488,7 @@
   "bounced": 0,
   "opted_out": 4,
   "replies_after": {
-   "first_pitch": 5,
+   "first_pitch": 6,
    "followup": 4
   },
   "by_cohort": {
@@ -501,7 +501,7 @@
    },
    "2026-11": {
     "contacted": 65,
-    "matured": 32,
+    "matured": 38,
     "replied": 5,
     "positive": 1,
     "won": 0
@@ -524,14 +524,14 @@
    },
    "resource": {
     "contacted": 75,
-    "matured": 58,
+    "matured": 59,
     "replied": 3,
     "positive": 0,
     "won": 0
    },
    "linkgap": {
     "contacted": 32,
-    "matured": 5,
+    "matured": 10,
     "replied": 3,
     "positive": 1,
     "won": 0
@@ -573,22 +573,22 @@
    }
   },
   "reply_rate": {
-   "rate": 0.086,
-   "low": 0.042,
-   "high": 0.168,
-   "n": 81
+   "rate": 0.08,
+   "low": 0.04,
+   "high": 0.157,
+   "n": 87
   },
   "positive_rate": {
-   "rate": 0.012,
+   "rate": 0.011,
    "low": 0.002,
-   "high": 0.067,
-   "n": 81
+   "high": 0.062,
+   "n": 87
   },
   "won_rate": {
    "rate": 0,
    "low": 0,
-   "high": 0.045,
-   "n": 81
+   "high": 0.042,
+   "n": 87
   },
   "exploratory": true,
   "min_sample": 30,
@@ -640,20 +640,20 @@
    }
   },
   "not_offered_publishers": {
-   "matured": 80,
+   "matured": 86,
    "replied": 6,
    "positive": 1,
    "reply_rate": {
-    "rate": 0.075,
-    "low": 0.035,
-    "high": 0.154,
-    "n": 80
+    "rate": 0.07,
+    "low": 0.032,
+    "high": 0.144,
+    "n": 86
    },
    "positive_rate": {
-    "rate": 0.013,
+    "rate": 0.012,
     "low": 0.002,
-    "high": 0.067,
-    "n": 80
+    "high": 0.063,
+    "n": 86
    }
   },
   "exploratory": true
@@ -755,15 +755,15 @@
   },
   "crawl": {
    "ok": true,
-   "ms": 14970,
+   "ms": 57527,
    "result": {
     "sites": 21,
-    "pages": 12860,
-    "fetched": 43
+    "pages": 13037,
+    "fetched": 333
    },
    "http": {
-    "requests": 105,
-    "ok": 102,
+    "requests": 395,
+    "ok": 392,
     "redirect": 1,
     "client_error": 2,
     "server_error": 0,
@@ -805,7 +805,7 @@
      "estimate_dataforseo": 69,
      "imputed_prior": 486
     },
-    "revenue_paths": 63,
+    "revenue_paths": 66,
     "page_signals": [
      {
       "site": "gearuptofit.com",
@@ -842,14 +842,14 @@
      {
       "site": "gearuptogrow.com",
       "pages": 74,
-      "readiness_measured": 22,
-      "missing_answer_first": 14,
-      "missing_author": 2,
+      "readiness_measured": 44,
+      "missing_answer_first": 18,
+      "missing_author": 4,
       "missing_dates": 0,
-      "missing_citations": 4,
-      "monetization_measured": 22,
-      "monetized_pages": 9,
-      "affiliate_links": 67,
+      "missing_citations": 10,
+      "monetization_measured": 44,
+      "monetized_pages": 30,
+      "affiliate_links": 210,
       "basis": {
        "readiness": "heuristic",
        "monetization": "observed"
@@ -858,14 +858,14 @@
      {
       "site": "affiliatemarketingforsuccess.com",
       "pages": 86,
-      "readiness_measured": 43,
-      "missing_answer_first": 36,
+      "readiness_measured": 46,
+      "missing_answer_first": 39,
       "missing_author": 2,
       "missing_dates": 0,
       "missing_citations": 17,
-      "monetization_measured": 43,
-      "monetized_pages": 17,
-      "affiliate_links": 55,
+      "monetization_measured": 46,
+      "monetized_pages": 20,
+      "affiliate_links": 78,
       "basis": {
        "readiness": "heuristic",
        "monetization": "observed"
@@ -874,12 +874,12 @@
      {
       "site": "mysticaldigits.com",
       "pages": 119,
-      "readiness_measured": 115,
-      "missing_answer_first": 57,
+      "readiness_measured": 116,
+      "missing_answer_first": 58,
       "missing_author": 6,
       "missing_dates": 1,
-      "missing_citations": 93,
-      "monetization_measured": 115,
+      "missing_citations": 94,
+      "monetization_measured": 116,
       "monetized_pages": 14,
       "affiliate_links": 37,
       "basis": {
@@ -890,14 +890,14 @@
      {
       "site": "frenchyfab.com",
       "pages": 145,
-      "readiness_measured": 63,
-      "missing_answer_first": 54,
+      "readiness_measured": 103,
+      "missing_answer_first": 81,
       "missing_author": 1,
       "missing_dates": 0,
-      "missing_citations": 8,
-      "monetization_measured": 63,
-      "monetized_pages": 39,
-      "affiliate_links": 241,
+      "missing_citations": 10,
+      "monetization_measured": 103,
+      "monetized_pages": 78,
+      "affiliate_links": 479,
       "basis": {
        "readiness": "heuristic",
        "monetization": "observed"
@@ -922,14 +922,14 @@
      {
       "site": "efficientgptprompts.com",
       "pages": 485,
-      "readiness_measured": 417,
+      "readiness_measured": 423,
       "missing_answer_first": 326,
       "missing_author": 15,
       "missing_dates": 1,
-      "missing_citations": 390,
-      "monetization_measured": 417,
-      "monetized_pages": 39,
-      "affiliate_links": 127,
+      "missing_citations": 396,
+      "monetization_measured": 423,
+      "monetized_pages": 45,
+      "affiliate_links": 161,
       "basis": {
        "readiness": "heuristic",
        "monetization": "observed"
@@ -938,12 +938,12 @@
      {
       "site": "openclaw-skillshub.com",
       "pages": 107,
-      "readiness_measured": 47,
+      "readiness_measured": 57,
       "missing_answer_first": 13,
       "missing_author": 0,
       "missing_dates": 46,
-      "missing_citations": 47,
-      "monetization_measured": 47,
+      "missing_citations": 57,
+      "monetization_measured": 57,
       "monetized_pages": 0,
       "affiliate_links": 0,
       "basis": {
@@ -969,13 +969,13 @@
      },
      {
       "site": "tenderatlas.shop",
-      "pages": 9983,
-      "readiness_measured": 9720,
-      "missing_answer_first": 9602,
-      "missing_author": 9720,
-      "missing_dates": 9720,
-      "missing_citations": 6454,
-      "monetization_measured": 9720,
+      "pages": 10160,
+      "readiness_measured": 9897,
+      "missing_answer_first": 9779,
+      "missing_author": 9897,
+      "missing_dates": 9897,
+      "missing_citations": 6593,
+      "monetization_measured": 9897,
       "monetized_pages": 0,
       "affiliate_links": 0,
       "basis": {
@@ -1148,7 +1148,7 @@
   },
   "requalify": {
    "ok": true,
-   "ms": 2,
+   "ms": 3,
    "result": {
     "checked": 0,
     "rejected": 0,
@@ -1158,84 +1158,77 @@
   },
   "second_look": {
    "ok": true,
-   "ms": 5244,
+   "ms": 2750,
    "result": {
-    "checked": 1,
+    "checked": 2,
     "found": 0,
     "unreachable": 0,
     "waiting": 0
    },
    "http": {
-    "requests": 12,
-    "ok": 2,
-    "redirect": 1,
-    "client_error": 9,
+    "requests": 24,
+    "ok": 9,
+    "redirect": 2,
+    "client_error": 13,
     "server_error": 0,
     "failed": 0
    }
   },
   "prospects": {
    "ok": true,
-   "ms": 37600,
+   "ms": 24759,
    "result": {
     "queries": 0,
     "paid_queries": 0,
     "paid_new_domains": 0,
     "mention_queries": 0,
     "serp_results": 0,
-    "candidates": 32,
-    "qualified": 5,
+    "candidates": 15,
+    "qualified": 1,
     "mentions": 0,
     "already_linked": 0,
-    "rejected": 30,
-    "with_email": 2,
-    "held_address": 1,
+    "rejected": 14,
+    "with_email": 0,
+    "held_address": 0,
     "contact_form": 0,
     "broken_links": 0,
-    "rejections_expired": 3,
+    "rejections_expired": 6,
     "sources": {
      "neighbour": {
-      "candidates": 1,
+      "candidates": 5,
       "qualified": 0,
       "with_email": 0
      },
      "cited": {
-      "candidates": 3,
-      "qualified": 0,
-      "with_email": 0
+      "candidates": 5,
+      "qualified": 1,
+      "with_email": 0,
+      "competitor_cited": 1
      },
      "deepdive": {
-      "publishers": 14,
-      "sitemaps": 18,
-      "pages_checked": 10,
-      "candidates": 7,
-      "qualified": 2,
-      "with_email": 1,
-      "queued": 1,
+      "publishers": 15,
+      "sitemaps": 12,
+      "pages_checked": 9,
+      "candidates": 5,
+      "qualified": 0,
+      "with_email": 0,
+      "queued": 2,
       "robots_unreachable": 0,
       "robots_skipped": 0,
       "moved": 0,
-      "urls": 2703,
-      "fetches": 60,
-      "sitemaps_unreachable": 2,
-      "starved": 1
+      "urls": 9126,
+      "fetches": 55,
+      "sitemaps_unreachable": 1
      },
      "hn": {
-      "queries": 3,
-      "hits": 150,
+      "queries": 0,
+      "hits": 0,
       "errors": 0,
       "timeouts": 0,
-      "candidates": 21,
-      "qualified": 3,
-      "with_email": 1,
-      "sites_resting": 14,
-      "filtered": {
-       "platform_or_giant": 40,
-       "hn_post": 48,
-       "no_url": 33,
-       "homepage": 5,
-       "duplicate": 2
-      }
+      "candidates": 0,
+      "qualified": 0,
+      "with_email": 0,
+      "sites_resting": 14
      },
      "search": {
       "candidates": 0,
@@ -1251,39 +1244,35 @@
     "from_queue": 0,
     "linkgap_calls": 0,
     "linkgap_candidates": 0,
-    "cited_candidates": 3,
+    "cited_candidates": 5,
     "filtered": {
-     "already_evaluated": 258,
-     "gov_or_edu": 137,
-     "competitor": 11,
-     "platform_or_giant": 50,
-     "forum_or_ugc": 4,
+     "already_evaluated": 262,
+     "gov_or_edu": 150,
+     "competitor": 12,
+     "platform_or_giant": 52,
+     "forum_or_ugc": 5,
      "contacted_or_suppressed": 2,
      "own_site": 2,
-     "duplicate_this_run": 1,
-     "zero_relevance": 13
+     "zero_relevance": 19
     },
-    "neighbor_pages": 5,
-    "neighbor_candidates": 4,
-    "bylines": 2,
+    "neighbor_pages": 8,
+    "neighbor_candidates": 5,
     "deferred": 0,
-    "held_by_shape": {
-     "personal_name": 1
-    }
+    "cited_qualified": 1
    },
    "paid_held": {
     "reason": "backlog_full",
-    "why": "96 sendable prospects already queued, 8 days at today's cap of 12 a day (holds at 7 days); paid search resumes below that",
-    "backlog": 96,
+    "why": "93 sendable prospects already queued, 7 days at today's cap of 12 a day (holds at 7 days); paid search resumes below that",
+    "backlog": 93,
     "cap": 12,
     "days": 7
    },
    "http": {
-    "requests": 177,
-    "ok": 100,
-    "redirect": 25,
-    "client_error": 47,
-    "server_error": 3,
+    "requests": 108,
+    "ok": 64,
+    "redirect": 20,
+    "client_error": 20,
+    "server_error": 2,
     "failed": 2
    }
   },
@@ -1301,14 +1290,14 @@
   },
   "partnerships": {
    "ok": true,
-   "ms": 15,
+   "ms": 10,
    "result": {
-    "considered": 339,
+    "considered": 336,
     "proposed": 0,
     "refreshed": 19,
     "rejected": {
-     "asset_not_pitchable": 36,
-     "pilot_full": 111,
+     "asset_not_pitchable": 35,
+     "pilot_full": 109,
      "asset_not_ranked": 88,
      "no_concrete_benefit": 84,
      "suppressed": 1
@@ -1333,19 +1322,24 @@
   },
   "replies": {
    "ok": true,
-   "ms": 965,
+   "ms": 1737,
    "result": {
-    "scanned": 9,
-    "replies": 0,
-    "positive": 0,
+    "scanned": 16,
+    "replies": 1,
+    "positive": 1,
     "negative": 0,
-    "bounces": 0,
-    "delays": 0
+    "bounces": 1,
+    "delays": 0,
+    "conditional": 1,
+    "unmatched_optouts": 2,
+    "unmatched_optouts_by_tie": {
+     "our_address": 2
+    }
    }
   },
   "sent_check": {
    "ok": true,
-   "ms": 1306,
+   "ms": 1528,
    "result": {
     "restored": 0,
     "duplicates": 0
@@ -1353,10 +1347,10 @@
   },
   "screen": {
    "ok": true,
-   "ms": 10802,
+   "ms": 4,
    "result": {
-    "screened": 2,
-    "kept": 2,
+    "screened": 0,
+    "kept": 0,
     "held": 0,
     "retired": 0,
     "address_updated": 0,
@@ -1366,12 +1360,13 @@
   },
   "reply_drafts": {
    "ok": true,
-   "ms": 3,
+   "ms": 11,
    "result": {
     "drafted": 0,
     "sent": 0,
     "skipped": 0,
-    "owner_needed": 0
+    "owner_needed": 1,
+    "paid_no_partner": 1
    }
   },
   "forms": {
@@ -1387,73 +1382,56 @@
   },
   "outreach": {
    "ok": true,
-   "ms": 413110,
+   "ms": 14,
    "result": {
-    "followups": 8,
-    "sent": 3,
+    "followups": 0,
+    "sent": 0,
     "drafted": 0,
     "skipped": 0,
     "deferred": 0,
     "cap": 12,
-    "verification_held": 1,
-    "attempted": 11,
-    "page_reads": 4,
-    "repaired": 1,
-    "context": {
-     "competitor_link": 2,
-     "list_section": 1
-    },
-    "no_pitchable_page": 3,
-    "page_unread": 1
+    "verification_held": 0
    },
    "writer": {
     "claude": 0,
-    "free_ai": 10,
-    "template_fallbacks": 1,
-    "ai_provider": "cloudflare",
-    "ai_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-    "fallback_reasons": {
-     "placeholder_or_markup": 1
-    }
+    "free_ai": 0,
+    "template_fallbacks": 0
+   }
+  },
+  "preverify": {
+   "ok": true,
+   "ms": 16,
+   "result": {
+    "checked": 0,
+    "verified": 0,
+    "held": 0,
+    "capacity_full": 85,
+    "same_publisher": 1
+   }
+  },
+  "link_checks": {
+   "ok": true,
+   "ms": 2136,
+   "result": {
+    "checked": 1,
+    "won": 0,
+    "lost": 0,
+    "unverifiable": 0,
+    "site_checks": 1,
+    "site_requests": 1
    },
    "http": {
-    "requests": 24,
-    "ok": 19,
-    "redirect": 4,
+    "requests": 3,
+    "ok": 2,
+    "redirect": 0,
     "client_error": 1,
     "server_error": 0,
     "failed": 0
    }
   },
-  "preverify": {
-   "ok": true,
-   "ms": 8351,
-   "result": {
-    "checked": 2,
-    "verified": 1,
-    "held": 1,
-    "credits": 1,
-    "capacity_full": 85,
-    "not_sendable": 3,
-    "same_publisher": 1,
-    "held_by": {
-     "publisher_pages_unreachable": 1
-    }
-   }
-  },
-  "link_checks": {
-   "ok": true,
-   "ms": 8,
-   "result": {
-    "checked": 0,
-    "won": 0,
-    "lost": 0,
-    "unverifiable": 0
-   }
-  },
   "backlink_recheck": {
    "ok": true,
-   "ms": 26649,
+   "ms": 19336,
    "result": {
     "seeded": 0,
     "fetched": 0,
@@ -1483,7 +1461,7 @@
   },
   "restorations": {
    "ok": true,
-   "ms": 353,
+   "ms": 428,
    "result": {
     "causes": {
      "target_broken": 7,
@@ -1521,7 +1499,7 @@
   },
   "exchanges": {
    "ok": true,
-   "ms": 3,
+   "ms": 4,
    "result": {
     "their_link_live": 0,
     "fulfilled": 0,
@@ -1534,29 +1512,29 @@
   }
  },
  "http_total": {
-  "requests": 354,
-  "ok": 242,
-  "redirect": 45,
-  "client_error": 62,
-  "server_error": 3,
+  "requests": 566,
+  "ok": 486,
+  "redirect": 37,
+  "client_error": 39,
+  "server_error": 2,
   "failed": 2,
   "outside_stages": 2
  },
  "totals": {
   "sites": 21,
-  "pages_crawled": 12860,
-  "crawl_fetched": 43,
-  "urls_discovered": 12860,
+  "pages_crawled": 13037,
+  "crawl_fetched": 333,
+  "urls_discovered": 13160,
   "promotable": 555,
   "internal_suggestions": 636,
   "promoting_now": 49
  },
  "spend": {
-  "today_usd": 0.1673,
-  "month_usd": 3.6497,
+  "today_usd": 0.2373,
+  "month_usd": 3.7197,
   "daily_cap_usd": 0.5,
   "monthly_cap_usd": 10,
-  "calls_this_run": 1,
+  "calls_this_run": 0,
   "webclaw": {
    "credits_this_month": 1202,
    "credits_today": 0,
@@ -1566,11 +1544,11 @@
    "searches_this_run": 0,
    "plan_credits_left": 8984
   },
-  "balance_usd": 46.05,
+  "balance_usd": 45.97,
   "external": {
-   "since_last_cycle_usd": 0,
-   "last_7d_usd": 2.03,
-   "last_30d_usd": 2.03
+   "since_last_cycle_usd": 0.07,
+   "last_7d_usd": 2.1,
+   "last_30d_usd": 2.1
   }
  },
  "outreach": {
@@ -1622,12 +1600,12 @@
   "by_writer": {
    "template": {
     "sent": 167,
-    "replied": 6,
-    "positive": 1,
-    "reply_rate": 0.036,
+    "replied": 7,
+    "positive": 2,
+    "reply_rate": 0.042,
     "reply_ci95": [
-     0.017,
-     0.076
+     0.02,
+     0.084
     ],
     "exposure_days": 53
    },
@@ -1646,12 +1624,12 @@
   "by_variant": {
    "unrecorded": {
     "sent": 139,
-    "replied": 4,
-    "positive": 1,
-    "reply_rate": 0.029,
+    "replied": 5,
+    "positive": 2,
+    "reply_rate": 0.036,
     "reply_ci95": [
-     0.011,
-     0.072
+     0.015,
+     0.081
     ],
     "exposure_days": 53
    },
@@ -1809,7 +1787,7 @@
      0.009,
      0.236
     ],
-    "exposure_days": 34
+    "exposure_days": 35
    },
    "2026-W47": {
     "sent": 24,
@@ -1824,14 +1802,14 @@
    },
    "2026-W48": {
     "sent": 41,
-    "replied": 3,
-    "positive": 1,
-    "reply_rate": 0.073,
+    "replied": 4,
+    "positive": 2,
+    "reply_rate": 0.098,
     "reply_ci95": [
-     0.025,
-     0.194
+     0.039,
+     0.225
     ],
-    "exposure_days": 21
+    "exposure_days": 22
    },
    "2026-W49": {
     "sent": 59,
@@ -1870,12 +1848,12 @@
   "by_situation": {
    "unrecorded": {
     "sent": 105,
-    "replied": 7,
-    "positive": 1,
-    "reply_rate": 0.067,
+    "replied": 8,
+    "positive": 2,
+    "reply_rate": 0.076,
     "reply_ci95": [
-     0.033,
-     0.131
+     0.039,
+     0.143
     ],
     "exposure_days": 53,
     "with_offer": 0
@@ -1913,7 +1891,7 @@
      0,
      0.49
     ],
-    "exposure_days": 12,
+    "exposure_days": 13,
     "with_offer": 2
    },
    "broken_link_replacement": {
@@ -1925,19 +1903,19 @@
      0,
      0.793
     ],
-    "exposure_days": 12,
+    "exposure_days": 13,
     "with_offer": 1
    }
   },
   "by_context": {
    "unrecorded": {
     "sent": 147,
-    "replied": 8,
-    "positive": 1,
-    "reply_rate": 0.054,
+    "replied": 9,
+    "positive": 2,
+    "reply_rate": 0.061,
     "reply_ci95": [
-     0.028,
-     0.104
+     0.033,
+     0.112
     ],
     "exposure_days": 53
    },
@@ -2005,23 +1983,23 @@
   "reply_health": "ok"
  },
  "funnel": {
-  "prospects_evaluated": 11891,
-  "qualified": 1696,
+  "prospects_evaluated": 11901,
+  "qualified": 1697,
   "ready": 99,
   "broken_link_ready": 7,
   "contact_form_only": 237,
   "contact_form_usable": 221,
-  "no_contact": 635,
+  "no_contact": 636,
   "contacted": 167,
-  "replied": 9,
-  "positive": 1,
+  "replied": 10,
+  "positive": 2,
   "won": 0,
   "existing_links": 10,
   "declined": 4,
-  "bounced": 6,
-  "needs_owner": 0,
+  "bounced": 7,
+  "needs_owner": 1,
   "fee_requests_countered": 3,
-  "awaiting_reply": 2,
+  "awaiting_reply": 3,
   "answers_due": 0,
   "exchanges_offered": 59,
   "exchanges_offered_email": 42,
@@ -3810,23 +3788,23 @@
   },
   {
    "date": "2026-12-15",
-   "prospects_evaluated": 11891,
-   "qualified": 1696,
+   "prospects_evaluated": 11901,
+   "qualified": 1697,
    "ready": 99,
    "broken_link_ready": 7,
    "contact_form_only": 237,
    "contact_form_usable": 221,
-   "no_contact": 635,
+   "no_contact": 636,
    "contacted": 167,
-   "replied": 9,
-   "positive": 1,
+   "replied": 10,
+   "positive": 2,
    "won": 0,
    "existing_links": 10,
    "declined": 4,
-   "bounced": 6,
-   "needs_owner": 0,
+   "bounced": 7,
+   "needs_owner": 1,
    "fee_requests_countered": 3,
-   "awaiting_reply": 2,
+   "awaiting_reply": 3,
    "answers_due": 0,
    "exchanges_offered": 59,
    "exchanges_offered_email": 42,
@@ -3835,8 +3813,8 @@
    "exchanges_owed": 0,
    "exchanges_overdue": 0,
    "exchanges_fulfilled": 0,
-   "spend_usd": 0.1673,
-   "crawl_coverage_pct": 100,
+   "spend_usd": 0.2373,
+   "crawl_coverage_pct": 99.1,
    "first_pitches_with_offer": 0,
    "first_pitches": 3,
    "followups": 9,
@@ -3844,22 +3822,23 @@
    "verifier_used": 1,
    "new_with_email": 15,
    "ready_sendable": 93,
-   "cycles": 6,
-   "in_window_cycles": 4,
+   "cycles": 7,
+   "in_window_cycles": 5,
    "cap": 12,
    "sources": {
     "neighbour": {
-     "candidates": 30,
+     "candidates": 35,
      "qualified": 6,
      "with_email": 0
     },
     "cited": {
-     "candidates": 20,
-     "qualified": 1,
-     "with_email": 0
+     "candidates": 25,
+     "qualified": 2,
+     "with_email": 0,
+     "competitor_cited": 1
     },
     "deepdive": {
-     "candidates": 37,
+     "candidates": 42,
      "qualified": 8,
      "with_email": 4
     },
@@ -3880,7 +3859,7 @@
      "competitor_cited": 16
     },
     "second_look": {
-     "candidates": 12,
+     "candidates": 14,
      "qualified": 0,
      "with_email": 0
     }
@@ -3892,13 +3871,13 @@
    {
     "footprint": "link_gap",
     "queries": 21,
-    "ready": 69,
-    "rate": 2.917,
+    "ready": 68,
+    "rate": 2.875,
     "contacted": 32,
-    "replied": 3,
-    "positive": 1,
+    "replied": 4,
+    "positive": 2,
     "won": 0,
-    "lift": 1.67
+    "lift": 1.98
    },
    {
     "footprint": "statistics",
@@ -3964,7 +3943,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "lift": 0.77
+    "lift": 0.72
    },
    {
     "footprint": "useful_websites",
@@ -4133,7 +4112,7 @@
    },
    {
     "footprint": "neighbor",
-    "queries": 1360,
+    "queries": 1368,
     "ready": 21,
     "rate": 0.016,
     "contacted": 14,
@@ -4144,7 +4123,7 @@
    },
    {
     "footprint": "cited_by_us",
-    "queries": 1031,
+    "queries": 1036,
     "ready": 10,
     "rate": 0.011,
     "contacted": 4,
@@ -4161,7 +4140,16 @@
     "replied": 1,
     "positive": 1,
     "won": 0,
-    "rate": 0.156,
+    "rate": 0.172,
+    "lift": 1
+   },
+   {
+    "url": "https://mysticaldigits.com/life-path-number-calculator/",
+    "sent": 7,
+    "replied": 1,
+    "positive": 1,
+    "won": 0,
+    "rate": 0.149,
     "lift": 1
    },
    {
@@ -4170,7 +4158,7 @@
     "replied": 2,
     "positive": 0,
     "won": 0,
-    "rate": 0.107,
+    "rate": 0.122,
     "lift": 1
    },
    {
@@ -4179,7 +4167,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.096,
+    "rate": 0.113,
     "lift": 1
    },
    {
@@ -4188,7 +4176,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.096,
+    "rate": 0.113,
     "lift": 1
    },
    {
@@ -4197,7 +4185,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.096,
+    "rate": 0.113,
     "lift": 1
    },
    {
@@ -4206,7 +4194,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.096,
+    "rate": 0.113,
     "lift": 1
    },
    {
@@ -4215,7 +4203,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.093,
+    "rate": 0.11,
     "lift": 1
    },
    {
@@ -4224,7 +4212,7 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "rate": 0.09,
+    "rate": 0.107,
     "lift": 1
    },
    {
@@ -4233,7 +4221,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4242,7 +4230,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4251,7 +4239,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4260,7 +4248,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4269,7 +4257,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4278,7 +4266,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4287,7 +4275,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4296,7 +4284,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4305,7 +4293,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4314,7 +4302,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4323,7 +4311,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4332,7 +4320,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4341,7 +4329,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4350,7 +4338,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4359,7 +4347,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4368,7 +4356,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4377,7 +4365,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4386,7 +4374,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4395,7 +4383,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4404,7 +4392,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4413,7 +4401,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4422,7 +4410,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4431,7 +4419,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4440,7 +4428,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4449,7 +4437,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4458,7 +4446,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4467,7 +4455,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4476,7 +4464,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4485,7 +4473,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4494,7 +4482,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4503,7 +4491,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4512,7 +4500,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4521,7 +4509,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4530,7 +4518,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4539,7 +4527,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4548,7 +4536,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4557,7 +4545,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4566,7 +4554,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4575,7 +4563,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4584,7 +4572,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4593,7 +4581,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4602,7 +4590,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4611,7 +4599,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4620,7 +4608,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4629,7 +4617,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4638,7 +4626,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4647,7 +4635,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4656,7 +4644,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4665,7 +4653,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4674,7 +4662,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.064,
+    "rate": 0.081,
     "lift": 1
    },
    {
@@ -4683,7 +4671,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4692,7 +4680,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4701,7 +4689,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4710,7 +4698,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4719,7 +4707,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4728,7 +4716,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4737,7 +4725,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4746,7 +4734,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4755,7 +4743,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4764,7 +4752,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4773,7 +4761,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4782,7 +4770,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4791,7 +4779,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4800,7 +4788,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4809,7 +4797,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4818,7 +4806,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4827,7 +4815,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4836,7 +4824,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4845,7 +4833,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4854,7 +4842,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4863,7 +4851,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4872,7 +4860,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4881,7 +4869,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.062,
+    "rate": 0.079,
     "lift": 1
    },
    {
@@ -4890,7 +4878,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.06,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -4899,7 +4887,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.06,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -4908,7 +4896,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.06,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -4917,7 +4905,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.06,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -4926,7 +4914,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.06,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -4935,7 +4923,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.06,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -4944,7 +4932,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.06,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -4953,7 +4941,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.06,
+    "rate": 0.076,
     "lift": 1
    },
    {
@@ -4962,7 +4950,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.058,
+    "rate": 0.074,
     "lift": 1
    },
    {
@@ -4971,7 +4959,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.058,
+    "rate": 0.074,
     "lift": 1
    },
    {
@@ -4980,7 +4968,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.058,
+    "rate": 0.074,
     "lift": 1
    },
    {
@@ -4989,7 +4977,7 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.056,
+    "rate": 0.072,
     "lift": 1
    },
    {
@@ -4998,21 +4986,12 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "rate": 0.056,
-    "lift": 1
-   },
-   {
-    "url": "https://mysticaldigits.com/life-path-number-calculator/",
-    "sent": 7,
-    "replied": 0,
-    "positive": 0,
-    "won": 0,
-    "rate": 0.053,
+    "rate": 0.072,
     "lift": 1
    }
   ],
   "asset_prior": {
-   "pooled_rate": 0.0659,
+   "pooled_rate": 0.0838,
    "strength": 30,
    "min_sends": 10
   }
@@ -5028,8 +5007,8 @@
     "known": 463,
     "fresh_14d": 463,
     "never": 0,
-    "fetched_now": 2,
-    "oldest_days": 13.4
+    "fetched_now": 0,
+    "oldest_days": 13.5
    },
    "robots": {
     "status": "ok",
@@ -5056,8 +5035,8 @@
     "known": 136,
     "fresh_14d": 136,
     "never": 0,
-    "fetched_now": 2,
-    "oldest_days": 13.4
+    "fetched_now": 1,
+    "oldest_days": 13.5
    },
    "sitemap_failed": 1,
    "robots": {
@@ -5085,8 +5064,8 @@
     "known": 74,
     "fresh_14d": 74,
     "never": 0,
-    "fetched_now": 1,
-    "oldest_days": 14
+    "fetched_now": 22,
+    "oldest_days": 13.5
    },
    "robots": {
     "status": "ok",
@@ -5113,8 +5092,8 @@
     "known": 86,
     "fresh_14d": 86,
     "never": 0,
-    "fetched_now": 6,
-    "oldest_days": 13.9
+    "fetched_now": 3,
+    "oldest_days": 13.5
    },
    "robots": {
     "status": "ok",
@@ -5141,8 +5120,8 @@
     "known": 119,
     "fresh_14d": 119,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 13.9
+    "fetched_now": 1,
+    "oldest_days": 13.7
    },
    "robots": {
     "status": "ok",
@@ -5169,8 +5148,8 @@
     "known": 145,
     "fresh_14d": 145,
     "never": 0,
-    "fetched_now": 1,
-    "oldest_days": 14
+    "fetched_now": 40,
+    "oldest_days": 13.5
    },
    "robots": {
     "status": "ok",
@@ -5183,7 +5162,7 @@
     }
    },
    "eligible": 26,
-   "top": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "top": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
    "pitchable": 15,
    "pitch_url": "https://frenchyfab.com/french-bulldog-care-guide/"
   },
@@ -5197,8 +5176,8 @@
     "known": 41,
     "fresh_14d": 41,
     "never": 0,
-    "fetched_now": 1,
-    "oldest_days": 13.4
+    "fetched_now": 0,
+    "oldest_days": 13.5
    },
    "robots": {
     "status": "ok",
@@ -5225,8 +5204,8 @@
     "known": 485,
     "fresh_14d": 485,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 13.9
+    "fetched_now": 6,
+    "oldest_days": 12.9
    },
    "robots": {
     "status": "ok",
@@ -5253,8 +5232,8 @@
     "known": 107,
     "fresh_14d": 107,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 12.8
+    "fetched_now": 10,
+    "oldest_days": 12.9
    },
    "robots": {
     "status": "ok",
@@ -5282,7 +5261,7 @@
     "fresh_14d": 28,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 13.4
+    "oldest_days": 13.5
    },
    "robots": {
     "status": "ok",
@@ -5301,16 +5280,16 @@
   },
   {
    "domain": "tenderatlas.shop",
-   "pages": 9983,
-   "discovered": 9983,
+   "pages": 10160,
+   "discovered": 10283,
    "sitemaps": 1,
    "coverage": {
-    "discovered": 9983,
-    "known": 9983,
-    "fresh_14d": 9983,
-    "never": 0,
-    "fetched_now": 3,
-    "oldest_days": 12.2
+    "discovered": 10283,
+    "known": 10160,
+    "fresh_14d": 10160,
+    "never": 123,
+    "fetched_now": 250,
+    "oldest_days": 12.3
    },
    "robots": {
     "status": "ok",
@@ -5337,8 +5316,8 @@
     "known": 142,
     "fresh_14d": 142,
     "never": 0,
-    "fetched_now": 2,
-    "oldest_days": 6.4
+    "fetched_now": 0,
+    "oldest_days": 6.5
    },
    "robots": {
     "status": "ok",
@@ -5365,8 +5344,8 @@
     "known": 67,
     "fresh_14d": 67,
     "never": 0,
-    "fetched_now": 3,
-    "oldest_days": 13.4
+    "fetched_now": 0,
+    "oldest_days": 13.5
    },
    "robots": {
     "status": "ok",
@@ -5393,8 +5372,8 @@
     "known": 574,
     "fresh_14d": 574,
     "never": 0,
-    "fetched_now": 3,
-    "oldest_days": 6.4
+    "fetched_now": 0,
+    "oldest_days": 6.5
    },
    "robots": {
     "status": "ok",
@@ -5421,8 +5400,8 @@
     "known": 125,
     "fresh_14d": 125,
     "never": 0,
-    "fetched_now": 3,
-    "oldest_days": 6.4
+    "fetched_now": 0,
+    "oldest_days": 6.5
    },
    "robots": {
     "status": "ok",
@@ -5449,8 +5428,8 @@
     "known": 44,
     "fresh_14d": 44,
     "never": 0,
-    "fetched_now": 2,
-    "oldest_days": 6.4
+    "fetched_now": 0,
+    "oldest_days": 6.5
    },
    "robots": {
     "status": "ok",
@@ -5477,8 +5456,8 @@
     "known": 84,
     "fresh_14d": 84,
     "never": 0,
-    "fetched_now": 3,
-    "oldest_days": 13.4
+    "fetched_now": 0,
+    "oldest_days": 13.5
    },
    "robots": {
     "status": "ok",
@@ -5505,8 +5484,8 @@
     "known": 27,
     "fresh_14d": 27,
     "never": 0,
-    "fetched_now": 3,
-    "oldest_days": 6.4
+    "fetched_now": 0,
+    "oldest_days": 6.5
    },
    "robots": {
     "status": "ok",
@@ -5533,8 +5512,8 @@
     "known": 48,
     "fresh_14d": 48,
     "never": 0,
-    "fetched_now": 3,
-    "oldest_days": 6.4
+    "fetched_now": 0,
+    "oldest_days": 6.5
    },
    "robots": {
     "status": "ok",
@@ -5561,8 +5540,8 @@
     "known": 71,
     "fresh_14d": 71,
     "never": 0,
-    "fetched_now": 4,
-    "oldest_days": 6.4
+    "fetched_now": 0,
+    "oldest_days": 6.5
    },
    "robots": {
     "status": "ok",
@@ -5589,8 +5568,8 @@
     "known": 11,
     "fresh_14d": 11,
     "never": 0,
-    "fetched_now": 1,
-    "oldest_days": 6.4
+    "fetched_now": 0,
+    "oldest_days": 6.5
    },
    "robots": {
     "status": "ok",
@@ -7296,7 +7275,7 @@
     "sponsored": 0,
     "basis": "observed"
    },
-   "internal_inlinks": 9983,
+   "internal_inlinks": 10160,
    "words": 1047,
    "interactive": false,
    "modified": null,
@@ -7904,8 +7883,19 @@
    "demand_basis": "imputed_prior",
    "demand_used": 15,
    "demand_as_of": null,
-   "citation": null,
-   "monetization": null,
+   "citation": {
+    "score": 100,
+    "missing": [],
+    "basis": "heuristic"
+   },
+   "monetization": {
+    "affiliate_links": 14,
+    "networks": [
+     "amazon"
+    ],
+    "sponsored": 14,
+    "basis": "observed"
+   },
    "internal_inlinks": 6,
    "words": 1952,
    "interactive": true,
@@ -7934,8 +7924,19 @@
    "demand_basis": "imputed_prior",
    "demand_used": 15,
    "demand_as_of": null,
-   "citation": null,
-   "monetization": null,
+   "citation": {
+    "score": 100,
+    "missing": [],
+    "basis": "heuristic"
+   },
+   "monetization": {
+    "affiliate_links": 6,
+    "networks": [
+     "amazon"
+    ],
+    "sponsored": 6,
+    "basis": "observed"
+   },
    "internal_inlinks": 16,
    "words": 2146,
    "interactive": true,
@@ -8114,7 +8115,7 @@
     "Under-linked internally (2 inbound)"
    ],
    "pitchable": true,
-   "prospects": 7,
+   "prospects": 8,
    "internal_link_suggestions": 1,
    "promoting": false
   },
@@ -8444,7 +8445,7 @@
    "pitchable": true,
    "prospects": 18,
    "internal_link_suggestions": 0,
-   "promoting": true
+   "promoting": false
   },
   {
    "site": "gearuptofit.com",
@@ -8539,38 +8540,6 @@
    "not_pitched_because": "review, comparison or sales page",
    "prospects": 6,
    "internal_link_suggestions": 2,
-   "promoting": false
-  },
-  {
-   "site": "frenchyfab.com",
-   "url": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "h1": "French Bulldog Supplements: What the Evidence Supports and What to Skip",
-   "description": "A French Bulldog supplement guide by need: joints, skin, gut and calm. What the evidence supports, ingredients to avoid, dosing cautions, and when to ask your vet.",
-   "type": "practical_guide",
-   "promotion": 54,
-   "linkability": 79,
-   "demand": null,
-   "metrics": null,
-   "demand_basis": "imputed_prior",
-   "demand_used": 15,
-   "demand_as_of": null,
-   "citation": null,
-   "monetization": null,
-   "internal_inlinks": 2,
-   "words": 1428,
-   "interactive": false,
-   "modified": "2026-12-01T13:12:48+00:00",
-   "reasons": [
-    "1 data table",
-    "Cites 6 authoritative sources",
-    "Recently updated",
-    "Under-linked internally (2 inbound)"
-   ],
-   "pitchable": false,
-   "not_pitched_because": "too thin to earn a link",
-   "prospects": 1,
-   "internal_link_suggestions": 5,
    "promoting": false
   },
   {
@@ -9025,16 +8994,29 @@
    "demand_basis": "estimate_dataforseo",
    "demand_used": 4,
    "demand_as_of": "2026-12-09",
-   "citation": null,
-   "monetization": null,
+   "citation": {
+    "score": 85,
+    "missing": [
+     "statistics"
+    ],
+    "basis": "heuristic"
+   },
+   "monetization": {
+    "affiliate_links": 9,
+    "networks": [
+     "amazon"
+    ],
+    "sponsored": 9,
+    "basis": "observed"
+   },
    "internal_inlinks": 10,
-   "words": 2978,
+   "words": 2980,
    "interactive": true,
-   "modified": "2026-11-28T07:57:15+00:00",
+   "modified": "2026-12-01T13:14:28+00:00",
    "reasons": [
     "~0 est. monthly visits from 1 keywords (DataForSEO estimate, as of 2026-12-09)",
     "Has an interactive tool/quiz — earns links naturally",
-    "In-depth (2,978 words)",
+    "In-depth (2,980 words)",
     "3 data tables",
     "Recently updated"
    ],
@@ -9042,9 +9024,50 @@
    "prospects": 1,
    "internal_link_suggestions": 0,
    "promoting": true
+  },
+  {
+   "site": "frenchyfab.com",
+   "url": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
+   "title": "French Bulldog Socialization Training: A Practical Plan",
+   "h1": "French Bulldog Social Interaction Training – Confident Happy Frenchies",
+   "description": "Learn how to train your French Bulldog to socialize effectively with other dogs and people to create a well-adjusted canine companion.",
+   "type": "practical_guide",
+   "promotion": 52,
+   "linkability": 82,
+   "demand": null,
+   "metrics": null,
+   "demand_basis": "imputed_prior",
+   "demand_used": 15,
+   "demand_as_of": null,
+   "citation": null,
+   "monetization": null,
+   "internal_inlinks": 7,
+   "words": 3486,
+   "interactive": true,
+   "modified": "2026-11-27T08:01:51+00:00",
+   "reasons": [
+    "Has an interactive tool/quiz — earns links naturally",
+    "In-depth (3,486 words)",
+    "19 data tables",
+    "Recently updated"
+   ],
+   "pitchable": true,
+   "prospects": 22,
+   "internal_link_suggestions": 5,
+   "promoting": false
   }
  ],
  "internal_links": [
+  {
+   "site": "openclaw-skillshub.com",
+   "from": "https://openclaw-skillshub.com/articles/how-to-audit-skill-md/",
+   "from_title": "How to Audit OpenClaw SKILL.md: Security & Test Checklist | ClawSkills",
+   "to": "https://openclaw-skillshub.com/",
+   "to_title": "OpenClaw Skills Hub — Install & Check ClawHub Skills Safely",
+   "anchor": "audit openclaw",
+   "relevance": 7,
+   "from_strength": 0
+  },
   {
    "site": "openclaw-skillshub.com",
    "from": "https://openclaw-skillshub.com/articles/openclaw-skills-security/",
@@ -9064,16 +9087,6 @@
    "anchor": "openclaw skills",
    "relevance": 6,
    "from_strength": 32
-  },
-  {
-   "site": "openclaw-skillshub.com",
-   "from": "https://openclaw-skillshub.com/articles/security-audit-checklist-openclaw-skills/",
-   "from_title": "OpenClaw Security Audit Checklist — Enterprise Guide (2026) | ClawSkills",
-   "to": "https://openclaw-skillshub.com/",
-   "to_title": "OpenClaw Skills Hub — Install & Check ClawHub Skills Safely",
-   "anchor": "openclaw skills",
-   "relevance": 6,
-   "from_strength": 0
   },
   {
    "site": "openclaw-skillshub.com",
@@ -9956,7 +9969,7 @@
    "anchor": "habit stacking",
    "relevance": 4,
    "from_strength": 41,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
+   "revenue_note": "passes readers to 6 monetized pages (prediction)"
   },
   {
    "site": "gearuptofit.com",
@@ -10069,61 +10082,6 @@
    "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/supplements-for-french-bulldogs-what-you-need-to-know/",
-   "from_title": "Best French Bulldog Supplements: What May Help, What to Skip",
-   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "anchor": "french bulldog",
-   "relevance": 7,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-food-sensitivities-definitive-guide/",
-   "from_title": "French Bulldog Food Sensitivities: Diagnosis and Diet",
-   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "anchor": "french bulldog",
-   "relevance": 5,
-   "from_strength": 49,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/senior-french-bulldog-care-guide/",
-   "from_title": "Senior French Bulldog Care: Health, Diet, and Happiness Tips",
-   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "anchor": "french bulldog",
-   "relevance": 5,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/omega-3-supplements-french-bulldogs/",
-   "from_title": "Fish Oil for French Bulldogs: Omega-3 Benefits and Safety",
-   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "anchor": "french bulldog",
-   "relevance": 5,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/essential-vitamins-and-minerals-for-french-bulldogs/",
-   "from_title": "French Bulldog Vitamins: Nutrition Basics, Deficiencies",
-   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "anchor": "french bulldog",
-   "relevance": 5,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
-  },
-  {
    "site": "micegoneguide.com",
    "from": "https://micegoneguide.com/how-to-get-rid-of-mice/",
    "from_title": "How to Get Rid of Mice: Safe Home Plan | Mice Gone Guide",
@@ -10231,7 +10189,7 @@
    "anchor": "french bulldog",
    "relevance": 6,
    "from_strength": 48,
-   "revenue_note": "passes readers to 8 monetized pages (prediction)"
+   "revenue_note": "passes readers to 11 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10242,7 +10200,7 @@
    "anchor": "french bulldog",
    "relevance": 6,
    "from_strength": 0,
-   "revenue_note": "passes readers to 8 monetized pages (prediction)"
+   "revenue_note": "passes readers to 11 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10253,7 +10211,7 @@
    "anchor": "french bulldog",
    "relevance": 5,
    "from_strength": 52,
-   "revenue_note": "passes readers to 8 monetized pages (prediction)"
+   "revenue_note": "passes readers to 11 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10264,7 +10222,7 @@
    "anchor": "french bulldog",
    "relevance": 5,
    "from_strength": 50,
-   "revenue_note": "passes readers to 8 monetized pages (prediction)"
+   "revenue_note": "passes readers to 11 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10275,7 +10233,7 @@
    "anchor": "french bulldog",
    "relevance": 5,
    "from_strength": 50,
-   "revenue_note": "passes readers to 8 monetized pages (prediction)"
+   "revenue_note": "passes readers to 11 monetized pages (prediction)"
   },
   {
    "site": "micegoneguide.com",
@@ -10346,7 +10304,7 @@
    "anchor": "french bulldog",
    "relevance": 7,
    "from_strength": 49,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 9 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10357,7 +10315,7 @@
    "anchor": "french bulldog",
    "relevance": 7,
    "from_strength": 48,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 9 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10368,7 +10326,7 @@
    "anchor": "french bulldog",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 9 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10379,7 +10337,7 @@
    "anchor": "french bulldog",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 9 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10390,7 +10348,7 @@
    "anchor": "french bulldog",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 9 monetized pages (prediction)"
   },
   {
    "site": "efficientgptprompts.com",
@@ -10461,7 +10419,7 @@
    "anchor": "daily affirmations feel",
    "relevance": 3,
    "from_strength": 0,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
+   "revenue_note": "passes readers to 3 monetized pages (prediction)"
   },
   {
    "site": "gearuptogrow.com",
@@ -10472,7 +10430,7 @@
    "anchor": "daily affirmations feel",
    "relevance": 3,
    "from_strength": 0,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
+   "revenue_note": "passes readers to 3 monetized pages (prediction)"
   },
   {
    "site": "affiliatemarketingforsuccess.com",
@@ -10503,7 +10461,8 @@
    "to_title": "Healthy Treats for French Bulldogs: Calories and Safe Picks",
    "anchor": "treats french",
    "relevance": 7,
-   "from_strength": 0
+   "from_strength": 0,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10513,7 +10472,8 @@
    "to_title": "Healthy Treats for French Bulldogs: Calories and Safe Picks",
    "anchor": "french bulldogs",
    "relevance": 6,
-   "from_strength": 0
+   "from_strength": 0,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10523,7 +10483,8 @@
    "to_title": "Healthy Treats for French Bulldogs: Calories and Safe Picks",
    "anchor": "french bulldogs",
    "relevance": 5,
-   "from_strength": 49
+   "from_strength": 49,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10533,7 +10494,8 @@
    "to_title": "Healthy Treats for French Bulldogs: Calories and Safe Picks",
    "anchor": "french bulldogs",
    "relevance": 5,
-   "from_strength": 0
+   "from_strength": 0,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10543,18 +10505,63 @@
    "to_title": "Healthy Treats for French Bulldogs: Calories and Safe Picks",
    "anchor": "french bulldogs",
    "relevance": 5,
-   "from_strength": 0
+   "from_strength": 0,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "from_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
-   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
+   "from": "https://frenchyfab.com/supplements-for-french-bulldogs-what-you-need-to-know/",
+   "from_title": "Best French Bulldog Supplements: What May Help, What to Skip",
+   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
    "anchor": "french bulldog",
-   "relevance": 4,
-   "from_strength": 54,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
+   "relevance": 7,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 8 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-food-sensitivities-definitive-guide/",
+   "from_title": "French Bulldog Food Sensitivities: Diagnosis and Diet",
+   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "anchor": "french bulldog",
+   "relevance": 5,
+   "from_strength": 49,
+   "revenue_note": "passes readers to 8 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/senior-french-bulldog-care-guide/",
+   "from_title": "Senior French Bulldog Care: Health, Diet, and Happiness Tips",
+   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "anchor": "french bulldog",
+   "relevance": 5,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 8 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/essential-vitamins-and-minerals-for-french-bulldogs/",
+   "from_title": "French Bulldog Vitamins: Nutrition Basics, Deficiencies",
+   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "anchor": "french bulldog",
+   "relevance": 5,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 8 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/recognizing-and-managing-arthritis-in-french-bulldogs/",
+   "from_title": "French Bulldog Arthritis Symptoms: Signs, Comfort, Mobility",
+   "to": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "to_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "anchor": "french bulldog",
+   "relevance": 5,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 8 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10565,7 +10572,7 @@
    "anchor": "french bulldog",
    "relevance": 4,
    "from_strength": 52,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10576,7 +10583,7 @@
    "anchor": "french bulldog",
    "relevance": 4,
    "from_strength": 52,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10587,7 +10594,18 @@
    "anchor": "french bulldog",
    "relevance": 4,
    "from_strength": 50,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "from_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "to": "https://frenchyfab.com/french-bulldog-mixes-guide/",
+   "to_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
+   "anchor": "french bulldog",
+   "relevance": 4,
+   "from_strength": 50,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -10598,7 +10616,7 @@
    "anchor": "french bulldog",
    "relevance": 4,
    "from_strength": 50,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "micegoneguide.com",
@@ -10704,116 +10722,6 @@
    "relevance": 4,
    "from_strength": 57,
    "revenue_note": "passes readers to 2 monetized pages (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/best-dog-foods-for-french-bulldogs/",
-   "from_title": "Best Dog Food for French Bulldogs: How to Compare Diets and Ingredients",
-   "to": "https://frenchyfab.com/frenchie-homemade-dog-food-recipes/",
-   "to_title": "Homemade Dog Food for French Bulldogs: How to Do It Safely",
-   "anchor": "food french",
-   "relevance": 7,
-   "from_strength": 49,
-   "revenue_note": "passes readers to 2 monetized pages (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/homemade-dog-treat-recipes-french-bulldogs/",
-   "from_title": "Homemade French Bulldog Treats: 4 Safe, Simple Recipes",
-   "to": "https://frenchyfab.com/frenchie-homemade-dog-food-recipes/",
-   "to_title": "Homemade Dog Food for French Bulldogs: How to Do It Safely",
-   "anchor": "french bulldogs",
-   "relevance": 6,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 2 monetized pages (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/best-dog-food-for-french-bulldogs-with-sensitive-stomach/",
-   "from_title": "Best Dog Food for a French Bulldog With a Sensitive Stomach",
-   "to": "https://frenchyfab.com/frenchie-homemade-dog-food-recipes/",
-   "to_title": "Homemade Dog Food for French Bulldogs: How to Do It Safely",
-   "anchor": "food french",
-   "relevance": 6,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 2 monetized pages (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "to": "https://frenchyfab.com/frenchie-homemade-dog-food-recipes/",
-   "to_title": "Homemade Dog Food for French Bulldogs: How to Do It Safely",
-   "anchor": "french bulldogs",
-   "relevance": 5,
-   "from_strength": 52,
-   "revenue_note": "passes readers to 2 monetized pages (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-healthy-treats-guide/",
-   "from_title": "Healthy Treats for French Bulldogs: Calories and Safe Picks",
-   "to": "https://frenchyfab.com/frenchie-homemade-dog-food-recipes/",
-   "to_title": "Homemade Dog Food for French Bulldogs: How to Do It Safely",
-   "anchor": "french bulldogs",
-   "relevance": 5,
-   "from_strength": 50,
-   "revenue_note": "passes readers to 2 monetized pages (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "from_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
-   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
-   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
-   "anchor": "french bulldogs",
-   "relevance": 4,
-   "from_strength": 54,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-care-guide/",
-   "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
-   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
-   "anchor": "french bulldogs",
-   "relevance": 4,
-   "from_strength": 52,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
-   "from_title": "French Bulldog Socialization Training: A Practical Plan",
-   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
-   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
-   "anchor": "french bulldogs",
-   "relevance": 4,
-   "from_strength": 52,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-healthy-treats-guide/",
-   "from_title": "Healthy Treats for French Bulldogs: Calories and Safe Picks",
-   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
-   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
-   "anchor": "french bulldogs",
-   "relevance": 4,
-   "from_strength": 50,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/best-harness-for-french-bulldog-that-pulls/",
-   "from_title": "Best Harness for a French Bulldog That Pulls: Fit, Airway Comfort, and Training",
-   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
-   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
-   "anchor": "french bulldogs",
-   "relevance": 4,
-   "from_strength": 50,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
    "site": "micegoneguide.com",
@@ -11039,7 +10947,7 @@
    "anchor": "french bulldog",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
+   "revenue_note": "passes readers to 11 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -11050,7 +10958,7 @@
    "anchor": "french bulldog",
    "relevance": 7,
    "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
+   "revenue_note": "passes readers to 11 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -11061,7 +10969,7 @@
    "anchor": "french bulldog",
    "relevance": 5,
    "from_strength": 52,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
+   "revenue_note": "passes readers to 11 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -11072,17 +10980,28 @@
    "anchor": "french bulldog",
    "relevance": 5,
    "from_strength": 50,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
+   "revenue_note": "passes readers to 11 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/frenchie-homemade-dog-food-recipes/",
-   "from_title": "Homemade Dog Food for French Bulldogs: How to Do It Safely",
+   "from": "https://frenchyfab.com/french-bulldog-hydration-tips/",
+   "from_title": "How Much Water Should a French Bulldog Drink? Hydration Guide",
    "to": "https://frenchyfab.com/french-bulldog-food-sensitivities-definitive-guide/",
    "to_title": "French Bulldog Food Sensitivities: Diagnosis and Diet",
    "anchor": "french bulldog",
    "relevance": 5,
-   "from_strength": 50,
+   "from_strength": 49,
+   "revenue_note": "passes readers to 11 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/why-do-french-bulldogs-have-no-tail/",
+   "from_title": "Do French Bulldogs Have Tails? Short Tails, Care & Health",
+   "to": "https://frenchyfab.com/breeding-french-bulldogs-guide/",
+   "to_title": "French Bulldog Breeding: Health Screening, Ethics and Costs",
+   "anchor": "french bulldog",
+   "relevance": 5,
+   "from_strength": 49,
    "revenue_note": "passes readers to 3 monetized pages (prediction)"
   },
   {
@@ -11120,24 +11039,13 @@
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/why-do-french-bulldogs-have-no-tail/",
-   "from_title": "Do French Bulldogs Have Tails? Short Tails, Care & Health",
-   "to": "https://frenchyfab.com/breeding-french-bulldogs-guide/",
-   "to_title": "French Bulldog Breeding: Health Screening, Ethics and Costs",
-   "anchor": "french bulldog",
-   "relevance": 5,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
-   "from_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "from": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
    "to": "https://frenchyfab.com/breeding-french-bulldogs-guide/",
    "to_title": "French Bulldog Breeding: Health Screening, Ethics and Costs",
    "anchor": "french bulldog",
    "relevance": 4,
-   "from_strength": 54,
+   "from_strength": 52,
    "revenue_note": "passes readers to 3 monetized pages (prediction)"
   },
   {
@@ -11149,7 +11057,7 @@
    "anchor": "french bulldog",
    "relevance": 4,
    "from_strength": 52,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 13 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -11160,7 +11068,7 @@
    "anchor": "french bulldog",
    "relevance": 4,
    "from_strength": 52,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 13 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -11171,7 +11079,18 @@
    "anchor": "french bulldog",
    "relevance": 4,
    "from_strength": 50,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 13 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "from_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "to": "https://frenchyfab.com/french-bulldog-hydration-tips/",
+   "to_title": "How Much Water Should a French Bulldog Drink? Hydration Guide",
+   "anchor": "french bulldog",
+   "relevance": 4,
+   "from_strength": 50,
+   "revenue_note": "passes readers to 13 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
@@ -11182,18 +11101,117 @@
    "anchor": "french bulldog",
    "relevance": 4,
    "from_strength": 50,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 13 monetized pages (prediction)"
   },
   {
    "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/are-french-bulldogs-hypoallergenic/",
-   "from_title": "Are French Bulldogs Hypoallergenic? The Honest Answer | Frenchy Fab",
-   "to": "https://frenchyfab.com/french-bulldog-hydration-tips/",
-   "to_title": "How Much Water Should a French Bulldog Drink? Hydration Guide",
-   "anchor": "french bulldog",
+   "from": "https://frenchyfab.com/best-dog-foods-for-french-bulldogs/",
+   "from_title": "Best Dog Food for French Bulldogs: How to Compare Diets and Ingredients",
+   "to": "https://frenchyfab.com/frenchie-homemade-dog-food-recipes/",
+   "to_title": "Homemade Dog Food for French Bulldogs: How to Do It Safely",
+   "anchor": "food french",
+   "relevance": 7,
+   "from_strength": 48,
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/homemade-dog-treat-recipes-french-bulldogs/",
+   "from_title": "Homemade French Bulldog Treats: 4 Safe, Simple Recipes",
+   "to": "https://frenchyfab.com/frenchie-homemade-dog-food-recipes/",
+   "to_title": "Homemade Dog Food for French Bulldogs: How to Do It Safely",
+   "anchor": "french bulldogs",
+   "relevance": 6,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/best-dog-food-for-french-bulldogs-with-sensitive-stomach/",
+   "from_title": "Best Dog Food for a French Bulldog With a Sensitive Stomach",
+   "to": "https://frenchyfab.com/frenchie-homemade-dog-food-recipes/",
+   "to_title": "Homemade Dog Food for French Bulldogs: How to Do It Safely",
+   "anchor": "food french",
+   "relevance": 6,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "to": "https://frenchyfab.com/frenchie-homemade-dog-food-recipes/",
+   "to_title": "Homemade Dog Food for French Bulldogs: How to Do It Safely",
+   "anchor": "french bulldogs",
+   "relevance": 5,
+   "from_strength": 52,
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-healthy-treats-guide/",
+   "from_title": "Healthy Treats for French Bulldogs: Calories and Safe Picks",
+   "to": "https://frenchyfab.com/frenchie-homemade-dog-food-recipes/",
+   "to_title": "Homemade Dog Food for French Bulldogs: How to Do It Safely",
+   "anchor": "french bulldogs",
+   "relevance": 5,
+   "from_strength": 50,
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-care-guide/",
+   "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
+   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
+   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
+   "anchor": "french bulldogs",
+   "relevance": 4,
+   "from_strength": 52,
+   "revenue_note": "passes readers to 6 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
+   "from_title": "French Bulldog Socialization Training: A Practical Plan",
+   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
+   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
+   "anchor": "french bulldogs",
+   "relevance": 4,
+   "from_strength": 52,
+   "revenue_note": "passes readers to 6 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-healthy-treats-guide/",
+   "from_title": "Healthy Treats for French Bulldogs: Calories and Safe Picks",
+   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
+   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
+   "anchor": "french bulldogs",
    "relevance": 4,
    "from_strength": 50,
-   "revenue_note": "passes readers to 4 monetized pages (prediction)"
+   "revenue_note": "passes readers to 6 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-dietary-supplements-guide/",
+   "from_title": "French Bulldog Supplements Guide: Joints, Skin, Gut and Calm",
+   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
+   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
+   "anchor": "french bulldogs",
+   "relevance": 4,
+   "from_strength": 50,
+   "revenue_note": "passes readers to 6 monetized pages (prediction)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/best-harness-for-french-bulldog-that-pulls/",
+   "from_title": "Best Harness for a French Bulldog That Pulls: Fit, Airway Comfort, and Training",
+   "to": "https://frenchyfab.com/best-brushes-for-french-bulldogs/",
+   "to_title": "Best Brushes for French Bulldogs: Shiny Coats",
+   "anchor": "french bulldogs",
+   "relevance": 4,
+   "from_strength": 50,
+   "revenue_note": "passes readers to 6 monetized pages (prediction)"
   }
  ],
  "revenue_paths": [
@@ -11523,6 +11541,19 @@
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
   },
   {
+   "site": "gearuptogrow.com",
+   "from": "https://gearuptogrow.com/productivity/interleaving-vs-blocked-practice/",
+   "from_title": "Interleaving vs. Blocked Practice: The Evidence",
+   "to": "https://gearuptogrow.com/productivity/deep-work-schedule-examples/",
+   "to_title": "Deep Work Schedule Examples: Students, Managers, Creators",
+   "anchor": "deep work schedule examples students",
+   "relevance": 2,
+   "affiliate_links": 9,
+   "kind": "revenue_path",
+   "basis": "prediction",
+   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
+  },
+  {
    "site": "affiliatemarketingforsuccess.com",
    "from": "https://affiliatemarketingforsuccess.com/tools/email-marketing-template-generator/",
    "from_title": "Email Marketing Template Generator: HTML & Plain Text",
@@ -11760,6 +11791,19 @@
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
    "from_title": "French Bulldog Socialization Training: A Practical Plan",
+   "to": "https://frenchyfab.com/training-games-and-activities-for-french-bulldog-puppies/",
+   "to_title": "2026 French Bulldog Training: 7 Fun Games & Tips",
+   "anchor": "french bulldog puppy training games",
+   "relevance": 4,
+   "affiliate_links": 4,
+   "kind": "revenue_path",
+   "basis": "prediction",
+   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
+  },
+  {
+   "site": "frenchyfab.com",
+   "from": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
+   "from_title": "French Bulldog Socialization Training: A Practical Plan",
    "to": "https://frenchyfab.com/the-ultimate-puppy-shopping-list-for-french-bulldog-owners/",
    "to_title": "French Bulldog Puppy Shopping List",
    "anchor": "french bulldog puppy shopping list",
@@ -11778,19 +11822,6 @@
    "anchor": "french bulldog crate training",
    "relevance": 3,
    "affiliate_links": 12,
-   "kind": "revenue_path",
-   "basis": "prediction",
-   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
-  },
-  {
-   "site": "frenchyfab.com",
-   "from": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
-   "from_title": "French Bulldog Socialization Training: A Practical Plan",
-   "to": "https://frenchyfab.com/french-bulldog-weight-management-framework/",
-   "to_title": "Fat French Bulldog? How to Help Your Frenchie Lose Weight",
-   "anchor": "fat french bulldog help overweight",
-   "relevance": 3,
-   "affiliate_links": 6,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -11838,11 +11869,11 @@
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/french-bulldog-care-guide/",
    "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "to": "https://frenchyfab.com/raw-food-diet-for-french-bulldogs/",
-   "to_title": "Raw Food Diet for French Bulldogs: Risks, Safer Choices",
-   "anchor": "raw food diet french bulldogs",
-   "relevance": 3,
-   "affiliate_links": 13,
+   "to": "https://frenchyfab.com/can-french-bulldogs-swim-and-should-they-guide/",
+   "to_title": "Can French Bulldogs Swim? Water Safety & Life Jacket Rules",
+   "anchor": "french bulldogs swim water safety",
+   "relevance": 5,
+   "affiliate_links": 2,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -11851,11 +11882,11 @@
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/french-bulldog-care-guide/",
    "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "to": "https://frenchyfab.com/the-ultimate-puppy-shopping-list-for-french-bulldog-owners/",
-   "to_title": "French Bulldog Puppy Shopping List",
-   "anchor": "french bulldog puppy shopping list",
-   "relevance": 3,
-   "affiliate_links": 13,
+   "to": "https://frenchyfab.com/best-wipes-for-french-bulldog-skin-folds/",
+   "to_title": "Best Wipes for French Bulldog Skin Folds",
+   "anchor": "wipes french bulldog skin folds",
+   "relevance": 4,
+   "affiliate_links": 10,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -11864,11 +11895,11 @@
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/french-bulldog-care-guide/",
    "from_title": "French Bulldog Care Guide: Health, Feeding & Safety | Frenchy Fab",
-   "to": "https://frenchyfab.com/french-bulldog-exercise-needs-and-activities/",
-   "to_title": "French Bulldog Exercise Guide: Walks, Play, Heat Limits",
-   "anchor": "french bulldog exercise",
-   "relevance": 3,
-   "affiliate_links": 6,
+   "to": "https://frenchyfab.com/best-dog-food-for-french-bulldogs-with-sensitive-stomach/",
+   "to_title": "Best Dog Food for a French Bulldog With a Sensitive Stomach",
+   "anchor": "dog food french bulldog sensitive",
+   "relevance": 4,
+   "affiliate_links": 9,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -11929,11 +11960,11 @@
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/are-french-bulldogs-hypoallergenic/",
    "from_title": "Are French Bulldogs Hypoallergenic? The Honest Answer | Frenchy Fab",
-   "to": "https://frenchyfab.com/french-bulldog-weight-management-framework/",
-   "to_title": "Fat French Bulldog? How to Help Your Frenchie Lose Weight",
-   "anchor": "fat french bulldog help overweight",
-   "relevance": 3,
-   "affiliate_links": 6,
+   "to": "https://frenchyfab.com/best-hypoallergenic-dog-food-french-bulldogs/",
+   "to_title": "Best Hypoallergenic Dog Food for French Bulldogs",
+   "anchor": "hypoallergenic dog food french bulldogs",
+   "relevance": 4,
+   "affiliate_links": 9,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -11942,11 +11973,11 @@
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/are-french-bulldogs-hypoallergenic/",
    "from_title": "Are French Bulldogs Hypoallergenic? The Honest Answer | Frenchy Fab",
-   "to": "https://frenchyfab.com/homemade-dog-treat-recipes-french-bulldogs/",
-   "to_title": "Homemade French Bulldog Treats: 4 Safe, Simple Recipes",
-   "anchor": "homemade dog treat recipes french",
+   "to": "https://frenchyfab.com/best-wipes-for-french-bulldog-skin-folds/",
+   "to_title": "Best Wipes for French Bulldog Skin Folds",
+   "anchor": "wipes french bulldog skin folds",
    "relevance": 3,
-   "affiliate_links": 4,
+   "affiliate_links": 10,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -11955,11 +11986,11 @@
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/are-french-bulldogs-hypoallergenic/",
    "from_title": "Are French Bulldogs Hypoallergenic? The Honest Answer | Frenchy Fab",
-   "to": "https://frenchyfab.com/owning-a-french-bulldog-guide/",
-   "to_title": "French Bulldog Characteristics: Traits, Care and Health",
-   "anchor": "french bulldog characteristics",
-   "relevance": 2,
-   "affiliate_links": 18,
+   "to": "https://frenchyfab.com/best-grooming-tools-for-french-bulldogs/",
+   "to_title": "Best Grooming Tools for French Bulldogs",
+   "anchor": "grooming tools french bulldogs",
+   "relevance": 3,
+   "affiliate_links": 10,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -11968,11 +11999,11 @@
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/french-bulldog-mixes-guide/",
    "from_title": "French Bulldog Mixes: Popular Crosses, Health & Temperament",
-   "to": "https://frenchyfab.com/french-bulldog-health-101-guide/",
-   "to_title": "French Bulldog Health 101: Breathing, Heat, Skin, Weight",
-   "anchor": "french bulldog health problems",
+   "to": "https://frenchyfab.com/best-hypoallergenic-dog-food-french-bulldogs/",
+   "to_title": "Best Hypoallergenic Dog Food for French Bulldogs",
+   "anchor": "hypoallergenic dog food french bulldogs",
    "relevance": 4,
-   "affiliate_links": 4,
+   "affiliate_links": 9,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -11994,11 +12025,37 @@
    "site": "gearuptogrow.com",
    "from": "https://gearuptogrow.com/productivity/time-blocking-guide/",
    "from_title": "Time Blocking Template: Build a Weekly Schedule",
+   "to": "https://gearuptogrow.com/productivity/deep-work-schedule-examples/",
+   "to_title": "Deep Work Schedule Examples: Students, Managers, Creators",
+   "anchor": "deep work schedule examples students",
+   "relevance": 3,
+   "affiliate_links": 9,
+   "kind": "revenue_path",
+   "basis": "prediction",
+   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
+  },
+  {
+   "site": "gearuptogrow.com",
+   "from": "https://gearuptogrow.com/productivity/time-blocking-guide/",
+   "from_title": "Time Blocking Template: Build a Weekly Schedule",
    "to": "https://gearuptogrow.com/productivity/time-blocking-for-adhd-adults/",
    "to_title": "Time Blocking for ADHD Adults: A Flexible 7-Day Plan",
    "anchor": "time blocking adults adhd",
    "relevance": 2,
    "affiliate_links": 9,
+   "kind": "revenue_path",
+   "basis": "prediction",
+   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
+  },
+  {
+   "site": "gearuptogrow.com",
+   "from": "https://gearuptogrow.com/productivity/time-blocking-guide/",
+   "from_title": "Time Blocking Template: Build a Weekly Schedule",
+   "to": "https://gearuptogrow.com/productivity/pomodoro-technique-vs-deep-work/",
+   "to_title": "Pomodoro vs Deep Work: Which Focus Method Should You Use?",
+   "anchor": "pomodoro deep work",
+   "relevance": 2,
+   "affiliate_links": 4,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -12242,9 +12299,9 @@
    },
    {
     "site": "tenderatlas.shop",
-    "checked": 9983,
-    "healthy": 8816,
-    "problems": 1167,
+    "checked": 10160,
+    "healthy": 8981,
+    "problems": 1179,
     "critical": 0,
     "review": 0,
     "not_found": 0,
@@ -12256,7 +12313,7 @@
     "unreachable": 0,
     "bot_blocked": 0,
     "missing_canonical": 0,
-    "thin": 1167,
+    "thin": 1179,
     "stale": 0,
     "ai_search_blocked": 0,
     "bingbot_blocked": 0,
@@ -12502,7 +12559,7 @@
     "fix": "Confirm Googlebot is allowed in the firewall/CDN bot rules and use URL Inspection in Search Console.",
     "severity": 6,
     "status": 403,
-    "checked_at": "2026-12-15T13:12:24.610Z"
+    "checked_at": "2026-12-15T15:23:29.726Z"
    },
    {
     "site": "bordercover.shop",
@@ -13078,142 +13135,142 @@
    },
    {
     "site": "tenderatlas.shop",
-    "url": "https://tenderatlas.shop/tenders/ted/865556-2026",
+    "url": "https://tenderatlas.shop/tenders/ted/868399-2026",
     "issue": "thin",
     "label": "Thin page (under 300 words, no tool)",
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "checked_at": "2026-12-14T18:18:59.702Z",
-    "words": 235
+    "checked_at": "2026-12-15T15:24:11.295Z",
+    "words": 275
    },
    {
     "site": "tenderatlas.shop",
-    "url": "https://tenderatlas.shop/tenders/ted/865562-2026",
+    "url": "https://tenderatlas.shop/tenders/ted/868666-2026",
     "issue": "thin",
     "label": "Thin page (under 300 words, no tool)",
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "checked_at": "2026-12-14T18:19:00.257Z",
-    "words": 288
+    "checked_at": "2026-12-15T15:24:11.895Z",
+    "words": 264
    },
    {
     "site": "tenderatlas.shop",
-    "url": "https://tenderatlas.shop/tenders/ted/865604-2026",
+    "url": "https://tenderatlas.shop/tenders/ted/869506-2026",
     "issue": "thin",
     "label": "Thin page (under 300 words, no tool)",
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "checked_at": "2026-12-14T18:19:00.692Z",
-    "words": 267
+    "checked_at": "2026-12-15T15:24:12.886Z",
+    "words": 264
    },
    {
     "site": "tenderatlas.shop",
-    "url": "https://tenderatlas.shop/tenders/ted/865611-2026",
+    "url": "https://tenderatlas.shop/tenders/ted/869522-2026",
     "issue": "thin",
     "label": "Thin page (under 300 words, no tool)",
     "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
     "severity": 8,
     "status": 200,
-    "checked_at": "2026-12-14T18:19:00.938Z",
+    "checked_at": "2026-12-15T15:24:13.049Z",
+    "words": 294
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/869646-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "checked_at": "2026-12-15T15:24:14.205Z",
+    "words": 209
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/869665-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "checked_at": "2026-12-15T15:24:14.941Z",
+    "words": 252
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/869787-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "checked_at": "2026-12-15T15:24:15.151Z",
+    "words": 278
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/869792-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "checked_at": "2026-12-15T15:24:15.483Z",
+    "words": 219
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/869803-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "checked_at": "2026-12-15T15:24:15.720Z",
+    "words": 249
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/869887-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "checked_at": "2026-12-15T15:24:17.595Z",
+    "words": 295
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/ted/870083-2026",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "checked_at": "2026-12-15T15:24:18.361Z",
+    "words": 285
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/uk/ocds-h6vhtk-02faa8",
+    "issue": "thin",
+    "label": "Thin page (under 300 words, no tool)",
+    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
+    "severity": 8,
+    "status": 200,
+    "checked_at": "2026-12-15T15:24:19.025Z",
     "words": 289
-   },
-   {
-    "site": "tenderatlas.shop",
-    "url": "https://tenderatlas.shop/tenders/ted/865637-2026",
-    "issue": "thin",
-    "label": "Thin page (under 300 words, no tool)",
-    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
-    "severity": 8,
-    "status": 200,
-    "checked_at": "2026-12-14T18:19:01.531Z",
-    "words": 258
-   },
-   {
-    "site": "tenderatlas.shop",
-    "url": "https://tenderatlas.shop/tenders/ted/865673-2026",
-    "issue": "thin",
-    "label": "Thin page (under 300 words, no tool)",
-    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
-    "severity": 8,
-    "status": 200,
-    "checked_at": "2026-12-14T18:19:01.684Z",
-    "words": 241
-   },
-   {
-    "site": "tenderatlas.shop",
-    "url": "https://tenderatlas.shop/tenders/ted/865707-2026",
-    "issue": "thin",
-    "label": "Thin page (under 300 words, no tool)",
-    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
-    "severity": 8,
-    "status": 200,
-    "checked_at": "2026-12-14T18:19:01.921Z",
-    "words": 268
-   },
-   {
-    "site": "tenderatlas.shop",
-    "url": "https://tenderatlas.shop/tenders/ted/865717-2026",
-    "issue": "thin",
-    "label": "Thin page (under 300 words, no tool)",
-    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
-    "severity": 8,
-    "status": 200,
-    "checked_at": "2026-12-14T18:19:02.053Z",
-    "words": 221
-   },
-   {
-    "site": "tenderatlas.shop",
-    "url": "https://tenderatlas.shop/tenders/ted/865945-2026",
-    "issue": "thin",
-    "label": "Thin page (under 300 words, no tool)",
-    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
-    "severity": 8,
-    "status": 200,
-    "checked_at": "2026-12-14T18:19:03.072Z",
-    "words": 268
-   },
-   {
-    "site": "tenderatlas.shop",
-    "url": "https://tenderatlas.shop/tenders/ted/866054-2026",
-    "issue": "thin",
-    "label": "Thin page (under 300 words, no tool)",
-    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
-    "severity": 8,
-    "status": 200,
-    "checked_at": "2026-12-14T18:19:03.291Z",
-    "words": 282
-   },
-   {
-    "site": "tenderatlas.shop",
-    "url": "https://tenderatlas.shop/tenders/ted/866055-2026",
-    "issue": "thin",
-    "label": "Thin page (under 300 words, no tool)",
-    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
-    "severity": 8,
-    "status": 200,
-    "checked_at": "2026-12-14T18:19:03.544Z",
-    "words": 288
-   },
-   {
-    "site": "tenderatlas.shop",
-    "url": "https://tenderatlas.shop/tenders/ted/866062-2026",
-    "issue": "thin",
-    "label": "Thin page (under 300 words, no tool)",
-    "fix": "Expand it to fully answer the query, merge it into a stronger page with a 301, or noindex it.",
-    "severity": 8,
-    "status": 200,
-    "checked_at": "2026-12-14T18:19:03.693Z",
-    "words": 216
    }
   ],
   "stale_issues": [],
-  "total_issues": 1246,
+  "total_issues": 1258,
   "blocking": 1,
   "review": 1,
-  "thin": 1244,
+  "thin": 1256,
   "stale": 0,
   "robots_blocked": 0,
   "ai_search_blocked": 0,
@@ -13226,7 +13283,7 @@
  "bing": null,
  "tuning": {
   "max_queries": 20,
-  "updated_at": "2026-12-15T13:13:26.833Z"
+  "updated_at": "2026-12-15T15:25:00.773Z"
  },
  "backlinks": {
   "won": 0,
@@ -13307,65 +13364,63 @@
   "note": "observed change around the link date; not proof the link caused it"
  },
  "log": [
-  "13:12:23 connection dataforseo: connected",
-  "13:12:23 connection gmail: connected",
-  "13:12:23 connection search_console: missing",
-  "13:12:24 crawl plantastichaven.com: sitemap answered HTTP 403; 0 URLs known from earlier cycles are checked instead",
-  "13:12:24 crawl plantastichaven.com: 136/136 urls known, 136 checked within 14 days; fetched 2, 304 0, reused 134",
-  "13:12:26 crawl gearuptogrow.com: 74/74 urls known, 74 checked within 14 days; fetched 1, 304 0, reused 73",
-  "13:12:27 crawl mysticaldigits.com: 119/119 urls known, 119 checked within 14 days; fetched 0, 304 0, reused 119",
-  "13:12:30 crawl frenchyfab.com: 145/145 urls known, 145 checked within 14 days; fetched 1, 304 0, reused 144",
-  "13:12:32 crawl micegoneguide.com: 41/41 urls known, 41 checked within 14 days; fetched 1, 304 0, reused 40",
-  "13:12:32 crawl openclaw-skillshub.com: 107/107 urls known, 107 checked within 14 days; fetched 0, 304 0, reused 107",
-  "13:12:33 crawl imagealchemy.app: 28/28 urls known, 28 checked within 14 days; fetched 0, 304 0, reused 28",
-  "13:12:34 crawl gearuptofit.com: 463/463 urls known, 463 checked within 14 days; fetched 2, 304 0, reused 461",
-  "13:12:36 crawl tenderatlas.shop: 9983/9983 urls known, 9983 checked within 14 days; fetched 3, 304 0, reused 9980",
-  "13:12:36 crawl stainsolver.shop: 67/67 urls known, 67 checked within 14 days; fetched 3, 304 0, reused 64",
-  "13:12:36 crawl signalroom.store: 142/142 urls known, 142 checked within 14 days; fetched 2, 304 0, reused 140",
-  "13:12:37 crawl affiliatemarketingforsuccess.com: 86/86 urls known, 86 checked within 14 days; fetched 6, 304 0, reused 80",
-  "13:12:37 crawl checkthetag.shop: 125/125 urls known, 125 checked within 14 days; fetched 3, 304 0, reused 122",
-  "13:12:37 crawl borderwise.online: 574/574 urls known, 574 checked within 14 days; fetched 3, 304 0, reused 571",
-  "13:12:37 crawl solarpayback.shop: 44/44 urls known, 44 checked within 14 days; fetched 2, 304 0, reused 42",
-  "13:12:37 crawl stopthat.shop: 84/84 urls known, 84 checked within 14 days; fetched 3, 304 0, reused 81",
-  "13:12:38 crawl buyonce.site: 27/27 urls known, 27 checked within 14 days; fetched 3, 304 0, reused 24",
-  "13:12:38 crawl cabinvolt.shop: 48/48 urls known, 48 checked within 14 days; fetched 3, 304 0, reused 45",
-  "13:12:38 crawl bordercover.shop: 71/71 urls known, 71 checked within 14 days; fetched 4, 304 0, reused 67",
-  "13:12:38 crawl efficientgptprompts.com: 485/485 urls known, 485 checked within 14 days; fetched 0, 304 0, reused 485",
-  "13:12:38 crawl fixorrefund.shop: 11/11 urls known, 11 checked within 14 days; fetched 1, 304 0, reused 10",
-  "13:12:39 - index_monitor: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "13:12:39 - search_performance: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "13:12:39 - gsc_sitemaps: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "13:12:39 - analytics: skipped (Google Analytics key not set (GSC_SERVICE_ACCOUNT_JSON, the same service account))",
-  "13:12:43 pitch policy: 126 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
-  "13:12:43 indexation: 1 sitemap URLs cannot be indexed, 1 need a look, 1244 are thin (1246 in all)",
-  "13:12:43 indexation: plantastichaven.com: the sitemap answered HTTP 403.",
-  "13:12:48 second look: 1 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
-  "13:12:49 paid discovery held: 96 sendable prospects already queued, 8 days at today's cap of 12 a day (holds at 7 days); paid search resumes below that (free sources still run)",
-  "13:12:49 our own citations (free): 3 pages our articles link to, for 1 sites",
-  "13:12:51 link neighbourhood (free): 5 qualified pages mined, 4 recommended sites to evaluate",
-  "13:13:26 publisher deep-dive (free): 14 publishers already evaluated, 18 sitemaps read, 2703 URLs scored, 7 pages to evaluate; 10 pages checked, 2 qualified, 1 with a usable email",
-  "13:13:26 hacker news (free): 3 searches, 150 stories, 21 candidates, 3 qualified, 1 with a usable email, 14 sites resting after 6 searches with no result",
-  "13:13:26 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 3 from our own citations; 4 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 32 candidates, 5 qualified (0 unlinked mentions), 2 with a usable email, 1 with only an address the send rules hold (personal_name x1), 0 with a dead link we can replace, 0 already linking; 3 old rejections expired",
-  "13:13:26 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
-  "13:13:26 self-tuning: next cycle runs up to 20 searches",
-  "13:13:26 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
-  "13:13:26 partnerships (draft-only, nothing sent): 0 new and 19 refreshed proposals from 339 qualified publishers; 320 not proposed",
-  "13:13:28 replies: 9 scanned, 0 replies, 0 failures, 0 delays; ok",
-  "13:13:29 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
-  "13:13:40 queue screening (free, nothing sent): 2 checked, 2 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
-  "13:13:40 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
-  "13:13:40 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 20 waiting for you to paste, none prepared until you mark some sent or skipped",
-  "13:14:24 pitch writer: template used (placeholder_or_markup: cloudflare @cf/meta/llama-3.3-70b-instruct-fp8-fast)",
-  "13:20:33 quality gates: 3 held: no page of ours matches theirs",
-  "13:20:33 outreach: 3 sent, 8 follow-ups, 0 drafts, 1 held for verification",
-  "13:20:33 pitch writer: 10 written by AI (cloudflare: @cf/meta/llama-3.3-70b-instruct-fp8-fast), 1 from the template (placeholder_or_markup x1)",
-  "13:20:41 pre-verify (nothing sent): 2 inboxes visited, 1 credits spent, 1 verified, 1 held (publisher pages unreachable 1), 85 skipped (the day's sends are already covered), 1 skipped (their publisher already has a proof), 3 skipped (their page or site cannot be pitched now)",
-  "13:20:41 link checks: 0 pages, 0 new links won, 0 lost",
-  "13:20:41 backlink re-check: 0 of 0 due pages read (0 unchanged), 0 links confirmed, 0 recovered, 0 missing, 0 lost",
-  "13:21:08 restorations (draft-only, nothing sent): 0 new and 7 refreshed proposals; 0 resolved, 0 expired",
-  "13:21:08 link impact: 10 links: 0 observed, 0 pending, 0 without data, 10 not attributable (0 Search Console queries, 0 GA4 reports)",
-  "13:21:08 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined",
-  "13:21:08 vault: 21 rejected prospects older than 7 days removed (their domains stay deduplicated)"
+  "15:23:28 connection dataforseo: connected",
+  "15:23:28 connection gmail: connected",
+  "15:23:28 connection search_console: missing",
+  "15:23:28 dataforseo: balance fell 0.07 USD more than Autopilot spent since the last cycle (another tool is using this account)",
+  "15:23:29 crawl gearuptofit.com: 463/463 urls known, 463 checked within 14 days; fetched 0, 304 0, reused 463",
+  "15:23:29 crawl plantastichaven.com: sitemap answered HTTP 403; 0 URLs known from earlier cycles are checked instead",
+  "15:23:29 crawl plantastichaven.com: 136/136 urls known, 136 checked within 14 days; fetched 1, 304 0, reused 135",
+  "15:23:32 crawl gearuptogrow.com: 74/74 urls known, 74 checked within 14 days; fetched 22, 304 0, reused 52",
+  "15:23:32 crawl mysticaldigits.com: 119/119 urls known, 119 checked within 14 days; fetched 1, 304 0, reused 118",
+  "15:23:32 crawl micegoneguide.com: 41/41 urls known, 41 checked within 14 days; fetched 0, 304 0, reused 41",
+  "15:23:34 crawl openclaw-skillshub.com: 107/107 urls known, 107 checked within 14 days; fetched 10, 304 0, reused 97",
+  "15:23:34 crawl imagealchemy.app: 28/28 urls known, 28 checked within 14 days; fetched 0, 304 0, reused 28",
+  "15:23:38 crawl frenchyfab.com: 145/145 urls known, 145 checked within 14 days; fetched 40, 304 0, reused 105",
+  "15:23:38 crawl signalroom.store: 142/142 urls known, 142 checked within 14 days; fetched 0, 304 0, reused 142",
+  "15:23:38 crawl stainsolver.shop: 67/67 urls known, 67 checked within 14 days; fetched 0, 304 0, reused 67",
+  "15:23:39 crawl borderwise.online: 574/574 urls known, 574 checked within 14 days; fetched 0, 304 0, reused 574",
+  "15:23:39 crawl checkthetag.shop: 125/125 urls known, 125 checked within 14 days; fetched 0, 304 0, reused 125",
+  "15:23:40 crawl solarpayback.shop: 44/44 urls known, 44 checked within 14 days; fetched 0, 304 0, reused 44",
+  "15:23:40 crawl affiliatemarketingforsuccess.com: 86/86 urls known, 86 checked within 14 days; fetched 3, 304 0, reused 83",
+  "15:23:40 crawl stopthat.shop: 84/84 urls known, 84 checked within 14 days; fetched 0, 304 0, reused 84",
+  "15:23:40 crawl buyonce.site: 27/27 urls known, 27 checked within 14 days; fetched 0, 304 0, reused 27",
+  "15:23:40 crawl cabinvolt.shop: 48/48 urls known, 48 checked within 14 days; fetched 0, 304 0, reused 48",
+  "15:23:40 crawl bordercover.shop: 71/71 urls known, 71 checked within 14 days; fetched 0, 304 0, reused 71",
+  "15:23:41 crawl fixorrefund.shop: 11/11 urls known, 11 checked within 14 days; fetched 0, 304 0, reused 11",
+  "15:23:42 crawl efficientgptprompts.com: 485/485 urls known, 485 checked within 14 days; fetched 6, 304 0, reused 479",
+  "15:24:26 crawl tenderatlas.shop: 10160/10283 urls known, 10160 checked within 14 days; fetched 250, 304 0, reused 9910",
+  "15:24:27 - index_monitor: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "15:24:27 - search_performance: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "15:24:27 - gsc_sitemaps: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "15:24:27 - analytics: skipped (Google Analytics key not set (GSC_SERVICE_ACCOUNT_JSON, the same service account))",
+  "15:24:32 pitch policy: 126 of 555 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
+  "15:24:32 indexation: 1 sitemap URLs cannot be indexed, 1 need a look, 1256 are thin (1258 in all)",
+  "15:24:32 indexation: plantastichaven.com: the sitemap answered HTTP 403.",
+  "15:24:35 second look: 2 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
+  "15:24:36 paid discovery held: 93 sendable prospects already queued, 7 days at today's cap of 12 a day (holds at 7 days); paid search resumes below that (free sources still run)",
+  "15:24:36 our own citations (free): 5 pages our articles link to, for 3 sites",
+  "15:24:44 link neighbourhood (free): 8 qualified pages mined, 5 recommended sites to evaluate",
+  "15:25:00 publisher deep-dive (free): 15 publishers already evaluated, 12 sitemaps read, 9126 URLs scored, 5 pages to evaluate; 9 pages checked, 0 qualified, 0 with a usable email",
+  "15:25:00 hacker news (free): 0 searches, 0 stories, 0 candidates, 0 qualified, 0 with a usable email, 14 sites resting after 6 searches with no result",
+  "15:25:00 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 5 from our own citations; 5 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 15 candidates, 1 qualified (0 unlinked mentions), 0 with a usable email, 0 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 6 old rejections expired",
+  "15:25:00 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
+  "15:25:00 self-tuning: next cycle runs up to 20 searches",
+  "15:25:00 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
+  "15:25:00 partnerships (draft-only, nothing sent): 0 new and 19 refreshed proposals from 336 qualified publishers; 317 not proposed",
+  "15:25:02 replies: 16 scanned, 1 replies, 1 failures, 0 delays; ok; 2 opt-outs not matched to a prospect (sender suppressed)",
+  "15:25:04 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
+  "15:25:04 queue screening (free, nothing sent): 0 checked, 0 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
+  "15:25:04 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 1 need your decision, 0 skipped; 1 fee requests with no related page to offer (left to you)",
+  "15:25:04 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 20 waiting for you to paste, none prepared until you mark some sent or skipped",
+  "15:25:04 outreach: 0 sent, 0 follow-ups, 0 drafts, 0 held for verification",
+  "15:25:04 pre-verify (nothing sent): 0 inboxes visited, 0 verified, 0 held, 85 skipped (the day's sends are already covered), 1 skipped (their publisher already has a proof)",
+  "15:25:06 link checks: 1 pages, 0 new links won, 0 lost; 1 engaged publishers searched site-wide (1 requests)",
+  "15:25:06 backlink re-check: 0 of 0 due pages read (0 unchanged), 0 links confirmed, 0 recovered, 0 missing, 0 lost",
+  "15:25:26 restorations (draft-only, nothing sent): 0 new and 7 refreshed proposals; 0 resolved, 0 expired",
+  "15:25:26 link impact: 10 links: 0 observed, 0 pending, 0 without data, 10 not attributable (0 Search Console queries, 0 GA4 reports)",
+  "15:25:26 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined",
+  "15:25:26 vault: 12 rejected prospects older than 7 days removed (their domains stay deduplicated)"
  ],
  "exchanges": {
   "by_partner_site_count": 15,
@@ -13374,18 +13429,19 @@
  "paused_sites": [],
  "sources7d": {
   "neighbour": {
-   "candidates": 205,
+   "candidates": 210,
    "qualified": 23,
    "with_email": 5,
    "competitor_cited": 1
   },
   "cited": {
-   "candidates": 264,
-   "qualified": 32,
-   "with_email": 8
+   "candidates": 269,
+   "qualified": 33,
+   "with_email": 8,
+   "competitor_cited": 1
   },
   "deepdive": {
-   "candidates": 312,
+   "candidates": 317,
    "qualified": 27,
    "with_email": 7,
    "competitor_cited": 1
@@ -13407,12 +13463,18 @@
    "competitor_cited": 145
   },
   "second_look": {
-   "candidates": 128,
+   "candidates": 130,
    "qualified": 0,
    "with_email": 0
   }
  },
  "attention": [
+  {
+   "level": "action",
+   "code": "owner_decision_pending",
+   "message": "1 publisher reply is waiting for your decision; the oldest has waited 0 days. Autopilot never agrees to their terms by itself.",
+   "fix": "Read the thread in Gmail, or in the dashboard's Prospects tab (unlock the vault; \"Needs your answer\" rows sort first, with what each one asks for), and answer it yourself in the same thread. A fee needs your explicit approval; a link swap or guest post is your call."
+  },
   {
    "level": "warn",
    "code": "low_throughput",
@@ -13428,7 +13490,7 @@
   {
    "level": "warn",
    "code": "dataforseo_external",
-   "message": "2.03 USD of the DataForSEO balance was spent outside Autopilot in the last 7 days.",
+   "message": "2.10 USD of the DataForSEO balance was spent outside Autopilot in the last 7 days.",
    "fix": "Another tool or session uses the same DataForSEO account. Check the usage log at app.dataforseo.com, or give Autopilot its own account so its budget is protected."
   },
   {
@@ -13446,14 +13508,14 @@
   {
    "level": "info",
    "code": "paid_discovery_held",
-   "message": "Paid prospect search is held: 96 sendable prospects already queued, 8 days at today's cap of 12 a day (holds at 7 days); paid search resumes below that.",
+   "message": "Paid prospect search is held: 93 sendable prospects already queued, 7 days at today's cap of 12 a day (holds at 7 days); paid search resumes below that.",
    "fix": "No action: it resumes by itself as the queue is emailed (PAID_DISCOVERY_BACKLOG_DAYS sets the threshold, 0 turns it off)."
   }
  ],
  "watchdog": {
   "quiet": false,
   "vault_open": true,
-  "send_attempted": true
+  "send_attempted": false
  },
  "public_guard": {
   "dropped_keys": 0,
