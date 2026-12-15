@@ -5,7 +5,7 @@
  * 3. Fetch each page, score topical fit and "links out to resources" behaviour,
  *    detect existing links to us, and find the best editorial contact.
  */
-import {fetchPage,pool,tokens,keyPhrase,links,tagText,jsonLd,mainText,stripTags,findEmails,rankEmail,hostOf,sameSite,rootDomain,normUrl,hashId,ageDays,metaContent,NOW,DAY,wasContacted} from './util.mjs';
+import {safePublicUrl,fetchPage,pool,tokens,keyPhrase,links,tagText,jsonLd,mainText,stripTags,findEmails,rankEmail,hostOf,sameSite,rootDomain,normUrl,hashId,ageDays,metaContent,NOW,DAY,wasContacted} from './util.mjs';
 import {blocks,replaceBlocks} from './html-blocks.mjs';
 import {findBrokenLink,assetTerms,outboundCandidates,contentHtml,checkDead,sectionAt,linkSection} from './broken.mjs';
 import {extractEditorialCandidates,pageKind,isSuppressed,PARSER_VERSION,GENERIC_INBOX} from './recipient-policy.mjs';
@@ -432,6 +432,26 @@ export function heldShape(h,domain=''){
   if(/^[a-z]+(?:[._-][a-z]+)?$/.test(local)&&!EDITORIAL_LOCAL.test(local))return 'personal_name';
   return 'other';
 }
+/** Follow explicit first-party bylines before guessing paths. These URLs are hints
+ * only. The same editorial parser and independent mailbox checks still apply. */
+export function authorProfiles(html,pageUrl,author=''){
+  const domain=hostOf(pageUrl),urls=new Set(),byline=String(author||'').trim().toLowerCase();
+  const add=raw=>{
+    if(typeof raw!=='string'||!raw.trim())return;
+    const url=normUrl(raw,pageUrl);
+    if(!safePublicUrl(url)||!sameSite(hostOf(url),domain)||url===normUrl(pageUrl)||new URL(url).pathname==='/')return;
+    urls.add(url);
+  };
+  const anchors=links(html,pageUrl);
+  for(const l of anchors)if(l.rel.split(/\s+/).includes('author'))add(l.url);
+  for(const item of jsonLd(html))for(const a of [].concat(item.author||[])){
+    if(a&&typeof a==='object'){add(a.url);add(a['@id'])}
+  }
+  for(const l of anchors)if(byline.length>=4&&l.anchor.trim().toLowerCase()===byline)add(l.url);
+  for(const l of anchors)if(/\/(?:authors?|team|staff|writers?|contributors?|bio|people|profile)\/[^/]+\/?$/i.test(new URL(l.url).pathname))add(l.url);
+  return [...urls].slice(0,3);
+}
+
 /**
  * The address is chosen by the send gate's own rules (recipient-policy.mjs), so a prospect is 'ready' only with an address that
  * can pass it. Addresses that discovery reads but the gate would hold are reported as `held_email` (with its `held_shape`, see
@@ -453,13 +473,12 @@ export async function findContact(pageUrl,pageHtml,{fetchImpl=fetch,author=''}={
   // indie blogs mostly use /contact-me, /about-me or /work-with-me rather than /contact-us.
   const contactLinks=(html,base)=>html?links(html,base).filter(l=>sameSite(hostOf(l.url),domain)&&CONTACT_LINK.test(l.url+' '+l.anchor)&&!/advertis|sponsor|media-kit|partner|privacy|terms|cookie|affiliate-disclosure/i.test(l.url)).map(l=>l.url):[];
   // The article's author page first: a blogger's own address is the best one for a pitch about their article.
-  const authorPage=links(pageHtml,pageUrl).find(l=>sameSite(hostOf(l.url),domain)&&/\/(?:author|authors|team|staff|writers?|contributors?)\/[^/?#]+\/?$/i.test(l.url))?.url;
-  const linked=[...(authorPage?[authorPage]:[]),...contactLinks(pageHtml,pageUrl).slice(0,3),...(home.status===200?contactLinks(home.body,home.url).slice(0,4):[])];
+  const linked=[...authorProfiles(pageHtml,pageUrl,author),...contactLinks(pageHtml,pageUrl).slice(0,3),...(home.status===200?contactLinks(home.body,home.url).slice(0,4):[])];
   const paths=[...new Set([...linked,origin+'/contact',origin+'/contact-us',origin+'/contact-me',origin+'/about',origin+'/about-us',origin+'/about-me',origin+'/work-with-me',origin+'/write-for-us',origin+'/impressum'].map(u=>normUrl(u)).filter(Boolean))].slice(0,9);
   for(const p of paths){
     const best=Math.max(-1,...[...candidates.values()].map(c=>c.rank));if(best>=85)break; // an editorial inbox or the named author
     const res=await fetchPage(p,{fetchImpl,timeout:9000,maxBytes:250000});
-    if(res.status===200&&res.body)take(res.body,res.url,'contact');
+    if(res.status===200&&res.body&&sameSite(hostOf(res.url),domain))take(res.body,res.url,'contact');
   }
   const ranked=[...candidates.values()].sort((a,b)=>b.rank-a.rank);
   // Owner rule: a general inbox is a last resort, never offered while an editorial or named-author address exists.
@@ -482,7 +501,7 @@ export function contactFields(c,at=NOW()){
  * Bumped when contact discovery learns to read more (v2: schema.org email, author page, impressum/team pages; v3: /contacts/,
  * /contact-form/, /contact-page/, /contact-info/ and /say-hello/ pages, and addresses written out as "name (at) site (dot) com").
  */
-export const CONTACT_VERSION=3;
+export const CONTACT_VERSION=4; // rel=author, structured author URLs and named bylines
 /**
  * More than half of all qualified pages end as "contact form only" or "no contact" and were never looked at
  * again. They get one more look whenever contact discovery improves, and otherwise every 60 days (sites add
@@ -548,13 +567,13 @@ const publisherTest=state=>{const publishers=[...new Set(Object.values(state.pro
 export function siteCompetitors(site,sites,state,{serpHostMin=2,publisher=publisherTest(state)}={}){
   return [...new Set([...(site.competitors||[]).map(d=>rootDomain(String(d||'').trim())).filter(Boolean),...autoCompetitors(site,sites,state,{serpHostMin,publisher})])];
 }
-export function linkGapTargets(sites,state,{max=1,serpHostMin=2}={}){
+export function linkGapTargets(sites,state,{max=1,serpHostMin=2,deadOnly=false}={}){
   state.linkgap??={};
   const out=[],publisher=publisherTest(state);
   for(const s of sites){
     const auto=autoCompetitors(s,sites,state,{serpHostMin,publisher});
     for(const t of [...new Set([...(s.competitors||[]),...auto])]){
-      const g=state.linkgap[`${s.domain}|${t}`];
+      const g=(deadOnly?state.dead_linkgap:state.linkgap)?.[`${s.domain}|${t}`];
       const more=g&&g.offset<g.total&&ageDays(g.at)<=90;
       if(!g||(more&&ageDays(g.at)>7)||ageDays(g.at)>90)out.push({site:s,target:t,offset:more?g.offset:0,configured:(s.competitors||[]).includes(t)?1:0,last:g?.at||''});
     }
@@ -753,32 +772,48 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   const dropBy=k=>{stats.filtered??={};stats.filtered[k]=(stats.filtered[k]||0)+1};
   // ---- Competitor link gap first: one Backlinks call yields up to 200 proven in-niche linkers (≈$0.03). ----
   stats.linkgap_calls=0;stats.linkgap_candidates=0;
-  const gapJobs=typeof dfs.backlinks==='function'&&linkGapCalls>0&&fresh.length<150?linkGapTargets(live,state,{max:linkGapCalls}):[];
+  // Share the existing call and spend caps. Keep separate 90-day cursors so an
+  // exhausted general search never hides links to competitors' missing pages.
+  const gapJobs=[];
+  if(typeof dfs.backlinks==='function'&&linkGapCalls>0&&fresh.length<150){
+    const regular=linkGapTargets(live,state,{max:linkGapCalls});
+    const dead=linkGapTargets(live,state,{max:1,deadOnly:true})[0];
+    if(dead&&(linkGapCalls>1||!regular.length||state.gap_next_dead))gapJobs.push({...dead,deadOnly:true});
+    gapJobs.push(...regular.slice(0,linkGapCalls-gapJobs.length));
+  }
   // No competitor profile due: the link gap's reserved share of today's budget goes back to the other lookups (dataforseo.mjs RESERVE).
   if(!gapJobs.length)dfs.release?.('backlinks');
   if(gapJobs.length){
     for(const job of gapJobs){
       if(Date.now()>=deadline||!dfs.canSpend('backlinks'))break;
-      const r=await dfs.backlinks(job.target,{offset:job.offset});
+      const deadOnly=!!job.deadOnly;
+      const r=await dfs.backlinks(job.target,{offset:job.offset,deadOnly});
+      state.gap_next_dead=!deadOnly;
       if(!r){stats.linkgap_failed=(stats.linkgap_failed||0)+1;continue}
       stats.linkgap_calls++;
-      state.linkgap[`${job.site.domain}|${job.target}`]={at:NOW(),offset:job.offset+r.items.length,total:r.total};
-      state.queries[`${job.site.domain}|linkgap:${job.target}:${job.offset}`]=NOW();
+      if(deadOnly)stats.dead_gap_calls=(stats.dead_gap_calls||0)+1;
+      const cursor=deadOnly?(state.dead_linkgap??={}):state.linkgap;
+      cursor[`${job.site.domain}|${job.target}`]={at:NOW(),offset:job.offset+r.items.length,total:r.total};
+      state.queries[`${job.site.domain}|linkgap:${deadOnly?'dead:':''}${job.target}:${job.offset}`]=NOW();
       const before=fresh.length;
       for(const l of r.items){
+        if(deadOnly&&(!l.broken_to||!safePublicUrl(l.url_to)||!sameSite(hostOf(l.url_to),job.target))){dropBy('dead_target_mismatch');continue}
         const domain=rootDomain(l.domain_from||hostOf(l.url_from));let path='';
         try{path=new URL(l.url_from).pathname}catch{dropBy('bad_url');continue}
         if(!CONTENT_LOCATIONS.has(l.location)){dropBy('sitewide_or_sidebar_link');continue}
         if(l.spam!=null&&l.spam>30){dropBy('spam_score');continue}
         if(l.external_links!=null&&l.external_links<3){dropBy('rarely_links_out');continue}
         if(!admit(job.site,domain,path,dropBy))continue;
-        const pair=pairAsset(l,pairPool||assets,job.site);if(!pair){dropBy('off_topic_link');continue}
+        const pair=pairAsset(deadOnly?{...l,title:''}:l,pairPool||assets,job.site);
+        if(deadOnly&&pair?.match!=='specific'){dropBy('no_specific_replacement');continue}
+        if(!pair){dropBy('off_topic_link');continue}
         const asset=pair.asset;
         fresh.push({site:job.site.domain,domain,url:normUrl(l.url_from),serp_title:l.title,query:`linkgap:${job.target}`,footprint:'link_gap',kind:'linkgap',rank:null,
           asset:{site:asset.site,url:asset.url,title:asset.title,h1:asset.h1,type:asset.type,terms:(asset.terms||[]).slice(0,30)},
           authority:{domain_rank:l.domain_rank??null,page_rank:l.page_rank??null},
-          competitor_link:{url:l.url_to,host:hostOf(l.url_to),anchor:String(l.anchor||'').slice(0,120),context:`${l.text_pre} … ${l.text_post}`.replace(/\s+/g,' ').trim().slice(0,300),dead:!!l.broken_to,match:pair.match,asset_url:asset.url}});
+          competitor_link:{url:l.url_to,host:hostOf(l.url_to),anchor:String(l.anchor||'').slice(0,120),context:`${l.text_pre} … ${l.text_post}`.replace(/\s+/g,' ').trim().slice(0,300),dead:!!l.broken_to,...(deadOnly?{targeted:true}:{}),match:pair.match,asset_url:asset.url}});
       }
+      if(deadOnly)stats.dead_gap_candidates=(stats.dead_gap_candidates||0)+fresh.length-before;
       stats.linkgap_candidates+=fresh.length-before;
       // Counts only (the log is public): never the competitor's host, which for an automatic target could be any site (R4P-1).
       log(`link gap: 1 competitor link profile mined for ${job.site.domain} (${job.configured?'a configured competitor':'an automatic target'}): ${r.items.length} referring pages from offset ${job.offset}/${r.total}, ${fresh.length-before} new candidates`);
@@ -1012,9 +1047,14 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     // The data can be stale: only a link still in the article's content is reported as a dead link on their page.
     const cl=rec.competitor_link,onPage=cl?.dead&&cl.url&&!mention&&links(contentHtml(res.body),rec.page_url).some(l=>normUrl(l.url)===normUrl(cl.url));
     if((status==='ready'||status==='contact_form')&&onPage&&Date.now()<deadline){const r=await checkDead(cl.url,{fetchImpl,...(resolveHost?{resolveHost}:{})}).catch(()=>null);
-      if(r?.dead)broken={url:cl.url,anchor:String(cl.anchor||'').slice(0,120),host:cl.host||hostOf(cl.url),reason:r.reason,status:r.status,section:linkSection(res.body,rec.page_url,normUrl(cl.url)),checked_at:NOW()}}
+      if(r?.dead&&(!cl.targeted||[404,410].includes(r.status)))broken={url:cl.url,anchor:String(cl.anchor||'').slice(0,120),host:cl.host||hostOf(cl.url),reason:r.reason,status:r.status,section:linkSection(res.body,rec.page_url,normUrl(cl.url)),checked_at:NOW()}}
+    if(cl?.targeted&&!broken){
+      // A stale hint must not be used as evidence for another pitch.
+      delete rec.competitor_link;
+      if(status==='ready'||status==='contact_form')return {...rec,status:'rejected',reason:'Competitor replacement not confirmed on live pages'};
+    }
     if(!broken&&(status==='ready'||status==='contact_form')&&!mention&&Date.now()<deadline)broken=await findBrokenLink(res.body,rec.page_url,{terms:assetTerms(asset,site),ourDomains,fetchImpl,resolveHost,deadline}).catch(()=>null);
-    return {...rec,...contactFields(contact),qv:QUALIFY_VERSION,status,broken_link:broken,broken_checked_at:NOW()};
+    return {...rec,...contactFields(contact),qv:QUALIFY_VERSION,contact_v:CONTACT_VERSION,contact_checked_at:NOW(),status,broken_link:broken,broken_checked_at:NOW()};
   });
   // Anything not qualified this run (time or volume) is queued for the next one; so is a candidate whose check threw (a page
   // that broke off, say), instead of being dropped unrecorded (queue entries expire after 14 days).

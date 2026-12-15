@@ -9,7 +9,7 @@ globalThis.location={hash:'',pathname:'/',hostname:'backlink-command-center.page
 globalThis.history={replaceState(){}};
 const handlers={};
 globalThis.document={getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(t,f){(handlers[t]??=[]).push(f)}};
-const view=await import('../../public/autopilot-view.js');
+const view=await import('../../public/autopilot-panels.js');
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const h={escapeHTML,statusTag:s=>`<span class="tag blue">${escapeHTML(s)}</span>`};
 

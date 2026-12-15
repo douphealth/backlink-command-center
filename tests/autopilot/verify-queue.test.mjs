@@ -129,7 +129,8 @@ test('a real weekend screen with the verifier: stored as screen-only, refused by
   assert.equal(calls.filter(c=>c.u.includes('hunter')).length,0,'screening never spends Hunter budget');
   assert.deepEqual(state.verify_ledger.map(x=>[x.checks,x.credits,x.screen_only,x.valid]),[[1,1,1,1]]);
   // The SMTP gate refuses it too: the same verdict made a minute ago on the real clock is refused only because it is a screen.
-  const fresh={...stored,checked_at:new Date(Date.now()-60e3).toISOString(),expires_at:new Date(Date.now()-60e3+864e5).toISOString()};
+  const checked=Date.now()-60e3;
+  const fresh={...stored,checked_at:new Date(checked).toISOString(),expires_at:new Date(checked+864e5).toISOString()};
   assert.equal(usableVerification({...fresh,screen_only:undefined},email),true);assert.equal(usableVerification(fresh,email),false);
   const transport=gmailTransport({GMAIL_ADDRESS:'me@example.com',GMAIL_APP_PASSWORD:'not-real'});
   await assert.rejects(transport.send({to:email,raw:'x',recipientProof:{email,verification:fresh,evidence:{source:'https://pub.example/contact/'},publisher_domain:'pub.example'}}),/SMTP blocked/);

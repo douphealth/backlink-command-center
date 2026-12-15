@@ -11,7 +11,7 @@ globalThis.localStorage={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,St
 globalThis.location={hash:'',pathname:'/',hostname:'backlink-command-center.pages.dev',host:'backlink-command-center.pages.dev'};
 globalThis.history={replaceState(){}};
 globalThis.document={getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
-const view=await import('../../public/autopilot-view.js');
+const view=await import('../../public/autopilot-panels.js');
 
 const OURS=['gearuptofit.com','gearuptogrow.com'],T0=Date.parse('2026-12-09T00:00:00Z'),iso=t=>new Date(t).toISOString();
 const PAD='<p>'+'Useful words about fitting running shoes. '.repeat(40)+'</p>';

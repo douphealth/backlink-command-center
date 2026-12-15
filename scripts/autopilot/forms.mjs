@@ -173,10 +173,21 @@ export function formBacklog(state){
 /** Prospects that publish only a contact form whose form is still usable: not a cached failed check (an unreachable page may recover). */
 export const formUnusable=p=>{const fc=p?.form_check;return !!fc&&fc.v===FORM_CHECK_VERSION&&fc.url===p.contact_form&&fc.ok===false&&fc.why!=='unreachable'};
 /** Public counts only: messages waiting for the owner to paste, prepared this UTC day, and expired without a reply. */
+// A verifier hold remains terminal for email. Only a separate, first-party
+// form can be reviewed, and only through the usual manual queue checks.
+export function fallbackForm(p){
+  return p?.status==='contact_unverifiable'&&p.contact_quality?.status==='held'&&
+    ['mailbox_accept_all','catch_all_domain'].includes(p.contact_quality.detail)&&
+    !!p.domain&&!!p.contact_form&&sameSite(hostOf(p.contact_form),p.domain)&&
+    !p.form_message&&!p.replied_at&&!p.sent_at&&!p.draft_id&&
+    !(p.history||[]).some(h=>['initial','followup','reply','bounce','form_prepared'].includes(h.type))&&
+    (p.qv||1)>=QUALIFY_VERSION&&!formUnusable(p);
+}
 export function formQueue(state,now=new Date()){
   const today=new Date(now).toISOString().slice(0,10);let ready=0,prepared_today=0,expired=0;
   for(const p of Object.values(state?.prospects||{})){if(p?.status==='form_ready')ready++;else if(p?.status==='form_expired')expired++;if(String(p?.form_message?.at||'').startsWith(today))prepared_today++}
-  return {ready,prepared_today,expired};
+  const fallback=Object.values(state?.prospects||{}).filter(p=>fallbackForm(p)&&!ownerHold(state,p)&&!isSuppressed(state,p.email||'',p.domain)).length;
+  return {ready,prepared_today,expired,...(fallback?{fallback_candidates:fallback}:{})};
 }
 /** Opt-outs and earlier emails must be known before a publisher is approached: a complete, current reply scan and Sent check. */
 function mailboxHold(state,ms){
@@ -223,8 +234,8 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
   if(!budget){stats.daily_limit_reached=true;return done()}
   const siteBy=new Map(sites.map(s=>[s.domain,s])),assetBy=new Map(assets.map(a=>[a.url,a])),learned=assetStats(state);
   // A publisher with a queued email route is emailed (verified, automatic), not sent to the form queue.
-  const emailRoute=new Set(all.filter(p=>p?.status==='ready'&&p.email).map(p=>p.domain));
-  const queue=all.filter(p=>p?.status==='contact_form'&&p.contact_form&&p.domain&&(p.qv||1)>=QUALIFY_VERSION&&!p.form_message)
+  const emailRoute=new Set(all.filter(p=>['ready','drafted','delivery_uncertain'].includes(p?.status)&&p.email).map(p=>p.domain));
+  const queue=all.filter(p=>(p?.status==='contact_form'||fallbackForm(p))&&p.contact_form&&p.domain&&(p.qv||1)>=QUALIFY_VERSION&&!p.form_message)
     .map(p=>({p,v:linkLikelihood(p,{assets:learned})})).sort((a,b)=>b.v-a.v||(b.p.score||0)-(a.p.score||0)).map(x=>x.p);
   // A 3-way offer is made only while proactive offers are on (exchange scope 'pitches', the rule of outreach.mjs exchangeScope;
   // config.exchange.scope or config.exchangeScope; run.mjs sets it only with LINK_EXCHANGE=abc). With abc_replies, or no
@@ -251,7 +262,7 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
     if(isSuppressed(state,p.email||'',p.domain)){skip('suppressed');continue}
     {const why=ownerHold(state,p);if(why){skip(why);continue}} // a paused site, or a publisher the owner skipped (dashboard)
     if(Number.isFinite(last)&&ms-last<CONTACT_DAYS*DAY){skip('contacted_recently');continue}
-    if(emailRoute.has(p.domain)){skip('email_route_queued');continue}
+    if(emailRoute.has(p.domain)||[...emailRoute].some(d=>d&&(sameSite(d,p.domain)||sameSite(p.domain,d)))){skip('email_route_queued');continue}
     if(!config.allowDach&&jurisdictionHold({domain:p.domain,source:p.contact_form})){skip('jurisdiction_consent_required');continue}
     if(!sameSite(hostOf(p.contact_form),p.domain)){skip('form_not_first_party');continue}
     if(p.site_kind&&p.site_kind!=='publisher'){skip('not_a_publisher');continue}
@@ -284,6 +295,7 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
     const msg=await composeForm(p,asset,site,{writer,senderName,from,offer,optOut,stats});
     if(!msg){skip('copy_rejected');continue}
     if(repaired){p.asset_repaired_from=p.asset_url;p.asset_url=repaired.url;p.asset_title=repaired.title;stats.repaired=(stats.repaired||0)+1}
+    if(fallbackForm(p))stats.fallback_prepared=(stats.fallback_prepared||0)+1;
     p.form_message={subject:msg.subject,body:msg.body,form_url:url,at,variant:msg.variant,writer:msg.writer};
     p.status='form_ready';state.contacted[p.domain]=at;
     (p.history??=[]).push({type:'form_prepared',at,form_url:url,variant:msg.variant,writer:msg.writer,sender_name:senderName});

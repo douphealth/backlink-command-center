@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {seal,sealJson,open,vaultFormat,VAULT_VERSION} from '../../scripts/autopilot/vault.mjs';
 import {prune,vaultSealer,REJECTED_KEEP_DAYS} from '../../scripts/autopilot/run.mjs';
 
@@ -99,7 +99,7 @@ test('a 2 MB vault sealed by the engine opens in the dashboard reader',async()=>
 const worker=await import('../../public/vault-worker.js');
 const boxFetch=box=>{const calls=[];const f=async(url,init)=>{calls.push([url,init?.cache]);return box?new Response(JSON.stringify(box),{headers:{'content-type':'application/json'}}):new Response('',{status:404})};f.calls=calls;return f};
 test('the vault worker opens the published vault and returns only the prospects, owner_skipped, the backlink ledger, GA4 revenue, partnership drafts and restoration proposals',async()=>{
-  const state={...syntheticState(300),owner_skipped:{'pub.example':{at:iso(1)}},suppression:{'x@y.example':1}},box=await seal(state,KEY);
+  const state={...syntheticState(300),owner_skipped:{'pub.example':{at:iso(1)}},suppression:{'x@y.example':1},server_only_canary:'never-project-this-server-only-value'},box=await seal(state,KEY);
   const {base}=await import('../../public/keystore.js').then(k=>k.deriveKeys(KEY)),f=boxFetch(box);
   const r=await worker.handle({key:{base}},{fetchImpl:f});
   const full=await open(box,KEY);
@@ -107,6 +107,8 @@ test('the vault worker opens the published vault and returns only the prospects,
   assert.equal(r.backlinks,null,'an older vault without a ledger: null, so the page falls back to the prospects');assert.equal(r.ga4,null);assert.equal(r.partnerships,null);assert.equal(r.restorations,null);
   assert.equal(r.ok,true);assert.equal(r.sealed_at,box.sealed_at);
   assert.deepEqual(r.prospects,Object.values(full.prospects));assert.deepEqual(r.owner_skipped,full.owner_skipped);
+  assert.ok(!JSON.stringify(r).includes(state.server_only_canary),'worker does not project arbitrary state');
+  assert.deepEqual(await worker.openView(box,{base}),r,'main-thread fallback has exactly the same projection as the worker');
   assert.deepEqual(f.calls.map(c=>c[0]),['/data/vault.json']);
   // The same sealed file as on screen: not decrypted again.
   assert.deepEqual(await worker.handle({key:{base},skipSealed:box.sealed_at},{fetchImpl:f}),{box:true,same:true,sealed_at:box.sealed_at});
@@ -120,8 +122,18 @@ test('the vault worker opens the published vault and returns only the prospects,
 test('the vault reader and worker never write to browser storage, and the page reads only prospects, owner_skipped, backlinks, ga4, partnerships and restorations',()=>{
   const src=f=>readFileSync(new URL('../../public/'+f,import.meta.url),'utf8');
   for(const f of ['vault-open.js','vault-worker.js'])assert.doesNotMatch(src(f),/localStorage|sessionStorage|indexedDB|caches\.|document\.cookie|importScripts/,f);
-  const read=new Set([...src('autopilot-view.js').matchAll(/ui\.vault\??\.(\w+)/g)].map(m=>m[1]));
-  assert.deepEqual([...read].sort(),['backlinks','ga4','owner_skipped','partnerships','prospects','restorations']);
+  // Lazy workspaces are first-party browser modules too. Inspect every first-party JS file,
+  // including new nested modules, rather than weakening the six-field contract after code splitting.
+  const files=readdirSync(new URL('../../public/',import.meta.url),{recursive:true})
+    .filter(f=>f.endsWith('.js')&&!/^vendor[\\/]/.test(f));
+  const allowed=['backlinks','ga4','owner_skipped','partnerships','prospects','restorations'];
+  const read=new Set();
+  for(const f of files){
+    for(const m of src(f.replaceAll('\\','/')).matchAll(/\bui\.vault\??\.(\w+)/g)){
+      assert.ok(allowed.includes(m[1]),`${f}: unexpected vault field ${m[1]}`);read.add(m[1]);
+    }
+  }
+  assert.deepEqual([...read].sort(),allowed);
   assert.match(src('autopilot-view.js'),/new Worker\('\/vault-worker\.js',\{type:'module'\}\)/);
 });
 

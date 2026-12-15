@@ -127,13 +127,13 @@ test('Step 0: a held address is classified by its shape, kept in the vault and c
 });
 
 test('the free re-reads: second look re-reads older contact lookups, and retired prospects are re-screened without spending a credit or voiding a live proof',async()=>{
-  assert.equal(CONTACT_VERSION,3);assert.equal(POLICY_VERSION,2,'the send rules did not change');assert.ok(PARSER_VERSION>POLICY_VERSION);
+  assert.equal(CONTACT_VERSION,4);assert.equal(POLICY_VERSION,2,'the send rules did not change');assert.ok(PARSER_VERSION>POLICY_VERSION);
   // Second look: a contact-form prospect read under contact_v 2 is read again and promoted when the new parser finds the address.
   const w=web({'form.example':{'/guide':'<p>Guide <a href="/contact-info/">Contact</a></p>','/':'<p>home</p>','/contact-info':'<p>Write to hello [at] form [dot] example</p>'}});
   const state={prospects:{f:{id:'f',domain:'form.example',page_url:'https://form.example/guide',status:'contact_form',contact_form:'https://form.example/contact-info/',contact_v:2,
     contact_checked_at:new Date(Date.now()-5*DAY).toISOString(),score:50,history:[]}}};
   const st=await recontact({state,fetchImpl:w.fetchImpl});
-  assert.equal(st.found,1);assert.equal(state.prospects.f.status,'ready');assert.equal(state.prospects.f.email,'hello@form.example');assert.equal(state.prospects.f.contact_v,3);
+  assert.equal(st.found,1);assert.equal(state.prospects.f.status,'ready');assert.equal(state.prospects.f.email,'hello@form.example');assert.equal(state.prospects.f.contact_v,CONTACT_VERSION);
   // Re-screen: a prospect retired under parser v2 (screen_v 2) is screened again (no credit: screenOnly) and recovered.
   const g=web({'ret.example':{'/guide':'<p>Guide</p>','/contact':'<p>Email hello (at) ret (dot) example</p>'}});
   const paid=[],v=new RecipientVerifier({state:{},env:{},now:()=>Date.now(),resolveMx:async()=>[],fetchImpl:async(...a)=>{paid.push(a);throw Error('no paid call')},
