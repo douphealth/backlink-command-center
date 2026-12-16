@@ -29,7 +29,7 @@ import {pitchable,pitchableAssets,bestPitchAsset,pairingHolds} from './assets.mj
 import {gscDemand,dfsDemand} from './demand.mjs';
 import {discoverProspects,requalify,recontact,enrichBrokenLinks,freshQueryCount,noteRejection,QUALIFY_VERSION} from './prospect.mjs';
 import {indexationReport} from './indexation.mjs';
-import {autotune,diagnose,TUNING,dailyEntry,offersOn,recordDiscovery,paidDiscoveryBreaker,replySignals,inSendWindow,watchdogStatus,cycleSources,sourcesWindow} from './health.mjs';
+import {autotune,diagnose,TUNING,dailyEntry,offersOn,recordDiscovery,paidDiscoveryBreaker,replySignals,inSendWindow,watchdogStatus,cycleSources,sourcesWindow,sourceBudget} from './health.mjs';
 import {gscClient,monitorIndex,indexReport,searchPerformance,sitemapReport} from './searchconsole.mjs';
 import {analyticsSession,ga4Daily,analyticsSummary,analyticsTotals} from './analytics.mjs';
 import {googleAuthKind} from './google.mjs';
@@ -50,6 +50,7 @@ import {requireRebuild,rebuildHold,rebuildFromMailbox,linkRestoredSends,pruneRes
 import {verifyLedger,mxClassStats} from './recipient-policy.mjs';
 import {buildPartnerIndex,pickPartner,failingSites,trackExchanges,exchangeCounts,exchangeSummary,offerStillRelated} from './exchange.mjs';
 import {NOW,ageDays,normUrl} from './util.mjs';
+import {indexHoldSites,indexHoldSummary,QUALITY_REJECTED} from './index-guard.mjs';
 import {formUnusable,formCandidate} from './forms.mjs';
 import {applyOwnerInputs,sumOwnerResults,PENDING_SLOTS,pausedSites,ownerHold,markRepliesShown,syncOwnerSkippedEmails} from './owner-actions.mjs';
 import {scheduleText} from './waker.mjs';
@@ -710,7 +711,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // A link to a page Google will not index as itself (noindex, canonical elsewhere, redirect, 404) is wasted:
   // such pages are neither promoted nor pitched until fixed. Unknown / not-yet-indexed pages stay eligible.
   const UNLINKABLE=new Set(['noindex','canonical_elsewhere','redirect','not_found']);
-  const blockedAssets=new Set(Object.entries(state.index_status||{}).filter(([,x])=>UNLINKABLE.has(x.class)).map(([k])=>k));
+  const blockedAssets=new Set(Object.entries(state.index_status||{}).filter(([,x])=>UNLINKABLE.has(x.class)||QUALITY_REJECTED.has(x.class)).map(([k])=>k));
+  // Sites Google has largely dropped (index-guard.mjs): their pitches wait like an outage, with an action alert.
+  const indexHold=vaultOk?indexHoldSites(state):new Map();
+  for(const [d,r] of indexHold)log(`index guard: ${d}: ${r.indexed} of ${r.checked} recently inspected pages indexed; its pitches wait until Google indexes it again`);
   // Only pages an editor would actually link to are promoted or pitched (see assets.mjs).
   const siteByDomain=new Map(SITES.map(s=>[s.domain,s]));
   for(const a of ranked){const v=pitchable(a,siteByDomain.get(a.site));a.pitchable=v.ok;if(!v.ok)a.not_pitched_because=v.why}
@@ -738,7 +742,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // ---- 4. Prospects ----
   await stage('requalify',vaultOk,()=>requalify({state,dfs,fetchImpl,deadline:deadline-8*60e3,log}),privateWhy,{until:deadline-7*60e3});
   // Free: plain page fetches of prospects that already passed qualification but had no usable address.
-  await stage('second_look',vaultOk,()=>recontact({state,fetchImpl,deadline:deadline-8*60e3,max:cfg.secondLook,log}),privateWhy,{until:deadline-7*60e3});
+  // Free sources that keep finding no address run a probe budget (health.mjs sourceBudget, from the last 7 days).
+  const budgets={second_look:sourceBudget(previous.sources7d,'second_look',cfg.secondLook),neighbour:sourceBudget(previous.sources7d,'neighbour',cfg.neighborPages)};
+  for(const [k,b] of Object.entries(budgets))if(b.reduced)log(`source budget: ${k} found ${b.with_email} addresses in ${b.candidates} pages over 7 days, so it runs a probe of ${b.budget} this cycle`);
+  await stage('second_look',vaultOk,()=>recontact({state,fetchImpl,deadline:deadline-8*60e3,max:budgets.second_look.budget,log}),privateWhy,{until:deadline-7*60e3});
   // Runs even with no fresh asset searches: brand-mention searches have their own schedule. Without Webclaw budget, without a
   // usable DataForSEO login (missing, rejected or out of funds) and without Brave, only the paid sources are skipped: the free
   // sources (link neighbourhood, pages we cite, resource-page probes, publisher deep-dive) keep the inflow going.
@@ -762,7 +769,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   }
   if(gate.hold)log(`paid discovery held: ${gate.why} (free sources still run)`);
   await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,dfs:gate.hold?holdAcquisition(dfs):dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,deadGapCalls:cfg.deadGapCalls,
-    neighborPages:cfg.neighborPages,altSearch:gate.hold?null:brave,primarySearch:gate.hold?null:webclaw,crawl,
+    neighborPages:budgets.neighbour.budget,altSearch:gate.hold?null:brave,primarySearch:gate.hold?null:webclaw,crawl,
     pairPool:linkable,maxQueries:cfg.maxQueries??(state.tuning?.max_queries||TUNING.start),serpDepth:cfg.serpDepth,deadline:deadline-7*60e3,log}),
     privateWhy,{until:deadline-5.5*60e3});
   // Published with the stage: why paid search and link gap did not run (the free sources still did).
@@ -783,7 +790,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const partnerIndex=buildPartnerIndex(crawl.length?crawl:listedCache(cache),SITES,{failing:failingSites(indexation)});
   // Never for a prospect the owner holds (its site paused, or its publisher skipped): no stage offers it an exchange.
   // Our sites in an outage this cycle (exchange.mjs failingSites): no first pitch, follow-up, form message or proof links to one.
-  const failing=failingSites(indexation);
+  const failing=new Set([...failingSites(indexation),...indexHold.keys()]);
   // Link exchanges are retired as an acquisition strategy (owner decision, Dec 2026 audit; Google's link-spam policy names
   // excessive link exchanges): no partner is ever picked, so no pitch, form message or answer proposes a new exchange. Deals a
   // publisher already accepted are still tracked and honoured (stage 'exchanges'); their confirmations are drafts for the owner.
@@ -988,7 +995,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     internal_links:internal.slice(0,200),revenue_paths:revenuePaths.slice(0,100),indexation,search_performance:search,gsc_sitemaps:sitemaps,
     // GA-3: per own site, counts only (no revenue, pages, link domains or property ids); null before the first read.
     analytics:vaultOk?analyticsSummary(state.ga4,SITES):previous.analytics??null,
-    google_index:vaultOk&&state.index_status?indexReport(state,SITES,ranked):previous.google_index||null,
+    google_index:vaultOk&&state.index_status?{...indexReport(state,SITES,ranked),index_hold:indexHoldSummary(indexHold)}:previous.google_index||null,
     bing:vaultOk&&state.bing?{submitted_total:Object.keys(state.bing.submitted||{}).length,last_run:stages.bing_submit?.result||null,errors:state.bing.errors||{}}:previous.bing||null,tuning:vaultOk?state.tuning||null:previous.tuning||null,
     // Backlinks in public are counts only (SEC-1): which publisher, page, title, anchor and target stay in the vault, where the
     // unlocked dashboard lists each link. Republished from an earlier cycle when the vault cannot be opened.
@@ -1032,7 +1039,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Self-diagnosis: what Autopilot cannot fix by itself, with the exact fix.
   // History and signals are counts only; the outcome rules (stalls, throughput, inflow) never fire on weekends, holds or dry runs.
   const signals={now:now.toISOString(),dry_run:cfg.dryRun,hold,paused_all:paused?.length>0&&SITES.every(s=>paused.includes(s.domain)),brake:env.OUTREACH_HOLD==='YES',mode:cfg.outreach.mode,reply_mode:cfg.outreach.replyMode,saturday:cfg.outreach.saturday,vault:{key:!!cfg.dataKey,open:vaultOk},
-      ...(vaultOk?{discovery:state.discovery_log||[],paid_discovery:paidDiscovery,...replySignals(state,now),backlinks:lostSignal(state.backlinks,now),decisions:{restoration:summary.restoration||null,partnerships:summary.partnership_pilot?.decisions||null},
+      ...(vaultOk?{discovery:state.discovery_log||[],paid_discovery:paidDiscovery,...replySignals(state,now),backlinks:lostSignal(state.backlinks,now),decisions:{restoration:summary.restoration||null,partnerships:summary.partnership_pilot?.decisions||null},index_hold:indexHoldSummary(indexHold),
         ...(state.rebuild_required?{rebuild_days:Math.max(0,Math.floor((now-Date.parse(state.rebuild?.requested_at||state.rebuild_required))/864e5))||0}:{})}:{})};
   summary.attention=diagnose({stages,capabilities:summary.capabilities,outreach:summary.outreach||{},funnel:summary.funnel||{},spend:summary.spend,held:cfg.outreach.mode==='off',noPitchSites,indexation,
     history,sender:summary.sender,signals});

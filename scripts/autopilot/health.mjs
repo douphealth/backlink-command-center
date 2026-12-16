@@ -98,6 +98,18 @@ function addSources(...rows){
   return out;
 }
 /**
+ * Per-cycle budget for a free source from its own last 7 days (sourcesWindow): a source that read at least `minCandidates`
+ * pages and turned under `minYield` of them into a usable address keeps a probe of `probeShare` of its budget (at least 1),
+ * so it is not switched off for good and recovers by itself once it finds addresses again. Dec 2026 audit: the second look
+ * re-read 113 pages in 7 days and found 0 addresses; the link neighbourhood read 142 for 1.
+ */
+export const SOURCE_BUDGET={minCandidates:100,minYield:0.01,probeShare:0.25};
+export function sourceBudget(window,name,base,{minCandidates=SOURCE_BUDGET.minCandidates,minYield=SOURCE_BUDGET.minYield,probeShare=SOURCE_BUDGET.probeShare}={}){
+  const b=Math.max(0,Math.floor(Number(base)||0)),r=window?.[name],c=Math.max(0,Number(r?.candidates)||0),e=Math.max(0,Number(r?.with_email)||0);
+  if(!b||c<minCandidates||e/c>=minYield)return {budget:b,reduced:false};
+  return {budget:Math.max(1,Math.floor(b*probeShare)),reduced:true,candidates:c,with_email:e};
+}
+/**
  * This cycle's counts per source: discovery's result.sources (neighbour, cited, deepdive, hn, search, linkgap, ...) plus the
  * second look, which re-checks qualified pages that had no address (candidates: pages re-checked; with_email: addresses found).
  */
@@ -384,6 +396,10 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   const bl=signals.backlinks,blN=Number(bl?.lost_7d)||0;
   if(blN>0)add('warn','backlinks_lost',`${plural(blN,'backlink','backlinks')} lost in the last 7 days (${[['page_gone','page gone'],['link_removed','link removed'],['redirected','redirected']].filter(([k])=>Number(bl[k])>0).map(([k,l])=>`${Number(bl[k])} ${l}`).join(', ')||'reason not recorded'}).`,
     'Unlock the dashboard and open the Backlinks list to see each page and why. Any note to an editor goes through the normal outreach approval and suppression rules.');
+  // A site Google has largely dropped (index-guard.mjs): its pitches wait, because links to pages Google does not index earn nothing.
+  for(const h of (Array.isArray(signals.index_hold)?signals.index_hold:[]).slice(0,5))
+    add('action','site_not_indexed',`${h.site}: only ${h.indexed} of ${h.checked} recently inspected pages are in Google's index, so its pitches wait until Google indexes it again.`,
+      'In Search Console for this site check Manual actions and Security issues, then inspect a few URLs live (rendering, canonical, robots). A site-wide drop is a site problem (penalty, quality, host or rendering), not something backlinks fix.');
   // The owner's decision queue (one-tap actions on the dashboard): confirmed fixes on our own pages first (link equity already
   // earned and leaking), then fixes whose live check failed, then draft-only partnership proposals waiting for a decision.
   const rs=signals.decisions?.restoration,ps=signals.decisions?.partnerships;
