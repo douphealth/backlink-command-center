@@ -3,6 +3,8 @@
  */
 import {createHash} from 'node:crypto';
 import {normUrl,rootDomain,hostOf,sameSite} from './util.mjs';
+/** 'strict' requires a recorded owner attestation per recipient; anything else (default) is 'editorial'. */
+export const contactPermissionMode=(env=process.env)=>String(env?.CONTACT_PERMISSION||'').trim().toLowerCase()==='strict'?'strict':'editorial';
 const DAY=864e5,TTL=30*DAY,ms=s=>Date.parse(s||'');
 export function contactScope(p,{email=p?.email,source=p?.email_source}={}){
  const e=String(email||'').trim().toLowerCase(),domain=rootDomain(p?.domain),page=normUrl(p?.page_url||''),src=normUrl(source||''),asset=normUrl(p?.asset_url||''),site=rootDomain(p?.site);

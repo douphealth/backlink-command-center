@@ -378,6 +378,14 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     add('warn','replies_waiting',`${plural(waiting,'publisher reply is','publisher replies are')} waiting for an answer; ${why}${drafted&&drafted<waiting?` (${drafted} already drafted)`:''}.`,
       'Answer in the same Gmail thread (drafts Autopilot wrote are in Gmail Drafts), or see the dashboard\'s Prospects tab. A reply is the only step between a pitch and a link.');
   }
+  // Journalist requests matched this cycle (journo.mjs): an action, so the owner is emailed (GitHub issue) within the cycle; an
+  // answer in the first hours is what gets quoted. Counts and our own domains only.
+  const jr=stages.journo_requests?.result;
+  if(jr?.drafted>0){
+    const sitesList=Object.keys(jr.by_site||{}).slice(0,4).join(', ');
+    add('action','journo_requests',`${plural(jr.drafted,'journalist request matches','journalist requests match')} your sites (${sitesList}): ${jr.drafted===1?'its answer outline is':'their answer outlines are'} in Gmail Drafts.`,
+      'Open Gmail Drafts, write your own first-hand answer in place of the outline and send it today: journalists pick from the first answers. Each draft has the brief, the journalist\'s contact and the page of yours to cite.');
+  }
   // Answers to our outreach that match no prospect (outreach.mjs processReplies, strong ties only: our message id, our subject,
   // a publisher we emailed). Nothing answers them automatically, so the owner is told (counts only; the vault keeps the rest).
   const unmatched=Number(outreach.unmatched_replies?.last_7d)||0;

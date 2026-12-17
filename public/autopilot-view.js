@@ -1593,6 +1593,7 @@ export const ALERT_FIX={
   gsc_no_access:()=>[{type:'link',href:'https://search.google.com/search-console/users',label:'Open Search Console users'}],
   bing_site_missing:()=>[{type:'link',href:'https://www.bing.com/webmasters',label:'Open Bing Webmaster Tools'},settingsAct('BING_WEBMASTER_API_KEY')],
   exchange_offers_proactive:()=>[settingsAct('LINK_EXCHANGE')],backlinks_lost:()=>[{type:'tab',tab:workspaceMode?'recover':'prospects',label:'Open Backlinks'}],
+  journo_requests:()=>[{type:'link',href:'https://mail.google.com/mail/u/0/#drafts',label:'Open Gmail Drafts'}],
   site_not_indexed:()=>[{type:'link',href:'https://search.google.com/search-console/manual-actions',label:'Open Manual actions'},{type:'tab',tab:'index',label:'Open Indexation'}],
   restoration_fixes:()=>[{type:'tab',tab:workspaceMode?'recover':'prospects',label:'Open Restoration proposals'}],restoration_check_failed:()=>[{type:'tab',tab:workspaceMode?'recover':'prospects',label:'Open Restoration proposals'}],
   partnership_decisions:()=>[{type:'tab',tab:'prospects',label:'Open Partnership proposals'}],

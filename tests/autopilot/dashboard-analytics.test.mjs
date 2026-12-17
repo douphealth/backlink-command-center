@@ -69,6 +69,8 @@ test('every value is escaped; a site that is not a domain is dropped; numbers ar
 
 test('the whole page: the production summary of 2026-12-03 renders with the not-connected state; a summary with every new field renders, revenue only unlocked',async()=>{
   const prod=JSON.parse(readFileSync(new URL('../../public/data/autopilot.json',import.meta.url),'utf8'));
+  // The live summary binds its own vault (capabilities.vault_sha256); this test serves a synthetic vault, so the binding is dropped.
+  if(prod.capabilities)delete prod.capabilities.vault_sha256;
   const KEY='dashboard-analytics-test-key-123';
   const synthetic={...prod,analytics,capabilities:{...prod.capabilities,search_console:{key:true,connected:true,properties:18,sites_without_access:['cabinvolt.shop'],error:null}}};
   const files={'/data/autopilot.json':prod,'/data/vault.json':await sealJson(JSON.stringify({prospects:{},ga4:{by_site:{'gearuptofit.com':{tracking:true,revenue:'observed',revenue_28d:777.25,to:'2026-12-02'}}}}),KEY)};
