@@ -3,6 +3,7 @@
 // vault-recovery.js. Only api.github.com is answered by this process: the "workflow" answer is made by the real
 // scripts/autopilot/vault-bootstrap.mjs wrapKeys. Run: node tests/e2e/vault-recovery.e2e.mjs (needs Playwright + Chromium).
 import {createServer} from 'node:http';
+import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {extname,join,normalize} from 'node:path';
 import {createRequire} from 'node:module';
@@ -25,6 +26,9 @@ const TYPES={'.html':'text/html','.js':'text/javascript','.css':'text/css','.jso
 const server=createServer(async(req,res)=>{
   const u=new URL(req.url,'http://x');let p=u.pathname==='/'?'/index.html':u.pathname;
   if(p==='/data/vault.json'){res.writeHead(200,{'content-type':'application/json'});return res.end(vaultText)}
+  // The live summary binds its own vault by hash (capabilities.vault_sha256): bound here to this test's vault, so the check runs.
+  if(p==='/data/autopilot.json'){const s=JSON.parse(await readFile(join(ROOT,p),'utf8'));s.capabilities={...s.capabilities,vault_sha256:createHash('sha256').update(vaultText).digest('hex')};
+    res.writeHead(200,{'content-type':'application/json'});return res.end(JSON.stringify(s))}
   try{const f=normalize(join(ROOT,p));if(!f.startsWith(ROOT))throw 0;const b=await readFile(f);res.writeHead(200,{'content-type':TYPES[extname(f)]||'application/octet-stream'});res.end(b)}
   catch{res.writeHead(404,{'content-type':'text/plain'});res.end('not found')}
 });
