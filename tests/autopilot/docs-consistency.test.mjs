@@ -246,14 +246,14 @@ test('README: names the sidebar, every one-tap action and every engine module; l
 
 // ---- R4X-10, R4R1-E2E-4: when an answer goes out by itself, as loadConfig's defaults decide ----
 test('RECIPIENT-SAFETY and README: every statement of when an answer goes out automatically names EXCHANGE_REPLIES, which no longer sends',()=>{
-  const cfg=loadConfig({},[]);assert.equal(cfg.outreach.replyMode,'draft');assert.equal(cfg.exchange.replies,'draft');
+  const cfg=loadConfig({},[]);assert.equal(cfg.outreach.replyMode,'send');assert.equal(cfg.exchange.replies,'draft');
   const rs=doc['RECIPIENT-SAFETY.md'],readme=read('README.md');
   const said=rs.split(/(?<=[.!?])\s+/).filter(s=>/REPLY_MODE=send/.test(s)&&/automatic/i.test(s));
   assert.ok(said.length>=2,'the policy says when answers go out automatically');
   for(const s of said)assert.match(s,/EXCHANGE_REPLIES/,s.slice(0,200));
   assert.match(rs,/`REPLY_MODE=off` writes and sends no answer at all, the `EXCHANGE_REPLIES` ones included/);
   assert.match(rs,/no exchange answer goes out automatically any more/);
-  assert.match(readme,/Link exchanges are retired: a fee request or a link-back request is left to you/);
+  assert.match(readme,/Link exchanges are retired: a link-back request is left to you/);assert.match(readme,/a fee request \(one polite no/);
   assert.match(rs,/Automatic answers keep the same hours/);
 });
 

@@ -85,7 +85,7 @@ export const FIELDS=[
   {name:'SENDER_POSTAL_ADDRESS',label:'Postal address for the email footer',type:'text',kind:'setting',help:'A P.O. box or mailbox service works. Identifies the sender, as commercial-email rules such as CAN-SPAM expect'},
   {name:'OUTREACH_MODE',label:'Outreach mode',type:'select',kind:'setting',default:'draft',options:[['send','Hands-free: send pitches + 1 follow-up automatically'],['draft','Safe: write pitches into Gmail Drafts'],['off','Research only']]},
   {name:'OUTREACH_DAILY_LIMIT',label:'Max new pitches per day',type:'number',kind:'setting',help:'Starts at 5/day and ramps up by 2/day to this limit'},
-  {name:'REPLY_MODE',label:'When a publisher replies',type:'select',kind:'setting',default:'draft',options:[['draft','Write an answer into Gmail Drafts for me (recommended)'],['send','Answer a plain yes automatically; drafts for everything else'],['off','Only alert me']]},
+  {name:'REPLY_MODE',label:'When a publisher replies',type:'select',kind:'setting',default:'send',options:[['send','Answer automatically when every check passes; a draft for the rest (recommended)'],['draft','Write every answer into Gmail Drafts for me'],['off','Only alert me']]},
   // Link exchanges are retired as an acquisition strategy (Dec 2026 audit): the engine never proposes one, whatever is saved.
   {name:'LINK_EXCHANGE',label:'3-way link exchanges (retired)',type:'select',kind:'setting',default:'abc_replies',options:[['abc_replies','Retired: never offered in pitches, form messages or answers; deals a publisher accepted earlier are still tracked and honoured'],
     ['off','Off: also stop tracking deals made earlier']]},
@@ -1021,7 +1021,7 @@ export function decisionQueue(s){
   const FIELD={postal_address_missing:'SENDER_POSTAL_ADDRESS',sender_name_missing:'SENDER_NAME'};
   for(const b of bl.filter(x=>x&&FIELD[x.code]).slice(0,1))out.push({key:'sending',n:1,tone:'bad',field:FIELD[b.code],text:`Sending is blocked: set ${FIELD[b.code]} in Settings.`});
   if(bl.some(x=>x?.code==='recipient_permission_required'))out.push({key:'permission',n:1,tone:'warn',go:'prospects',text:'Review documented recipient permission in Acquire; no automatic email until it is recorded.'});
-  if(t.replies)out.push({key:'replies',n:t.replies,tone:'warn',text:`Answer ${plural(t.replies,'publisher reply','publisher replies')} (drafts are in Gmail).`});
+  if(t.replies)out.push({key:'replies',n:t.replies,tone:'warn',text:`Answer ${plural(t.replies,'publisher reply','publisher replies')} in Gmail.`});
   const cf=toInt(s?.partnership_pilot?.cite_first?.open);
   if(cf)out.push({key:'cite_first',n:cf,tone:'warn',go:'prospects',text:`Add ${plural(cf,'citation')} in WordPress (one link each, from an article of yours to a publisher's page on the same subject); their pitches wait for them.`});
   if(toInt(pp.waiting))out.push({key:'partnerships',n:toInt(pp.waiting),tone:'warn',text:`Approve or reject ${plural(toInt(pp.waiting),'partnership proposal')}.`});
@@ -1769,7 +1769,8 @@ export const prospectCapNote=(total,{n=x=>String(x)}={})=>total>PROSPECT_ROWS?`<
 /** The row badge for a reply that waits for the owner, with the condition in plain words. */
 export function replyBadge(p,{escapeHTML:e}){
   if(!waitsForUs(p))return '';
-  const d=p.reply_draft,fresh=!!d?.at&&!(Date.parse(d.at)<Date.parse(p.last_reply_at||'')),drafted=fresh&&d.mode==='draft';
+  // "Drafted" only for a draft the engine saw in Gmail Drafts at its last check (verifyDrafts) or saved within the last two hours.
+  const d=p.reply_draft,fresh=!!d?.at&&!(Date.parse(d.at)<Date.parse(p.last_reply_at||'')),seen=Date.now()-Date.parse(d?.verified_at||d?.at||'')<2*36e5||!!d?.verified_at&&Date.parse(d.verified_at)>=Date.parse(d.at),drafted=fresh&&d.mode==='draft'&&seen;
   if(needsOwner(p))return `<span class="tag red ap-need-tag">Needs your answer</span><small class="ap-why">Condition: <b>${e(CONDITION_WORDS[p.condition]||(p.condition?'another condition':'not stated'))}</b>${p.condition==='paid'?' (a fee needs your explicit approval)':''}. ${drafted?'A draft answer is in Gmail Drafts: edit it to say yes or no.':'Answer in the same Gmail thread.'}</small>`;
   return `<span class="tag amber ap-need-tag">Reply waiting</span><small class="ap-why">${drafted?'An answer is drafted in Gmail Drafts: check it and send.':fresh&&d.mode==='none'&&d.reason?`Not drafted (${e(String(d.reason).replaceAll('_',' '))}): answer in Gmail.`:'Answer in the same Gmail thread.'}</small>`;
 }

@@ -205,8 +205,8 @@ test('sender names per site are read from JSON or "domain = Name" lines, and rep
   assert.deepEqual(parseSenderNames(''),{});
   const c=load({LINKFORGE_SETTINGS:JSON.stringify({SENDER_NAMES:'a.com = A',REPLY_MODE:'send',SENDER_POSTAL_ADDRESS:' PO Box 1 '})},[]);
   assert.deepEqual(c.outreach.senderNames,{'a.com':'A'});assert.equal(c.outreach.replyMode,'send');assert.equal(c.outreach.postalAddress,'PO Box 1');
-  const d=load({},[]);assert.equal(d.outreach.replyMode,'draft');assert.equal(d.outreach.allowDach,false);assert.equal(d.verifier.hunterDailyLimit,0);
-  assert.equal(load({REPLY_MODE:'loud',OUTREACH_DACH:'YES',HUNTER_DAILY_LIMIT:'500'},[]).outreach.replyMode,'draft');
+  const d=load({},[]);assert.equal(d.outreach.replyMode,'send','answers go out by themselves when every gate passes (owner decision, Dec 2026)');assert.equal(d.outreach.allowDach,false);assert.equal(d.verifier.hunterDailyLimit,0);
+  assert.equal(load({REPLY_MODE:'loud',OUTREACH_DACH:'YES',HUNTER_DAILY_LIMIT:'500'},[]).outreach.replyMode,'send');assert.equal(load({REPLY_MODE:'draft'},[]).outreach.replyMode,'draft');
   assert.equal(load({OUTREACH_DACH:'YES',HUNTER_DAILY_LIMIT:'500'},[]).verifier.hunterDailyLimit,50);
 });
 

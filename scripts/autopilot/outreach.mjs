@@ -1583,7 +1583,7 @@ export function gmailTransport(env,{connect}={}){
   },
   draft:async raw=>{try{return await (await getImap()).appendDraft(raw)}catch(e){
    // One fresh connection and one retry for a connection-level failure (never for a server's NO/BAD answer).
-   if(!/timeout|closed|socket|ECONN|EPIPE/i.test(String(e?.message)))throw e;try{imap?.w?.end()}catch{}imap=null;return (await getImap()).appendDraft(raw)}},imap:{recentHeaders:async(...a)=>(await getImap()).recentHeaders(...a),sentRecipients:async(...a)=>(await getImap()).sentRecipients(...a)},
+   if(!/timeout|closed|socket|ECONN|EPIPE/i.test(String(e?.message)))throw e;try{imap?.w?.end()}catch{}imap=null;return (await getImap()).appendDraft(raw)}},imap:{recentHeaders:async(...a)=>(await getImap()).recentHeaders(...a),sentRecipients:async(...a)=>(await getImap()).sentRecipients(...a),draftHeaders:async(...a)=>(await getImap()).draftHeaders(...a)},
   check:async()=>{try{await getImap();await imap.close();imap=null;return {status:'connected'}}catch{return {status:'rejected',error:'Gmail login or connection failed; outgoing mail blocked'}}},
   // Drop a stalled mailbox connection so the next call opens a fresh one.
   reset:async()=>{try{await imap?.close()}catch{}imap=null},

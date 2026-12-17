@@ -168,7 +168,9 @@ export function replySignals(state,now=new Date()){
   const since=owner.map(p=>Date.parse(p.last_reply_at||p.replied_at||'')).filter(Number.isFinite);
   const waiting=ps.filter(p=>p.awaiting_us&&!pending(p)&&!answerDue(p,t));
   // Only an answer that really sits in Gmail Drafts counts as drafted (an automatic send that failed is not one).
-  const drafted=waiting.filter(p=>p.reply_draft?.at&&(p.reply_draft.mode==='draft'||p.reply_draft.mode==='send'&&!p.reply_draft.reason)&&!(Date.parse(p.reply_draft.at)<Date.parse(p.last_reply_at||'')));
+  // Only a draft really there counts: seen in Gmail Drafts this cycle (verifyDrafts), or saved within the last two hours (this cycle).
+  const there=d=>t-Date.parse(d.verified_at||'')<2*36e5||t-Date.parse(d.at||'')<2*36e5;
+  const drafted=waiting.filter(p=>p.reply_draft?.at&&p.reply_draft.mode==='draft'&&there(p.reply_draft)&&!(Date.parse(p.reply_draft.at)<Date.parse(p.last_reply_at||'')));
   return {owner_conditions,owner_oldest_days:since.length?Math.max(0,Math.floor((now.getTime()-Math.min(...since))/DAY)):null,
     replies_unanswered:waiting.length,replies_drafted:drafted.length,answers_due:due.length};
 }
@@ -374,9 +376,9 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     const drafted=Math.min(waiting,Number(signals.replies_drafted)||0);
     const why=drafted>=waiting?`${drafted===1?'its answer is':'their answers are'} drafted in Gmail Drafts, waiting for you to send`
       :signals.reply_mode==='off'?'automatic reply drafts are off (REPLY_MODE=off)':rd?.ok===false?'drafting an answer failed this cycle'
-      :rd?.skipped?`reply drafting was skipped (${String(rd.skipped).slice(0,80)})`:!rd?'no reply drafting ran this cycle':'no answer could be drafted automatically';
+      :rd?.skipped?`reply answering was skipped (${String(rd.skipped).slice(0,80)})`:!rd?'no reply answering ran this cycle':'no answer could go out by itself or be found in Gmail Drafts, so answer in the Gmail thread';
     add('warn','replies_waiting',`${plural(waiting,'publisher reply is','publisher replies are')} waiting for an answer; ${why}${drafted&&drafted<waiting?` (${drafted} already drafted)`:''}.`,
-      'Answer in the same Gmail thread (drafts Autopilot wrote are in Gmail Drafts), or see the dashboard\'s Prospects tab. A reply is the only step between a pitch and a link.');
+      `Answer in the same Gmail thread${drafted?' (the drafts are in Gmail Drafts: edit and send them)':''}, or see the dashboard\'s Prospects tab. A reply is the only step between a pitch and a link.`);
   }
   // Journalist requests matched this cycle (journo.mjs): an action, so the owner is emailed (GitHub issue) within the cycle; an
   // answer in the first hours is what gets quoted. Counts and our own domains only.

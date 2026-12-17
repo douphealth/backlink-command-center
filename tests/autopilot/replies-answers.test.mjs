@@ -49,7 +49,7 @@ test('the same reply is never answered twice; a new reply gets its own answer',a
 
 test('paid placement gets no draft, only the owner flag, also for a later plainer message',async()=>{
   const p=conv({condition:'paid',excerpt:'We can add it for $50.'},{needs_owner:true,condition:'paid'}),state=stateOf(p),m=transport();
-  const r=await go(state,m,{replyMode:'send'});
+  const r=await go(state,m,{replyMode:'draft'});
   assert.equal(r.owner_needed,1);assert.equal(r.drafted+r.sent,0);assert.equal(m.drafts.length+m.sent.length,0);
   assert.equal(p.reply_draft.mode,'none');assert.equal(p.reply_draft.reason,'paid_placement');assert.equal(p.awaiting_us,true,'still waits for the owner');
   p.history.push({type:'reply',at:iso(),from:'ed@pub.example',sentiment:'neutral',question:true,message_id:'<their-2@pub.example>',subject:'Re: x',excerpt:'Any news?'});

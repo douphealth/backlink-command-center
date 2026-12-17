@@ -44,7 +44,7 @@ import {paidDiscoveryGate,holdAcquisition,backlogDays} from './discovery-gate.mj
 import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,linkCheckSoon,gmailTransport,dailyCap,outreachStatus,backlinkOf} from './outreach.mjs';
 import {seedLedger,recheckLedger,targetHealth,ledgerCounts,pruneLedger,reconcileCanonicals,checkCanonicals,consolidated,TARGET_FAILURES as TARGET_FAILURE_SET} from './backlinks.mjs';
 import {assetStats,learningSummary} from './learn.mjs';
-import {answerReplies,ownerDecisionPending,answerDue} from './replies.mjs';
+import {answerReplies,ownerDecisionPending,answerDue,verifyDrafts} from './replies.mjs';
 import {sealJson,open,vaultFormat,vaultText} from './vault.mjs';
 import {permissionCounts,stampPermissionScopes} from './contact-permission.mjs';
 import {requireRebuild,rebuildHold,rebuildFromMailbox,linkRestoredSends,pruneRestoredSends} from './rebuild.mjs';
@@ -144,7 +144,9 @@ export function loadConfig(env=process.env,argv=process.argv){
     dfs:{login:env.DATAFORSEO_LOGIN||'',password:env.DATAFORSEO_PASSWORD||'',dailyUsd:paidOff?0:amount(env.DATAFORSEO_DAILY_USD,0.5),monthlyUsd:paidOff?0:amount(env.DATAFORSEO_MONTHLY_USD,10)},
     outreach:{mode,gmail,fromAddress:env.GMAIL_ADDRESS||(dryRun?'dry-run@linkforge.invalid':''),senderName:env.SENDER_NAME||'',postalAddress:String(env.SENDER_POSTAL_ADDRESS||'').trim(),senderNames:parseSenderNames(env.SENDER_NAMES),
       // Replies: 'draft' (default) saves an answer in Gmail Drafts for the owner; 'send' may auto-answer only unconditional replies; 'off' does neither.
-      replyMode:['off','draft','send'].includes(env.REPLY_MODE)?env.REPLY_MODE:'draft',
+      // Autonomous by default (owner decision, Dec 2026): answers go out by themselves under every recipient gate; any answer that
+      // fails a gate is a Gmail draft, verified each cycle to really be there. REPLY_MODE=draft keeps every answer for the owner.
+      replyMode:['off','draft','send'].includes(env.REPLY_MODE)?env.REPLY_MODE:'send',
       // DE/AT/CH recipients need prior consent for unsolicited business email: held unless the owner opts in.
       allowDach:env.OUTREACH_DACH==='YES',
       // The List-Unsubscribe header marks mail as bulk (Gmail's Promotions signal): off for 1-to-1 outreach unless asked for.
@@ -847,6 +849,10 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // too, before any answer, form, pitch or verification this cycle (R6E-2).
     if(vaultOk)syncOwnerSkippedEmails(state);
     const writer=new PitchWriter({...cfg.claude,senderName:cfg.outreach.senderName||'The editorial team',fetchImpl,log});
+    // The drafts we wrote are checked against Gmail Drafts first: only drafts that are really there are reported as drafted, and a
+    // draft that vanished unsent is handled again (replies.mjs verifyDrafts). An unreadable Drafts folder verifies nothing.
+    if(vaultOk&&gmailOk){let drafts=null;try{if(typeof mailer?.imap?.draftHeaders==='function')drafts=await mailer.imap.draftHeaders()}catch(e){log(`reply answers: Gmail Drafts could not be read (${String(e?.message||e).slice(0,80)}); no draft is reported as present`)}
+      const v=verifyDrafts(state,{drafts,sentIndex,now:Date.now()});if(v.checked)log(`reply answers: ${v.present} drafts verified in Gmail Drafts, ${v.gone} gone unsent (answered again), ${v.sent_by_owner} sent by you, ${v.unverified} not verifiable`)}
     await stage('reply_drafts',vaultOk&&gmailOk&&cfg.outreach.replyMode!=='off'&&typeof mailer?.draft==='function',()=>answerReplies({state,writer,mailer,config:{...cfg.outreach,replyMode:unsettled.size?'draft':cfg.outreach.replyMode,outboundBlock:readiness.blockers[0]?.code||(unsettled.size?'stage_unsettled':null),exchange:cfg.exchange,exchangeMode:cfg.exchange.mode,failingSites:failing,sentIndex},exchangePartner,assets:ranked,deadline:deadline-4*60e3,log}),!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error:cfg.outreach.replyMode==='off'?'REPLY_MODE=off':'transport cannot save drafts',{until:deadline-3.5*60e3});
     // Journalist requests (#journorequest, journo.mjs): matches become Gmail drafts for the owner to answer; nothing is sent.
     await stage('journo_requests',vaultOk&&gmailOk&&env.JOURNO_REQUESTS!=='off'&&typeof mailer?.draft==='function',()=>Promise.all([import('./journo.mjs'),import('./mail.mjs')]).then(([m,mail])=>m.runJournoRequests({state,sites:SITES,ranked,mailer,buildMessage:mail.buildMessage,from:cfg.outreach.fromAddress,fromName:cfg.outreach.senderName,fetchImpl,log})),

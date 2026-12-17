@@ -62,6 +62,8 @@ export const answerDue=(p,now=Date.now())=>{const d=p?.answer_due;return !!d&&Da
 /** A reply that waits for the owner's decision: the one rule for the watchdog, the funnel and the dashboard. */
 export const ownerDecisionPending=(p,now=Date.now())=>!!p?.needs_owner&&!p.owner_decided_at&&!answerDue(p,now);
 const NO_CREDITS=/credits_used_up|budget_exhausted/;
+// An answer that puts something off ("I'll check and come back to you") is a promise only the owner can keep: never sent by itself.
+const DEFERS=/\b(?:i|we)(?:'ll| will| shall|'d| would)\s+(?:\w+\s+){0,2}?(?:check|look into|get back|come back|follow up|reply|respond|confirm|find out|ask|let you know)\b/i;
 const iso=ms=>new Date(ms).toISOString();
 const short=(s,n=70)=>{s=String(s||'').split(/\s[|–—-]\s/)[0].replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1).replace(/\s+\S*$/,'')+'…':s};
 export {decodeWords};
@@ -238,6 +240,7 @@ export function templateAnswer(kind,{anchor,url,description,offer={},status,ques
       `Would that work for you?`],
     exchange_offer:[`Thanks for the reply.`,'',
       `I don't swap links between the same two sites, but ${site} is a separate site I run, and its page ${title} (${page}) covers a topic close to your article (${their}). If you add the link to ${url}, with "${anchor}" as the link text, I'll add a link to your article from that page as soon as yours is live. Would that work for you?`],
+    paid_decline:[`Thanks for getting back to me.`,'',`I don't pay for links or sponsored placements, so I'll leave it there. If the page is ever useful to your readers on its own merits, it is free to link: ${url}`],
     positive:[`Thank you, much appreciated.`,'',`The page is ${url} and "${anchor}" works well as the link text.`],
     neutral:[`Thanks for getting back to me.`,'',`For reference, the page is "${anchor}": ${url}`,...(desc.length?['',...desc]:[])],
     question:[`Thanks for getting back to me.`,'',`Here is the page again so you have it in one place: "${anchor}", ${url}`,...(desc.length?['',...desc]:[]),'',`I'll check your question and come back to you shortly.`],
@@ -253,6 +256,29 @@ export const saysLinkUp=text=>{const t=String(text||'').replace(/[\u2018\u2019]/
 const cleanDescription=d=>{d=String(d||'').replace(/\s+/g,' ').trim();if(d.length<30)return '';d=d.length>220?d.slice(0,219).replace(/\s+\S*$/,'')+'…':d;return /[.!?…]$/.test(d)?d:d+'.'};
 const fresh=(t,nowMs,max=25*60e3)=>{const age=nowMs-Date.parse(t||'');return Number.isFinite(age)&&age>=0&&age<=max};
 
+/**
+ * Is each answer we drafted still in Gmail Drafts? `drafts`: this cycle's draftHeaders() (null when the mailbox could not be read).
+ * A draft found (by its Message-ID, the reply it answers or its recipient) is verified now: only verified drafts are reported as
+ * "in Gmail Drafts". A draft gone while nothing was sent to them since (deleted, or never reached Gmail) is handled again, once per
+ * reply: with REPLY_MODE=send it may then go out by itself under every gate; otherwise it is drafted again. A draft the owner sent
+ * (the Sent folder shows mail to them after it) closes the wait. Returns counts: {checked, present, gone, sent_by_owner, unverified}.
+ */
+export function verifyDrafts(state,{drafts=null,sentIndex=null,now=Date.now()}={}){
+  const out={checked:0,present:0,gone:0,sent_by_owner:0,unverified:0},at=iso(+now);
+  for(const p of Object.values(state?.prospects||{})){
+    const d=p?.reply_draft,key=latestReplyKey(p);if(!p?.awaiting_us||d?.mode!=='draft'||!key||d.for!==key)continue;out.checked++;
+    if(!Array.isArray(drafts)){delete d.verified_at;out.unverified++;continue}
+    const ans=[...(p.history||[])].reverse().find(h=>h?.type==='answer'&&h.via==='draft'&&h.answers===key),reply=[...(p.history||[])].reverse().find(h=>h?.type==='reply');
+    const mid=String(ans?.message_id||'').toLowerCase(),rid=String(reply?.message_id||'').toLowerCase(),to=String(ans?.to||'').toLowerCase();
+    if(drafts.some(x=>(mid&&x.messageId===mid)||(rid&&x.inReplyTo===rid)||(to&&x.to===to))){d.verified_at=at;out.present++;continue}
+    if(!drafts.complete){delete d.verified_at;out.unverified++;continue}
+    if(sentSinceRecord(sentIndex,p,to||p.email)){p.awaiting_us=false;d.owner_sent_at=at;delete d.verified_at;out.sent_by_owner++;continue}
+    // Gone and unsent: answered again, at most once per reply (a second deletion is the owner's choice and is left alone).
+    if(d.gone_at){delete d.verified_at;out.unverified++;continue}
+    p.reply_draft={for:'regone:'+key,gone_at:at,mode:'none',reason:'draft_gone'};out.gone++;
+  }
+  return out;
+}
 /**
  * `exchangePartner(p, site)` (optional, also read from config): the 3-way offer for a prospect (as runOutreach gets it),
  * used only to answer a link-back request on a pitch that offered none. config.exchangeMode 'off' disables that.
@@ -302,7 +328,7 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
     if(t()>deadline||handled>=maxAnswers)break;
     const reply=[...(p.history||[])].reverse().find(h=>h.type==='reply');
     if(!reply){p.awaiting_us=false;continue}
-    const key=replyKey(reply),at=iso(t()),done=(m,reason)=>{p.reply_draft={for:key,at,mode:m,...(reason?{reason}:{})};delete p.answer_due};
+    const key=replyKey(reply),at=iso(t()),again=p.reply_draft?.for==='regone:'+key,done=(m,reason)=>{p.reply_draft={for:key,at,mode:m,...(reason?{reason}:{}),...(again?{gone_at:at}:{})};delete p.answer_due};
     // An automatic answer that waits (for the send window or tomorrow's credits) is due, not an owner decision (R4R1-E2E-3).
     const due=reason=>{p.answer_due={for:key,since:p.answer_due?.for===key?p.answer_due.since:at,until:iso(replyTime(reply)+ANSWER_WAIT),reason}};
     // The stored words are read again with the current rules, also for a reply already answered (a draft still waiting for the
@@ -335,6 +361,9 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
       else if(!p.exchange&&typeof exchangePartner==='function'){const o=await freshOffer(p,proactive?{loose:true}:undefined);if(o){offer=o;kind='paid_counter'}}
       if(kind==='paid')stats.paid_no_partner=(stats.paid_no_partner||0)+1;
     }
+    // No exchange to offer (retired) and nobody else handling it: the owner's standing answer to a fee request is a plain no, once,
+    // and the conversation closes. Nothing is priced, agreed to or offered in return.
+    if(kind==='paid'&&mode==='send'&&!p.exchange&&!p.exchange_draft&&!p.fee_declined_at&&!p.paid_counter_at&&!p.owner_decided_at&&!earlierFee&&!ownerHandled&&!ownerHold(state,p))kind='paid_decline';
     if(kind==='paid'||kind==='owner'){p.needs_owner=true;done('none',kind==='paid'?'paid_placement':'owner_decision');if(kind==='paid')p.reply_draft.fee_rule=1;stats.owner_needed++;continue}
     if(/^exchange/.test(kind)){
       // The offer on record is checked again before it is written into an answer: C is ours and never A.
@@ -371,6 +400,8 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
       const r=await writer.complete({system:kind==='exchange'?SYSTEM_EXCHANGE:SYSTEM,user:'Write the reply from these facts (JSON):\n'+JSON.stringify(facts),maxTokens:1500,check}).catch(()=>({why:'writer_error'}));
       if(r?.text){middle=tidyAnswer(r.text,urls);wrote=r.writer||'ai'}else stats.template_reasons={...stats.template_reasons,[r?.why||'writer_off']:(stats.template_reasons?.[r?.why||'writer_off']||0)+1};
     }
+    // An AI answer that passed its checks and defers nothing to later: the one kind of neutral or question answer sent by itself.
+    const checkedAnswer=wrote!=='template'&&['neutral','question'].includes(kind)&&!DEFERS.test(middle);
     const greet=to===normalizeEmail(String(p.email||'').toLowerCase())?greetName(p.author):'';
     const text=[`Hi ${greet||'there'},`,'',middle,'',`Best,`,...(name?[name]:[]),...(p.site?[p.site]:[])].join('\n')+(config.postalAddress?`\n\n${config.postalAddress}`:'');
     const subject=answerSubject(reply.subject,p.last_subject||asset.title);
@@ -397,11 +428,15 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
         :conditional&&!(standing&&offerKind)?'needs_owner'
         // The confirmation of a yes to our offer is the owner's to send unless proactive offers are on (v8 ACQ-EX-1).
         :kind==='exchange'&&!proactive?'exchange_owner_review'
-        :!offerKind&&(kind==='question'||kind==='exchange_question'||reply.question)?'question':!theirId?'no_thread_id'
+        // A question or a neutral reply goes out by itself only as an AI answer that passed every check (answerProblem: our exact
+        // URL, no money, terms, promises, filler or invented facts) and defers nothing ("I'll check and come back" is the owner's).
+        :!offerKind&&kind!=='paid_decline'&&(kind==='exchange_question'||(kind==='question'||reply.question)&&!checkedAnswer)?'question':!theirId?'no_thread_id'
         :to!==normalizeEmail(String(p.email||'').toLowerCase())?'different_address':p.duplicate_sent?'duplicate_guard':!name?'no_sender_name'
         // One automatic answer per conversation; a second only to confirm a plain yes to the offer the first one made.
         :autoSent>=maxAutoSends?'cycle_limit':autoAnswers.length>=(kind==='exchange'&&autoAnswers.every(h=>OFFER_KINDS.includes(h.kind))?2:1)?'one_automatic_answer'
-        :!offerKind&&(!['positive','exchange'].includes(kind)||reply.sentiment!=='positive'||reread!=='positive')?'not_positive':!offerKind&&digits?'contains_numbers'
+        // A fee request's decline answers their price, so its numbers and questions are expected; every recipient gate still applies.
+        :!offerKind&&kind!=='paid_decline'&&!(['positive','exchange'].includes(kind)&&reply.sentiment==='positive'&&reread==='positive')&&!(['neutral','question'].includes(kind)&&checkedAnswer&&reread!=='negative')?'not_positive'
+        :!offerKind&&kind!=='paid_decline'&&digits?'contains_numbers'
         // A 3-way confirmation goes out by itself only for a plain yes, or one that names the site we offered: never for one that
         // says where the link back should come from or attaches a "but", "prefer", "only", "must" or "as long as" (any doubt: a draft).
         :kind==='exchange'&&!exchangeAutoOk(reply.excerpt,offer)?'exchange_conditions'
@@ -466,6 +501,8 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
       // The offer it made is on record now (a new one through the same path as a sent draft: page cap, link-back request settled).
       if(offerKind&&!p.exchange){p.exchange_draft={...offer,message_id:messageId,at,kind};promoteExchangeDraft(p,at,{state,pageCap:config.exchange?.perPartnerPage??2})}
       if(offerKind)stats.exchange_offers_sent=(stats.exchange_offers_sent||0)+1;
+      // A fee request declined: the conversation is closed (no follow-up); a later message from them is read as usual.
+      if(kind==='paid_decline'){p.fee_declined_at=at;p.no_followup=true;stats.fee_declined=(stats.fee_declined||0)+1}
       // The fee request is answered by the owner's standing decision: no fee, the exchange instead. A second fee request flags it again.
       if(kind==='paid_counter'){p.paid_counter_at=at;if(p.exchange)p.exchange.paid_counter_at=at;if(p.needs_owner&&!p.owner_decided_at){p.owner_decided_at=at;p.owner_decision='fee_declined_exchange_offered'}
         stats.paid_countered=(stats.paid_countered||0)+1}
