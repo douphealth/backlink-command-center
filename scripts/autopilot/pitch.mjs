@@ -10,7 +10,7 @@ import {hashId} from './util.mjs';
 const short=(s,n=60)=>{s=String(s||'').split(/\s[|–—-]\s/)[0].trim();return s.length>n?s.slice(0,n-1).replace(/\s+\S*$/,'')+'…':s};
 // A byline that names a publication, company or institution ("Runner Weekly", "Fit Media Group", "American Lung Association") is
 // nobody to greet; a title is not a first name.
-const ORG_NAME=/\b(?:media|group|magazine|weekly|news|newsroom|inc|llc|ltd|corp|company|team|staff|editorial|editors?|admin|press|journal|daily|times|digest|blog|associations?|foundation|society|institute|university|college|school|academy|clinic|hospital|council|committee|network|club|cent(?:er|re)|agency|studios?|labs?|solutions|services|organi[sz]ation|international|global|official|support|marketing|contributors?|guest|writers?|authors?|community|collective|partners|consulting|digital|online|hq)\b/i;
+const ORG_NAME=/\b(?:media|group|magazine|weekly|news|newsroom|inc|llc|ltd|corp|company|team|staff|editorial|editors?|admin|press|journal|daily|times|digest|blog|associations?|foundation|society|institute|university|college|school|academy|clinic|hospital|council|committee|network|club|cent(?:er|re)|ministry|ministries|parish|church|diocese|cathedral|congregation|chapel|temple|mosque|synagogue|trust|library|museum|department|office|board|program(?:me)?|initiative|project|alliance|coalition|federation|league|wealth|capital|management|financial|analytics|research|medical|health|laudato|agency|studios?|labs?|solutions|services|organi[sz]ation|international|global|official|support|marketing|contributors?|guest|writers?|authors?|community|collective|partners|consulting|digital|online|hq)\b/i;
 const HONORIFIC=/^(?:dr|mr|mrs|ms|mx|prof|miss)\.?$/i;
 // First words that open an organisation's or a site's name, never a person's ("American ...", "The ...", "National ...").
 const NOT_A_NAME=/^(?:the|american|british|canadian|australian|european|national|royal|united|new|my|our|your|best|top|simply|little|big|just|all|about|team|by|from|posted|written|published|updated|author|editor|admin|anonymous|unknown|guest|staff|web|site)$/i;
@@ -642,6 +642,25 @@ export function paragraphs(body){
   }
   return out.join('\n\n');
 }
+/**
+ * Proofreading of a model-written pitch (Dec 17 2026 sends: "Hi Laudato,\n\nthe earthkind link…", "would fit well in The natural
+ * behaviors of mice help them avoid traps, too section of your page Why Do Mice Avoid Mouse Traps?.", "of The Legacy Fish Tank -
+ * A&I Wealth Management."): a paragraph that starts in lower case, "?." or "!.", a long heading named without quotes, and a page
+ * title copied with its site-name suffix. Any of these and the checked template goes out instead.
+ */
+export function pitchProseProblem(out,{titles=[]}={}){
+  const body=String(out?.body||'').replace(/\r\n/g,'\n').trim();
+  const paras=body.split(/\n[ \t]*\n+/).map(x=>x.trim()).filter(Boolean);
+  for(const para of paras){
+    if(/^(?:https?:\/\/|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b)/i.test(para))continue;
+    const text=para.replace(/^(?:hi|hello|hey|dear)\b[^\n,]{0,40},[ \t]*/i,'');
+    if(text&&/^\p{Ll}/u.test(text))return 'broken_sentence';
+  }
+  if(/[?!]\.(?=\s|$)/.test(body))return 'broken_sentence';
+  if(/\b(?:in|into|to|under) (?:the |your )?\p{Lu}[^.!?"\u201c\u201d\n]{24,}? section\b/u.test(body))return 'unquoted_heading';
+  for(const t of titles)if(typeof t==='string'&&/\s[|\u2013\u2014-]\s/.test(t)&&body.includes(t.trim()))return 'raw_page_title';
+  return null;
+}
 export const shapeProblem=out=>String(out?.body||'').replace(/\r\n/g,'\n').trim().split(/\n[ \t]*\n+/).filter(x=>x.trim()).length<4?'not_in_paragraphs':null;
 export const validPitch=(out,asset)=>pitchProblem(out,asset)===null;
 /** {subject, body} from a model's answer: the "Subject: ..." text format, or JSON (also JSON with raw line breaks). */
@@ -885,7 +904,7 @@ export class PitchWriter{
     // put in when the model left it out (or reworded it), so every email still says how to stop all further email.
     const check=out=>{const o=out&&typeof out==='object'&&typeof out.body==='string'?{...out,body:withOptOut(followup?out.body:withGreeting(paragraphs(out.body),greetName(p.author))),...(followup?{subject:template.subject}:{})}:out;
       const titles=[p.title,p.fit_section,p.list_page?.title,p.list_page?.other_section];
-      return {o,why:pitchProblem(o,asset,{ownSubject:followup,exchange:ex,site,cited:!!p.cited_by_us?.our_url,titles})||(followup?followupProblem(o):shapeProblem(o))
+      return {o,why:pitchProblem(o,asset,{ownSubject:followup,exchange:ex,site,cited:!!p.cited_by_us?.our_url,titles})||(followup?followupProblem(o):shapeProblem(o)||pitchProseProblem(o,{titles}))
         // Only hosts we captured ourselves (a dead link's, a competitor link's) are named: never a domain from their page text.
         ||namedSitesProblem(o,asset,{exchange:ex,site,publisher:p.domain||p.page_url,hosts:[facts.broken_link?.site,facts.competitor_link?.site,facts.cited_by_us?.our_page].filter(Boolean),titles})
         ||claimProblem(o,{p,asset,facts,situation:facts.situation})||(grounded(o,facts)?null:'number_not_in_facts')}};

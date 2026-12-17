@@ -215,14 +215,14 @@ test('an AI answer that claims what our page description does not say gets the t
   const plain={...ASSET,description:'A planner that shows which gaps to seal first, room by room, with a printable checklist.'};
   const run=async(text,reply={})=>{const q=conv({sentiment:'neutral',question:true,excerpt:'Is it free and does it work offline?',...reply}),m=transport();
     const r=await answerReplies({state:stateOf(q),mailer:m,writer:fake(text),assets:[plain],config:CONFIG});return {r,q,body:decode(m.drafts[0]).body}};
-  const bad=await run(`Yes, it's free and works offline: ${plain.url}`);
+  const bad=await run(`Thanks for asking. Yes, it's free and works offline: ${plain.url}`);
   assert.equal(bad.r.ai,undefined);assert.equal(bad.r.template_reasons.unsupported_claim,1);assert.equal(bad.q.history.at(-1).writer,'template');
   assert.match(bad.body,/I'll check your question and come back to you shortly\./);
   // Grounded in the description: used.
-  const good=await run(`It shows which gaps to seal first, room by room, with a printable checklist: ${plain.url}`);
+  const good=await run(`Thanks for asking. It shows which gaps to seal first, room by room, with a printable checklist: ${plain.url}`);
   assert.equal(good.r.ai,1);assert.equal(good.q.history.at(-1).writer,'groq');
   // Their own words may be quoted; an invented quote, credentials and number words may not.
-  assert.equal((await run(`You asked "does it work offline?": I'll check and reply soon. ${plain.url}`)).r.ai,1);
+  assert.equal((await run(`Thanks for asking. You asked "does it work offline?": I'll check and reply soon. ${plain.url}`)).r.ai,1);
   const facts={our_page:{title:'Mouse Proofing Planner',url:plain.url,description:plain.description},suggested_anchor:'Mouse Proofing Planner',their_reply:'Is it free?'};
   assert.equal(answerProblem(`It was "reviewed by pest experts": ${plain.url}`,{url:plain.url,facts}),'unverified_quote');
   assert.equal(answerProblem(`It was written by pest control experts: ${plain.url}`,{url:plain.url,facts}),'unsupported_claim');

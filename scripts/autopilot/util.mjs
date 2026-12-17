@@ -258,7 +258,7 @@ export function jsonLd(html){
 
 /* ---------- Email discovery ---------- */
 const EMAIL=/[a-z0-9][a-z0-9._%+-]{0,63}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,24}/gi;
-const JUNK_EMAIL=/^(?:no-?reply|donotreply|mailer-daemon|postmaster|abuse|privacy|gdpr|dpo|legal|dmca|copyright|security|billing|invoice|accounts?|payments?|orders?|returns|jobs|careers|hr|recruit\w*|unsubscribe|bounce\w*|test|example|user|name|email|your(?:name|email)?|wordpress|admin@wordpress)\b/i;
+const JUNK_EMAIL=/^(?:no-?reply|donotreply|mailer-daemon|postmaster|abuse|privacy|gdpr|dpo|data-?protection|dataprivacy|legal|dmca|copyright|security|billing|invoice|accounts?|payments?|orders?|returns|jobs|careers|hr|recruit\w*|unsubscribe|bounce\w*|test|example|user|name|email|your(?:name|email)?|wordpress|admin@wordpress)\b/i;
 export function decodeCfEmail(hex){
   try{const key=parseInt(hex.slice(0,2),16);let s='';for(let i=2;i<hex.length;i+=2)s+=String.fromCharCode(parseInt(hex.slice(i,i+2),16)^key);return s}catch{return ''}
 }
@@ -300,7 +300,7 @@ export function findEmails(html,{domain=''}={}){
 export function extractEmails(html,opts){return findEmails(html,opts).map(x=>x.email)}
 /** Rank an email for editorial outreach on a given publisher domain (higher is better, <0 = reject). */
 // Inboxes that never handle editorial suggestions (sales, PR, support, admissions…).
-const WRONG_INBOX=/^(press|pr|media|newsroom|sales|plus|enterprise|support|help|helpdesk|customer\w*|care|service|billing|accounts?|invoices?|orders?|returns|inquir(y|ies)|enquir(y|ies)|international\w*|admissions|student\w*|careers|jobs|ads|advertis\w*|sponsor\w*|partner\w*|affiliates?|legal|privacy|compliance|investors?|ir|hr|security|abuse|donat\w*|giving|membership|events?)\b/;
+const WRONG_INBOX=/^(press|pr|media|newsroom|sales|plus|enterprise|support|help|helpdesk|customer\w*|care|service|billing|accounts?|invoices?|orders?|returns|inquir(y|ies)|enquir(y|ies)|international\w*|admissions|student\w*|careers|jobs|ads|advertis\w*|sponsor\w*|partner\w*|affiliates?|legal|privacy|data-?protection|dataprivacy|compliance|investors?|ir|hr|security|abuse|donat\w*|giving|membership|events?)\b/;
 const EDITORIAL=/^(editor|editorial|editors|content|hello|hi|hey|contact|info|team|write|writers|contribute|submissions?|outreach|blog|news|tips|feedback|webmaster)\b/;
 /**
  * Rank an email for an editorial link suggestion (higher is better, <0 = reject).
