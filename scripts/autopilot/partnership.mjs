@@ -20,7 +20,7 @@ import {hashId,normUrl} from './util.mjs';
 import {ownerHold} from './owner-actions.mjs';
 import {isSuppressed} from './recipient-policy.mjs';
 import {pitchable} from './assets.mjs';
-import {OPT_OUT,greetName} from './pitch.mjs';
+import {OPT_OUT,greetName,greetFor} from './pitch.mjs';
 
 export const PARTNERSHIP_VERSION=1;
 /** The offers, strongest publisher benefit first. Each needs its own evidence (offerFor). */
@@ -83,7 +83,7 @@ export function qualifyLink({compensated=false,conditional=false,exchange=false}
 
 /** The draft for the owner to review (never sent by this module). No reciprocity, no claim beyond the stored evidence. */
 export function draftProposal(entry,p,asset,{senderName='',site=null}={}){
-  const hi=`Hi ${greetName(p.author)||'there'},`,t=String(asset?.title||'').slice(0,90),their=String(p.title||'your page').slice(0,90);
+  const hi=`Hi ${greetFor(p)||'there'},`,t=String(asset?.title||'').slice(0,90),their=String(p.title||'your page').slice(0,90);
   const b=p.broken_link,body={
     broken_citation_fix:`I was reading "${their}" and noticed that the link${b?.anchor?` "${String(b.anchor).slice(0,60)}"`:''} no longer works. If it helps, "${t}" covers the same ground and is free to read: ${asset?.url}`,
     unlinked_mention:`Thanks for mentioning ${site?.domain||'our site'} in "${their}". If you'd like readers to be able to click through, the page is ${asset?.url}`,

@@ -22,7 +22,7 @@ import {contactForm,QUALIFY_VERSION} from './prospect.mjs';
 import {isSuppressed,jurisdictionHold,normalizeEmail} from './recipient-policy.mjs';
 import {bestPitchAsset,pitchable} from './assets.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
-import {assetFacts,isListPage,greetName} from './pitch.mjs';
+import {assetFacts,isListPage,greetName,greetFor} from './pitch.mjs';
 import * as copy from './pitch.mjs';
 import {publisherFootprint} from './exchange.mjs';
 import {ownerHold} from './owner-actions.mjs';
@@ -125,7 +125,7 @@ export function formProblem(out,{asset,offer=null,from='',optOut=formOptOut()}={
  * parts so a long title still fits in 100 words.
  */
 export function formTemplate(p,asset,site,{senderName,from,offer=null,optOut=formOptOut(),desc=true,proof=true,edit=true,happy=true,titleLen=80}={}){
-  const name=greetName(p.author),mention=p.kind==='mention',list=!mention&&isListPage(p);
+  const name=greetFor(p),mention=p.kind==='mention',list=!mention&&isListPage(p);
   const title=short(asset.title||site.domain,titleLen),theirs=short(list?p.list_page?.title||p.title:p.title,titleLen)||'your page';
   // The proposed link text is the page's whole title, never a shortened one.
   const linkText=short(asset.title||site.domain,200),editLine=edit&&!mention&&linkText.length<=80?`The edit would be one link, with "${linkText}" as the link text.`:'';
