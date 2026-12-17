@@ -105,7 +105,7 @@ test('exchanges retired (Dec 2026 audit): with LINK_EXCHANGE=abc saved, neither 
             qv:QUALIFY_VERSION,contact_v:CONTACT_VERSION,contact_checked_at:iso(Date.now()),broken_checked_at:iso(Date.now()),score:70,asset_url:ASSET,asset_title:'Shoe Finder',
             fit_section:'Marathon recovery',excerpt:'Marathon recovery tips on stretching, sleep, foam rolling and running shoes.',found_at:found,history:[]}}};
       await writeFile(paths.vault,JSON.stringify(await sealJson(JSON.stringify(state0),KEY)));
-      const env={LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'draft',AUTOPILOT_SEND_WINDOW:'off',
+      const env={LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'draft',AUTOPILOT_SEND_WINDOW:'off',CITE_FIRST:'off',
         ...(settings?{LINKFORGE_SETTINGS:JSON.stringify(settings)}:{})};
       const g=gmail(),{summary}=await runAutopilot({env,argv:[],fetchImpl:web({now:'pitch'}),mailer:g,useCache:false,paths});
       const st=summary.stages,s=await vaultOf(paths);
@@ -142,7 +142,7 @@ test('abc_replies: no offer in the first pitch or form message; an offer already
     await writeFile(paths.vault,JSON.stringify(await sealJson(JSON.stringify(state0),KEY)));
     // Draft mode (the owner sends from Gmail), no send-window wait in the test, answers-only exchanges (saved in Settings); the
     // defaults decide everything else.
-    const env={LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'draft',AUTOPILOT_SEND_WINDOW:'off',
+    const env={LINKFORGE_DATA_KEY:KEY,SENDER_NAME:'Alex',GMAIL_ADDRESS:'me@owned.example',OUTREACH_MODE:'draft',AUTOPILOT_SEND_WINDOW:'off',CITE_FIRST:'off',
       LINKFORGE_SETTINGS:JSON.stringify({LINK_EXCHANGE:'abc_replies'})};
     const cycle=mailer=>runAutopilot({env,argv:[],fetchImpl:web(phase),mailer,useCache:false,paths});
 
