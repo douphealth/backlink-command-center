@@ -1,7 +1,7 @@
 {
  "schema": "linkforge-autopilot/1",
- "generated_at": "2026-12-17T09:09:17.039Z",
- "duration_s": 147,
+ "generated_at": "2026-12-17T11:13:28.920Z",
+ "duration_s": 219,
  "dry_run": false,
  "schedule": "Send-window waker: a cycle when a recipient send window opens (at least 2 h after the last cycle, or 15 min when the window opens after it), otherwise 5 h after the last cycle; Sunday verification cycles at 11, 15, 19 UTC. GitHub's schedule (3 slots an hour) is the backup. Sends only in recipients' business hours",
  "capabilities": {
@@ -12,7 +12,7 @@
   "connections": {
    "dataforseo": {
     "status": "connected",
-    "balance_usd": 45.047924
+    "balance_usd": 44.945444
    },
    "gmail": {
     "status": "connected"
@@ -386,9 +386,10 @@
    }
   },
   "asset_baselines": 8,
-  "vault_bytes": 3376402,
+  "vault_bytes": 3415534,
   "vault_format": "v2-gzip",
-  "rebuild_required": false
+  "rebuild_required": false,
+  "vault_sha256": "5b4bbdd3ab1cbfeeb3af7704096d06c05490697920cbc91113e13e4a65e1ab9a"
  },
  "sender": {
   "sender_name": true,
@@ -412,8 +413,62 @@
  },
  "send_readiness": {
   "configured_mode": "send",
-  "effective": "sending",
-  "blockers": []
+  "effective": "blocked",
+  "blockers": [
+   {
+    "code": "recipient_permission_required",
+    "fix": "Review exact recipient permission in Acquire. A public address or successful mailbox check is not permission."
+   }
+  ],
+  "gates": [
+   {
+    "key": "identity",
+    "state": "pass",
+    "evidence": "sender name and postal address set"
+   },
+   {
+    "key": "permission",
+    "state": "pass",
+    "evidence": "Gmail connected, no owner hold, not a dry run"
+   },
+   {
+    "key": "suppression",
+    "state": "pass",
+    "evidence": "vault open: opt-outs, bounces and owner skips loaded"
+   },
+   {
+    "key": "duplicate_guard",
+    "state": "pass",
+    "evidence": "Gmail Sent folder reconciled this cycle"
+   },
+   {
+    "key": "verification",
+    "state": "pass",
+    "evidence": "inbox verifier configured for automatic sends"
+   },
+   {
+    "key": "deliverability",
+    "state": "pass",
+    "evidence": "3 bounces in 178 sends, last 30 days"
+   },
+   {
+    "key": "jurisdiction_consent",
+    "state": "per_recipient",
+    "evidence": "0 current scoped owner attestations; every recipient is still checked before delivery"
+   }
+  ],
+  "deliverability": {
+   "days": 30,
+   "sent": 178,
+   "bounced": 3,
+   "rate": 0.017,
+   "brake": false
+  },
+  "permissions": {
+   "reviewed": 252,
+   "approved": 0,
+   "held": 252
+  }
  },
  "partnership_pilot": {
   "arms": {
@@ -459,11 +514,16 @@
   "stop": false,
   "stops": [],
   "exploratory": true,
-  "unattributed": 0
+  "unattributed": 0,
+  "decisions": {
+   "waiting": 20,
+   "approved_unsent": 0,
+   "rejected": 0
+  }
  },
  "restoration": {
   "causes": {
-   "target_broken": 7,
+   "target_broken": 6,
    "target_redirect": 0,
    "link_removed": 0,
    "source_moved": 0,
@@ -472,11 +532,15 @@
    "transient": 1,
    "exchange_held": 0
   },
-  "open_ours": 7,
-  "open_ours_confirmed": 7,
+  "open_ours": 6,
+  "open_ours_confirmed": 6,
   "open_source": 0,
   "drafts_ready": 0,
-  "resolved_30d": 0
+  "resolved_30d": 1,
+  "owner_applied": 0,
+  "validation_failed": 0,
+  "validated_30d": 0,
+  "dismissed": 0
  },
  "publisher_outcomes": {
   "publishers_contacted": 172,
@@ -755,15 +819,15 @@
   },
   "crawl": {
    "ok": true,
-   "ms": 32614,
+   "ms": 91130,
    "result": {
     "sites": 21,
-    "pages": 13723,
-    "fetched": 315
+    "pages": 13803,
+    "fetched": 290
    },
    "http": {
-    "requests": 378,
-    "ok": 377,
+    "requests": 353,
+    "ok": 352,
     "redirect": 1,
     "client_error": 0,
     "server_error": 0,
@@ -772,7 +836,7 @@
   },
   "demand": {
    "ok": true,
-   "ms": 2,
+   "ms": 1,
    "result": {
     "gsc_pages": 0,
     "dataforseo_pages": 204
@@ -798,7 +862,7 @@
    "ok": true,
    "result": {
     "ranked": 556,
-    "internal_suggestions": 632,
+    "internal_suggestions": 621,
     "pitchable": 140,
     "demand_basis": {
      "observed_gsc": 0,
@@ -858,14 +922,14 @@
      {
       "site": "affiliatemarketingforsuccess.com",
       "pages": 86,
-      "readiness_measured": 64,
-      "missing_answer_first": 52,
+      "readiness_measured": 67,
+      "missing_answer_first": 54,
       "missing_author": 6,
       "missing_dates": 0,
-      "missing_citations": 25,
-      "monetization_measured": 64,
-      "monetized_pages": 27,
-      "affiliate_links": 109,
+      "missing_citations": 28,
+      "monetization_measured": 67,
+      "monetized_pages": 28,
+      "affiliate_links": 105,
       "basis": {
        "readiness": "heuristic",
        "monetization": "observed"
@@ -906,12 +970,12 @@
      {
       "site": "micegoneguide.com",
       "pages": 41,
-      "readiness_measured": 38,
-      "missing_answer_first": 30,
+      "readiness_measured": 39,
+      "missing_answer_first": 31,
       "missing_author": 1,
       "missing_dates": 1,
       "missing_citations": 5,
-      "monetization_measured": 38,
+      "monetization_measured": 39,
       "monetized_pages": 32,
       "affiliate_links": 248,
       "basis": {
@@ -923,7 +987,7 @@
       "site": "efficientgptprompts.com",
       "pages": 485,
       "readiness_measured": 461,
-      "missing_answer_first": 337,
+      "missing_answer_first": 338,
       "missing_author": 19,
       "missing_dates": 1,
       "missing_citations": 433,
@@ -969,13 +1033,13 @@
      },
      {
       "site": "tenderatlas.shop",
-      "pages": 10825,
-      "readiness_measured": 10563,
-      "missing_answer_first": 10443,
-      "missing_author": 10563,
-      "missing_dates": 10563,
-      "missing_citations": 6959,
-      "monetization_measured": 10563,
+      "pages": 10905,
+      "readiness_measured": 10813,
+      "missing_answer_first": 10692,
+      "missing_author": 10813,
+      "missing_dates": 10813,
+      "missing_citations": 7134,
+      "monetization_measured": 10813,
       "monetized_pages": 0,
       "affiliate_links": 0,
       "basis": {
@@ -1148,7 +1212,7 @@
   },
   "requalify": {
    "ok": true,
-   "ms": 3,
+   "ms": 2,
    "result": {
     "checked": 0,
     "rejected": 0,
@@ -1158,59 +1222,66 @@
   },
   "second_look": {
    "ok": true,
-   "ms": 10577,
+   "ms": 38095,
    "result": {
-    "checked": 11,
+    "checked": 14,
     "found": 0,
     "unreachable": 0,
     "waiting": 0
    },
    "http": {
-    "requests": 148,
-    "ok": 55,
-    "redirect": 27,
-    "client_error": 66,
+    "requests": 207,
+    "ok": 79,
+    "redirect": 53,
+    "client_error": 73,
     "server_error": 0,
-    "failed": 0
+    "failed": 2
    }
   },
   "prospects": {
    "ok": true,
-   "ms": 75554,
+   "ms": 39421,
    "result": {
     "queries": 0,
     "paid_queries": 0,
     "paid_new_domains": 0,
     "mention_queries": 0,
     "serp_results": 0,
-    "candidates": 103,
-    "qualified": 26,
+    "candidates": 19,
+    "qualified": 2,
     "mentions": 0,
     "already_linked": 0,
-    "rejected": 208,
-    "with_email": 5,
-    "held_address": 7,
-    "contact_form": 5,
-    "broken_links": 1,
-    "rejections_expired": 0,
+    "rejected": 17,
+    "with_email": 0,
+    "held_address": 0,
+    "contact_form": 1,
+    "broken_links": 0,
+    "rejections_expired": 2,
     "sources": {
      "neighbour": {
-      "candidates": 0,
+      "candidates": 6,
       "qualified": 0,
       "with_email": 0
      },
      "cited": {
-      "candidates": 0,
+      "candidates": 5,
       "qualified": 0,
       "with_email": 0
      },
      "deepdive": {
-      "publishers": 0,
-      "sitemaps": 0,
-      "pages_checked": 0,
-      "candidates": 0,
-      "qualified": 0,
-      "with_email": 0
+      "publishers": 14,
+      "sitemaps": 23,
+      "pages_checked": 13,
+      "candidates": 8,
+      "qualified": 2,
+      "with_email": 0,
+      "robots_unreachable": 2,
+      "robots_skipped": 0,
+      "moved": 0,
+      "urls": 11921,
+      "fetches": 59,
+      "sitemaps_unreachable": 1,
+      "starved": 1
      },
      "hn": {
       "queries": 0,
@@ -1219,7 +1290,8 @@
       "timeouts": 0,
       "candidates": 0,
       "qualified": 0,
-      "with_email": 0
+      "with_email": 0,
+      "sites_resting": 14
      },
      "search": {
       "candidates": 0,
@@ -1227,40 +1299,46 @@
       "with_email": 0
      },
      "linkgap": {
-      "candidates": 103,
-      "qualified": 26,
-      "with_email": 5,
-      "competitor_cited": 26
+      "candidates": 0,
+      "qualified": 0,
+      "with_email": 0
      }
     },
     "from_queue": 0,
-    "linkgap_calls": 2,
-    "linkgap_candidates": 234,
+    "linkgap_calls": 0,
+    "linkgap_candidates": 0,
+    "deadgap_calls": 0,
+    "deadgap_candidates": 0,
+    "cited_candidates": 5,
     "filtered": {
-     "off_topic_link": 108,
-     "already_evaluated": 44,
-     "spam_score": 8,
-     "gov_or_edu": 5,
-     "platform_or_giant": 1
+     "already_evaluated": 248,
+     "gov_or_edu": 111,
+     "platform_or_giant": 37,
+     "competitor": 7,
+     "contacted_or_suppressed": 3,
+     "own_site": 1,
+     "forum_or_ugc": 3,
+     "zero_relevance": 11,
+     "duplicate_this_run": 1
     },
-    "cited_candidates": 0,
-    "neighbor_pages": 0,
-    "neighbor_candidates": 0,
-    "bylines": 4,
-    "deferred": 0,
-    "held_by_shape": {
-     "freemail": 3,
-     "generic_inbox_unrecognised_page": 4
-    },
-    "list_pages": 4
+    "neighbor_pages": 3,
+    "neighbor_candidates": 6,
+    "deferred": 0
+   },
+   "paid_held": {
+    "reason": "delivery_blocked",
+    "why": "Delivery is held by sender readiness or the deliverability brake; existing recovery and free sources remain available.",
+    "backlog": 82,
+    "cap": 12,
+    "days": 7
    },
    "http": {
-    "requests": 564,
-    "ok": 231,
-    "redirect": 170,
-    "client_error": 157,
-    "server_error": 1,
-    "failed": 5
+    "requests": 133,
+    "ok": 61,
+    "redirect": 42,
+    "client_error": 26,
+    "server_error": 0,
+    "failed": 4
    }
   },
   "bing_submit": {
@@ -1269,7 +1347,7 @@
   },
   "broken_links": {
    "ok": true,
-   "ms": 4,
+   "ms": 3,
    "result": {
     "checked": 0,
     "found": 0
@@ -1277,14 +1355,14 @@
   },
   "partnerships": {
    "ok": true,
-   "ms": 23,
+   "ms": 15,
    "result": {
-    "considered": 345,
+    "considered": 346,
     "proposed": 0,
     "refreshed": 19,
     "rejected": {
      "asset_not_pitchable": 35,
-     "pilot_full": 112,
+     "pilot_full": 113,
      "asset_not_ranked": 86,
      "suppressed": 2,
      "no_concrete_benefit": 91
@@ -1301,6 +1379,7 @@
     },
     "marked_sent": 0,
     "superseded": 0,
+    "approved_withdrawn": 0,
     "accepted": 0,
     "fulfilled": 0,
     "link_lost": 0,
@@ -1309,9 +1388,9 @@
   },
   "replies": {
    "ok": true,
-   "ms": 1556,
+   "ms": 803,
    "result": {
-    "scanned": 13,
+    "scanned": 8,
     "replies": 0,
     "positive": 0,
     "negative": 0,
@@ -1321,7 +1400,7 @@
   },
   "sent_check": {
    "ok": true,
-   "ms": 608,
+   "ms": 1005,
    "result": {
     "restored": 0,
     "duplicates": 0
@@ -1329,20 +1408,20 @@
   },
   "screen": {
    "ok": true,
-   "ms": 1852,
+   "ms": 4,
    "result": {
-    "screened": 5,
-    "kept": 5,
+    "screened": 0,
+    "kept": 0,
     "held": 0,
     "retired": 0,
-    "address_updated": 1,
+    "address_updated": 0,
     "rescreened": 0,
     "recovered": 0
    }
   },
   "reply_drafts": {
    "ok": true,
-   "ms": 5,
+   "ms": 3,
    "result": {
     "drafted": 0,
     "sent": 0,
@@ -1352,7 +1431,7 @@
   },
   "forms": {
    "ok": true,
-   "ms": 5,
+   "ms": 4,
    "result": {
     "prepared": 0,
     "expired": 0,
@@ -1362,70 +1441,55 @@
    }
   },
   "outreach": {
-   "ok": true,
-   "ms": 126,
-   "result": {
-    "followups": 0,
-    "sent": 0,
-    "drafted": 0,
-    "skipped": 0,
-    "deferred": 90,
-    "cap": 12,
-    "verification_held": 0,
-    "no_pitchable_page": 1,
-    "cooling": 1
-   },
-   "writer": {
-    "claude": 0,
-    "free_ai": 0,
-    "template_fallbacks": 0
-   }
+   "ok": null,
+   "skipped": "documented recipient permission required"
   },
   "preverify": {
-   "ok": true,
-   "ms": 34,
-   "result": {
-    "checked": 0,
-    "verified": 0,
-    "held": 0,
-    "capacity_full": 70,
-    "not_sendable": 1
-   }
+   "ok": null,
+   "skipped": "outreach is off, so no inbox is verified"
   },
   "link_checks": {
    "ok": true,
-   "ms": 11,
+   "ms": 28582,
    "result": {
-    "checked": 0,
+    "checked": 17,
     "won": 0,
     "lost": 0,
-    "unverifiable": 0
+    "unverifiable": 2
+   },
+   "http": {
+    "requests": 22,
+    "ok": 15,
+    "redirect": 5,
+    "client_error": 0,
+    "server_error": 0,
+    "failed": 2
    }
   },
   "backlink_recheck": {
    "ok": true,
-   "ms": 10939,
+   "ms": 11528,
    "result": {
     "seeded": 0,
-    "fetched": 1,
-    "pages_due": 1,
+    "fetched": 0,
+    "pages_due": 0,
     "not_modified": 0,
-    "live": 1,
+    "live": 0,
     "recovered": 0,
     "missing": 0,
     "lost": 0,
     "unverifiable": 0,
     "deferred": 0,
     "targets_fetched": 18,
-    "target_issues": 7,
+    "target_issues": 6,
     "canonicals_corrected": 0,
     "canonical_pages_read": 0,
     "canonical_has_link": 0,
     "canonical_no_link": 0
    },
    "http": {
-    "requests": 32,
-    "ok": 17,
+    "requests": 31,
+    "ok": 16,
     "redirect": 13,
     "client_error": 2,
     "server_error": 0,
@@ -1434,10 +1498,10 @@
   },
   "restorations": {
    "ok": true,
-   "ms": 560,
+   "ms": 112,
    "result": {
     "causes": {
-     "target_broken": 7,
+     "target_broken": 6,
      "target_redirect": 0,
      "link_removed": 0,
      "source_moved": 0,
@@ -1447,15 +1511,21 @@
      "exchange_held": 0
     },
     "proposed": 0,
-    "refreshed": 7,
-    "resolved": 0,
+    "refreshed": 6,
+    "resolved": 1,
     "no_draft": {},
-    "expired": 0
+    "expired": 0,
+    "owner_fixes": {
+     "checked": 0,
+     "passed": 0,
+     "failed": 0,
+     "waiting": 0
+    }
    }
   },
   "link_impact": {
    "ok": true,
-   "ms": 4,
+   "ms": 3,
    "result": {
     "links": 10,
     "observed": 0,
@@ -1472,7 +1542,7 @@
   },
   "exchanges": {
    "ok": true,
-   "ms": 6,
+   "ms": 5,
    "result": {
     "their_link_live": 0,
     "fulfilled": 0,
@@ -1485,21 +1555,21 @@
   }
  },
  "http_total": {
-  "requests": 1124,
-  "ok": 682,
-  "redirect": 211,
-  "client_error": 225,
-  "server_error": 1,
-  "failed": 5,
+  "requests": 748,
+  "ok": 525,
+  "redirect": 114,
+  "client_error": 101,
+  "server_error": 0,
+  "failed": 8,
   "outside_stages": 2
  },
  "totals": {
   "sites": 21,
-  "pages_crawled": 13700,
-  "crawl_fetched": 315,
+  "pages_crawled": 13687,
+  "crawl_fetched": 290,
   "urls_discovered": 13803,
   "promotable": 556,
-  "internal_suggestions": 632,
+  "internal_suggestions": 621,
   "promoting_now": 50
  },
  "spend": {
@@ -1507,7 +1577,7 @@
   "month_usd": 4.6772,
   "daily_cap_usd": 0.5,
   "monthly_cap_usd": 10,
-  "calls_this_run": 3,
+  "calls_this_run": 0,
   "webclaw": {
    "credits_this_month": 1206,
    "credits_today": 2,
@@ -1517,7 +1587,7 @@
    "searches_this_run": 0,
    "plan_credits_left": 8984
   },
-  "balance_usd": 45.05,
+  "balance_usd": 44.95,
   "external": {
    "since_last_cycle_usd": 0,
    "last_7d_usd": 2.08,
@@ -1582,7 +1652,7 @@
      0.02,
      0.082
     ],
-    "exposure_days": 54
+    "exposure_days": 55
    },
    "cloudflare": {
     "sent": 97,
@@ -1606,7 +1676,7 @@
      0.015,
      0.081
     ],
-    "exposure_days": 54
+    "exposure_days": 55
    },
    "ai:followup": {
     "sent": 52,
@@ -1740,7 +1810,7 @@
      0,
      0.434
     ],
-    "exposure_days": 54
+    "exposure_days": 55
    },
    "2026-W44": {
     "sent": 54,
@@ -1841,7 +1911,7 @@
      0.039,
      0.143
     ],
-    "exposure_days": 54,
+    "exposure_days": 55,
     "with_offer": 0
    },
    "resource_suggestion": {
@@ -1903,7 +1973,7 @@
      0.033,
      0.112
     ],
-    "exposure_days": 54
+    "exposure_days": 55
    },
    "competitor_link": {
     "sent": 14,
@@ -1975,18 +2045,19 @@
   "sent_today": 0,
   "drafted_today": 0,
   "cap_today": 12,
-  "next_send_at": "2026-12-17T09:09:16.996Z",
+  "next_send_at": null,
   "sending_now": false,
   "reply_health": "ok"
  },
  "funnel": {
-  "prospects_evaluated": 13060,
-  "qualified": 1774,
+  "prospects_evaluated": 13071,
+  "qualified": 1776,
   "ready": 92,
   "broken_link_ready": 6,
-  "contact_form_only": 253,
-  "contact_form_usable": 237,
-  "no_contact": 665,
+  "contact_form_only": 254,
+  "contact_form_usable": 238,
+  "form_fallback_usable": 191,
+  "no_contact": 666,
   "contacted": 177,
   "replied": 11,
   "positive": 2,
@@ -3942,13 +4013,14 @@
   },
   {
    "date": "2026-12-17",
-   "prospects_evaluated": 13060,
-   "qualified": 1774,
+   "prospects_evaluated": 13071,
+   "qualified": 1776,
    "ready": 92,
    "broken_link_ready": 6,
-   "contact_form_only": 253,
-   "contact_form_usable": 237,
-   "no_contact": 665,
+   "contact_form_only": 254,
+   "contact_form_usable": 238,
+   "form_fallback_usable": 191,
+   "no_contact": 666,
    "contacted": 177,
    "replied": 11,
    "positive": 2,
@@ -3968,7 +4040,7 @@
    "exchanges_overdue": 0,
    "exchanges_fulfilled": 0,
    "spend_usd": 0.3385,
-   "crawl_coverage_pct": 99.3,
+   "crawl_coverage_pct": 99.2,
    "first_pitches_with_offer": 0,
    "first_pitches": 0,
    "followups": 0,
@@ -3976,23 +4048,23 @@
    "verifier_used": 0,
    "new_with_email": 7,
    "ready_sendable": 82,
-   "cycles": 3,
-   "in_window_cycles": 2,
+   "cycles": 4,
+   "in_window_cycles": 3,
    "cap": 12,
    "sources": {
     "neighbour": {
-     "candidates": 10,
+     "candidates": 16,
      "qualified": 0,
      "with_email": 0
     },
     "cited": {
-     "candidates": 3,
+     "candidates": 8,
      "qualified": 1,
      "with_email": 0
     },
     "deepdive": {
-     "candidates": 8,
-     "qualified": 1,
+     "candidates": 16,
+     "qualified": 3,
      "with_email": 0
     },
     "hn": {
@@ -4012,7 +4084,7 @@
      "competitor_cited": 34
     },
     "second_look": {
-     "candidates": 17,
+     "candidates": 31,
      "qualified": 0,
      "with_email": 0
     }
@@ -4030,7 +4102,10 @@
     "replied": 5,
     "positive": 2,
     "won": 0,
-    "lift": 1.9
+    "lift": 1.9,
+    "verified_matured": 14,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "statistics",
@@ -4041,7 +4116,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 2,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "tools",
@@ -4052,7 +4130,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 4,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "inurl_resources",
@@ -4063,7 +4144,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "recommended_reading",
@@ -4074,7 +4158,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 3,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "inurl_links",
@@ -4085,7 +4172,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "intent",
@@ -4096,7 +4186,10 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "lift": 0.71
+    "lift": 0.71,
+    "verified_matured": 21,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "useful_websites",
@@ -4107,7 +4200,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "recommended_tools",
@@ -4118,7 +4214,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "intitle_resources",
@@ -4129,7 +4228,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 2,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "sources",
@@ -4140,7 +4242,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "best_guides",
@@ -4151,7 +4256,10 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 11,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "useful_links",
@@ -4162,7 +4270,10 @@
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 7,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "link_roundup",
@@ -4173,7 +4284,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "best_of_web",
@@ -4184,7 +4298,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "weekly_roundup",
@@ -4195,7 +4312,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "phrase_blog",
@@ -4206,7 +4326,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "further_reading",
@@ -4217,7 +4340,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "blogs_to_follow",
@@ -4228,7 +4354,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "helpful_resources",
@@ -4239,7 +4368,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "mention",
@@ -4250,7 +4382,10 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "resources",
@@ -4261,29 +4396,38 @@
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 4,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "neighbor",
-    "queries": 1389,
+    "queries": 1392,
     "ready": 21,
     "rate": 0.016,
     "contacted": 14,
     "replied": 1,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    },
    {
     "footprint": "cited_by_us",
-    "queries": 1064,
+    "queries": 1069,
     "ready": 11,
     "rate": 0.011,
     "contacted": 4,
     "replied": 0,
     "positive": 0,
     "won": 0,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1
    }
   ],
   "assets": [
@@ -4294,7 +4438,11 @@
     "positive": 1,
     "won": 0,
     "rate": 0.173,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://mysticaldigits.com/life-path-number-calculator/",
@@ -4303,7 +4451,11 @@
     "positive": 1,
     "won": 0,
     "rate": 0.142,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://efficientgptprompts.com/prompt-engineering-framework-for-llms/",
@@ -4312,7 +4464,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.123,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 4,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://plantastichaven.com/philodendron-propagation-methods-guide/",
@@ -4321,7 +4477,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.114,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://affiliatemarketingforsuccess.com/affiliate-marketing/how-to-promote-affiliate-products-without-a-website/",
@@ -4330,7 +4490,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.114,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://frenchyfab.com/breeding-french-bulldogs-guide/",
@@ -4339,7 +4503,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.114,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://plantastichaven.com/houseplant-vs-fish-tank/",
@@ -4348,7 +4516,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.114,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptofit.com/watch-match/",
@@ -4357,7 +4529,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.111,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://affiliatemarketingforsuccess.com/review/neuronwriter-review/",
@@ -4366,7 +4542,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.107,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 3,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://frenchyfab.com/french-bulldog-care-guide/",
@@ -4375,7 +4555,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.107,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://mysticaldigits.com/discover-your-life-path-with-mobile-numerology-calculator/",
@@ -4384,7 +4568,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://mysticaldigits.com/numerology-love-meter-calculator/",
@@ -4393,7 +4581,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptofit.com/review/resistance-bands-vs-free-weights/",
@@ -4402,7 +4594,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://affiliatemarketingforsuccess.com/review/writesonic-vs-seowriting-ai/",
@@ -4411,7 +4607,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://frenchyfab.com/french-bulldog-training-aids/",
@@ -4420,7 +4620,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptogrow.com/productivity/focus-at-work-when-interrupted/",
@@ -4429,7 +4633,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptofit.com/running/running-pace-calculator/",
@@ -4438,7 +4646,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://micegoneguide.com/how-to-get-rid-of-mice-in-garage/",
@@ -4447,7 +4659,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://plantastichaven.com/spider-plant-family/",
@@ -4456,7 +4672,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptogrow.com/productivity/improve-focus-7-day-protocol/",
@@ -4465,7 +4685,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://imagealchemy.app/learn/jpeg-quality-guide",
@@ -4474,7 +4698,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://mysticaldigits.com/numbers-and-mental-wellness/",
@@ -4483,7 +4711,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://frenchyfab.com/french-bulldog-seasonal-diet-plan/",
@@ -4492,7 +4724,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://plantastichaven.com/how-to-propagate-a-philodendron-birkin/",
@@ -4501,7 +4737,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://openclaw-skillshub.com/skills/browser-automation/pdf-generator/",
@@ -4510,7 +4750,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://imagealchemy.app/formats/webp",
@@ -4519,7 +4763,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://imagealchemy.app/formats/avif",
@@ -4528,7 +4776,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://efficientgptprompts.com/ai-prompt-framework-youtube-script-retention-hooks/",
@@ -4537,7 +4789,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://openclaw-skillshub.com/articles/openclaw-provider-apis-guide/",
@@ -4546,7 +4802,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://efficientgptprompts.com/body-horror-writing-ideas/",
@@ -4555,7 +4815,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://efficientgptprompts.com/the-secret-society-conspiracy/",
@@ -4564,7 +4828,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://imagealchemy.app/glossary/lazy-loading",
@@ -4573,7 +4841,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://imagealchemy.app/formats/jpeg",
@@ -4582,7 +4854,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://efficientgptprompts.com/best-ai-prompts-for-founders-2026-guide/",
@@ -4591,7 +4867,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://plantastichaven.com/plants-that-look-like-spider-plants/",
@@ -4600,7 +4880,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptogrow.com/learning-development/rapid-skill-learning/",
@@ -4609,7 +4893,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptofit.com/running/how-to-breathe-while-running/",
@@ -4618,7 +4906,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://mysticaldigits.com/daily-numerology-insights/",
@@ -4627,7 +4919,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://mysticaldigits.com/how-is-14-in-numerology/",
@@ -4636,7 +4932,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://mysticaldigits.com/calculate-your-soul-number-with-our-free-calculator/",
@@ -4645,7 +4945,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://mysticaldigits.com/calculate-your-psychic-number-with-our-calculator/",
@@ -4654,7 +4958,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://frenchyfab.com/are-french-bulldogs-hypoallergenic/",
@@ -4663,7 +4971,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://frenchyfab.com/french-bulldog-healthy-treats-guide/",
@@ -4672,7 +4984,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://micegoneguide.com/the-hidden-health-risks-of-a-mouse-infestation/",
@@ -4681,7 +4997,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://affiliatemarketingforsuccess.com/tools/content-idea-generator/",
@@ -4690,7 +5010,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://micegoneguide.com/mouse-elimination-plan/",
@@ -4699,7 +5023,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://stainsolver.shop/",
@@ -4708,7 +5036,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://mysticaldigits.com/astrological-birth-chart/",
@@ -4717,7 +5049,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://borderwise.online/",
@@ -4726,7 +5062,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptofit.com/fitness-and-health-calculators/how-body-fat-is-calculated/",
@@ -4735,7 +5075,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://solarpayback.shop/calculator",
@@ -4744,7 +5088,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://checkthetag.shop/symbols",
@@ -4753,7 +5101,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://cabinvolt.shop/portable-charger-on-plane",
@@ -4762,7 +5114,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://affiliatemarketingforsuccess.com/how-to-start/most-suitable-affiliate-program/",
@@ -4771,7 +5127,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://affiliatemarketingforsuccess.com/ai/is-turnitin-free/",
@@ -4780,7 +5140,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://affiliatemarketingforsuccess.com/how-to-start/how-to-choose-your-niche/",
@@ -4789,7 +5153,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptofit.com/nutrition/difference-between-dieting-and-healthy-eating/",
@@ -4798,7 +5166,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://mysticaldigits.com/dive-into-enigmatic-world-number-2-numerology/",
@@ -4807,7 +5179,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://plantastichaven.com/airplane-plant-vs-spider-plant/",
@@ -4816,7 +5192,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptogrow.com/learning/spaced-repetition/",
@@ -4825,7 +5205,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://mysticaldigits.com/the-secrets-of-life-path-number-11/",
@@ -4834,7 +5218,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://micegoneguide.com/how-to-get-rid-of-mice-in-attic-under-insulation/",
@@ -4843,7 +5231,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://checkthetag.shop/",
@@ -4852,7 +5244,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.082,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptogrow.com/productivity/interleaving-vs-blocked-practice/",
@@ -4861,7 +5257,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 2,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptogrow.com/personal-development/habit-stacking/",
@@ -4870,7 +5270,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://affiliatemarketingforsuccess.com/affiliate-marketing/semrush-vs-ahrefs-for-affiliate-marketing/",
@@ -4879,7 +5283,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 2,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptofit.com/running/creatine-for-runners/",
@@ -4888,7 +5296,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptofit.com/shoe-finder/",
@@ -4897,7 +5309,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 2,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://micegoneguide.com/prevent-mice-in-kitchen/",
@@ -4906,7 +5322,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://micegoneguide.com/rats-vs-mice-whats-the-difference/",
@@ -4915,7 +5335,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 2,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://mysticaldigits.com/personal-year-numerology/",
@@ -4924,7 +5348,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 2,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://frenchyfab.com/french-bulldog-social-interaction-training/",
@@ -4933,7 +5361,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://mysticaldigits.com/karmic-debt-number-calculator-13-14-16-19/",
@@ -4942,7 +5374,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://imagealchemy.app/glossary/chroma-subsampling",
@@ -4951,7 +5387,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 2,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://openclaw-skillshub.com/skills/coding-agents/test-generator/",
@@ -4960,7 +5400,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://openclaw-skillshub.com/skills/health-fitness/workout-planner/",
@@ -4969,7 +5413,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 2,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://efficientgptprompts.com/product/24-hour-ai-revenue-audit/",
@@ -4978,7 +5426,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://imagealchemy.app/",
@@ -4987,7 +5439,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://affiliatemarketingforsuccess.com/web-hosting/web-hosting-comparison/",
@@ -4996,7 +5452,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://affiliatemarketingforsuccess.com/tools/commission-calculator/",
@@ -5005,7 +5465,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://frenchyfab.com/french-bulldog-mixes-guide/",
@@ -5014,7 +5478,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://signalroom.store/monitor",
@@ -5023,7 +5491,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://cabinvolt.shop/",
@@ -5032,7 +5504,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://openclaw-skillshub.com/",
@@ -5041,7 +5517,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://fixorrefund.shop/",
@@ -5050,7 +5530,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.079,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptofit.com/shoe-finder/methodology/",
@@ -5059,7 +5543,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.077,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://affiliatemarketingforsuccess.com/ai/how-teachers-detect-ai-writing/",
@@ -5068,7 +5556,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.077,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 3,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://affiliatemarketingforsuccess.com/tools/email-marketing-template-generator/",
@@ -5077,7 +5569,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.077,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 1,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://gearuptogrow.com/personal-development/goal-achievement/",
@@ -5086,7 +5582,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.077,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 2,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://openclaw-skillshub.com/skills/web-frontend/css-generator/",
@@ -5095,7 +5595,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.077,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 3,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://openclaw-skillshub.com/skills/coding-agents/docs-generator/",
@@ -5104,7 +5608,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.077,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 3,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://imagealchemy.app/glossary/entropy-coding",
@@ -5113,7 +5621,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.077,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 3,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://tenderatlas.shop/",
@@ -5122,7 +5634,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.077,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://affiliatemarketingforsuccess.com/affiliate-marketing/",
@@ -5131,7 +5647,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.075,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://imagealchemy.app/learn/compress-images-without-uploading",
@@ -5140,7 +5660,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.075,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 3,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://efficientgptprompts.com/ai-prompt-templates-for-ecommerce-brands-2026-guide/",
@@ -5149,7 +5673,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.075,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 3,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://stainsolver.shop/guides/oil-on-clothes/",
@@ -5158,7 +5686,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.075,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
@@ -5167,7 +5699,11 @@
     "positive": 0,
     "won": 0,
     "rate": 0.073,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 4,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    },
    {
     "url": "https://openclaw-skillshub.com/articles/openclaw-skills-security/",
@@ -5176,9 +5712,21 @@
     "positive": 0,
     "won": 0,
     "rate": 0.073,
-    "lift": 1
+    "lift": 1,
+    "verified_matured": 2,
+    "verified_earned": 0,
+    "acquisition_lift": 1,
+    "acquisition_basis": "insufficient_verified_outcomes"
    }
   ],
+  "acquisition_evidence": {
+   "matured": 92,
+   "earned": 0,
+   "pooled": 0,
+   "retained_30d": 0,
+   "retained_60d": 0,
+   "retained_90d": 0
+  },
   "asset_prior": {
    "pooled_rate": 0.0847,
    "strength": 30,
@@ -5197,7 +5745,7 @@
     "fresh_14d": 463,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 13.7
+    "oldest_days": 13.8
    },
    "robots": {
     "status": "ok",
@@ -5225,7 +5773,7 @@
     "fresh_14d": 156,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 13.7
+    "oldest_days": 13.8
    },
    "robots": {
     "status": "ok",
@@ -5253,7 +5801,7 @@
     "fresh_14d": 74,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 13.9
+    "oldest_days": 14
    },
    "robots": {
     "status": "ok",
@@ -5280,8 +5828,8 @@
     "known": 86,
     "fresh_14d": 86,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 14
+    "fetched_now": 8,
+    "oldest_days": 13.8
    },
    "robots": {
     "status": "ok",
@@ -5309,7 +5857,7 @@
     "fresh_14d": 119,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 13.7
+    "oldest_days": 13.8
    },
    "robots": {
     "status": "ok",
@@ -5337,7 +5885,7 @@
     "fresh_14d": 145,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 13.9
+    "oldest_days": 14
    },
    "robots": {
     "status": "ok",
@@ -5364,8 +5912,8 @@
     "known": 41,
     "fresh_14d": 41,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 14
+    "fetched_now": 2,
+    "oldest_days": 13.8
    },
    "robots": {
     "status": "ok",
@@ -5390,10 +5938,10 @@
    "coverage": {
     "discovered": 485,
     "known": 485,
-    "fresh_14d": 462,
+    "fresh_14d": 461,
     "never": 0,
     "fetched_now": 30,
-    "oldest_days": 14.6
+    "oldest_days": 14.7
    },
    "robots": {
     "status": "ok",
@@ -5420,8 +5968,8 @@
     "known": 107,
     "fresh_14d": 107,
     "never": 0,
-    "fetched_now": 35,
-    "oldest_days": 1.7
+    "fetched_now": 0,
+    "oldest_days": 1.8
    },
    "robots": {
     "status": "ok",
@@ -5449,7 +5997,7 @@
     "fresh_14d": 28,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 7
+    "oldest_days": 7.1
    },
    "robots": {
     "status": "ok",
@@ -5468,16 +6016,16 @@
   },
   {
    "domain": "tenderatlas.shop",
-   "pages": 10825,
+   "pages": 10905,
    "discovered": 10905,
    "sitemaps": 1,
    "coverage": {
     "discovered": 10905,
-    "known": 10825,
-    "fresh_14d": 10825,
-    "never": 80,
+    "known": 10905,
+    "fresh_14d": 10813,
+    "never": 0,
     "fetched_now": 250,
-    "oldest_days": 14
+    "oldest_days": 14.1
    },
    "robots": {
     "status": "ok",
@@ -5505,7 +6053,7 @@
     "fresh_14d": 142,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 1.1
+    "oldest_days": 1.2
    },
    "robots": {
     "status": "ok",
@@ -5533,7 +6081,7 @@
     "fresh_14d": 67,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 7.1
+    "oldest_days": 7.2
    },
    "robots": {
     "status": "ok",
@@ -5561,7 +6109,7 @@
     "fresh_14d": 574,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 6.3
+    "oldest_days": 6.4
    },
    "robots": {
     "status": "ok",
@@ -5589,7 +6137,7 @@
     "fresh_14d": 126,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 1.1
+    "oldest_days": 1.2
    },
    "robots": {
     "status": "ok",
@@ -5617,7 +6165,7 @@
     "fresh_14d": 44,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 1.1
+    "oldest_days": 1.2
    },
    "robots": {
     "status": "ok",
@@ -5645,7 +6193,7 @@
     "fresh_14d": 84,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 1.1
+    "oldest_days": 1.2
    },
    "robots": {
     "status": "ok",
@@ -5673,7 +6221,7 @@
     "fresh_14d": 27,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 1.1
+    "oldest_days": 1.2
    },
    "robots": {
     "status": "ok",
@@ -5701,7 +6249,7 @@
     "fresh_14d": 48,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 1.1
+    "oldest_days": 1.2
    },
    "robots": {
     "status": "ok",
@@ -5729,7 +6277,7 @@
     "fresh_14d": 71,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 1.1
+    "oldest_days": 1.2
    },
    "robots": {
     "status": "ok",
@@ -5757,7 +6305,7 @@
     "fresh_14d": 11,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 1.1
+    "oldest_days": 1.2
    },
    "robots": {
     "status": "ok",
@@ -5879,7 +6427,7 @@
    "pitchable": true,
    "prospects": 3,
    "internal_link_suggestions": 5,
-   "promoting": false
+   "promoting": true
   },
   {
    "site": "plantastichaven.com",
@@ -6549,7 +7097,7 @@
    "pitchable": true,
    "prospects": 2,
    "internal_link_suggestions": 5,
-   "promoting": true
+   "promoting": false
   },
   {
    "site": "plantastichaven.com",
@@ -7286,36 +7834,6 @@
    "promoting": false
   },
   {
-   "site": "affiliatemarketingforsuccess.com",
-   "url": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
-   "title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
-   "h1": "Free Affiliate Link Generator: Branded & Trackable URLs",
-   "description": "Use the rebuilt Affiliate Link Generator for 2026 to create branded redirect slugs, UTM-tagged affiliate URLs, disclosure copy, and an SEO-safe link workflow.",
-   "type": "interactive_tool",
-   "promotion": 57,
-   "linkability": 91,
-   "demand": null,
-   "metrics": null,
-   "demand_basis": "imputed_prior",
-   "demand_used": 15,
-   "demand_as_of": null,
-   "citation": null,
-   "monetization": null,
-   "internal_inlinks": 5,
-   "words": 1667,
-   "interactive": true,
-   "modified": "2026-11-04T05:40:26+00:00",
-   "reasons": [
-    "Has an interactive tool/quiz — earns links naturally",
-    "2 data tables",
-    "Recently updated"
-   ],
-   "pitchable": true,
-   "prospects": 20,
-   "internal_link_suggestions": 5,
-   "promoting": false
-  },
-  {
    "site": "frenchyfab.com",
    "url": "https://frenchyfab.com/french-bulldog-overheating-playbook/",
    "title": "French Bulldog Heat Stroke: Overheating Signs & How to Cool",
@@ -7572,11 +8090,11 @@
     "basis": "observed"
    },
    "internal_inlinks": 41,
-   "words": 3254,
+   "words": 3257,
    "interactive": false,
    "modified": "2026-12-16T07:32:38+00:00",
    "reasons": [
-    "In-depth (3,254 words)",
+    "In-depth (3,257 words)",
     "3 data tables",
     "Cites 12 authoritative sources",
     "Recently updated",
@@ -7741,6 +8259,49 @@
   },
   {
    "site": "affiliatemarketingforsuccess.com",
+   "url": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
+   "title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
+   "h1": "Free Affiliate Link Generator: Branded & Trackable URLs",
+   "description": "Use the rebuilt Affiliate Link Generator for 2026 to create branded redirect slugs, UTM-tagged affiliate URLs, disclosure copy, and an SEO-safe link workflow.",
+   "type": "interactive_tool",
+   "promotion": 56,
+   "linkability": 90,
+   "demand": null,
+   "metrics": null,
+   "demand_basis": "imputed_prior",
+   "demand_used": 15,
+   "demand_as_of": null,
+   "citation": {
+    "score": 45,
+    "missing": [
+     "answer_first",
+     "statistics",
+     "cites_sources"
+    ],
+    "basis": "heuristic"
+   },
+   "monetization": {
+    "affiliate_links": 0,
+    "networks": [],
+    "sponsored": 0,
+    "basis": "observed"
+   },
+   "internal_inlinks": 5,
+   "words": 1691,
+   "interactive": true,
+   "modified": "2026-12-17T11:03:40+00:00",
+   "reasons": [
+    "Has an interactive tool/quiz — earns links naturally",
+    "2 data tables",
+    "Recently updated"
+   ],
+   "pitchable": true,
+   "prospects": 20,
+   "internal_link_suggestions": 5,
+   "promoting": false
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
    "url": "https://affiliatemarketingforsuccess.com/how-to-start/most-suitable-affiliate-program/",
    "title": "How to Choose the Right Affiliate Program (2026 Checklist)",
    "h1": "How to Choose the Best Affiliate Program for You (2026 Checklist and Calculator)",
@@ -7778,7 +8339,7 @@
    "pitchable": true,
    "prospects": 19,
    "internal_link_suggestions": 5,
-   "promoting": false
+   "promoting": true
   },
   {
    "site": "frenchyfab.com",
@@ -7957,7 +8518,7 @@
    "pitchable": true,
    "prospects": 3,
    "internal_link_suggestions": 0,
-   "promoting": false
+   "promoting": true
   },
   {
    "site": "plantastichaven.com",
@@ -8082,7 +8643,7 @@
     "sponsored": 8,
     "basis": "observed"
    },
-   "internal_inlinks": 32,
+   "internal_inlinks": 33,
    "words": 1959,
    "interactive": false,
    "modified": "2026-12-16T07:33:02+00:00",
@@ -8095,7 +8656,7 @@
    "pitchable": true,
    "prospects": 1,
    "internal_link_suggestions": 0,
-   "promoting": false
+   "promoting": true
   },
   {
    "site": "plantastichaven.com",
@@ -8309,7 +8870,7 @@
     "sponsored": 0,
     "basis": "observed"
    },
-   "internal_inlinks": 10825,
+   "internal_inlinks": 10905,
    "words": 1115,
    "interactive": false,
    "modified": null,
@@ -8678,7 +9239,7 @@
    ],
    "flagship": true,
    "pitchable": true,
-   "prospects": 7,
+   "prospects": 8,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -9231,7 +9792,7 @@
     "sponsored": 7,
     "basis": "observed"
    },
-   "internal_inlinks": 33,
+   "internal_inlinks": 34,
    "words": 2461,
    "interactive": false,
    "modified": "2026-12-16T18:39:57+00:00",
@@ -9285,7 +9846,7 @@
     "sponsored": 5,
     "basis": "observed"
    },
-   "internal_inlinks": 33,
+   "internal_inlinks": 34,
    "words": 2173,
    "interactive": false,
    "modified": "2026-12-16T07:32:55+00:00",
@@ -10342,61 +10903,6 @@
    "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
-   "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/ai/surfer-seo-alternatives/",
-   "from_title": "Best Surfer SEO Alternatives for Content Optimization, Topi…",
-   "to": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
-   "to_title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
-   "anchor": "affiliate link",
-   "relevance": 4,
-   "from_strength": 54,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
-  },
-  {
-   "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/web-hosting/web-hosting-comparison/",
-   "from_title": "Web Hosting Comparison: The Practical Buyer’s Guide for WordPress and Affiliate Sites",
-   "to": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
-   "to_title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
-   "anchor": "affiliate link",
-   "relevance": 4,
-   "from_strength": 51,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
-  },
-  {
-   "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/review/scalenut-review/",
-   "from_title": "Scalenut Review 2026: AI SEO Platform, Pricing, Pros, Cons",
-   "to": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
-   "to_title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
-   "anchor": "affiliate link",
-   "relevance": 4,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
-  },
-  {
-   "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/compliance/",
-   "from_title": "Affiliate Marketing Compliance: 2026 Rules & Best Practices",
-   "to": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
-   "to_title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
-   "anchor": "affiliate link",
-   "relevance": 4,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
-  },
-  {
-   "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/building-an-affiliate-marketing-website/",
-   "from_title": "How to Build an Affiliate Marketing Website: 10-Step Guide",
-   "to": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
-   "to_title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
-   "anchor": "affiliate link",
-   "relevance": 4,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
-  },
-  {
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/french-bulldog-overheating-playbook/",
    "from_title": "French Bulldog Heat Stroke: Overheating Signs & How to Cool",
@@ -10570,6 +11076,61 @@
    "anchor": "prompt engineering",
    "relevance": 4,
    "from_strength": 0
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "from": "https://affiliatemarketingforsuccess.com/ai/surfer-seo-alternatives/",
+   "from_title": "Best Surfer SEO Alternatives for Content Optimization, Topi…",
+   "to": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
+   "to_title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
+   "anchor": "affiliate link",
+   "relevance": 4,
+   "from_strength": 54,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "from": "https://affiliatemarketingforsuccess.com/web-hosting/web-hosting-comparison/",
+   "from_title": "Web Hosting Comparison: The Practical Buyer’s Guide for WordPress and Affiliate Sites",
+   "to": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
+   "to_title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
+   "anchor": "affiliate link",
+   "relevance": 4,
+   "from_strength": 51,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "from": "https://affiliatemarketingforsuccess.com/review/scalenut-review/",
+   "from_title": "Scalenut Review 2026: AI SEO Platform, Pricing, Pros, Cons",
+   "to": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
+   "to_title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
+   "anchor": "affiliate link",
+   "relevance": 4,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/compliance/",
+   "from_title": "Affiliate Marketing Compliance: 2026 Rules & Best Practices",
+   "to": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
+   "to_title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
+   "anchor": "affiliate link",
+   "relevance": 4,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/building-an-affiliate-marketing-website/",
+   "from_title": "How to Build an Affiliate Marketing Website: 10-Step Guide",
+   "to": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
+   "to_title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
+   "anchor": "affiliate link",
+   "relevance": 4,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "affiliatemarketingforsuccess.com",
@@ -10991,17 +11552,6 @@
   },
   {
    "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/blogging/update-old-blog-content/",
-   "from_title": "How to Update Old Blog Content for SEO (2026): 7-Step Workflow",
-   "to": "https://affiliatemarketingforsuccess.com/affiliate-marketing/how-to-use-youtube-for-affiliate-marketing/",
-   "to_title": "YouTube Affiliate Marketing: Links, Shorts & Earnings",
-   "anchor": "affiliate marketing",
-   "relevance": 4,
-   "from_strength": 49,
-   "revenue_note": "passes readers to 2 monetized pages (prediction)"
-  },
-  {
-   "site": "affiliatemarketingforsuccess.com",
    "from": "https://affiliatemarketingforsuccess.com/review-methodology-affiliate-marketing-for-success/",
    "from_title": "Review Methodology | Affiliate Marketing for Success",
    "to": "https://affiliatemarketingforsuccess.com/affiliate-marketing/how-to-use-youtube-for-affiliate-marketing/",
@@ -11009,6 +11559,17 @@
    "anchor": "affiliate marketing",
    "relevance": 4,
    "from_strength": 48,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "from": "https://affiliatemarketingforsuccess.com/blogging/start-affiliate-marketing-blog/",
+   "from_title": "How to Start an Affiliate Marketing Blog in 2026",
+   "to": "https://affiliatemarketingforsuccess.com/affiliate-marketing/how-to-use-youtube-for-affiliate-marketing/",
+   "to_title": "YouTube Affiliate Marketing: Links, Shorts & Earnings",
+   "anchor": "affiliate marketing",
+   "relevance": 4,
+   "from_strength": 47,
    "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
@@ -11113,7 +11674,7 @@
   {
    "site": "affiliatemarketingforsuccess.com",
    "from": "https://affiliatemarketingforsuccess.com/affiliate-marketing/best-ai-writing-tools-affiliate-marketers/",
-   "from_title": "Best AI Writing Tools for Affiliate Marketers (2026): Compared by Workflow",
+   "from_title": "Best AI Writing Tools for Affiliate Marketers: Compared by Workflow",
    "to": "https://affiliatemarketingforsuccess.com/ai/surfer-seo-alternatives/",
    "to_title": "Best Surfer SEO Alternatives for Content Optimization, Topi…",
    "anchor": "surfer seo",
@@ -11200,17 +11761,6 @@
   },
   {
    "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/blogging/update-old-blog-content/",
-   "from_title": "How to Update Old Blog Content for SEO (2026): 7-Step Workflow",
-   "to": "https://affiliatemarketingforsuccess.com/affiliate-marketing/affiliate-marketing-on-instagram/",
-   "to_title": "Instagram Affiliate Marketing: Reels, Links & Sales",
-   "anchor": "affiliate marketing",
-   "relevance": 4,
-   "from_strength": 49,
-   "revenue_note": "passes readers to 1 monetized page (prediction)"
-  },
-  {
-   "site": "affiliatemarketingforsuccess.com",
    "from": "https://affiliatemarketingforsuccess.com/review-methodology-affiliate-marketing-for-success/",
    "from_title": "Review Methodology | Affiliate Marketing for Success",
    "to": "https://affiliatemarketingforsuccess.com/affiliate-marketing/affiliate-marketing-on-instagram/",
@@ -11224,6 +11774,17 @@
    "site": "affiliatemarketingforsuccess.com",
    "from": "https://affiliatemarketingforsuccess.com/blogging/start-affiliate-marketing-blog/",
    "from_title": "How to Start an Affiliate Marketing Blog in 2026",
+   "to": "https://affiliatemarketingforsuccess.com/affiliate-marketing/affiliate-marketing-on-instagram/",
+   "to_title": "Instagram Affiliate Marketing: Reels, Links & Sales",
+   "anchor": "affiliate marketing",
+   "relevance": 4,
+   "from_strength": 47,
+   "revenue_note": "passes readers to 1 monetized page (prediction)"
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "from": "https://affiliatemarketingforsuccess.com/recommended-tools-for-affiliate-site-builders/",
+   "from_title": "Best Affiliate Marketing Tools for Beginners (2026)",
    "to": "https://affiliatemarketingforsuccess.com/affiliate-marketing/affiliate-marketing-on-instagram/",
    "to_title": "Instagram Affiliate Marketing: Reels, Links & Sales",
    "anchor": "affiliate marketing",
@@ -11553,7 +12114,7 @@
    "anchor": "snap traps",
    "relevance": 5,
    "from_strength": 0,
-   "revenue_note": "passes readers to 11 monetized pages (prediction)"
+   "revenue_note": "passes readers to 4 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -11584,7 +12145,7 @@
    "anchor": "rid mice",
    "relevance": 4,
    "from_strength": 52,
-   "revenue_note": "passes readers to 11 monetized pages (prediction)"
+   "revenue_note": "passes readers to 4 monetized pages (prediction)"
   },
   {
    "site": "micegoneguide.com",
@@ -11595,7 +12156,7 @@
    "anchor": "rid mice",
    "relevance": 4,
    "from_strength": 47,
-   "revenue_note": "passes readers to 11 monetized pages (prediction)"
+   "revenue_note": "passes readers to 4 monetized pages (prediction)"
   },
   {
    "site": "micegoneguide.com",
@@ -11606,7 +12167,7 @@
    "anchor": "rid mice garage",
    "relevance": 3,
    "from_strength": 0,
-   "revenue_note": "passes readers to 11 monetized pages (prediction)"
+   "revenue_note": "passes readers to 4 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -12150,32 +12711,6 @@
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
   },
   {
-   "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
-   "from_title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
-   "to": "https://affiliatemarketingforsuccess.com/affiliate-marketing/how-many-affiliate-programs-should-i-join-guide/",
-   "to_title": "2026 Guide: How Many Affiliate Programs Should I Join?",
-   "anchor": "many affiliate programs should join",
-   "relevance": 2,
-   "affiliate_links": 4,
-   "kind": "revenue_path",
-   "basis": "prediction",
-   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
-  },
-  {
-   "site": "affiliatemarketingforsuccess.com",
-   "from": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
-   "from_title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
-   "to": "https://affiliatemarketingforsuccess.com/affiliate-marketing/affiliate-marketing-tools/",
-   "to_title": "Best Affiliate Marketing Tools 2026: Lean Stack by Stage",
-   "anchor": "affiliate marketing tools",
-   "relevance": 2,
-   "affiliate_links": 1,
-   "kind": "revenue_path",
-   "basis": "prediction",
-   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
-  },
-  {
    "site": "frenchyfab.com",
    "from": "https://frenchyfab.com/french-bulldog-overheating-playbook/",
    "from_title": "French Bulldog Heat Stroke: Overheating Signs & How to Cool",
@@ -12275,6 +12810,32 @@
    "anchor": "workflow prompts teams",
    "relevance": 2,
    "affiliate_links": 12,
+   "kind": "revenue_path",
+   "basis": "prediction",
+   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "from": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
+   "from_title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
+   "to": "https://affiliatemarketingforsuccess.com/affiliate-marketing/how-many-affiliate-programs-should-i-join-guide/",
+   "to_title": "2026 Guide: How Many Affiliate Programs Should I Join?",
+   "anchor": "many affiliate programs should join",
+   "relevance": 2,
+   "affiliate_links": 4,
+   "kind": "revenue_path",
+   "basis": "prediction",
+   "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
+  },
+  {
+   "site": "affiliatemarketingforsuccess.com",
+   "from": "https://affiliatemarketingforsuccess.com/tools/affiliate-link-generator/",
+   "from_title": "Free Affiliate Link Generator [2026]: Build Trackable Links",
+   "to": "https://affiliatemarketingforsuccess.com/affiliate-marketing/affiliate-marketing-tools/",
+   "to_title": "Best Affiliate Marketing Tools 2026: Lean Stack by Stage",
+   "anchor": "affiliate marketing tools",
+   "relevance": 2,
+   "affiliate_links": 1,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -12829,9 +13390,9 @@
    },
    {
     "site": "tenderatlas.shop",
-    "checked": 10825,
-    "healthy": 9592,
-    "problems": 1233,
+    "checked": 10905,
+    "healthy": 9671,
+    "problems": 1234,
     "critical": 0,
     "review": 0,
     "not_found": 0,
@@ -12843,7 +13404,7 @@
     "unreachable": 0,
     "bot_blocked": 0,
     "missing_canonical": 0,
-    "thin": 1233,
+    "thin": 1234,
     "stale": 0,
     "ai_search_blocked": 0,
     "bingbot_blocked": 0,
@@ -13820,10 +14381,10 @@
    }
   ],
   "stale_issues": [],
-  "total_issues": 1313,
+  "total_issues": 1314,
   "blocking": 1,
   "review": 0,
-  "thin": 1312,
+  "thin": 1313,
   "stale": 0,
   "robots_blocked": 0,
   "ai_search_blocked": 0,
@@ -13836,7 +14397,7 @@
  "bing": null,
  "tuning": {
   "max_queries": 20,
-  "updated_at": "2026-12-17T09:09:00.604Z"
+  "updated_at": "2026-12-17T11:12:46.433Z"
  },
  "backlinks": {
   "won": 0,
@@ -13892,11 +14453,11 @@
   },
   "degraded_domains": 0,
   "canonical_consolidated": 26,
-  "broken_target_pages": 7,
+  "broken_target_pages": 6,
   "redirected_target_pages": 5,
   "unverifiable": 1,
   "verified_14d": 36,
-  "broken_targets": 7,
+  "broken_targets": 6,
   "redirected_targets": 5
  },
  "link_impact": {
@@ -13917,58 +14478,62 @@
   "note": "observed change around the link date; not proof the link caused it"
  },
  "log": [
-  "09:06:51 connection dataforseo: connected",
-  "09:06:51 connection gmail: connected",
-  "09:06:51 connection search_console: missing",
-  "09:06:52 crawl plantastichaven.com: 156/156 urls known, 156 checked within 14 days; fetched 0, 304 0, reused 156",
-  "09:06:52 crawl affiliatemarketingforsuccess.com: 86/86 urls known, 86 checked within 14 days; fetched 0, 304 0, reused 86",
-  "09:06:53 crawl frenchyfab.com: 145/145 urls known, 145 checked within 14 days; fetched 0, 304 0, reused 145",
-  "09:06:54 crawl mysticaldigits.com: 119/119 urls known, 119 checked within 14 days; fetched 0, 304 0, reused 119",
-  "09:06:55 crawl gearuptogrow.com: 74/74 urls known, 74 checked within 14 days; fetched 0, 304 0, reused 74",
-  "09:06:56 crawl efficientgptprompts.com: 485/485 urls known, 462 checked within 14 days; fetched 30, 304 0, reused 455",
-  "09:06:56 crawl openclaw-skillshub.com: 107/107 urls known, 107 checked within 14 days; fetched 35, 304 0, reused 72",
-  "09:06:56 crawl imagealchemy.app: 28/28 urls known, 28 checked within 14 days; fetched 0, 304 0, reused 28",
-  "09:06:57 crawl signalroom.store: 142/142 urls known, 142 checked within 14 days; fetched 0, 304 0, reused 142",
-  "09:06:57 crawl micegoneguide.com: 41/41 urls known, 41 checked within 14 days; fetched 0, 304 0, reused 41",
-  "09:06:57 crawl stainsolver.shop: 67/67 urls known, 67 checked within 14 days; fetched 0, 304 0, reused 67",
-  "09:06:57 crawl checkthetag.shop: 126/126 urls known, 126 checked within 14 days; fetched 0, 304 0, reused 126",
-  "09:06:57 crawl solarpayback.shop: 44/44 urls known, 44 checked within 14 days; fetched 0, 304 0, reused 44",
-  "09:06:57 crawl borderwise.online: 574/574 urls known, 574 checked within 14 days; fetched 0, 304 0, reused 574",
-  "09:06:57 crawl stopthat.shop: 84/84 urls known, 84 checked within 14 days; fetched 0, 304 0, reused 84",
-  "09:06:58 crawl buyonce.site: 27/27 urls known, 27 checked within 14 days; fetched 0, 304 0, reused 27",
-  "09:06:58 crawl cabinvolt.shop: 48/48 urls known, 48 checked within 14 days; fetched 0, 304 0, reused 48",
-  "09:06:58 crawl fixorrefund.shop: 11/11 urls known, 11 checked within 14 days; fetched 0, 304 0, reused 11",
-  "09:06:58 crawl bordercover.shop: 71/71 urls known, 71 checked within 14 days; fetched 0, 304 0, reused 71",
-  "09:07:03 crawl gearuptofit.com: 463/463 urls known, 463 checked within 14 days; fetched 0, 304 0, reused 463",
-  "09:07:24 crawl tenderatlas.shop: 10825/10905 urls known, 10825 checked within 14 days; fetched 250, 304 0, reused 10575",
-  "09:07:25 - index_monitor: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "09:07:25 - search_performance: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "09:07:25 - gsc_sitemaps: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
-  "09:07:25 - analytics: skipped (Google Analytics key not set (GSC_SERVICE_ACCOUNT_JSON, the same service account))",
-  "09:07:33 pitch policy: 140 of 556 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
-  "09:07:33 indexation: 1 sitemap URLs cannot be indexed, 0 need a look, 1312 are thin (1313 in all)",
-  "09:07:44 second look: 11 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
-  "09:07:47 link gap: 1 competitor link profile mined for gearuptofit.com (an automatic target): 200 referring pages from offset 0/18446, 116 new candidates",
-  "09:07:48 link gap: 1 competitor link profile mined for plantastichaven.com (an automatic target): 200 referring pages from offset 0/1059, 118 new candidates",
-  "09:09:00 prospects: 0 from the saved queue, 0 saved for next run; 2 competitor link-gap pulls (234 candidates); 0 from our own citations; 0 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 103 candidates, 26 qualified (0 unlinked mentions), 5 with a usable email, 7 with only an address the send rules hold (freemail x3, generic_inbox_unrecognised_page x4), 1 with a dead link we can replace, 0 already linking; 0 old rejections expired",
-  "09:09:00 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
-  "09:09:00 self-tuning: next cycle runs up to 20 searches",
-  "09:09:00 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
-  "09:09:00 partnerships (draft-only, nothing sent): 0 new and 19 refreshed proposals from 345 qualified publishers; 326 not proposed",
-  "09:09:02 replies: 13 scanned, 0 replies, 0 failures, 0 delays; ok",
-  "09:09:03 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
-  "09:09:05 queue screening (free, nothing sent): 5 checked, 5 sendable, 0 held for a second look, 0 retired, 1 switched to a better published address",
-  "09:09:05 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
-  "09:09:05 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 20 waiting for you to paste, none prepared until you mark some sent or skipped",
-  "09:09:05 quality gates: 1 held: no page of ours matches theirs",
-  "09:09:05 outreach: 0 sent, 0 follow-ups, 0 drafts, 0 held for verification",
-  "09:09:05 pre-verify (nothing sent): 0 inboxes visited, 0 verified, 0 held, 70 skipped (the day's sends are already covered), 1 skipped (their page or site cannot be pitched now)",
-  "09:09:05 link checks: 0 pages, 0 new links won, 0 lost",
-  "09:09:06 backlink re-check: 1 of 1 due pages read (0 unchanged), 1 links confirmed, 0 recovered, 0 missing, 0 lost",
-  "09:09:16 restorations (draft-only, nothing sent): 0 new and 7 refreshed proposals; 0 resolved, 0 expired",
-  "09:09:16 link impact: 10 links: 0 observed, 0 pending, 0 without data, 10 not attributable (0 Search Console queries, 0 GA4 reports)",
-  "09:09:16 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined",
-  "09:09:16 vault: 17 rejected prospects older than 7 days removed (their domains stay deduplicated)"
+  "11:09:51 connection dataforseo: connected",
+  "11:09:51 connection gmail: connected",
+  "11:09:51 connection search_console: missing",
+  "11:09:52 crawl gearuptofit.com: 463/463 urls known, 463 checked within 14 days; fetched 0, 304 0, reused 463",
+  "11:09:53 crawl plantastichaven.com: 156/156 urls known, 156 checked within 14 days; fetched 0, 304 0, reused 156",
+  "11:09:55 crawl gearuptogrow.com: 74/74 urls known, 74 checked within 14 days; fetched 0, 304 0, reused 74",
+  "11:09:56 crawl mysticaldigits.com: 119/119 urls known, 119 checked within 14 days; fetched 0, 304 0, reused 119",
+  "11:09:57 crawl frenchyfab.com: 145/145 urls known, 145 checked within 14 days; fetched 0, 304 0, reused 145",
+  "11:09:57 crawl openclaw-skillshub.com: 107/107 urls known, 107 checked within 14 days; fetched 0, 304 0, reused 107",
+  "11:09:58 crawl imagealchemy.app: 28/28 urls known, 28 checked within 14 days; fetched 0, 304 0, reused 28",
+  "11:10:02 crawl micegoneguide.com: 41/41 urls known, 41 checked within 14 days; fetched 2, 304 0, reused 39",
+  "11:10:02 crawl signalroom.store: 142/142 urls known, 142 checked within 14 days; fetched 0, 304 0, reused 142",
+  "11:10:03 crawl stainsolver.shop: 67/67 urls known, 67 checked within 14 days; fetched 0, 304 0, reused 67",
+  "11:10:03 crawl borderwise.online: 574/574 urls known, 574 checked within 14 days; fetched 0, 304 0, reused 574",
+  "11:10:04 crawl checkthetag.shop: 126/126 urls known, 126 checked within 14 days; fetched 0, 304 0, reused 126",
+  "11:10:04 crawl solarpayback.shop: 44/44 urls known, 44 checked within 14 days; fetched 0, 304 0, reused 44",
+  "11:10:04 crawl stopthat.shop: 84/84 urls known, 84 checked within 14 days; fetched 0, 304 0, reused 84",
+  "11:10:05 crawl buyonce.site: 27/27 urls known, 27 checked within 14 days; fetched 0, 304 0, reused 27",
+  "11:10:05 crawl cabinvolt.shop: 48/48 urls known, 48 checked within 14 days; fetched 0, 304 0, reused 48",
+  "11:10:05 crawl bordercover.shop: 71/71 urls known, 71 checked within 14 days; fetched 0, 304 0, reused 71",
+  "11:10:06 crawl fixorrefund.shop: 11/11 urls known, 11 checked within 14 days; fetched 0, 304 0, reused 11",
+  "11:10:09 crawl efficientgptprompts.com: 485/485 urls known, 461 checked within 14 days; fetched 30, 304 0, reused 455",
+  "11:10:10 crawl affiliatemarketingforsuccess.com: 86/86 urls known, 86 checked within 14 days; fetched 8, 304 0, reused 78",
+  "11:11:22 crawl tenderatlas.shop: 10905/10905 urls known, 10813 checked within 14 days; fetched 250, 304 0, reused 10655",
+  "11:11:23 - index_monitor: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "11:11:23 - search_performance: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "11:11:23 - gsc_sitemaps: skipped (Search Console key not set (GSC_SERVICE_ACCOUNT_JSON))",
+  "11:11:23 - analytics: skipped (Google Analytics key not set (GSC_SERVICE_ACCOUNT_JSON, the same service account))",
+  "11:11:28 pitch policy: 140 of 556 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
+  "11:11:28 indexation: 1 sitemap URLs cannot be indexed, 0 need a look, 1313 are thin (1314 in all)",
+  "11:11:28 source budget: second_look found 0 addresses in 118 pages over 7 days, so it runs a probe of 15 this cycle",
+  "11:11:28 source budget: neighbour found 0 addresses in 114 pages over 7 days, so it runs a probe of 3 this cycle",
+  "11:12:06 second look: 14 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
+  "11:12:07 paid discovery held: Delivery is held by sender readiness or the deliverability brake; existing recovery and free sources remain available. (free sources still run)",
+  "11:12:07 our own citations (free): 5 pages our articles link to, for 3 sites",
+  "11:12:07 link neighbourhood (free): 3 qualified pages mined, 6 recommended sites to evaluate",
+  "11:12:46 publisher deep-dive (free): 14 publishers already evaluated, 23 sitemaps read, 11921 URLs scored, 8 pages to evaluate; 13 pages checked, 2 qualified, 0 with a usable email",
+  "11:12:46 hacker news (free): 0 searches, 0 stories, 0 candidates, 0 qualified, 0 with a usable email, 14 sites resting after 6 searches with no result",
+  "11:12:46 prospects: 0 from the saved queue, 0 saved for next run; 0 competitor link-gap pulls (0 candidates); 5 from our own citations; 6 from the link neighbourhood; 0 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 19 candidates, 2 qualified (0 unlinked mentions), 0 with a usable email, 0 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 2 old rejections expired",
+  "11:12:46 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
+  "11:12:46 self-tuning: next cycle runs up to 20 searches",
+  "11:12:46 broken links: 0 queued pages scanned, 0 with a dead link our page can replace",
+  "11:12:46 partnerships (draft-only, nothing sent): 0 new and 19 refreshed proposals from 346 qualified publishers; 327 not proposed",
+  "11:12:47 replies: 8 scanned, 0 replies, 0 failures, 0 delays; ok",
+  "11:12:48 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
+  "11:12:48 queue screening (free, nothing sent): 0 checked, 0 sendable, 0 held for a second look, 0 retired, 0 switched to a better published address",
+  "11:12:48 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
+  "11:12:48 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 20 waiting for you to paste, none prepared until you mark some sent or skipped",
+  "11:12:48 - outreach: skipped (documented recipient permission required)",
+  "11:12:48 - preverify: skipped (outreach is off, so no inbox is verified)",
+  "11:13:17 link checks: 17 pages, 0 new links won, 0 lost, 2 pages did not load (unverifiable this time)",
+  "11:13:17 backlink re-check: 0 of 0 due pages read (0 unchanged), 0 links confirmed, 0 recovered, 0 missing, 0 lost",
+  "11:13:28 restorations (draft-only, nothing sent): 0 new and 6 refreshed proposals; 1 resolved, 0 expired; owner fixes checked 0 (0 passed, 0 not yet)",
+  "11:13:28 link impact: 10 links: 0 observed, 0 pending, 0 without data, 10 not attributable (0 Search Console queries, 0 GA4 reports)",
+  "11:13:28 exchanges: 0 publisher links started an obligation, 0 return links verified, 0 owed (0 overdue), 0 offers lapsed, 0 declined",
+  "11:13:28 vault: 17 rejected prospects older than 7 days removed (their domains stay deduplicated)"
  ],
  "exchanges": {
   "by_partner_site_count": 15,
@@ -13977,19 +14542,19 @@
  "paused_sites": [],
  "sources7d": {
   "neighbour": {
-   "candidates": 114,
+   "candidates": 120,
    "qualified": 9,
    "with_email": 0
   },
   "cited": {
-   "candidates": 174,
+   "candidates": 179,
    "qualified": 24,
    "with_email": 4,
    "competitor_cited": 1
   },
   "deepdive": {
-   "candidates": 278,
-   "qualified": 30,
+   "candidates": 286,
+   "qualified": 32,
    "with_email": 9,
    "competitor_cited": 1
   },
@@ -14010,12 +14575,18 @@
    "competitor_cited": 154
   },
   "second_look": {
-   "candidates": 118,
+   "candidates": 132,
    "qualified": 0,
    "with_email": 0
   }
  },
  "attention": [
+  {
+   "level": "action",
+   "code": "restoration_fixes",
+   "message": "6 pages of yours that backlinks point to fail (confirmed by repeated checks): each has an exact fix waiting.",
+   "fix": "Unlock the vault, open Backlinks > Restoration proposals, apply the 301 (or restore the page) with the backup and rollback shown, then tap \"I applied it\": the next run checks the live page and closes it only if the fix is there."
+  },
   {
    "level": "warn",
    "code": "replies_waiting",
@@ -14036,9 +14607,21 @@
   },
   {
    "level": "info",
+   "code": "partnership_decisions",
+   "message": "20 partnership proposals wait for your decision.",
+   "fix": "Unlock the vault, open Prospects > Partnership proposals and approve or reject each one. Nothing is sent by Autopilot: an approved draft is yours to send from Gmail."
+  },
+  {
+   "level": "info",
    "code": "forms_ready",
    "message": "20 contact-form messages are prepared for you to paste (these publishers publish no email address). The queue is full (20 waiting): no new messages until you mark some sent or skipped.",
    "fix": "Optional: unlock the vault on the dashboard, where each message shows the publisher's contact-form link and the text to paste. Autopilot never submits a form itself."
+  },
+  {
+   "level": "info",
+   "code": "paid_discovery_held",
+   "message": "Paid prospect search is held: Delivery is held by sender readiness or the deliverability brake; existing recovery and free sources remain available..",
+   "fix": "Set the postal address under ⚙ Settings; paid search then resumes by itself."
   }
  ],
  "watchdog": {
