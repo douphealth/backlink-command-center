@@ -10,6 +10,14 @@ import {citationReadiness} from './citation.mjs';
 
 const RICH_SCHEMA=/HowTo|FAQPage|Dataset|WebApplication|SoftwareApplication|Recipe|Quiz|ItemList/;
 
+/** Relative acquisition value on a 0..100 scale. The confidence weights are policy priors, not learned probabilities. */
+export function acquisitionValue(asset,{lift=1,queued=0}={}){
+  const num=(x,d)=>Number.isFinite(Number(x))&&x!=null?Number(x):d;
+  const quality=clamp(num(asset?.linkability,0),0,100)/100,value=clamp(num(asset?.demand_used,asset?.promotion||0),0,100)/100;
+  const confidence=asset?.demand_basis==='observed_gsc'?1:asset?.demand_basis==='estimate_dataforseo'?.75:.45;
+  const relative=100*quality*(.35+.65*value)*confidence*clamp(num(lift,1),.5,2)/(1+Math.max(0,num(queued,0))/10);
+  return {score:Math.round(Math.min(100,relative)*100)/100,basis:'relative_value_policy_prior',confidence};
+}
 export function eligiblePage(p){
   if(p.status!==200||p.noindex||!p.title)return false;
   // robots.txt (read every cycle) disallows Googlebot: Google cannot crawl the page, so a link to it is wasted (AEO-3).

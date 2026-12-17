@@ -1,5 +1,6 @@
 /** Fail-closed recipient eligibility. DNS is not proof of an existing mailbox. */
 import {createHash} from 'node:crypto';
+import {permissionValid} from './contact-permission.mjs';
 import {Resolver} from 'node:dns/promises';
 import {stripComments,blocks,replaceBlocks} from './html-blocks.mjs';
 import {dropTags,spellOut,hasSpelled,SPELLED_PROSE} from './util.mjs';
@@ -346,9 +347,9 @@ export async function checkMx(domain,resolveMx){
   }catch(e){return {ok:false,reason:DNS_OUR_SIDE.has(e?.code)?'dns_timeout':DNS_NO_RECORD.has(e?.code)?'no_explicit_mx':'dns_unverified'}}
 }
 export class RecipientVerifier{
-  constructor({state,fetchPage,fetchImpl=fetch,env=process.env,resolveMx,now=()=>Date.now()}={}){
+  constructor({state,fetchPage,fetchImpl=fetch,env=process.env,resolveMx,now=()=>Date.now(),requirePermission=false}={}){
     if(!state||typeof fetchPage!=='function')throw Error('Recipient verifier requires state and bounded page fetch');
-    Object.assign(this,{state,fetchPage,fetch:fetchImpl,env,now});this.resolveMx=resolveMx||((d)=>new Resolver({timeout:4000,tries:2}).resolveMx(d));
+    Object.assign(this,{state,fetchPage,fetch:fetchImpl,env,now,requirePermission});this.resolveMx=resolveMx||((d)=>new Resolver({timeout:4000,tries:2}).resolveMx(d));
     state.email_verifications??={};state.email_verifier_usage??={};this.pages=new Map();
     this.requests=0;this.serverDown=new Set();this.serverRetry=new Map(); // per cycle: mail domains whose server gave a server-level "unknown", and when it may answer
   }
@@ -526,6 +527,7 @@ export class RecipientVerifier{
   async verify(p,{followup=false,deadline=Infinity,screenOnly=false,prescreen=false}={}){
     // `detail` says exactly why (no addresses): it is aggregated on the dashboard to tune the pipeline.
     const fail=(reason,detail,extra)=>({ok:false,reason,...(detail?{detail}:{}),...(extra||{})}),published=new Set();let fetched=0;if(isSuppressed(this.state,p.email,p.domain))return fail('suppressed');
+    if(this.requirePermission&&!screenOnly&&!permissionValid(p,{now:this.now()}))return fail('recipient_permission_required','recipient_permission_required');
     // A follow-up to an address our first email reached: that delivery is its proof (deliveredProof), no credit and no page read.
     if(followup&&!screenOnly&&!prescreen){const d=deliveredProof(p,{state:this.state,now:this.now()});if(d)return d}
     if(!this.enabled&&!screenOnly)return fail('verifier_not_configured');if(!samePublisher(p.page_url,p.domain))return fail('publisher_mismatch','publisher_mismatch');
@@ -555,6 +557,7 @@ export class RecipientVerifier{
     // retries[i]: when the inbox behind outcomes[i] can give a different answer (null: it may be checked again next cycle).
     let attempted=0;const outcomes=[],retries=[],out=(o,retry=null)=>{outcomes.push(o);retries.push(retry)};
     for(const c of ranked){if(++attempted>3||this.now()>=deadline)break;if(isSuppressed(this.state,c.email,p.domain)){out('suppressed');continue}
+      if(this.requirePermission&&!permissionValid(p,{email:c.email,source:c.source,now:this.now()})){out('recipient_permission_required');continue}
       const d=c.email.split('@')[1];
       if(!this.allowDach&&jurisdictionHold({email:c.email,source:c.source})){out('jurisdiction_consent_required');continue} // costs no credit
       // A catch-all mail server accepts every address, so no provider can prove this inbox: don't spend a credit.

@@ -98,6 +98,18 @@ function addSources(...rows){
   return out;
 }
 /**
+ * Per-cycle budget for a free source from its own last 7 days (sourcesWindow): a source that read at least `minCandidates`
+ * pages and turned under `minYield` of them into a usable address keeps a probe of `probeShare` of its budget (at least 1),
+ * so it is not switched off for good and recovers by itself once it finds addresses again. Dec 2026 audit: the second look
+ * re-read 113 pages in 7 days and found 0 addresses; the link neighbourhood read 142 for 1.
+ */
+export const SOURCE_BUDGET={minCandidates:100,minYield:0.01,probeShare:0.25};
+export function sourceBudget(window,name,base,{minCandidates=SOURCE_BUDGET.minCandidates,minYield=SOURCE_BUDGET.minYield,probeShare=SOURCE_BUDGET.probeShare}={}){
+  const b=Math.max(0,Math.floor(Number(base)||0)),r=window?.[name],c=Math.max(0,Number(r?.candidates)||0),e=Math.max(0,Number(r?.with_email)||0);
+  if(!b||c<minCandidates||e/c>=minYield)return {budget:b,reduced:false};
+  return {budget:Math.max(1,Math.floor(b*probeShare)),reduced:true,candidates:c,with_email:e};
+}
+/**
  * This cycle's counts per source: discovery's result.sources (neighbour, cited, deepdive, hn, search, linkgap, ...) plus the
  * second look, which re-checks qualified pages that had no address (candidates: pages re-checked; with_email: addresses found).
  */
@@ -384,6 +396,21 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   const bl=signals.backlinks,blN=Number(bl?.lost_7d)||0;
   if(blN>0)add('warn','backlinks_lost',`${plural(blN,'backlink','backlinks')} lost in the last 7 days (${[['page_gone','page gone'],['link_removed','link removed'],['redirected','redirected']].filter(([k])=>Number(bl[k])>0).map(([k,l])=>`${Number(bl[k])} ${l}`).join(', ')||'reason not recorded'}).`,
     'Unlock the dashboard and open the Backlinks list to see each page and why. Any note to an editor goes through the normal outreach approval and suppression rules.');
+  // A site Google has largely dropped (index-guard.mjs): its pitches wait, because links to pages Google does not index earn nothing.
+  for(const h of (Array.isArray(signals.index_hold)?signals.index_hold:[]).slice(0,5))
+    add('action','site_not_indexed',`${h.site}: only ${h.indexed} of ${h.checked} recently inspected pages are in Google's index, so its pitches wait until Google indexes it again.`,
+      'In Search Console for this site check Manual actions and Security issues, then inspect a few URLs live (rendering, canonical, robots). A site-wide drop is a site problem (penalty, quality, host or rendering), not something backlinks fix.');
+  // The owner's decision queue (one-tap actions on the dashboard): confirmed fixes on our own pages first (link equity already
+  // earned and leaking), then fixes whose live check failed, then draft-only partnership proposals waiting for a decision.
+  const rs=signals.decisions?.restoration,ps=signals.decisions?.partnerships;
+  const fixes=Math.max(0,(Number(rs?.open_ours_confirmed)||0)-(Number(rs?.owner_applied)||0)),failedFix=Number(rs?.validation_failed)||0;
+  if(fixes>0)add('action','restoration_fixes',`${plural(fixes,'page of yours that backlinks point to fails','pages of yours that backlinks point to fail')} (confirmed by repeated checks): each has an exact fix waiting.`,
+    'Unlock the vault, open Backlinks > Restoration proposals, apply the 301 (or restore the page) with the backup and rollback shown, then tap "I applied it": the next run checks the live page and closes it only if the fix is there.');
+  if(failedFix>0)add('warn','restoration_check_failed',`${plural(failedFix,'fix you marked applied is','fixes you marked applied are')} not live yet: the check still sees the old answer.`,
+    'Open Backlinks > Restoration proposals: each says what the check saw (still 404, a 302 instead of a 301, the wrong page, a noindex). Correct it and tap "Check again".');
+  const waitingP=Number(ps?.waiting)||0,approvedP=Number(ps?.approved_unsent)||0;
+  if(waitingP>0)add('info','partnership_decisions',`${plural(waitingP,'partnership proposal waits','partnership proposals wait')} for your decision${approvedP?` (${approvedP} approved, not sent yet)`:''}.`,
+    'Unlock the vault, open Prospects > Partnership proposals and approve or reject each one. Nothing is sent by Autopilot: an approved draft is yours to send from Gmail.');
   // Proactive 3-way offers (LINK_EXCHANGE=abc, an owner opt-in; the default since 2026-12-07 is abc_replies) are the owner's choice:
   // an info line that says what is offered and how it is capped, not a warning.
   if(sender?.exchange_proactive===true&&sender?.link_exchange!=='off')add('info','exchange_offers_proactive','Proactive link-exchange offers are on: first pitches, contact-form messages and follow-ups may offer a return link from a related page on another site of yours (never the site they link to), and exchange answers may go out by themselves. Offers are capped per partner site per month and per partner page, and pause while promised return links are overdue, because Google\'s spam policies count excessive link exchanges as a link scheme.',

@@ -171,3 +171,23 @@ test('CC-1: a whole cycle merges the crawl cache, and publishes coverage counts 
     assert.equal(Object.values(JSON.parse(await readFile(paths.cache,'utf8'))).filter(r=>r.site===d).length,n);
   }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test('a sitemap refused by an edge firewall names it and says it blocks Autopilot, not necessarily Google (headers only, no bypass)',async()=>{
+  const {firewallOf,discoverSite}=await import('../../scripts/autopilot/crawl.mjs');
+  const {sitemapProblem}=await import('../../scripts/autopilot/indexation.mjs');
+  const r=(status,h={})=>({status,headers:new Headers(h)});
+  assert.equal(firewallOf(r(403,{'cf-mitigated':'challenge',server:'cloudflare'})),'cloudflare_challenge');
+  assert.equal(firewallOf(r(403,{server:'cloudflare','cf-ray':'x'})),'cloudflare');
+  assert.equal(firewallOf(r(403,{'x-sucuri-id':'1'})),'sucuri');
+  assert.equal(firewallOf(r(403,{server:'nginx'})),null);assert.equal(firewallOf(r(200,{server:'cloudflare'})),null);
+  const calls=[];
+  const fetchImpl=async url=>{calls.push(url);
+    if(url.endsWith('/robots.txt'))return new Response('Sitemap: https://ph.example/sitemap_index.xml\n',{status:200,headers:{'content-type':'text/plain'}});
+    return new Response('',{status:403,headers:{server:'cloudflare','cf-ray':'abc'}})};
+  const out=await discoverSite({domain:'ph.example'},{fetchImpl,retryMs:0});
+  const e=out.sitemap_errors.find(x=>x.url==='https://ph.example/sitemap_index.xml');
+  assert.equal(e.reason,'forbidden');assert.equal(e.firewall,'cloudflare');
+  assert.match(sitemapProblem(e),/HTTP 403 from Cloudflare to Autopilot's crawler.*not necessarily Google/);
+  assert.equal(calls.filter(u=>u==='https://ph.example/sitemap_index.xml').length,1,'a refusal is not retried around');
+  assert.equal(sitemapProblem({status:403,reason:'forbidden'}),'answered HTTP 403','unchanged without a known firewall');
+});

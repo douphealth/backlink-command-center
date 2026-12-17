@@ -205,7 +205,8 @@ async function startCycle({pending=null,key='',enable=false,postal=''}={}){
 }
 /**
  * Remote control: start a cycle that first applies the owner's actions (scripts/autopilot/owner-actions.mjs).
- * `list`: up to 50 of {id:<prospect id>,a:'decided'|'skip'|'form_sent'|'form_skip'|'link_placed',at?,seen?} or
+ * `list`: up to 50 of {id:<prospect id>,a:'decided'|'skip'|'form_sent'|'form_skip'|'link_placed',at?,seen?}, {id:<partnership
+ * proposal id>,a:'partner_approve'|'partner_reject',at?}, {id:<restoration proposal id>,a:'restore_applied'|'restore_dismiss',at?} or
  * {site:<one of our domains>,a:'pause_site'|'resume_site',at?} (`at`: when the owner tapped; `seen`, a "decided" only: the
  * generated_at of the published data the dashboard showed, so a reply published after it is never settled). The input is public in the
  * Actions UI and the run log, and a prospect id is not opaque (an unsalted hash of our site and the publisher's page, which
@@ -216,7 +217,7 @@ async function startCycle({pending=null,key='',enable=false,postal=''}={}){
  * and the error says so (`stopped` / `unknown`); the actions stay with the caller and go out with the next ▶ Run.
  * Resolves to {count, at, digest}: the cycle that applies them publishes summary.owner_actions.recent with that digest.
  */
-export const OWNER_ACTIONS=new Set(['decided','skip','form_sent','form_skip','link_placed']),SITE_ACTIONS=new Set(['pause_site','resume_site']);
+export const OWNER_ACTIONS=new Set(['decided','skip','form_sent','form_skip','link_placed','partner_approve','partner_reject','restore_applied','restore_dismiss','permit_contact','revoke_contact']),SITE_ACTIONS=new Set(['pause_site','resume_site']);
 export function ownerActionList(list){
   if(!Array.isArray(list)||!list.length)throw Error('Nothing to send: choose at least one action.');
   const out=[],seen=new Set();

@@ -61,13 +61,13 @@ test('search, filter and Lock render from the cached summary; a hard render fetc
     '/data/vault.json':await sealJson(JSON.stringify({prospects}),KEY)};
   const calls=[];
   globalThis.fetch=async url=>{calls.push(String(url));const json=b=>new Response(JSON.stringify(b),{headers:{'content-type':'application/json'}});
-    if(files[url])return json(files[url]);if(String(url).startsWith('https://api.github.com/'))return json(String(url).includes('/runs')?{workflow_runs:[]}:{state:'active'});
+    {const m=String(url).match(/\/contents\/public\/data\/([a-z.]+)\?/);if(m&&files['/data/'+m[1]])return json(files['/data/'+m[1]])}if(files[url])return json(files[url]);if(String(url).startsWith('https://api.github.com/'))return json(String(url).includes('/runs')?{workflow_runs:[]}:{state:'active'});
     return new Response('',{status:404})};
   const H={...h,n:x=>String(x??0),external:(u,l)=>l||u,niceTime:t=>String(t),panel:(t,s,b)=>`<h2>${t}</h2>${b}`,table:(hd,r)=>`<table>${r.join('')}</table>`,empty:t=>t,intro:()=>''};
   let last='';for(const k in handlers)delete handlers[k];view.bindAutopilot(async o=>{last=await view.renderAutopilot(H,o);return last});
   mem.set('linkforge-autopilot-key',KEY);
   last=await view.renderAutopilot(H);
-  const summaries=()=>calls.filter(u=>u==='/data/autopilot.json').length,github=()=>calls.filter(u=>u.startsWith('https://api.github.com/')).length;
+  const summaries=()=>calls.filter(u=>u==='/data/autopilot.json'||u.includes('/contents/public/data/autopilot.json')).length,github=()=>calls.filter(u=>u.startsWith('https://api.github.com/')&&!u.includes('/contents/')&&!u.endsWith('/commits/main')).length;
   assert.equal(summaries(),1,'a hard render fetches the summary');assert.equal(github(),3);
   assert.match(last,/x1\.example/);
   const before=calls.length;
@@ -121,7 +121,7 @@ test('Best pages, Indexation, Learning and the locked Backlinks tables stack on 
     learning:{footprints:[{footprint:'intent',queries:5,ready:2,rate:.4}],assets:[{url:'https://mysite.example/a',sent:3,replied:1,positive:1,won:0}]},
     backlinks:{won:1,already_linking:2,by_site:{'mysite.example':{won:1,already_linking:2}}}};
   globalThis.fetch=async url=>{const json=b=>new Response(JSON.stringify(b),{headers:{'content-type':'application/json'}});
-    if(url==='/data/autopilot.json')return json(s);if(String(url).startsWith('https://api.github.com/'))return json(String(url).includes('/runs')?{workflow_runs:[]}:{state:'active'});return new Response('',{status:404})};
+    if(url==='/data/autopilot.json'||String(url).includes('/contents/public/data/autopilot.json'))return json(s);if(String(url).startsWith('https://api.github.com/'))return json(String(url).includes('/runs')?{workflow_runs:[]}:{state:'active'});return new Response('',{status:404})};
   const e=h.escapeHTML,H={...h,n:x=>String(x??0),external:(u,l)=>`<a href="${e(u)}">${e(l||u)}</a>`,niceTime:t=>String(t),panel:(t,sub,b)=>`<section class="panel"><h2>${e(t)}</h2>${b}</section>`,
     table:(hd,r)=>`<div class="table-wrap"><table><thead><tr>${hd.map(x=>`<th>${e(x)}</th>`).join('')}</tr></thead><tbody>${r.join('')}</tbody></table></div>`,empty:t=>`<div class="empty">${e(t)}</div>`,intro:()=>''};
   mem.delete('linkforge-autopilot-key');
@@ -147,7 +147,7 @@ test('prospects: 50 rows, then 50 more per tap up to 200; search and filter rese
   const files={'/data/autopilot.json':{generated_at:new Date().toISOString(),capabilities:{outreach_mode:'send'},outreach:{mode:'send'},funnel:{ready:300},sites:[]},
     '/data/vault.json':await sealJson(JSON.stringify({prospects}),KEY)};
   globalThis.fetch=async url=>{const json=b=>new Response(JSON.stringify(b),{headers:{'content-type':'application/json'}});
-    if(files[url])return json(files[url]);if(String(url).startsWith('https://api.github.com/'))return json(String(url).includes('/runs')?{workflow_runs:[]}:{state:'active'});return new Response('',{status:404})};
+    {const m=String(url).match(/\/contents\/public\/data\/([a-z.]+)\?/);if(m&&files['/data/'+m[1]])return json(files['/data/'+m[1]])}if(files[url])return json(files[url]);if(String(url).startsWith('https://api.github.com/'))return json(String(url).includes('/runs')?{workflow_runs:[]}:{state:'active'});return new Response('',{status:404})};
   const H={...h,n:x=>String(x??0),external:(u,l)=>l||u,niceTime:t=>String(t),panel:(t,s,b)=>`<h2>${t}</h2>${b}`,table:(hd,r)=>`<table>${r.join('')}</table>`,empty:t=>t,intro:()=>''};
   let last='';for(const k in handlers)delete handlers[k];view.bindAutopilot(async o=>{last=await view.renderAutopilot(H,o);return last});
   mem.set('linkforge-autopilot-key',KEY);

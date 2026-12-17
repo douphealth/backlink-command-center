@@ -179,6 +179,8 @@ async function boot(hash,{setupMs=500}={}){
     if(u==='/api/setup')return new Promise(r=>setTimeout(()=>r(new Response('<html></html>',{headers:{'content-type':'text/html'}})),setupMs));
     if(u==='/portfolio.json')return new Response('',{status:404});
     if(u==='/data/autopilot.json')return json(summary);
+    // The production site reads the published data from GitHub's copy on main (data-source.js).
+    if(u.startsWith('https://api.github.com/')&&u.includes('/contents/public/data/autopilot.json'))return json(summary);
     if(u.startsWith('https://api.github.com/'))return new Promise(r=>setTimeout(()=>r(u.includes('/runs')?json({workflow_runs:[]}):json({state:'active'})),50));
     return new Response('',{status:404});
   };
@@ -191,8 +193,8 @@ test('boot on Autopilot: the summary and the 3 GitHub status reads start before 
   const b=await boot('#autopilot');
   try{
     await b.until(()=>b.w.document.querySelector('.today-grid'));
-    const setup=b.calls.find(c=>c.u==='/api/setup'),sum=b.calls.filter(c=>c.u==='/data/autopilot.json'),gh=b.calls.filter(c=>c.u.startsWith('https://api.github.com/'));
-    assert.ok(setup);assert.equal(sum.length,1,'the prefetched summary is used, not fetched again');
+    const setup=b.calls.find(c=>c.u==='/api/setup'),sum=b.calls.filter(c=>c.u==='/data/autopilot.json'||c.u.includes('/contents/public/data/autopilot.json')),gh=b.calls.filter(c=>c.u.startsWith('https://api.github.com/')&&!c.u.includes('/contents/')&&!c.u.endsWith('/commits/main')); // the commit lookup is part of the data read
+    assert.ok(setup);assert.equal(sum.length,1,'the prefetched summary is used, not fetched again (GitHub\'s copy answered: the deployed one is not asked)');
     assert.equal(gh.length,3);
     for(const c of [...sum,...gh])assert.ok(c.at<setup.at+400,`${c.u} at ${Math.round(c.at)} ms, before /api/setup answers (500 ms)`);
     assert.ok(b.w.document.getElementById('hero-run')||b.w.document.getElementById('hero-stop'),'the hero shows Run or Stop from GitHub\'s answer');

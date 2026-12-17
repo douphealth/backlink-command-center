@@ -34,7 +34,7 @@ GitHub emails you about alerts: every alert that needs you opens one issue label
 
 1. The **send-window waker** (`.github/workflows/autopilot-waker.yml`) is started by every successful Autopilot run on `main` that was not itself started by the waker, and by the waker itself. It waits, re-planning every 10 minutes from the newest published results, then starts one Autopilot cycle and its own successor. It hands over to a successor after 4.5 hours, before its job limit. There is always exactly one waker chain; a second one waits as "pending" and replaces the chain only if the chain dies.
 2. The **Autopilot workflow** (`.github/workflows/autopilot.yml`) runs three jobs: `autopilot` (the cycle, read-only token), `publish` (the only job that may write: it re-checks the two files and commits them as `autopilot: <time> cycle`), and `alert` (opens, updates and closes the alert issues).
-3. The commit redeploys **Cloudflare Pages** about half a minute later, and the dashboard shows the new results.
+3. The commit is data only and starts with `[CF-Pages-Skip]`, so **Cloudflare Pages does not rebuild** for it (Dec 2026: code deploys happen only for code changes). The dashboard reads `autopilot.json` and `vault.json` from GitHub's copy on `main` (public contents API, unauthenticated, revalidated, so an unchanged file is a 304), as soon as the commit lands; the Today brief says "read from GitHub". If GitHub does not answer or is rate-limited, it reads the copy deployed with the code and says it may lag. Rollback: remove `[CF-Pages-Skip] ` from the commit message in `.github/workflows/autopilot.yml` (every cycle redeploys Pages again; the dashboard keeps working either way).
 4. The **cron backup** (three slots an hour) starts a cycle when the waker has not: after `AUTOPILOT_MIN_HOURS` (default 5) hours, or 2 hours during the busy hours (weekdays 07–21 UTC, Saturdays 07–18 UTC).
 
 **Restarting a dead waker chain.** Actions → LinkForge Send-Window Waker should show one run in progress almost all the time. If none is running or pending, the next successful cron-started cycle restarts it by itself. To restart it at once:
@@ -135,6 +135,8 @@ All three are optional and free. Autopilot only reads from Google (the read-only
 - **The publisher removed the link, or moved the page without it**: one proposal per publisher page, with a short draft asking whether it went missing by mistake. No draft for a paused site, a publisher you skipped, an opt-out, an unknown contact, or while your own page still fails (fix that first). Acquired links (outreach, won elsewhere) rank above preexisting ones.
 - **Recorded only**: a page gone for a week, a link made nofollow/sponsored/ugc or moved to boilerplate, a source page noindexed or canonicalized elsewhere (the publisher's editorial choice: never ask for a followed link), and links from retired exchanges.
 - **Not yet confirmed** (missing, unverifiable): the ledger re-checks them; nothing is proposed.
+- **A noindexed page of yours** is live for its readers: the proposal asks whether the noindex is intended and never suggests a 301.
+- **Exact patch** (confirmed proposals with a confident replacement): the row's *Exact rule, check and rollback* holds the Redirection-plugin CSV line, the `.htaccess` and nginx lines, the backup step, a `curl` check (expect `301` to the new page, then `200`) and how to delete the rule. Nothing is applied for you. Target paths come from publishers' links, so a path with any character outside a strict safe set gets no patch (write that rule by hand).
 - A proposal closes as **resolved** only when a check sees the link live again or your page healthy; one that ages out (180 days) closes as **expired**. The public summary carries counts only (`restoration`).
 
 ## Reading the backlink and outcome counts
@@ -172,6 +174,10 @@ Every cycle's self-diagnosis (`diagnose()` in `scripts/autopilot/health.mjs`) pu
 | `gsc_no_access` | warn | The service account cannot read some of our properties (they are named), or Google refused requests for lack of permission. | Search Console → each named property → Settings → Users and permissions → Add user → the key's service account, Restricted; raise a property to Full only if it still refuses requests. | No |
 | `bing_site_missing` | warn, action | Bing Webmaster Tools does not know some of our sites (warn, named), or refused the key for every site (action). | Bing Webmaster Tools → Add site → Import from Google Search Console; for a refused key, Settings → API access → Generate, and paste it in ⚙ Settings. | Only as an action |
 | `backlinks_lost` | warn | Backlinks confirmed lost in the last 7 days (missing on two reads at least 3 days apart, or the page gone twice 7 days apart), with counts by reason: page gone, link removed, redirected. | Unlock the dashboard and open the Backlinks list to see each page and why; any note to an editor goes through the normal outreach approval and suppression rules. Clears itself 7 days after the loss. | Yes |
+| `site_not_indexed` | action | Under 10% of a site's pages (30+ recent URL Inspection verdicts) are in Google's index. Its pitches, follow-ups, form messages and proofs wait, as in an outage, until Google indexes it again (`google_index.index_hold`). Needs the Search Console key. | In Search Console for that site check Manual actions and Security issues, then inspect a few URLs live (rendering, canonical, robots). A site-wide drop is a site problem, not something backlinks fix. | Yes |
+| `restoration_fixes` | action | Pages of yours that backlinks point to fail, confirmed by repeated checks (404/410, 5xx, an off-site redirect or loop, a canonical elsewhere, a noindex), and the fix is not marked applied yet. | Unlock the vault → Backlinks → Restoration proposals: apply the 301 (or restore the page, or remove the noindex) using the exact rule, backup and rollback shown, then tap **I applied it**. The next run fetches the live page and closes the proposal only if the fix is there. | Yes |
+| `restoration_check_failed` | warn | A fix you marked applied is not live: the check saw the old answer (still 404, a 302 instead of a 301, a redirect to another page, a noindex). | Restoration proposals show what the check saw; correct it and tap **Check again** (re-checked daily for 14 days anyway). | No |
+| `partnership_decisions` | info | Draft-only partnership proposals wait for your decision (and how many you approved but have not sent). | Unlock the vault → Prospects → Partnership proposals → **Approve** or **Reject**. Nothing is sent by Autopilot; an approved draft is yours to send from Gmail, and the Sent-folder check marks it sent. A rejected publisher is never proposed again. | No |
 | `exchange_offers_proactive` | info | Proactive link-exchange offers are on (`LINK_EXCHANGE=abc`, an owner opt-in; the default is `abc_replies`): first pitches, form messages and follow-ups may offer a return link from a related page on another of your sites, and exchange answers may go out by themselves. Offers are capped per partner site and page and pause while return links are overdue, because Google counts excessive link exchanges as a link scheme. | Nothing, if intended. For answers only, ⚙ Settings → set `LINK_EXCHANGE` to `abc_replies` (only when a publisher asks, as a draft) or `off`. | No |
 | `exchanges_paused` | info | New exchange offers pause while 3 or more return links are overdue; pitches still ask for the link alone. | Add the overdue links; offers resume by themselves. | No |
 | `forms_ready` | info | Contact-form messages wait for you to paste (no new ones while the queue is full). | Optional: paste them and Mark sent, or Skip. | No |
@@ -238,13 +244,28 @@ The repository name and the Pages hostname are written into the code. A rename o
 
 Then reconnect the Cloudflare Pages project to the new repository (production branch `main`), and check `/api/setup` and `/api/ai/v1/models` as in README, "One Cloudflare deployment".
 
+## Deploys and dashboard data (measured 2026-12-13)
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Cloudflare Pages builds from data-only cycle commits | 9–11 a day (Dec 7–11, one per cycle commit on `main`) | 0 (cycle commits carry the Pages skip flag; code commits still deploy) |
+| Cycles a day while sending waits for the owner (waker keep-alive) | 9–11 (12 in the replayed day) | 5 |
+| Outbound requests a day while blocked (445 per cycle, Dec 13 cycle) | about 4,000–4,900 | about 2,200 |
+| Initial dashboard payload, Brotli (index, CSS, preloaded modules, summary) | about 184 KB (`autopilot-view.js` 84 KB, summary 37 KB, CSS 18 KB) | unchanged: every tab is rendered at first paint, so a large cut needs per-tab code splitting (not done) |
+
+The first cycle after this merges shows whether Cloudflare honours the skip flag on `main`: its commit has a `test` check and no `Cloudflare Pages` check. If it still deploys, nothing breaks (the dashboard reads GitHub's copy either way).
+
 ## Repository growth
 
 Every published cycle commits the sealed vault (about 2 MB; it is encrypted, so git cannot delta-compress it) and the public summary (about 250 KB). At about 8 cycles a day the repository grows by roughly 15 MB a day, or about 0.45 GB a month (estimates). GitHub recommends keeping a repository under 1 GB (and strongly under 5 GB), and every Cloudflare Pages build clones it.
 
 Before each cycle the workflow reads the size GitHub reports for the repository (a number only, passed on as `LINKFORGE_REPO_SIZE_KB`). From 1 GB the self-diagnosis raises `repo_size` as a warning, which also opens a GitHub issue. From 4 GB it becomes an action. Nothing stops working at either point. The remedy is a developer change:
 
-- Move the vault out of `main`'s history, either to a branch that each cycle replaces with a single commit, or into content-addressed shards that change only when their content does.
+- Measured (Dec 2026): the last 7 days added 126 MiB over 74 commits (~1.7 MiB a cycle); the pack was 650 MiB, so 1 GB is about four weeks away at that pace.
+- **Fewer cycles while sending waits for you** (automatic): when every send blocker is one only the owner can lift (postal address, sender name, verifier, owner hold), the waker no longer starts a cycle for each send window, only the 5-hour keep-alive (replies, link re-checks and monitoring continue). A replayed day: 12 cycles become 5.
+- **Chunked vault, v3** (opt-in): set the repository variable `LINKFORGE_VAULT_FORMAT` to `v3` (Settings → Secrets and variables → Actions → Variables). Each cycle then rewrites only the chunks whose content changed. On a production-shaped benchmark (10,652 prospects, 20 cycles, `git gc --aggressive`) packed growth fell 61% (uniform changes) to 69% (changes concentrated in recent prospects). The costs: the file is about 1.7× larger (each chunk is compressed on its own), so the dashboard downloads more on unlock; sealing takes ~0.3 s instead of ~0.15 s; and the public file shows which chunks changed between cycles (never their content). The dashboard and the engine read v1, v2 and v3 alike.
+  - **Rollback**: delete the variable (or set it to `v2`); the next cycle writes v2 with every record kept.
+  - **Integrity**: each chunk is authenticated with its id, and an encrypted manifest lists every chunk; a chunk swapped for an older one, dropped or reordered makes the vault refuse to open instead of silently rolling part of the state back.
 - The existing history stays unless the owner approves a history rewrite. That is a separate, risky step: every clone and fork must clone again afterwards.
 
 ## Cost rules

@@ -20,11 +20,11 @@
  * Links from the retired 3-way exchanges are kept visible but never get a draft. Preexisting links (origin 'existing', found
  * already linking) are told apart from acquired ones (outreach, won elsewhere) and ranked below them.
  */
-import {hashId,normUrl,hostOf,sameSite} from './util.mjs';
+import {hashId,normUrl,hostOf,sameSite,fetchPage} from './util.mjs';
 import {isSuppressed} from './recipient-policy.mjs';
 import {ownerHold} from './owner-actions.mjs';
 import {OPT_OUT,greetName} from './pitch.mjs';
-import {targetConfirmed} from './backlinks.mjs';
+import {targetConfirmed,inspectPage,canonicalElsewhere} from './backlinks.mjs';
 
 export const RESTORATION_VERSION=1;
 const DAY=864e5;
@@ -99,6 +99,26 @@ export function restoreDraft({prospect,source_url,moved_to,target_url,target_tit
  * (source side), so a fix is listed once whatever the number of links it restores. Proposals the owner dismissed are never
  * rewritten. Returns counts only.
  */
+/**
+ * The exact rule for an approved 301, in the forms a WordPress site uses, with its backup, check and rollback. Built only from
+ * URLs whose characters are all in a strict safe set: target paths come from links on publishers' pages (untrusted), and these
+ * lines are pasted into a shell, .htaccess or nginx. Anything else returns null (the owner writes that rule by hand). Nothing
+ * here is applied: a person reviews and applies it.
+ */
+const SAFE_URL=/^https:\/\/[a-z0-9.-]+(?:\/[A-Za-z0-9\-._~%\/]*)?$/;
+export function redirectPatch(fromUrl,toUrl){
+  let f,t;try{f=new URL(fromUrl);t=new URL(toUrl)}catch{return null}
+  const from=`https://${f.hostname}${f.pathname}`,to=`https://${t.hostname}${t.pathname}`;
+  if(!SAFE_URL.test(from)||!SAFE_URL.test(to)||f.search||f.hash||t.search||t.hash||f.pathname==='/'||from===to)return null;
+  const path=f.pathname;
+  return {from,to,code:301,
+    redirection_csv:`"${path}","${to}",0,301`,
+    htaccess:`RedirectMatch 301 ^${path.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}$ ${to}`,
+    nginx:`location = ${path} { return 301 ${to}; }`,
+    backup:'Before adding it: export the current redirects (Redirection: Tools → Import/Export → Export CSV), or copy .htaccess / the nginx site file.',
+    validate:`curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\\n' '${from}'  # expect: 301 ${to}\ncurl -sS -o /dev/null -w '%{http_code}\\n' '${to}'  # expect: 200`,
+    rollback:`Delete the rule for ${path} (Redirection: Redirects → search "${path}" → Delete; or remove the line from .htaccess / nginx and reload).`};
+}
 export function planRestorations({state,pages=[],paused=[],senderName='',now=new Date()}){
   state.restorations??={};const R=state.restorations,iso=now.toISOString(),t=now.getTime(),pausedSet=new Set(paused||[]);
   const list=Array.isArray(pages)?pages.flatMap(x=>Array.isArray(x?.pages)?x.pages:[x]):Object.values(pages||{});
@@ -117,7 +137,8 @@ export function planRestorations({state,pages=[],paused=[],senderName='',now=new
     const doms=new Set(g.entries.map(e=>String(e.source_domain||hostOf(e.source_url)).toLowerCase())),fol=new Set(g.entries.filter(e=>followed(e)&&e.placement==='content').map(e=>String(e.source_domain||'').toLowerCase()));
     const anchors=[...new Set(g.entries.map(e=>e.anchor).filter(Boolean))].slice(0,10);
     const final=raw(e0.target_final_url||'');
-    const replacement=g.cause==='target_redirect'?null:['not_found','server_error','redirect_offsite','noindex'].includes(issue)
+    // A live page that answers noindex is not broken for its readers: never a 301 (that would take it away); the owner decides on the noindex.
+    const replacement=g.cause==='target_redirect'?null:['not_found','server_error','redirect_offsite'].includes(issue)
       ?bestReplacement(target,{site:e0.site,anchors,previousTitle:crawl.get(k)?.title||'',pages:list}):null;
     const to=g.cause==='target_redirect'||issue==='redirect_loop'?final:replacement?.url||'';
     // Confirmed only after a later check saw it again (backlinks.mjs targetConfirmed); a redirect needs no confirmation (no fix is urged).
@@ -125,11 +146,12 @@ export function planRestorations({state,pages=[],paused=[],senderName='',now=new
     const ev=g.entries.find(e=>Array.isArray(e.target_history))||e0;
     const evidence={history:(ev.target_history||[]).slice(-5),failing_since:ev.target_failing_since||null,checks:Number(ev.target_fail_checks)||0,status:ev.target_status??null,checked_at:ev.target_checked_at||null};
     const action=!confirmed?'Seen failing, not yet confirmed: the next checks confirm it before any fix (one bad answer is often transient).':issue==='canonical_elsewhere'?'Confirm the canonical is intended, or correct it to this URL.'
+      :issue==='noindex'?'The page is live but asks not to be indexed: if that is not intended, remove the noindex; if it is, leave it (a redirect would take the page from its readers).'
       :g.cause==='target_redirect'?'Make the redirect a single 301 to its final page.'
       :to?`301-redirect ${pathOf(target)||target} to ${to} (or restore the page if it was removed by mistake).`
       :'Restore the page, or 301-redirect it to the page that replaces it: no healthy page of the site matched it confidently.';
     R[id]={...(R[id]||{}),id,v:RESTORATION_VERSION,side:'ours',cause:g.cause,issue,confirmed,evidence,site:e0.site,target_url:target,final_url:final||null,links:g.entries.length,referring_domains:doms.size,
-      followed_editorial_domains:fol.size,sources:g.entries.map(e=>e.source_url).slice(0,10),anchors,replacement,redirect:to?{from:pathOf(target)||target,to,code:301}:null,action,
+      followed_editorial_domains:fol.size,sources:g.entries.map(e=>e.source_url).slice(0,10),anchors,replacement,redirect:to?{from:pathOf(target)||target,to,code:301}:null,patch:confirmed&&to?redirectPatch(target,to):null,action,
       priority:fol.size*10+doms.size*3+g.entries.length,status:'proposed',created_at:R[id]?.created_at||iso,updated_at:iso};
     fresh?stats.proposed++:stats.refreshed++;
   }
@@ -156,9 +178,46 @@ export function planRestorations({state,pages=[],paused=[],senderName='',now=new
   const ledger=Object.values(state.backlinks||{}).filter(Boolean);stats.expired=0;
   for(const r of Object.values(R)){if(r?.status!=='proposed'||seen.has(r.id))continue;
     const fixed=r.side==='ours'?ledger.some(e=>e.state==='live'&&same(liveTarget(e))===same(r.target_url)&&!BROKEN.has(e.target_issue)&&e.target_issue!=='redirect_review')
-      :ledger.some(e=>e.state==='live'&&same(e.source_url)===same(r.source_url));
+      :ledger.some(e=>e.state==='live'&&same(e.source_url)===same(r.source_url)&&(r.targets?.length?r.targets:[r.target_url]).some(u=>u&&normUrl(u)===normUrl(liveTarget(e))));
     Object.assign(r,fixed?{status:'resolved',resolved_at:iso}:{status:'expired'},{updated_at:iso});fixed?stats.resolved++:stats.expired++}
   return stats;
+}
+
+/** After the owner says a fix is applied: re-checked daily for this long, then left to the ledger's own re-checks. */
+export const VALIDATE_DAYS=14;
+const NOINDEX=/<meta[^>]+name\s*=\s*["']?(?:robots|googlebot)["']?[^>]*content\s*=\s*["'][^"']*noindex/i;
+/**
+ * Post-change validation (owner action restore_applied): the live page is fetched and the fix counts only when the check passes.
+ *  - a proposed 301: the first hop is a 301/308 and the chain ends on the proposed page, answering 200;
+ *  - a noindex: the page answers 200 without a robots noindex (meta or X-Robots-Tag);
+ *  - a restore (no confident replacement) or a temporary redirect made permanent: 200 at the URL itself, or a 301/308 chain to a 200
+ *    page on the same site.
+ * Only our own pages are fetched (side 'ours', the target on one of `ourDomains`); a publisher-side proposal the owner acted on
+ * waits for the backlink ledger to see the link again. Pass: status 'resolved' (resolved_by 'owner_fix_validated'). Fail: the
+ * proposal stays open with what the check saw (validation), re-checked once a day for VALIDATE_DAYS. Returns counts only.
+ */
+export async function validateOwnerFixes({state,ourDomains=[],fetchImpl=fetch,now=new Date(),deadline=Infinity,max=20}={}){
+  const out={checked:0,passed:0,failed:0,waiting:0},iso=now.toISOString(),t=now.getTime();
+  const ours=d=>ourDomains.some(o=>sameSite(hostOf(d),o));
+  const due=Object.values(state?.restorations||{}).filter(r=>r&&r.status==='proposed'&&r.owner_applied_at&&r.side==='ours'&&ours(r.target_url)
+    &&(r.verify_now===true||(t-ms(r.owner_applied_at)<=VALIDATE_DAYS*DAY&&!(t-ms(r.validation?.at)<DAY))));
+  for(const r of due.slice(0,max)){
+    if(Date.now()>deadline){out.waiting++;continue}
+    const res=await fetchPage(r.target_url,{fetchImpl,redirects:4,timeout:15000,maxBytes:200000,allow:u=>ours(u)&&sameSite(hostOf(u),hostOf(r.target_url))});out.checked++;
+    const codes=res.redirect_codes||[],first=codes[0]||null,final=res.url||r.target_url,to=r.redirect?.to||'';
+    const page=inspectPage(res),robots=String(res.headers?.get?.('x-robots-tag')||''),noindex=page.noindex||/noindex/i.test(robots)||NOINDEX.test(String(res.body||''));
+    let ok=false,why='';
+    if(res.status!==200)why=res.status?`answers HTTP ${res.status}`:`could not be fetched (${res.error||'network'})`;
+    else if(noindex)why='still asks not to be indexed';
+    else if(page.challenge)why='destination is a challenge page';
+    else if(page.canonical&&canonicalElsewhere(final,page.canonical))why='destination canonical points elsewhere';
+    else if(!ours(final)||!sameSite(hostOf(final),hostOf(r.target_url)))why='destination is outside the original site';
+    else if(to){ok=codes.length===1&&[301,308].includes(first)&&normUrl(final)===normUrl(to);if(!ok)why=!first?'does not redirect yet':![301,308].includes(first)?`redirects with ${first}, not 301`:codes.length!==1?'redirect chain must be a single permanent hop':'redirects somewhere other than the proposed page'}
+    else{ok=!codes.length||(codes.length===1&&[301,308].includes(first)&&sameSite(hostOf(final),hostOf(r.target_url)));if(!ok)why=`redirects with ${first}, not a permanent redirect on the site`}
+    r.validation={at:iso,ok,status:res.status||0,first_hop:first,final_url:final,why:ok?'':why};r.verify_now=false;r.updated_at=iso;
+    if(ok){Object.assign(r,{status:'resolved',resolved_at:iso,resolved_by:'owner_fix_validated'});out.passed++}else out.failed++;
+  }
+  return out;
 }
 
 /** Counts for the public summary: no URL, domain, anchor or draft. */
@@ -167,5 +226,7 @@ export function restorationCounts(state,{now=Date.now()}={}){
   const open=R.filter(r=>r.status==='proposed');
   const causes=Object.fromEntries(CAUSES.map(c=>[c,0]));for(const e of Object.values(state?.backlinks||{})){const c=causeOf(e,{now});if(c)causes[c]++}
   return {causes,open_ours:open.filter(r=>r.side==='ours').length,open_ours_confirmed:open.filter(r=>r.side==='ours'&&r.confirmed).length,open_source:open.filter(r=>r.side==='source').length,
-    drafts_ready:open.filter(r=>r.side==='source'&&r.draft).length,resolved_30d:R.filter(r=>r.status==='resolved'&&now-ms(r.resolved_at)<=30*DAY).length};
+    drafts_ready:open.filter(r=>r.side==='source'&&r.draft).length,resolved_30d:R.filter(r=>r.status==='resolved'&&now-ms(r.resolved_at)<=30*DAY).length,
+    owner_applied:open.filter(r=>r.owner_applied_at).length,validation_failed:open.filter(r=>r.owner_applied_at&&r.validation&&r.validation.ok===false).length,
+    validated_30d:R.filter(r=>r.resolved_by==='owner_fix_validated'&&now-ms(r.resolved_at)<=30*DAY).length,dismissed:R.filter(r=>r.status==='dismissed').length};
 }

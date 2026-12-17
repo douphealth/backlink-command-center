@@ -40,7 +40,7 @@ crawl every owned page ─► measure real demand ─► rank the best URLs ─�
 | `sent_check` | Reads Gmail's Sent folder for the last 90 days, so nobody is emailed twice. |
 | `screen` | Re-checks the ready queue against the free rules (published address, suppression) without spending a credit. |
 | `reply_drafts` | Answers replies: a draft in Gmail Drafts for the owner, or, with `REPLY_MODE=send`, an automatic answer to a plain yes. Link exchanges are retired: a fee request or a link-back request is left to you (flagged, no exchange answer), and a yes to an offer made before the retirement gets its confirmation as a draft for you to review (see `RECIPIENT-SAFETY.md`). Automatic answers go out only in the recipient's business hours (else they wait) and never for a reply more than 14 days old. `REPLY_MODE=off` turns all of this off, `EXCHANGE_REPLIES` answers included. |
-| `forms` | Prepares ready-to-paste messages for publishers that publish only a contact form. Nothing is ever submitted. |
+| `forms` | Prepares ready-to-paste messages for publishers that publish only a contact form, and for publishers whose only address cannot be verified (accept-all or catch-all server, a general inbox) but who publish their own contact form; never one already emailed or bounced. Nothing is ever submitted. |
 | `outreach` | Follow-ups first, then first pitches: each inbox gets a fresh mailbox proof, then the email is sent (or saved as a draft). |
 | `preverify` | Spends the day's leftover free verification credits on the best inboxes whose send window opens within 20 hours. |
 | `link_checks`, `backlink_recheck`, `link_impact`, `exchanges` | Looks for won links on the live pages; keeps every backlink in the vault's ledger and re-reads the due ones (at most 30 pages a cycle, not those just read; links lost only after two misses), checks the pages of ours they point to (at most 20 a cycle); measures the observed Search Console change around each won link against its site (at most 20 links a cycle; an observation, not proof the link caused it); and tracks 3-way exchange obligations. |
@@ -58,13 +58,19 @@ Manual runs: **Actions → LinkForge Autopilot → Run workflow**, on `main` (on
 
 ## The dashboard
 
-Open `https://backlink-command-center.pages.dev`. The sidebar opens the engine's sections: **Today**, **Prospects & links**, **Sites**, **Best pages**, **Indexation** and **Learning**, each with a live count. The old manual tracker, which only holds records typed into that browser, is folded under "Legacy tools".
+Open `https://backlink-command-center.pages.dev`. The sidebar opens five primary workspaces: **Command Center**, **Acquire**, **Recover**, **Portfolio** and **Impact**, with contextual access to Sites, Best pages and Indexation. The old manual tracker, which only holds records typed into that browser, is folded under "Legacy tools".
 
 Everything on the page comes from the public summary, which carries counts only. Names, addresses, pages and replies come from the vault, which is decrypted in the browser once the vault key (`LINKFORGE_DATA_KEY`) has been pasted on that device ("Unlock"). The key never leaves the device; a bookmark of `https://…pages.dev/#key=YOUR_KEY` unlocks too, because the part after `#` is never sent to a server.
 
 **Automatic unlock (owner only).** On a device where your GitHub control token is saved, a locked dashboard unlocks by itself: it proves you are the repository owner to GitHub, and a private workflow (`vault-bootstrap.yml`, script `vault-bootstrap`) returns the vault key encrypted to a one-time key that only this browser holds (details in `SECURITY.md`). It shows Authenticating, Recovering secure access, Vault unlocked, Authentication required, or Recovery failed with Retry; pasting the key always works too.
 
 Buttons that change something (▶ Run, ■ Stop, one-tap actions, Settings) need the GitHub control token, pasted once per device under ⚙ Settings, step 1. Without a token the page is read-only; contact-form messages can then only be hidden on that device.
+
+The five primary workspaces are **Command Center**, **Acquire**, **Recover**, **Portfolio** (Sites, Best pages and Indexation), and **Impact**. Hidden workspaces mount on demand; the original pane IDs remain available for contextual links.
+
+Recipient authorization in `contact-permission.mjs` uses `permit_contact` and `revoke_contact` from Acquire. Record permission only when a specific editorial invitation or documented permission and applicable rules have been reviewed. The attestation expires after 30 days and is invalidated by a different address, contact source, publisher page or promoted asset. A verified mailbox does not constitute permission. Automatic delivery is fail-closed; free research and manual review remain available.
+
+The acquisition model in `verified-outcomes.mjs` counts exact, live editorial links from mature publisher cohorts, keeps reply activity separate, and leaves acquisition lift neutral while outcomes are sparse.
 
 ### Today
 
@@ -161,6 +167,7 @@ Secrets and variables live under **GitHub → Settings → Secrets and variables
 | `LINKFORGE_DATA_KEY` | Secret · written by the dashboard ("Create a new vault key") or the setup script | none | at least 16 characters | The vault key. Without it the private stages (prospects, mail, link checks) are skipped. |
 | `LINKFORGE_DATA_KEY_NEXT` | Secret · written by the dashboard ("New key, keep my data") | none | at least 16 characters | A new vault key that keeps the data. When set, the vault is sealed with it; `LINKFORGE_DATA_KEY` then only opens a vault still sealed with the old key, once, and that run re-seals it with the new key (prospects, conversations, opt-outs and backlinks kept, no mailbox rebuild). "Create a new vault key" and "Save this device's vault key" write both secrets, so they never disagree. |
 | `LINKFORGE_VAULT_RESET_AT` | Secret · written by "Create a new vault key" (a variable also works) | none | ISO time | A vault that the saved key cannot open and that was sealed before this time is replaced by a fresh vault, which holds sending until the mailbox is read back. |
+| `LINKFORGE_VAULT_FORMAT` | Variable (optional) | v2 | `v3` | Writes the vault as chunks so each cycle commits only what changed (61–69% less repository growth on the benchmark; the file is ~1.7× larger). Every format is always read; delete the variable to go back to v2. See OPERATIONS → Repository growth. |
 | `LINKFORGE_SETTINGS` | Secret · written by the dashboard's Settings form | none | JSON | Carries the ⚙ Settings values below. |
 | `LINKFORGE_OWNER_PENDING_1`, `LINKFORGE_OWNER_PENDING_2`, `LINKFORGE_OWNER_PENDING_3`, `LINKFORGE_OWNER_PENDING_4` | Secret · written by the dashboard, one per device | none | keyed tokens and our own domains | One-tap actions no cycle has acknowledged yet; each cycle applies each list once. |
 | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` | Secret · saved by the dashboard | none | API login and API password | Paid Google searches, link gap and traffic estimates. |
@@ -204,6 +211,7 @@ Secrets and variables live under **GitHub → Settings → Secrets and variables
 | `AUTOPILOT_NEIGHBOR_PAGES` | Variable | `12` | 0–40 | Qualified pages mined for the link neighbourhood each cycle. |
 | `AUTOPILOT_MIN_HOURS` | Variable | `5` hours | | When a cron backup slot starts a cycle outside the busy hours. |
 | `AUTOPILOT_LINKGAP_CALLS` | Fixed (the workflow does not pass it) | `2` | 0–4 | Link-gap calls a cycle. Read by `run.mjs` for local runs and tests; changing it in production means adding it to the workflow. |
+| `AUTOPILOT_DEADGAP_CALLS` | Fixed (the workflow does not pass it) | `1` | 0–4 | Dead-link gap calls a cycle: a competitor's links that point at a dead page (DataForSEO `is_broken`), each verified on the live page before it is pitched as a replacement. Same daily and monthly spend caps and discovery gate as the link gap. |
 | `AUTOPILOT_SECOND_LOOK` | Fixed (the workflow does not pass it) | `60` | 0–200 | Second-look fetches a cycle, as above. |
 | `AUTOPILOT_PREVERIFY` | Fixed (the workflow does not pass it) | `10` | 0–50 | Verification credits pre-verification may spend in one cycle, as above. |
 | `AUTOPILOT_DRY_RUN` | Set by the workflow from the dry run input | off | `1` | Nothing is sent or committed, and no paid search or paid AI call is made (DataForSEO caps are 0, Brave and the AI writers are off) unless `DRY_RUN_PAID` is `YES`. |
@@ -252,7 +260,7 @@ Publishers that sell what a pitch asks for are not pitched (`placementSeller` in
 
 ## One Cloudflare deployment
 
-The dashboard is a Git-connected Cloudflare Pages project. Autopilot runs in GitHub Actions and publishes by committing, which redeploys Pages about half a minute after each cycle. There is no D1 database, Access application, Worker, server or administrator password to set up.
+The dashboard is a Git-connected Cloudflare Pages project. Autopilot runs in GitHub Actions and publishes by committing data only (`[CF-Pages-Skip]`: Pages rebuilds for code changes only); the dashboard reads the published data from GitHub's copy on `main`, falling back to the deployed copy. There is no D1 database, Access application, Worker, server or administrator password to set up.
 
 - **Pages build settings**: production branch `main`, framework None, root `/`, build command `npm run build`, output directory `public`.
 - **`wrangler.toml`** at the repository root is the Pages project's own configuration and the source of truth for its bindings and plain variables: the Workers AI binding (`AI`) for the free pitch writer, and `LINKFORGE_REPO`. Bindings and variables can no longer be edited in the Cloudflare dashboard once it is deployed. Never add a `wrangler.jsonc` (CI checks that none exists).
@@ -280,8 +288,11 @@ The engine is `scripts/autopilot/`:
 - Recipients and mail: `recipient-policy`, `outreach`, `mail`, `pitch`, `replies`, `forms`, `exchange`, `rebuild`.
 - Outcomes: `cohorts` (per unique contacted publisher: matured cohorts, rates with 95% intervals, earned vs qualified vs preexisting links, the exchange diagnosis; counts only).
 - Link restoration: `restoration` (one cause per lost or weakened link; a failing page of ours is proposed as *confirmed* only after repeated checks over time, so one transient error never asks for a fix; suggested 301s for our pages and draft-only requests to publishers; nothing is sent and no site is changed).
+- Vault formats: v1 and v2 (one sealed box) and v3 (chunked, opt-in with `LINKFORGE_VAULT_FORMAT=v3`; see OPERATIONS → Repository growth). The waker falls back to its keep-alive while sending waits for the owner.
 - Public summary gate: `public-guard` (the summary's top-level keys are an explicit allowlist; any address, credential-shaped token, high-entropy string or URL on a host that is not ours is withheld before the file is written; `public_guard` publishes only counts of what it removed).
 - Partnerships: `partnership` (draft-only editorial proposals and the pilot; nothing is sent, no link is asked in return, link exchanges stay retired).
+- Outcome learning: `verified-outcomes` (verified editorial acquisitions per publisher, earliest real first contact, 21-day maturity, shrunk toward the pooled rate; allocation moves only after at least 5 verified wins and 20 matured publishers in a group: replies alone never do).
+- Index guard: `index-guard` (from Search Console URL Inspection verdicts: a page Google crawled and chose not to index is not pitched; a site with under 10% of 30+ recent verdicts indexed has its pitches wait, with the `site_not_indexed` action alert). Free sources that read 100+ pages in 7 days for under 1% addresses (second look, link neighbourhood) run a 25% probe budget (`health.mjs` `sourceBudget`).
 - State and control: `vault`, `owner-actions`, `unpublished` (live cycles that never published), `health`.
 
 The Pages Functions and shared configuration are in `functions/` (`_lib/sites.js`, `_lib/ai-writer.js`, `_lib/actions-oidc.js`, `_lib/gsc.js` with `_lib/db.js`), the dashboard in `public/` (`autopilot-view.js`, `github-control.js`, `sealed-box.js`, `app.js`), and the workflows in `.github/workflows/` (`autopilot.yml`, `autopilot-waker.yml`, `ci.yml`).

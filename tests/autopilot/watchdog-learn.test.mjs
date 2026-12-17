@@ -23,9 +23,9 @@ test('page-level adjustments apply only from 10 pitches on, and stay within ±10
   const few=assetStats(stateOf(pitched('a',4),pitched('b',30,{replied:3})));
   assert.equal(linkLikelihood(p,{assets:few}),none,'4 unanswered pitches are noise, not evidence (the old prior took 5-6 points)');
   const ten=assetStats(stateOf(pitched('a',10),pitched('b',30,{replied:3})));
-  assert.equal(linkLikelihood(p,{assets:ten}),Math.round(none-2.5));
+  assert.equal(linkLikelihood(p,{assets:ten}),none,'replies are not verified acquisitions');
   const great=assetStats(stateOf(pitched('a',12,{replied:6,positive:3}),pitched('b',60)));
-  assert.equal(linkLikelihood(p,{assets:great}),none+10);
+  assert.equal(linkLikelihood(p,{assets:great}),none,'even many replies cannot masquerade as acquired links');
   const awful=assetStats(stateOf(pitched('a',400),pitched('b',30,{replied:30,positive:30})));
   assert.ok(linkLikelihood(p,{assets:awful})>=none-10);
 });
@@ -34,9 +34,9 @@ test('the learning summary states the prior and publishes the lift (counts only)
   assert.deepEqual(sum.asset_prior,{pooled_rate:0.0909,strength:30,min_sends:10});
   assert.equal(sum.assets[0].url,'https://mice.com/a');assert.ok(sum.assets[0].lift>1);assert.ok(sum.assets[1].lift<1);
 });
-test('asset rotation follows the shrunk lift: a page with a better record is promoted before an equally queued weaker one',()=>{
+test('asset rotation does not treat reply-only lift as acquisition evidence',()=>{
   const ranked=[{site:'mice.com',url:'https://mice.com/weak',linkability:80,promotion:90},{site:'mice.com',url:'https://mice.com/strong',linkability:80,promotion:70}];
   const state=stateOf(pitched('https://mice.com/weak',10),pitched('https://mice.com/strong',10,{replied:3}));
-  assert.deepEqual(chooseAssets(ranked,state,{perSite:1}).map(a=>a.url),['https://mice.com/strong']);
+  assert.deepEqual(chooseAssets(ranked,state,{perSite:1}).map(a=>a.url),['https://mice.com/weak'],'without verified acquisitions promotion breaks the tie');
   assert.deepEqual(chooseAssets(ranked,{},{perSite:1}).map(a=>a.url),['https://mice.com/weak'],'without evidence, promotion decides');
 });

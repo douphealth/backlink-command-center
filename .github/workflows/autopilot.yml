@@ -2,7 +2,7 @@ name: LinkForge Autopilot
 # The autonomous engine. The send-window waker (autopilot-waker.yml) starts a cycle at each recipient send window and
 # within 5 hours of the last cycle (scripts/autopilot/waker.mjs). The cron slots below are the backup: "Is a cycle due?"
 # starts one when the last cycle is AUTOPILOT_MIN_HOURS (default 5) old, or 2 hours old in the busy hours. Each cycle
-# commits its results, which redeploys Cloudflare Pages. No Cloudflare credentials needed.
+# commits its results (data only, "[CF-Pages-Skip]": no Pages rebuild); the dashboard reads them from GitHub. No Cloudflare credentials needed.
 #
 # Three jobs (SEC-2, SEC-3; tests/autopilot/workflow-publish.test.mjs reads this file):
 #  - autopilot: the cycle. It parses untrusted publisher pages and mail, so its token can only read and is never written
@@ -33,7 +33,7 @@ on:
         default: ''
       # Remote control from the dashboard (scripts/autopilot/owner-actions.mjs). Public in the Actions UI and the run log. A
       # prospect id is not opaque (an unsalted hash of our site and the publisher's page), so a prospect travels as a token keyed
-      # with LINKFORGE_DATA_KEY that only the run maps back: [{"t":"<16 hex>","a":"decided|skip|form_sent|form_skip|link_placed","at":"<tap time>"},
+      # with LINKFORGE_DATA_KEY that only the run maps back: [{"t":"<16 hex>","a":"decided|skip|form_sent|form_skip|link_placed|partner_approve|partner_reject|restore_applied|restore_dismiss","at":"<tap time>"},
       # {"site":"<our domain>","a":"pause_site|resume_site","at":"<tap time>"}], at most 50 items. Applied right after the vault opens.
       # The dashboard never dispatches this while Autopilot is stopped: ▶ Run carries the actions kept meanwhile.
       owner_actions:
@@ -118,13 +118,15 @@ jobs:
           // Saturdays 07-18 UTC too (Saturday-morning windows: EU 08-12, US 14-18 UTC), unless the last cycle reports Saturday sending off.
           const saturday=day===6&&s.sender?.saturday!==false,busy=weekday&&h>=7&&h<21||saturday&&h>=7&&h<18;
           const hours=(Date.now()-last)/36e5;
+          const b=Array.isArray(s.send_readiness?.blockers)?s.send_readiness.blockers:[],ownerCodes=new Set(['postal_address_missing','sender_name_missing','verifier_missing','outreach_hold','recipient_permission_required']);
+          const ownerBlocked=s.send_readiness?.effective==='blocked'&&b.length>0&&b.every(x=>ownerCodes.has(x?.code));
           // Owner actions from the dashboard are always applied: such a run is always due (only the count is logged; the input is public anyway).
           let owner=0;try{const a=JSON.parse(process.env.OWNER_ACTIONS||'[]');owner=Array.isArray(a)?a.length:0}catch{}
           // A started run (dashboard, send-window waker) still never follows another cycle by under 10 minutes: that is a duplicate that queued behind it.
           // Stopped (the workflow is not active): a run that GitHub created before Stop never starts a cycle, whatever it carries.
           const on=process.env.WORKFLOW_STATE==='active',main=process.env.REF==='refs/heads/main';
           if(on&&!main&&process.env.DRY_RUN!=='1')console.log('Not the main branch: only a dry run may run here (a live cycle needs the vault on main, which holds the owner pauses and skips). No cycle.');
-          const due=on&&(process.env.DRY_RUN==='1'||main&&((process.env.EVENT!=='schedule'&&owner>0)||(process.env.EVENT!=='schedule'?hours*60>=10:hours>=Number(process.env.MIN_HOURS)||(busy&&hours>=2))));
+          const due=on&&(process.env.DRY_RUN==='1'||main&&((process.env.EVENT!=='schedule'&&owner>0)||(process.env.EVENT!=='schedule'?hours*60>=10:hours>=Number(process.env.MIN_HOURS)||(busy&&!ownerBlocked&&hours>=2))));
           console.log((on?'':'Autopilot is stopped (workflow '+(process.env.WORKFLOW_STATE||'state unknown')+'): no cycle. ')+'Last cycle '+hours.toFixed(1)+' h ago'+(owner?'; owner actions: '+owner:'')+'; due: '+due);
           fs.appendFileSync(process.env.GITHUB_OUTPUT,'due='+due+String.fromCharCode(10))"
       - uses: actions/setup-node@v4
@@ -209,6 +211,8 @@ jobs:
           LINKFORGE_DATA_KEY: ${{ secrets.LINKFORGE_DATA_KEY }}
           LINKFORGE_DATA_KEY_NEXT: ${{ secrets.LINKFORGE_DATA_KEY_NEXT }}
           LINKFORGE_VAULT_RESET_AT: ${{ secrets.LINKFORGE_VAULT_RESET_AT || vars.LINKFORGE_VAULT_RESET_AT }}
+          # Opt-in chunked vault (v3: ~61-69% less repository growth per cycle, ~1.7x the file size); unset = v2. Both are always read.
+          LINKFORGE_VAULT_FORMAT: ${{ vars.LINKFORGE_VAULT_FORMAT }}
           LINKFORGE_SETTINGS: ${{ secrets.LINKFORGE_SETTINGS }}
           DATAFORSEO_LOGIN: ${{ secrets.DATAFORSEO_LOGIN }}
           DATAFORSEO_PASSWORD: ${{ secrets.DATAFORSEO_PASSWORD }}
@@ -284,7 +288,7 @@ jobs:
           node -e "
           const fs=require('fs');const s=fs.readFileSync('public/data/autopilot.json','utf8');JSON.parse(s);
           if(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(s))throw Error('Public summary contains an email address');
-          if(fs.existsSync('public/data/vault.json')){const v=JSON.parse(fs.readFileSync('public/data/vault.json','utf8'));if(v.alg!=='AES-256-GCM'||!v.ct)throw Error('Vault is not sealed')}"
+          if(fs.existsSync('public/data/vault.json')){const v=JSON.parse(fs.readFileSync('public/data/vault.json','utf8'));if(v.alg!=='AES-256-GCM'||!(v.ct||v.v===3&&Array.isArray(v.chunks)&&v.chunks.length&&Array.isArray(v.manifest)))throw Error('Vault is not sealed')}"
       # Only once the guard passed: the two files the publish job commits, kept 1 day (the vault is ciphertext, and both files
       # are public once committed). A summary that failed the guard never leaves this runner (SEC-2).
       - name: Hand this cycle's results to the publish job
@@ -345,7 +349,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write # commits the cycle's results, which redeploys Cloudflare Pages
+      contents: write # commits the cycle's results (data only; the Pages build is skipped)
     steps:
       - uses: actions/checkout@v4
         with:
@@ -361,13 +365,13 @@ jobs:
           const fs=require('fs'),dir=process.env.RUNNER_TEMP+'/cycle-results';
           const s=fs.readFileSync(dir+'/autopilot.json','utf8');JSON.parse(s);
           if(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(s))throw Error('Public summary contains an email address');
-          if(fs.existsSync(dir+'/vault.json')){const v=JSON.parse(fs.readFileSync(dir+'/vault.json','utf8'));if(v.alg!=='AES-256-GCM'||!v.ct)throw Error('Vault is not sealed')}"
+          if(fs.existsSync(dir+'/vault.json')){const v=JSON.parse(fs.readFileSync(dir+'/vault.json','utf8'));if(v.alg!=='AES-256-GCM'||!(v.ct||v.v===3&&Array.isArray(v.chunks)&&v.chunks.length&&Array.isArray(v.manifest)))throw Error('Vault is not sealed')}"
       # Optimistic concurrency (audit Dec 2026): the sealed state is published only if the state on main is still the one
       # this cycle started from (compare-and-swap on the vault's blob id). A state file changed by anything else is never
       # overwritten (the old `pull --rebase -X theirs` kept this cycle's file silently): the job fails, nothing is published,
       # and the next cycle starts from main's state. No email is lost or repeated: every cycle must complete the Sent-folder
       # check before it may send (run.mjs sentCheckPassed), which restores send records from Gmail.
-      - name: Commit results (redeploys Cloudflare Pages)
+      - name: Commit results (data only, no Pages rebuild)
         env:
           START_VAULT: ${{ needs.autopilot.outputs.start_vault }}
         run: |
@@ -388,7 +392,7 @@ jobs:
           git add public/data/autopilot.json
           [ -f public/data/vault.json ] && git add public/data/vault.json
           if git diff --cached --quiet; then echo "No changes"; exit 0; fi
-          git commit -m "autopilot: $(date -u +%Y-%m-%dT%H:%MZ) cycle"
+          git commit -m "[CF-Pages-Skip] autopilot: $(date -u +%Y-%m-%dT%H:%MZ) cycle"
           # A plain push is itself a compare-and-swap on main: rejected if main moved. Then re-check the state and replay this
           # commit on the new main without any conflict strategy (a conflict fails the job instead of picking a side).
           for i in 1 2 3; do

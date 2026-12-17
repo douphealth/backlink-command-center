@@ -64,11 +64,11 @@ test('SEC-3: only the publish job may write, only after a successful cycle whose
   const co=uses(PUB,'actions/checkout@')[0];assert.equal(co.with?.ref,'${{ github.ref }}');
   const dl=uses(PUB,'actions/download-artifact@')[0];assert.equal(dl.with?.name,'autopilot-results');assert.equal(dl.with?.path,'${{ runner.temp }}/cycle-results');
   // The guard runs again on the downloaded files, before the commit step copies them in.
-  const reguard=idx(PUB,'Guard the results again before publishing'),commit=idx(PUB,'Commit results (redeploys Cloudflare Pages)');
+  const reguard=idx(PUB,'Guard the results again before publishing'),commit=idx(PUB,'Commit results (data only, no Pages rebuild)');
   assert.ok(reguard>0&&commit>reguard);
   const c=PUB.steps[commit];
   assert.equal(c.env?.START_VAULT,'${{ needs.autopilot.outputs.start_vault }}');
-  assert.match(c.run,/git commit -m "autopilot: \$\(date -u \+%Y-%m-%dT%H:%MZ\) cycle"/,'commit message format kept');
+  assert.match(c.run,/git commit -m "\[CF-Pages-Skip\] autopilot: \$\(date -u \+%Y-%m-%dT%H:%MZ\) cycle"/,'commit message format kept');
   // Optimistic concurrency (audit Dec 2026): a compare-and-swap on the state file, never a conflict strategy that picks a side.
   assert.doesNotMatch(c.run,/-X\s*theirs|-X\s*ours|--force|push\s+-f\b/,'no conflict strategy and no forced push');
   assert.match(c.run,/same_state HEAD/);assert.match(c.run,/same_state origin\/main/);
@@ -145,7 +145,7 @@ test('SEC-2: the owner alert holds only what notify reads, with addresses masked
 });
 
 test('SEC-3: the publish job re-checks the files, commits them on top of main with the old message, refuses a concurrent state change and pushes',{skip:noGit},()=>{
-  const reguard=step(PUB,'Guard the results again before publishing').run,commit=step(PUB,'Commit results (redeploys Cloudflare Pages)').run;
+  const reguard=step(PUB,'Guard the results again before publishing').run,commit=step(PUB,'Commit results (data only, no Pages rebuild)').run;
   const dir=mkdtempSync(join(tmpdir(),'publish-')),origin=join(dir,'origin.git'),seed=join(dir,'seed'),work=join(dir,'work'),temp=join(dir,'temp'),results=join(temp,'cycle-results');
   const git=(cwd,...a)=>{const r=spawnSync('git',a,{cwd,encoding:'utf8',env:{PATH,HOME:dir,GIT_CONFIG_NOSYSTEM:'1'}});assert.equal(r.status,0,`git ${a.join(' ')}: ${r.stderr}`);return r.stdout.trim()};
   const sealed=n=>JSON.stringify({v:2,alg:'AES-256-GCM',ct:`ciphertext-${n}`});
@@ -172,7 +172,7 @@ test('SEC-3: the publish job re-checks the files, commits them on top of main wi
     // 1. A normal cycle: committed with the old message format and pushed; no warning.
     let r=publish();assert.equal(r.commit.status,0,r.commit.stderr+r.commit.stdout);assert.doesNotMatch(r.commit.stdout,/::warning::/);
     git(seed,'fetch','-q','origin');
-    assert.match(git(seed,'log','-1','--format=%s','origin/main'),/^autopilot: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z cycle$/);
+    assert.match(git(seed,'log','-1','--format=%s','origin/main'),/^\[CF-Pages-Skip\] autopilot: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z cycle$/);
     assert.equal(git(seed,'show','origin/main:public/data/vault.json'),sealed(1));
     assert.equal(git(seed,'show','origin/main:README.md'),'x');
     // 2. Main's state file changed after this cycle started: nothing is published, main's state is not overwritten.
@@ -233,7 +233,7 @@ test('the send-window waker still sees the results: its freshness wait outlasts 
   const need=(Number(AP['timeout-minutes'])+Number(PUB['timeout-minutes']))*60;
   assert.ok(n*pause>=need,`waits ${n*pause} s, the cycle and its publish job may take ${need} s`);
   // The file the waker reads is the one the publish job commits.
-  assert.match(step(PUB,'Commit results (redeploys Cloudflare Pages)').run,/cp "\$R\/autopilot\.json" public\/data\/autopilot\.json/);
+  assert.match(step(PUB,'Commit results (data only, no Pages rebuild)').run,/cp "\$R\/autopilot\.json" public\/data\/autopilot\.json/);
 });
 
 test('CC-10 / ACT-2: the crawl cache is restored from main\'s entries and saved by main only, even when the cycle fails or is cancelled',()=>{

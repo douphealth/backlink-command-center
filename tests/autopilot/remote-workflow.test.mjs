@@ -39,7 +39,7 @@ test('workflow: an owner_actions input exists, reaches the due check and the cyc
   assert.equal(stepEnv('Is a cycle due?').OWNER_ACTIONS,'${{ inputs.owner_actions }}');
   assert.equal(stepEnv('Run Autopilot cycle').OWNER_ACTIONS,'${{ inputs.owner_actions }}');
   // Never interpolated into a script (that would let the input run as code).
-  for(const name of ['Is a cycle due?','Run Autopilot cycle','Guard against leaking private data','Commit results (redeploys Cloudflare Pages)'])
+  for(const name of ['Is a cycle due?','Run Autopilot cycle','Guard against leaking private data','Commit results (data only, no Pages rebuild)'])
     assert.doesNotMatch(stepScript(name),/inputs\.owner_actions|github\.event\.inputs/,name);
 });
 
@@ -47,8 +47,8 @@ test('"Is a cycle due?": a run with owner actions is always due; without them th
   const script=stepScript('Is a cycle due?'),dir=mkdtempSync(join(tmpdir(),'due-owner-'));
   writeFileSync(join(dir,'clock.cjs'),"const T=Date.parse(process.env.FAKE_NOW),R=Date;globalThis.Date=class extends R{constructor(...a){super(...(a.length?a:[T]))}static now(){return T}};");
   mkdirSync(join(dir,'public/data'),{recursive:true});
-  const due=(now,{ago=2.5,event='workflow_dispatch',owner=''}={})=>{
-    writeFileSync(join(dir,'public/data/autopilot.json'),JSON.stringify({generated_at:iso(Date.parse(now)-ago*H),sender:{saturday:true}}));
+  const due=(now,{ago=2.5,event='workflow_dispatch',owner='',send_readiness}={})=>{
+    writeFileSync(join(dir,'public/data/autopilot.json'),JSON.stringify({generated_at:iso(Date.parse(now)-ago*H),sender:{saturday:true},send_readiness}));
     writeFileSync(join(dir,'out'),'');
     const r=spawnSync('bash',['-e','-c',script],{cwd:dir,encoding:'utf8',env:{PATH:`${dirname(process.execPath)}:/usr/bin:/bin`,GITHUB_OUTPUT:join(dir,'out'),
       WORKFLOW_STATE:'active',EVENT:event,DRY_RUN:'0',MIN_HOURS:'5',REF:'refs/heads/main',OWNER_ACTIONS:owner,FAKE_NOW:now,NODE_OPTIONS:`--require ${join(dir,'clock.cjs')}`}});
@@ -64,6 +64,10 @@ test('"Is a cycle due?": a run with owner actions is always due; without them th
     assert.equal(due('2026-11-29T10:00:00Z',{ago:0.05,owner:'garbage'}).out,'due=false','unreadable input is no action');
     assert.equal(due('2026-11-29T10:00:00Z',{ago:0.05,owner:'{"a":"skip"}'}).out,'due=false');
     assert.equal(due('2026-11-29T10:00:00Z',{ago:0.5}).out,'due=true','a started run after 10 minutes, as before');
+    const blocked={effective:'blocked',blockers:[{code:'postal_address_missing'}]};
+    assert.equal(due('2026-11-30T12:00:00Z',{ago:2.5,event:'schedule',send_readiness:blocked}).out,'due=false','owner block suppresses busy window');
+    assert.equal(due('2026-11-30T12:00:00Z',{ago:5,event:'schedule',send_readiness:blocked}).out,'due=true','keepalive remains');
+    assert.equal(due('2026-11-30T12:00:00Z',{ago:2.5,event:'schedule',send_readiness:{effective:'blocked',blockers:[{code:'sent_check_incomplete'}]}}).out,'due=true','self-clearing blocker keeps busy window');
     // A schedule event has no inputs; the stray variable never forces it.
     assert.equal(due('2026-11-29T10:00:00Z',{ago:1,event:'schedule',owner:acts}).out,'due=false');
     // A quote or a backtick in the input cannot break out of the script: it is data in the environment.

@@ -16,6 +16,7 @@ import {usableSection,greetName} from './pitch.mjs';
 import {deepDive,queueDeepDive,reopenable,deepdiveAllow,DEEPDIVE} from './deepdive.mjs';
 import {hnCandidates,hnSettle,HN_LIMITS} from './hn.mjs';
 import {ownerSkippedDomain} from './owner-actions.mjs';
+import {verifiedOutcomes} from './verified-outcomes.mjs';
 
 export const BLOCKED=/(^|\.)(reddit|quora|youtube|youtu|facebook|instagram|pinterest|tiktok|twitter|x|linkedin|threads|tumblr|amazon|ebay|walmart|etsy|target|bestbuy|aliexpress|temu|wikipedia|wikihow|wiktionary|medium|substack|github|stackexchange|stackoverflow|apple|google|bing|yahoo|msn|microsoft|play\.google|apps\.apple|yelp|tripadvisor|trustpilot|glassdoor|indeed|craigslist|scribd|slideshare|issuu|archive|imdb|britannica|dictionary|merriam-webster|cambridge|fandom|discord|telegram|whatsapp|twitch|vimeo|dailymotion|soundcloud|spotify|goodreads|zillow|webmd|healthline|mayoclinic|clevelandclinic|nytimes|washingtonpost|theguardian|bbc|cnn|forbes|businessinsider|wsj|usatoday|nbcnews|cbsnews|foxnews|reuters|apnews|bloomberg)\.[a-z.]+$/i;
 // Government sites essentially never add outreach links; skip them before spending a fetch.
@@ -78,6 +79,7 @@ export function footprintOf(query,site){
   for(const [fp,tpl] of Object.entries(FOOTPRINTS)){if(fp==='intent')continue;
     const re=new RegExp('^'+tpl.replace(/[.*+?^$()|[\]\\]/g,'\\$&').replace('\\{t\\}',`(${site?.topic?.replace(/[.*+?^$()|[\]\\]/g,'\\$&')||'.+'})`).replace(/\{t\}|\{k\}|\{b\}/g,'.+')+'$','i');
     if(re.test(query))return fp}
+  if(/^deadgap:/.test(query))return 'dead_link_gap';
   if(/^linkgap:/.test(query))return 'link_gap';
   if(/^neighbor:/.test(query))return 'neighbor';
   if(/^cited:/.test(query))return 'cited_by_us';
@@ -106,6 +108,8 @@ export function footprintYield(state,sites){
   for(const v of all){v.rate=(v.ready+1)/(v.queries+3);
     const shrunk=(score(v)+pooled*OUTCOME_PRIOR)/(v.contacted+OUTCOME_PRIOR);
     v.lift=v.contacted>=OUTCOME_MIN&&pooled>0?Math.max(0.5,Math.min(2,shrunk/pooled)):1}
+  const verified=verifiedOutcomes(state,p=>p.footprint||footprintOf(p.query||'',bySite.get(p.site)));
+  for(const [fp,v] of Object.entries(y)){const r=verified.rows.get(fp);Object.assign(v,{verified_matured:r?.matured||0,verified_earned:r?.earned||0,acquisition_lift:r?.lift||1})}
   return y;
 }
 const CONTACTED_ANY=new Set(['sent','followed_up','replied','positive','won','lost','declined','bounced','delivery_uncertain']);
@@ -128,7 +132,7 @@ export function pickQueries(assets,sites,state,{perAsset=2,reuseDays=45}={}){
   const bySite=new Map(sites.map(s=>[s.domain,s])),out=[],yieldBy=footprintYield(state,sites),picked=new Set();
   // Rank by pitchable yield x novelty (share of results that are sites never evaluated before).
   const nov=fp=>{const x=state.fp_novelty?.[fp];return x?(x.n+1)/(x.q+2):0.5};
-  const score=fp=>(yieldBy[fp]?.rate??1/3)*(yieldBy[fp]?.lift??1)*nov(fp);
+  const score=fp=>(yieldBy[fp]?.rate??1/3)*(yieldBy[fp]?.acquisition_lift??1)*nov(fp);
   const refused=(a,x)=>(state.search_refused?.[`${a.site}|${x.q}`]||0)>=2?1:0;
   for(const a of assets){
     const fresh=queriesFor(a,bySite.get(a.site)).filter(x=>ageDays(state.queries[`${a.site}|${x.q}`])>reuseDays&&!picked.has(`${a.site}|${x.q}`))
@@ -548,13 +552,14 @@ const publisherTest=state=>{const publishers=[...new Set(Object.values(state.pro
 export function siteCompetitors(site,sites,state,{serpHostMin=2,publisher=publisherTest(state)}={}){
   return [...new Set([...(site.competitors||[]).map(d=>rootDomain(String(d||'').trim())).filter(Boolean),...autoCompetitors(site,sites,state,{serpHostMin,publisher})])];
 }
-export function linkGapTargets(sites,state,{max=1,serpHostMin=2}={}){
-  state.linkgap??={};
+/** `ledger`: 'linkgap' (a competitor's best links) or 'deadgap' (only its links to dead pages, which need a replacement). */
+export function linkGapTargets(sites,state,{max=1,serpHostMin=2,ledger='linkgap'}={}){
+  state[ledger]??={};
   const out=[],publisher=publisherTest(state);
   for(const s of sites){
     const auto=autoCompetitors(s,sites,state,{serpHostMin,publisher});
     for(const t of [...new Set([...(s.competitors||[]),...auto])]){
-      const g=state.linkgap[`${s.domain}|${t}`];
+      const g=state[ledger][`${s.domain}|${t}`];
       const more=g&&g.offset<g.total&&ageDays(g.at)<=90;
       if(!g||(more&&ageDays(g.at)>7)||ageDays(g.at)>90)out.push({site:s,target:t,offset:more?g.offset:0,configured:(s.competitors||[]).includes(t)?1:0,last:g?.at||''});
     }
@@ -682,7 +687,7 @@ export function citedCandidates(state,sites,crawl,{pitchList=()=>[]}={}){
  * Run discovery for the chosen assets. Mutates `state.prospects` / `state.domains`.
  * Returns counters for the run report.
  */
-export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,pairPool=null,neighborPages=12,hnQueries=8,altSearch=null,primarySearch=null,crawl=null,citedPerSite=6,citedReopen=3,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,deadline=Infinity,log=()=>{}}){
+export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,deadGapCalls=0,pairPool=null,neighborPages=12,hnQueries=8,altSearch=null,primarySearch=null,crawl=null,citedPerSite=6,citedReopen=3,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,deadline=Infinity,log=()=>{}}){
   state.prospects??={};state.domains??={};state.queries??={};
   // Page-level and transient rejections expire, so a recovered server or an improved page can be evaluated again.
   const backfilled=backfillRejections(state),expired=expireRejections(state);
@@ -752,38 +757,42 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   };
   const dropBy=k=>{stats.filtered??={};stats.filtered[k]=(stats.filtered[k]||0)+1};
   // ---- Competitor link gap first: one Backlinks call yields up to 200 proven in-niche linkers (≈$0.03). ----
-  stats.linkgap_calls=0;stats.linkgap_candidates=0;
-  const gapJobs=typeof dfs.backlinks==='function'&&linkGapCalls>0&&fresh.length<150?linkGapTargets(live,state,{max:linkGapCalls}):[];
+  stats.linkgap_calls=0;stats.linkgap_candidates=0;stats.deadgap_calls=0;stats.deadgap_candidates=0;
+  const canGap=typeof dfs.backlinks==='function'&&fresh.length<150;
+  const gapJobs=canGap&&linkGapCalls>0?linkGapTargets(live,state,{max:linkGapCalls}):[];
+  // Dead-link gap: only the competitor's links whose target page is broken. Each one is a page that already linked to the
+  // subject and now points at nothing: the dead link is verified on the live page before it is pitched (broken_link).
+  const deadJobs=canGap&&deadGapCalls>0?linkGapTargets(live,state,{max:deadGapCalls,ledger:'deadgap'}):[];
   // No competitor profile due: the link gap's reserved share of today's budget goes back to the other lookups (dataforseo.mjs RESERVE).
-  if(!gapJobs.length)dfs.release?.('backlinks');
-  if(gapJobs.length){
-    for(const job of gapJobs){
-      if(Date.now()>=deadline||!dfs.canSpend('backlinks'))break;
-      const r=await dfs.backlinks(job.target,{offset:job.offset});
-      if(!r){stats.linkgap_failed=(stats.linkgap_failed||0)+1;continue}
-      stats.linkgap_calls++;
-      state.linkgap[`${job.site.domain}|${job.target}`]={at:NOW(),offset:job.offset+r.items.length,total:r.total};
-      state.queries[`${job.site.domain}|linkgap:${job.target}:${job.offset}`]=NOW();
-      const before=fresh.length;
-      for(const l of r.items){
-        const domain=rootDomain(l.domain_from||hostOf(l.url_from));let path='';
-        try{path=new URL(l.url_from).pathname}catch{dropBy('bad_url');continue}
-        if(!CONTENT_LOCATIONS.has(l.location)){dropBy('sitewide_or_sidebar_link');continue}
-        if(l.spam!=null&&l.spam>30){dropBy('spam_score');continue}
-        if(l.external_links!=null&&l.external_links<3){dropBy('rarely_links_out');continue}
-        if(!admit(job.site,domain,path,dropBy))continue;
-        const pair=pairAsset(l,pairPool||assets,job.site);if(!pair){dropBy('off_topic_link');continue}
-        const asset=pair.asset;
-        fresh.push({site:job.site.domain,domain,url:normUrl(l.url_from),serp_title:l.title,query:`linkgap:${job.target}`,footprint:'link_gap',kind:'linkgap',rank:null,
-          asset:{site:asset.site,url:asset.url,title:asset.title,h1:asset.h1,type:asset.type,terms:(asset.terms||[]).slice(0,30)},
-          authority:{domain_rank:l.domain_rank??null,page_rank:l.page_rank??null},
-          competitor_link:{url:l.url_to,host:hostOf(l.url_to),anchor:String(l.anchor||'').slice(0,120),context:`${l.text_pre} … ${l.text_post}`.replace(/\s+/g,' ').trim().slice(0,300),dead:!!l.broken_to,match:pair.match,asset_url:asset.url}});
-      }
-      stats.linkgap_candidates+=fresh.length-before;
-      // Counts only (the log is public): never the competitor's host, which for an automatic target could be any site (R4P-1).
-      log(`link gap: 1 competitor link profile mined for ${job.site.domain} (${job.configured?'a configured competitor':'an automatic target'}): ${r.items.length} referring pages from offset ${job.offset}/${r.total}, ${fresh.length-before} new candidates`);
+  if(!gapJobs.length&&!deadJobs.length)dfs.release?.('backlinks');
+  const mine=async(job,dead)=>{
+    const ledger=dead?'deadgap':'linkgap',kind=dead?'deadgap':'linkgap';
+    const r=await dfs.backlinks(job.target,{offset:job.offset,...(dead?{dead:true}:{})});
+    if(!r){stats[`${kind}_failed`]=(stats[`${kind}_failed`]||0)+1;return}
+    stats[`${kind}_calls`]++;
+    state[ledger][`${job.site.domain}|${job.target}`]={at:NOW(),offset:job.offset+r.items.length,total:r.total};
+    state.queries[`${job.site.domain}|${kind}:${job.target}:${job.offset}`]=NOW();
+    const before=fresh.length;
+    for(const l of r.items){
+      const domain=rootDomain(l.domain_from||hostOf(l.url_from));let path='';
+      try{path=new URL(l.url_from).pathname}catch{dropBy('bad_url');continue}
+      if(!CONTENT_LOCATIONS.has(l.location)){dropBy('sitewide_or_sidebar_link');continue}
+      if(l.spam!=null&&l.spam>30){dropBy('spam_score');continue}
+      if(l.external_links!=null&&l.external_links<3){dropBy('rarely_links_out');continue}
+      if(!admit(job.site,domain,path,dropBy))continue;
+      const pair=pairAsset(l,pairPool||assets,job.site);if(!pair){dropBy('off_topic_link');continue}
+      const asset=pair.asset;
+      fresh.push({site:job.site.domain,domain,url:normUrl(l.url_from),serp_title:l.title,query:`${kind}:${job.target}`,footprint:dead?'dead_link_gap':'link_gap',kind:'linkgap',rank:null,
+        asset:{site:asset.site,url:asset.url,title:asset.title,h1:asset.h1,type:asset.type,terms:(asset.terms||[]).slice(0,30)},
+        authority:{domain_rank:l.domain_rank??null,page_rank:l.page_rank??null},
+        competitor_link:{url:l.url_to,host:hostOf(l.url_to),anchor:String(l.anchor||'').slice(0,120),context:`${l.text_pre} … ${l.text_post}`.replace(/\s+/g,' ').trim().slice(0,300),dead:dead||!!l.broken_to,match:pair.match,asset_url:asset.url}});
     }
-  }
+    stats[`${kind}_candidates`]+=fresh.length-before;
+    // Counts only (the log is public): never the competitor's host, which for an automatic target could be any site (R4P-1).
+    log(`${dead?'dead-link gap':'link gap'}: 1 competitor ${dead?'dead-link':'link'} profile mined for ${job.site.domain} (${job.configured?'a configured competitor':'an automatic target'}): ${r.items.length} referring pages from offset ${job.offset}/${r.total}, ${fresh.length-before} new candidates`);
+  };
+  for(const job of gapJobs){if(Date.now()>=deadline||!dfs.canSpend('backlinks'))break;await mine(job,false)}
+  for(const job of deadJobs){if(Date.now()>=deadline||!dfs.canSpend('backlinks'))break;await mine(job,true)}
   // ---- Our own citations (free, no fetch): the editorial pages our own articles link to become candidates, for every site (v8
   // ACQ-CI-1): `citedPerSite` a cycle for a site that has sent nothing yet (its first prospects), `citedReopen` for one that has.
   // A cited domain is offered once per 90 days. They pass admission, qualification and verification like any other. ----

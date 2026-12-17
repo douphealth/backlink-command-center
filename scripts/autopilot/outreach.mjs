@@ -17,6 +17,7 @@ import {normUrl as normUrlKey} from './util.mjs';
 import {formQueue} from './forms.mjs';
 import {publisherFootprint} from './exchange.mjs';
 import {ownerHold,syncOwnerSkippedEmails} from './owner-actions.mjs';
+import {permissionValid,contactScope} from './contact-permission.mjs';
 export const PER_ASSET_DAILY=2;
 /** Editor pages read again before a first pitch (v8 AIP-6), at most this many a cycle. */
 export const PAGE_READS=24;
@@ -571,7 +572,7 @@ export function applyProof(state,p,proof,{followup=false}={}){
  * Holds caused on our side (login, permissions, credits, provider outage, time budget, our DNS resolver timing out) or with no recorded reason
  * are re-checked on the next run: fixing a login must not leave inboxes stuck for days.
  */
-export const OUR_SIDE_HOLD=/^(?:mailbox_(?:verifalia_|verification_|verifier_|recently_inconclusive$|unknown_server$)|time_budget$|verification_error$|recipient_not_verified$|email_source_unreachable$|mx_dns_timeout$)/;
+export const OUR_SIDE_HOLD=/^(?:mailbox_(?:verifalia_|verification_|verifier_|recently_inconclusive$|unknown_server$)|time_budget$|verification_error$|recipient_not_verified$|email_source_unreachable$|recipient_permission_required$|mx_dns_timeout$)/;
 export const publisherHold=detail=>!!detail&&!OUR_SIDE_HOLD.test(detail);
 /** Holds that mean "this mail server accepts every address": no check can ever pass there. */
 export const CATCH_ALL_HOLD=/^(?:mailbox_accept_all|catch_all_domain)$/;
@@ -905,6 +906,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  }
  const fresh=all.filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION&&!suppressed(state,p.email,p.domain)&&!ownerHold(state,p)&&!contactedWithin(state,p.domain,90)&&!emailedWithin(emailed,p.email))
   .filter(p=>{if(failing.has(bareSite(p.site))){extra.asset_site_failing=(extra.asset_site_failing||0)+1;return false}if(stuck.has(p)){extra.not_sendable=(extra.not_sendable||0)+1;return false}return true})
+  .filter(p=>!mailer.requiresDocumentedPermission||permissionValid(p,{now:nowMs}))
   .filter(p=>{if(typeof eligible!=='function')return true;let ok=false;try{ok=!!eligible(p)}catch{ok=false}if(!ok)extra.not_sendable=(extra.not_sendable||0)+1;return ok})
   .map(p=>({p,w:nextSendWindow(p.domain,t)?.getTime()})).filter(x=>x.w);
  const inH=x=>x.w-nowMs<=horizon; // a proof bought now must not expire before the window
@@ -1114,6 +1116,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   // Weeks after the first email a follow-up reads as a new cold pitch: past FOLLOWUP_MAX_DAYS the conversation is left alone.
   if(ageDays(initial.at)>maxAge){expireFollowup(p);stats.followups_expired=(stats.followups_expired||0)+1;continue}
   if(ownerHold(state,p)){stats.owner_held=(stats.owner_held||0)+1;continue} // paused site, or a publisher the owner skipped (dashboard)
+  if(mailer.requiresDocumentedPermission&&!permissionValid(p)){stats.permission_held=(stats.permission_held||0)+1;continue}
   // Our site is failing right now (an outage in this cycle's crawl): no follow-up pointing at it; it waits, clock unchanged.
   if(failingSites.has(bare(p.site))){stats.asset_site_failing=(stats.asset_site_failing||0)+1;continue}
   // A follow-up goes in the same thread. A pitch restored from the Sent folder has no message id to reply to.
@@ -1166,7 +1169,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  const emailed=emailedAddresses(state,{sentIndex:config.sentIndex});
  const sameAddress=(p,t)=>{p.status='skipped_duplicate';p.skip_reason='This address was already emailed';
   if(!(Date.parse(state.contacted[p.domain])>=t))state.contacted[p.domain]=new Date(t).toISOString();stats.skipped++;stats.address_already_emailed=(stats.address_already_emailed||0)+1};
- const learned=assetStats(state),ready=Object.values(state.prospects||{}).filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION)
+ const learned=assetStats(state),ready=Object.values(state.prospects||{}).filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION&&(!mailer.requiresDocumentedPermission||permissionValid(p)))
   .map(p=>{p.likelihood=linkLikelihood(p,{assets:learned});return p}).sort((a,b)=>b.likelihood-a.likelihood||(b.score||0)-(a.score||0));
  // Already-verified inboxes go first (they need no credit); the rest by expected value per verification credit.
  if(requiresProof&&!stop){
@@ -1538,31 +1541,36 @@ export function gmailTransport(env,{connect}={}){
  // a connection that has errored or closed is replaced by a fresh login instead of being reused.
  const dead=c=>!c||!c.w||!!c.w.err||!!c.w.closed||!!c.w.s?.destroyed;
  const getImap=async()=>{if(imap&&dead(imap)){try{imap.w?.end()}catch{}imap=null}return imap||(imap=await new Imap({user,pass,...(connect?{connect}:{})}).open())};
- const verifiers=new WeakMap();
+ const verifiers=new WeakMap(),authorized=new Map();
  return {
+  requiresDocumentedPermission:true,
   authorizeRecipient:async(p,{state,followup,deadline})=>{
-   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env}));
-   return verifiers.get(state).verify(p,{followup,deadline});
+   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:true}));
+   const proof=await verifiers.get(state).verify(p,{followup,deadline});
+   if(proof?.ok&&permissionValid(p,{email:proof.email,source:proof.evidence?.source}))authorized.set(proof.email,{p,state,scope:contactScope(p,{email:proof.email,source:proof.evidence?.source})});
+   return proof;
   },
   mxClassOf:async(p,{state})=>{
-   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env}));
+   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:true}));
    return verifiers.get(state).mxClassOf(p.email);
   },
   screenRecipient:async(p,{state,deadline})=>{
-   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env}));
+   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:true}));
    return verifiers.get(state).verify(p,{deadline,screenOnly:true});
   },
   // Weekend screening with credits that would expire: never returns a proof (see RecipientVerifier.verify prescreen).
   prescreenRecipient:async(p,{state,deadline})=>{
-   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env}));
+   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:true}));
    return verifiers.get(state).verify(p,{deadline,prescreen:true});
   },
   verifierCredits:async({state,screen=false})=>{
-   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env}));
+   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:true}));
    return verifiers.get(state).creditsLeft({screen});
   },
   send:async({to,raw,recipientProof:p})=>{
-   if(!usableVerification(p?.verification,to)||p?.email!==normalizeEmail(to)||!samePublisher(p?.evidence?.source,p?.publisher_domain))throw Error('SMTP blocked: verified recipient evidence required');
+   if(!usableVerification(p?.verification,to)||p?.email!==normalizeEmail(to)||!samePublisher(p?.evidence?.source,p?.publisher_domain))throw Object.assign(Error('SMTP blocked: verified recipient evidence required'),{stage:'precheck'});
+   const auth=authorized.get(normalizeEmail(to));
+   if(!auth||auth.scope!==contactScope(auth.p)||!permissionValid(auth.p)||isSuppressed(auth.state,to,auth.p.domain)||ownerHold(auth.state,auth.p))throw Object.assign(Error('SMTP blocked: current documented recipient permission required'),{stage:'precheck'});
    return smtpSend({user,pass,from:user,to,raw});
   },
   draft:async raw=>{try{return await (await getImap()).appendDraft(raw)}catch(e){
