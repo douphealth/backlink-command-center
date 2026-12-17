@@ -147,8 +147,8 @@ test('prospect table: decisions first, then unanswered replies; the badge names 
   assert.equal(words('paid'),'fee');assert.equal(words('reciprocal'),'link back');assert.equal(words('guest_post'),'guest post');assert.equal(words('other'),'another condition');
   const fee=view.replyBadge({needs_owner:true,condition:'paid'},h);
   assert.match(fee,/<span class="tag red ap-need-tag">Needs your answer<\/span>/);assert.match(fee,/a fee needs your explicit approval/);
-  assert.match(view.replyBadge({needs_owner:true,condition:'reciprocal',last_reply_at:'2026-11-25T10:00:00Z',reply_draft:{at:'2026-11-25T11:00:00Z',mode:'draft'}},h),/A draft answer is in Gmail Drafts/);
-  assert.match(view.replyBadge({awaiting_us:true,last_reply_at:'2026-11-25T10:00:00Z',reply_draft:{at:'2026-11-25T11:00:00Z',mode:'draft'}},h),/Reply waiting[\s\S]*An answer is drafted in Gmail Drafts/);
+  assert.match(view.replyBadge({needs_owner:true,condition:'reciprocal',last_reply_at:'2026-11-25T10:00:00Z',reply_draft:{at:'2026-11-25T11:00:00Z',mode:'draft',verified_at:'2026-11-25T12:00:00Z'}},h),/A draft answer is in Gmail Drafts/);
+  assert.match(view.replyBadge({awaiting_us:true,last_reply_at:'2026-11-25T10:00:00Z',reply_draft:{at:'2026-11-25T11:00:00Z',mode:'draft',verified_at:'2026-11-25T12:00:00Z'}},h),/Reply waiting[\s\S]*An answer is drafted in Gmail Drafts/);
   assert.match(view.replyBadge({awaiting_us:true,last_reply_at:'2026-11-26T10:00:00Z',reply_draft:{at:'2026-11-25T11:00:00Z',mode:'draft'}},h),/Answer in the same Gmail thread/,'a draft older than the latest reply does not count');
   assert.match(view.replyBadge({awaiting_us:true,reply_draft:{at:'2026-11-25T11:00:00Z',mode:'none',reason:'<no_page>'}},h),/Not drafted \(&lt;no page&gt;\)/);
   assert.equal(view.replyBadge({status:'positive',needs_owner:true,owner_decided_at:'2026-11-26T10:00:00Z'},h),'');
@@ -158,7 +158,7 @@ test('prospect table: decisions first, then unanswered replies; the badge names 
 test('Connect form: dropdowns show the saved value, then the engine\'s live value, then the safe default; textareas keep their text',()=>{
   const F=Object.fromEntries(view.FIELDS.map(f=>[f.name,f]));
   // Nothing saved in this browser and no summary: the safe options.
-  assert.equal(view.settingValue(F.REPLY_MODE,{},null),'draft');
+  assert.equal(view.settingValue(F.REPLY_MODE,{},null),'send','answers go out by themselves when every gate passes');
   assert.equal(view.settingValue(F.OUTREACH_DACH,{},null),'NO');
   assert.equal(view.settingValue(F.OUTREACH_MODE,{},null),'draft','never hands-free sending by default');
   // Another device: the engine's live settings, so saving from here never flips them.
@@ -166,10 +166,10 @@ test('Connect form: dropdowns show the saved value, then the engine\'s live valu
   assert.equal(view.settingValue(F.OUTREACH_MODE,{},live),'send');assert.equal(view.settingValue(F.REPLY_MODE,{},live),'off');assert.equal(view.settingValue(F.OUTREACH_DACH,{},live),'YES');
   assert.equal(view.settingValue(F.OUTREACH_DACH,{},{sender:{reply_mode:'draft'}}),'NO','a missing flag is not a yes');
   assert.equal(view.settingValue(F.REPLY_MODE,{REPLY_MODE:'send'},live),'send','what this browser saved wins');
-  assert.equal(view.settingValue(F.REPLY_MODE,{REPLY_MODE:'bogus'},null),'draft','an unknown value falls back to the safe default');
+  assert.equal(view.settingValue(F.REPLY_MODE,{REPLY_MODE:'bogus'},null),'send','an unknown value falls back to the default');
   assert.equal(view.settingValue(F.GMAIL_APP_PASSWORD,{GMAIL_APP_PASSWORD:'x'},null),'','secrets never show a value');
   const select=html=>html.match(/<option value="([^"]+)" selected>/)[1];
-  assert.equal(select(view.settingsField(F.REPLY_MODE,{},h)),'draft');assert.equal(select(view.settingsField(F.OUTREACH_DACH,{},h)),'NO');
+  assert.equal(select(view.settingsField(F.REPLY_MODE,{},h)),'send');assert.equal(select(view.settingsField(F.OUTREACH_DACH,{},h)),'NO');
   const ta=view.settingsField(F.SENDER_NAMES,{saved:{SENDER_NAMES:'a.example = Alex <A>\nb.example = Alex B'},done:true},h);
   assert.match(ta,/<textarea name="SENDER_NAMES"[^>]*>a\.example = Alex &lt;A&gt;\nb\.example = Alex B<\/textarea>/,'the saved lines, escaped');
   const gsc=view.settingsField(F.GSC_SERVICE_ACCOUNT_JSON,{},h);

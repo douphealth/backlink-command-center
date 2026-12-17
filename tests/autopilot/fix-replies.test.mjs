@@ -57,9 +57,12 @@ test('F1/F6: replies stored under the old rules are read again once: hidden opt-
   assert.equal(optOut.status,'declined');assert.ok(isSuppressed(state,'ed@pub.example','pub.example'));assert.equal(optOut.history.at(-1).sentiment,'negative');
   assert.equal(fee.needs_owner,true);assert.equal(fee.condition,'paid');assert.equal(fee.history.at(-1).condition,'paid');
   assert.ok(state.migrations.reply_class_v4);assert.ok(logs.some(l=>/1 earlier replies re-read as opt-outs.*1 as replies with a condition/.test(l)));
-  // The fee reply gets no draft and no automatic email, only the owner flag.
-  const m=transport();const r=await answerReplies({state:ready(state),mailer:m,assets:[ASSET],config:sendCfg});
+  // With REPLY_MODE=draft the fee reply gets no draft and no email, only the owner flag.
+  const m=transport();const r=await answerReplies({state:ready(state),mailer:m,assets:[ASSET],config:{...sendCfg,replyMode:'draft'}});
   assert.equal(m.drafts.length+m.sent.length,0);assert.equal(r.owner_needed,1);assert.equal(fee.reply_draft.reason,'paid_placement');
+  // With REPLY_MODE=send (the default) it gets the standing no-fee answer once, by itself, and the conversation closes.
+  delete fee.reply_draft;delete fee.needs_owner;const m2=transport();const r2=await answerReplies({state:ready(state),mailer:m2,assets:[ASSET],config:sendCfg});
+  assert.equal(m2.sent.length,1);assert.equal(m2.drafts.length,0);assert.equal(r2.fee_declined,1);assert.ok(fee.fee_declined_at);assert.equal(fee.no_followup,true);assert.equal(fee.awaiting_us,false);
 });
 
 test('F6: an answer is never written from a stale condition, even before the one-time repair ran',async()=>{

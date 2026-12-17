@@ -105,7 +105,7 @@ test('owner_decision_pending comes first and carries counts only',()=>{
 });
 test('replies_waiting warns while a reply waits (also in the cycle that drafted its answer), and says why',()=>{
   const base={capabilities:{verifier:{ready:true}},funnel:{ready:30,awaiting_reply:2}};
-  const none=find(diagnose(base),'replies_waiting');assert.equal(none.level,'warn');assert.match(none.message,/^2 publisher replies are waiting for an answer; no reply drafting ran this cycle\./);
+  const none=find(diagnose(base),'replies_waiting');assert.equal(none.level,'warn');assert.match(none.message,/^2 publisher replies are waiting for an answer; no reply answering ran this cycle\./);
   // A draft is not an answer until the owner sends it: the cycle that drafted it already tells the owner (it used to stay quiet).
   assert.match(find(diagnose({...base,signals:{replies_unanswered:2,replies_drafted:1},stages:{reply_drafts:{ok:true,result:{drafted:1,sent:0,skipped:0,owner_needed:0}}}}),'replies_waiting').message,/\(1 already drafted\)/);
   assert.match(find(diagnose({...base,signals:{reply_mode:'off'},stages:{reply_drafts:{ok:null,skipped:'REPLY_MODE=off'}}}),'replies_waiting').message,/REPLY_MODE=off/);

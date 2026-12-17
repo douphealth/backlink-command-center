@@ -132,6 +132,23 @@ export class Imap{
   const out=parseSentHeaders(await this.cmd(`UID FETCH ${uids.join(',')} (UID BODY.PEEK[HEADER.FIELDS (TO DATE MESSAGE-ID)])`));
   out.complete=uids.length===all.length;return out;
  }
+ /**
+  * What sits in Gmail Drafts now (read-only, headers only): [{messageId, inReplyTo, to}], `complete` when every draft was read.
+  * Lets the engine say "drafted" only about drafts that really exist (the owner may have deleted, sent or edited them).
+  */
+ async draftHeaders({max=500}={}){
+  const box=await this.draftsMailbox();await this.cmd(`EXAMINE ${quote(box)}`);
+  const found=await this.cmd('UID SEARCH ALL');
+  if(!/(?:^|\r\n)\* SEARCH(?:[ \t]+\d+)*[ \t]*(?:\r\n|$)/.test(found))throw Error('IMAP drafts search response missing');
+  const all=(found.match(/\* SEARCH([\d ]*)/)?.[1]||'').trim().split(/\s+/).map(Number).filter(n=>Number.isSafeInteger(n)&&n>0).sort((a,b)=>a-b),uids=all.slice(-Math.max(1,Math.min(1000,max)));
+  if(!uids.length)return Object.assign([],{complete:true});
+  const raw=await this.cmd(`UID FETCH ${uids.join(',')} (UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO TO)])`);
+  const out=raw.split(/(?=^\* \d+ FETCH )/m).filter(p=>p.startsWith('* ')).map(part=>{
+   const header=((part.match(/BODY\[HEADER\.FIELDS[^\]]*\] \{\d+\}\r\n([\s\S]*?)\r\n\r\n/)||[])[1]||'').replace(/\r\n[ \t]+/g,' ');
+   const h=k=>((header.match(new RegExp('^'+k+':\\s*(.*)$','im'))||[])[1]||'').trim();
+   return {messageId:h('Message-ID').toLowerCase(),inReplyTo:h('In-Reply-To').toLowerCase(),to:((h('To').match(/<([^>]+)>/)||[])[1]||h('To')).trim().toLowerCase()}});
+  out.complete=uids.length===all.length&&out.length===uids.length;return out;
+ }
  async close(){try{await Promise.race([this.cmd('LOGOUT'),new Promise(r=>setTimeout(r,3000).unref?.())])}catch{}this.w?.end()}
 }
 /** Decode bounded multipart/plain replies; attachments are not interpreted as replies. */

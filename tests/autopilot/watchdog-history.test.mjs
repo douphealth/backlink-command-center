@@ -58,10 +58,12 @@ test('reply signals count owner decisions by condition, their age, and unanswere
     a:{needs_owner:true,condition:'paid',last_reply_at:'2026-11-24T14:07:00Z',awaiting_us:true},
     b:{needs_owner:true,condition:'guest_post',replied_at:'2026-11-26T09:00:00Z'},
     c:{needs_owner:true,condition:'paid',owner_decided_at:'2026-11-26T00:00:00Z',awaiting_us:true,last_reply_at:'2026-11-25T00:00:00Z'},
-    d:{awaiting_us:true,last_reply_at:'2026-11-25T08:00:00Z',reply_draft:{for:'<m>',at:'2026-11-25T09:00:00Z',mode:'draft'}},
+    // Drafted, and seen in Gmail Drafts this cycle (verifyDrafts): counted. A draft never verified since (g) is not reported as drafted.
+    d:{awaiting_us:true,last_reply_at:'2026-11-25T08:00:00Z',reply_draft:{for:'<m>',at:'2026-11-25T09:00:00Z',mode:'draft',verified_at:'2026-11-27T14:30:00Z'}},
+    g:{awaiting_us:true,last_reply_at:'2026-11-25T08:00:00Z',reply_draft:{for:'<m>',at:'2026-11-25T09:00:00Z',mode:'draft'}},
     e:{awaiting_us:true,last_reply_at:'2026-11-26T08:00:00Z',reply_draft:{for:'<m>',at:'2026-11-25T09:00:00Z',mode:'draft'}},
     f:{needs_owner:true,condition:'<b>weird</b>'}}};
-  assert.deepEqual(replySignals(state,at('2026-11-27T15:00:00Z')),{owner_conditions:{paid:1,guest_post:1,other:1},owner_oldest_days:3,replies_unanswered:3,replies_drafted:1,answers_due:0});
+  assert.deepEqual(replySignals(state,at('2026-11-27T15:00:00Z')),{owner_conditions:{paid:1,guest_post:1,other:1},owner_oldest_days:3,replies_unanswered:4,replies_drafted:1,answers_due:0});
   assert.deepEqual(replySignals({},at('2026-11-27T15:00:00Z')),{owner_conditions:{},owner_oldest_days:null,replies_unanswered:0,replies_drafted:0,answers_due:0});
 });
 test('a cycle is "in window" when a queued inbox is inside its business hours',()=>{
