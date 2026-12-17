@@ -18,6 +18,7 @@ import {formQueue} from './forms.mjs';
 import {publisherFootprint} from './exchange.mjs';
 import {ownerHold,syncOwnerSkippedEmails} from './owner-actions.mjs';
 import {citationHold} from './cite-first.mjs';
+import {checkRelevance} from './relevance.mjs';
 import {permissionValid,contactScope,contactPermissionMode} from './contact-permission.mjs';
 export const PER_ASSET_DAILY=2;
 /** Editor pages read again before a first pitch (v8 AIP-6), at most this many a cycle. */
@@ -1221,6 +1222,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  // no credit, no email. 'ok': a matched section heading no longer among the article's own headings is dropped from the record
  // (fit_section_dropped keeps it), so no email names it; a page we cannot read (403, a challenge, robots) changes nothing.
  const pageFetch=typeof config.fetchImpl==='function'?config.fetchImpl:null,ourDomains=sites.map(s=>s.domain);let pageReads=0;
+ const pageBodies=new WeakMap(); // this cycle's fresh read of each page, for the relevance check
  const bump=k=>{stats[k]=(stats[k]||0)+1};
  const freshPage=async(p,site)=>{
   if(!pageFetch)return 'ok';
@@ -1244,6 +1246,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   // is checked like a new one (prospect.mjs placementSeller, siteKind), before any credit. Never a mention (they already name us).
   if(p.kind!=='mention'){const sells=placementSeller(res.body,p.page_url)||(siteKind(res.body)==='software_vendor'?'Software vendor (competing product)':null);
    if(sells){p.status='rejected';p.reason=sells;p.rejected_at=NOW();noteRejection(state,p);bump('seller_or_vendor');return 'gone'}}
+  pageBodies.set(p,res.body);
   if(check.truncated)return 'ok'; // the rest of the page was not read: nothing is concluded from what is missing
   // The brand names qualification read the mention with (W2S-2): the site's brand and the crawled ones in state.brand_names.
   if(p.kind==='mention'&&!mentionsUs(res.body,site,{names:namesFor(site,state)})){p.status='rejected';p.reason='Brand no longer mentioned';p.rejected_at=NOW();bump('mention_gone');return 'gone'}
@@ -1282,6 +1285,13 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   const pick=pickFor(p,site);
   if(pick===null){cycle.stuck.add(p);stats.no_pitchable_page=(stats.no_pitchable_page||0)+1;continue}
   if(await freshPage(p,site).catch(()=>{cycle.stuck.add(p);bump('page_deferred');return 'later'})!=='ok')continue; // before any verification credit
+  // Would their readers really use our page? Judged on the page just read, for the page we would pitch, before any credit.
+  if(p.kind!=='mention'&&pageBodies.has(p)){
+   const candidate=(config.pickAsset&&pick?.asset)||assetByUrl.get(p.asset_url)||{url:p.asset_url,title:p.asset_title||'',description:''};
+   const fit=await checkRelevance(p,{html:pageBodies.get(p),asset:candidate,site,writer}).catch(()=>'ok');
+   if(fit==='off_topic'){p.status='rejected';p.reason=`Off-topic for ${candidate.title||'our page'} (${p.relevance?.reason||'relevance'})`;p.rejected_at=NOW();noteRejection(state,p);bump('off_topic');continue}
+   bump(p.relevance?.by==='model'?'relevance_model_yes':'relevance_rules_only');
+  }
   if(!await prepare(p,false))continue;
   {const t=emailedWithin(emailed,p.email);if(t){sameAddress(p,t);delete p.recipient_proof;continue}}
   if(config.pickAsset&&p.kind!=='mention'){
@@ -1308,7 +1318,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   }catch(e){if(failed(p,e,'initial')){stop=true;break}}
  }
  // What the quality gates kept back this cycle (counts only): why a ready prospect got no email.
- {const g=[[stats.no_pitchable_page,'held: no page of ours matches theirs'],[stats.seller_or_vendor,'rejected: the publisher sells placements or is a product company'],
+ {const g=[[stats.no_pitchable_page,'held: no page of ours matches theirs'],[stats.seller_or_vendor,'rejected: the publisher sells placements or is a product company'],[stats.off_topic,'rejected: their readers would not use our page (relevance check)'],
    [stats.paid_publisher,'rejected: the publisher asked another of our sites for payment'],[stats.followups_off_topic,'follow-ups dropped: the first email was off-topic'],
    [stats.exchange_not_restated,'offers not repeated: the partner page is unrelated']].filter(x=>x[0]).map(x=>`${x[0]} ${x[1]}`);
   if(g.length)log(`quality gates: ${g.join('; ')}`)}
