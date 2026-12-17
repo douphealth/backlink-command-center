@@ -44,7 +44,7 @@ const decode=raw=>Buffer.from(raw.split('\r\n\r\n')[1].replace(/\r\n/g,''),'base
 
 test('a cycle drafts each fresh match once, addressed to the published email, and never sends',async()=>{
   const posts=[post(1,'Wanted right now: fitness expert for comment on gym mistakes #JournoRequest',{email:'jo@paper.example'}),
-    post(2,'Gardening experts wanted for advice on spider plants #JournoRequest'),
+    post(2,'Gardening experts wanted for advice on spider plants #JournoRequest',{hoursAgo:2}), // older than post 1: drafts come newest first
     post(3,'Fitness expert wanted for a feature on workouts #JournoRequest',{hoursAgo:60}), // too old
     post(4,'Looking for passengers stuck at airports #journorequest')];
   const state={},mailer=gmail(),fetchImpl=feed(posts);
