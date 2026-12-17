@@ -20,3 +20,15 @@ test('permission gate refuses a send or follow-up before network access or credi
  for(const options of [{},{followup:true},{prescreen:true}]){const r=await v.verify(x,options);assert.equal(r.reason,'recipient_permission_required')}
  assert.equal(calls,0);
 });
+
+test('CONTACT_PERMISSION: strict needs a recorded permission per recipient; unset or anything else uses the editorial checks',async()=>{
+  const {contactPermissionMode}=await import('../../scripts/autopilot/contact-permission.mjs');
+  const {gmailTransport}=await import('../../scripts/autopilot/outreach.mjs');
+  assert.equal(contactPermissionMode({}),'editorial');assert.equal(contactPermissionMode({CONTACT_PERMISSION:' Strict '}),'strict');assert.equal(contactPermissionMode({CONTACT_PERMISSION:'off'}),'editorial');
+  const base={GMAIL_ADDRESS:'me@example.com',GMAIL_APP_PASSWORD:'x'};
+  assert.equal(gmailTransport(base).requiresDocumentedPermission,false);
+  assert.equal(gmailTransport({...base,CONTACT_PERMISSION:'strict'}).requiresDocumentedPermission,true);
+  // Either way the SMTP boundary still refuses an address no recipient check authorized this cycle.
+  const proof={email:'ed@pub.example',publisher_domain:'pub.example',evidence:{source:'https://pub.example/contact'},verification:{status:'deliverable',email:'ed@pub.example',provider:'verifalia',at:new Date().toISOString()}};
+  await assert.rejects(gmailTransport(base).send({to:'ed@pub.example',raw:'x',recipientProof:proof}),/SMTP blocked/);
+});

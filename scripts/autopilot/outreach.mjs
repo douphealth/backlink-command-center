@@ -17,7 +17,7 @@ import {normUrl as normUrlKey} from './util.mjs';
 import {formQueue} from './forms.mjs';
 import {publisherFootprint} from './exchange.mjs';
 import {ownerHold,syncOwnerSkippedEmails} from './owner-actions.mjs';
-import {permissionValid,contactScope} from './contact-permission.mjs';
+import {permissionValid,contactScope,contactPermissionMode} from './contact-permission.mjs';
 export const PER_ASSET_DAILY=2;
 /** Editor pages read again before a first pitch (v8 AIP-6), at most this many a cycle. */
 export const PAGE_READS=24;
@@ -1541,36 +1541,41 @@ export function gmailTransport(env,{connect}={}){
  // a connection that has errored or closed is replaced by a fresh login instead of being reused.
  const dead=c=>!c||!c.w||!!c.w.err||!!c.w.closed||!!c.w.s?.destroyed;
  const getImap=async()=>{if(imap&&dead(imap)){try{imap.w?.end()}catch{}imap=null}return imap||(imap=await new Imap({user,pass,...(connect?{connect}:{})}).open())};
+ // CONTACT_PERMISSION=strict: every recipient also needs the owner's recorded, scoped editorial permission (contact-permission.mjs).
+ // Default 'editorial': a published editorial inbox that passes every recipient-safety check (verified mailbox, publisher match,
+ // suppression, opt-out, owner holds) may receive one pitch and its follow-up (owner decision, Dec 17 2026 audit: the strict
+ // gate held all 252 recipients and stopped every send).
+ const strict=contactPermissionMode(env)==='strict';
  const verifiers=new WeakMap(),authorized=new Map();
  return {
-  requiresDocumentedPermission:true,
+  requiresDocumentedPermission:strict,
   authorizeRecipient:async(p,{state,followup,deadline})=>{
-   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:true}));
+   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:strict}));
    const proof=await verifiers.get(state).verify(p,{followup,deadline});
-   if(proof?.ok&&permissionValid(p,{email:proof.email,source:proof.evidence?.source}))authorized.set(proof.email,{p,state,scope:contactScope(p,{email:proof.email,source:proof.evidence?.source})});
+   if(proof?.ok&&(!strict||permissionValid(p,{email:proof.email,source:proof.evidence?.source})))authorized.set(proof.email,{p,state,scope:contactScope(p,{email:proof.email,source:proof.evidence?.source})});
    return proof;
   },
   mxClassOf:async(p,{state})=>{
-   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:true}));
+   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:strict}));
    return verifiers.get(state).mxClassOf(p.email);
   },
   screenRecipient:async(p,{state,deadline})=>{
-   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:true}));
+   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:strict}));
    return verifiers.get(state).verify(p,{deadline,screenOnly:true});
   },
   // Weekend screening with credits that would expire: never returns a proof (see RecipientVerifier.verify prescreen).
   prescreenRecipient:async(p,{state,deadline})=>{
-   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:true}));
+   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:strict}));
    return verifiers.get(state).verify(p,{deadline,prescreen:true});
   },
   verifierCredits:async({state,screen=false})=>{
-   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:true}));
+   if(!verifiers.has(state))verifiers.set(state,new RecipientVerifier({state,fetchPage,env,requirePermission:strict}));
    return verifiers.get(state).creditsLeft({screen});
   },
   send:async({to,raw,recipientProof:p})=>{
    if(!usableVerification(p?.verification,to)||p?.email!==normalizeEmail(to)||!samePublisher(p?.evidence?.source,p?.publisher_domain))throw Object.assign(Error('SMTP blocked: verified recipient evidence required'),{stage:'precheck'});
    const auth=authorized.get(normalizeEmail(to));
-   if(!auth||auth.scope!==contactScope(auth.p)||!permissionValid(auth.p)||isSuppressed(auth.state,to,auth.p.domain)||ownerHold(auth.state,auth.p))throw Object.assign(Error('SMTP blocked: current documented recipient permission required'),{stage:'precheck'});
+   if(!auth||auth.scope!==contactScope(auth.p)||(strict&&!permissionValid(auth.p))||isSuppressed(auth.state,to,auth.p.domain)||ownerHold(auth.state,auth.p))throw Object.assign(Error(strict?'SMTP blocked: current documented recipient permission required':'SMTP blocked: recipient not authorized this cycle'),{stage:'precheck'});
    return smtpSend({user,pass,from:user,to,raw});
   },
   draft:async raw=>{try{return await (await getImap()).appendDraft(raw)}catch(e){
