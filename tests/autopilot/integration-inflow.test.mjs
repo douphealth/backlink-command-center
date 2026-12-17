@@ -59,7 +59,7 @@ function web(log){
       if(path==='/')return resp(html('Spider Plant Diary',`<p>Notes on growing houseplants.</p>`));
       return resp('',{status:404})}
     if(/^ref\d\.org$/.test(host))return resp(html('Reference',`<p>${fill(PLANT,200)}</p>`));
-    if([HELD,GO,FORM,POS].includes(host))return resp(html('Resources',`<p>${fill(['resources','guide','tips','notes'],300)}</p>`));
+    if([HELD,GO,FORM,POS].includes(host))return resp(html('Resources',`<p>${fill(['resources','guide','tips','notes','study','spaced','repetition','running','shoes','houseplant','care'],300)}</p>`));
     return resp('',{status:404})};
 }
 /** Gmail with a mailbox verifier: every check is recorded and positive; sends are recorded. */
