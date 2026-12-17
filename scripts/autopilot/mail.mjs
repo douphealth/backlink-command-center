@@ -149,6 +149,29 @@ export class Imap{
    return {messageId:h('Message-ID').toLowerCase(),inReplyTo:h('In-Reply-To').toLowerCase(),to:((h('To').match(/<([^>]+)>/)||[])[1]||h('To')).trim().toLowerCase()}});
   out.complete=uids.length===all.length&&out.length===uids.length;return out;
  }
+ /**
+  * The Message-ID of their reply when our record lacks it (replies recorded before ids were kept): read-only, INBOX, by sender and
+  * day. The message whose Date is closest to `at` (within 36 h) wins; null when none is found. Keeps an answer in their thread.
+  */
+ async findMessageId({from,at}={}){
+  const addr=String(from||'').trim().toLowerCase(),when=Date.parse(at||'');
+  if(!/^[^\s@"\\]+@[^\s@"\\]+$/.test(addr)||!Number.isFinite(when))return null;
+  const day=d=>{const x=new Date(d);return `${x.getUTCDate()}-${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][x.getUTCMonth()]}-${x.getUTCFullYear()}`};
+  await this.cmd('EXAMINE INBOX');
+  const found=await this.cmd(`UID SEARCH FROM ${quote(addr)} SINCE ${day(when-864e5)} BEFORE ${day(when+2*864e5)}`);
+  const uids=(found.match(/\* SEARCH([\d ]*)/)?.[1]||'').trim().split(/\s+/).map(Number).filter(n=>Number.isSafeInteger(n)&&n>0).slice(-20);
+  if(!uids.length)return null;
+  const raw=await this.cmd(`UID FETCH ${uids.join(',')} (UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID DATE FROM)])`);
+  let best=null;
+  for(const part of raw.split(/(?=^\* \d+ FETCH )/m).filter(p=>p.startsWith('* '))){
+   const header=((part.match(/BODY\[HEADER\.FIELDS[^\]]*\] \{\d+\}\r\n([\s\S]*?)\r\n\r\n/)||[])[1]||'').replace(/\r\n[ \t]+/g,' ');
+   const h=k=>((header.match(new RegExp('^'+k+':\\s*(.*)$','im'))||[])[1]||'').trim();
+   const id=h('Message-ID'),gap=Math.abs(Date.parse(h('Date'))-when);
+   if(!/^<[^<>\s]+>$/.test(id)||!h('From').toLowerCase().includes(addr)||!(gap<=36*36e5))continue;
+   if(!best||gap<best.gap)best={id,gap};
+  }
+  return best?.id||null;
+ }
  async close(){try{await Promise.race([this.cmd('LOGOUT'),new Promise(r=>setTimeout(r,3000).unref?.())])}catch{}this.w?.end()}
 }
 /** Decode bounded multipart/plain replies; attachments are not interpreted as replies. */
@@ -226,7 +249,7 @@ const NEGATION=/(?:\b(?:not|never|no longer|cannot|nor|neither)\b|n't\b)/i;
 // Conditions a publisher attaches to a yes. They need the owner's decision, so they are flagged, never auto-handled.
 // Over-flagging only costs an owner look; a missed fee or swap could be answered as if it were accepted.
 const CONDITIONS=[
- ['paid',/\b(?:fees?|charges?|paid|pay|paying|payment|paypal|pric(?:e|es|ed|ing)|costs?|costing|rates?|invoice|budget|compensat\w*|contribution|donation|sponsor(?:ed|ship)?|usd|eur|gbp|dollars?|euros?)\b|[$\u20ac\u00a3]\s?\d|\b\d+(?:[.,]\d+)?\s?(?:usd|eur|gbp|dollars?|euros?|pounds?|bucks)\b|\bper (?:year|month|post|link|article|placement|insertion)\b/i],
+ ['paid',/\b(?:fees?|charges?|paid|pay|paying|payment|paypal|pric(?:e|es|ed|ing)|costs?|costing|rates?|invoice|budget|compensat\w*|contribution|donation|sponsor(?:ed|ship)?|usd|eur|gbp|dollars?|euros?)\b|[$\u20ac\u00a3]\s?\d|\b\d+(?:[.,]\d+)?\s?(?:usd|eur|gbp|dollars?|euros?|pounds?|bucks)\b|\bper (?:year|month|post|link|article|placement|insertion)\b|\b(?:standard|premium|paid|sponsored|featured|promoted) (?:listings?|placements?|sections?|slots?|posts?|articles?|packages?|plans?)\b|\b(?:tool|product|business|directory) listings?\b|\bsubmit-a-tool\b|\b(?:media kit|rate card|advertis(?:e|ing|ement)s?|ad (?:space|slot|placement)s?)\b|\bways? (?:\w+ ){1,4}can be featured\b/i],
  ['reciprocal',/\b(?:if you (?:can )?(?:mention|link|add|feature|include) (?:to )?(?:us|our|ours|my)\b|mention us|link (?:back )?to us|link back|link to (?:our|my) (?:site|blog|page|website|article|post|resource|shop|store)|add (?:us|ours)\b|in return|in exchange|link exchanges?|exchange links|link swaps?|swap(?:s|ping)?|(?:happy|glad|open) to exchange|(?:do|doing) (?:an |the )?exchange|reciprocal|return the favou?r|a link from your)\b/i],
  ['guest_post',/\b(?:guest[- ]?post(?:s|ing)?|guest (?:articles?|blogs?|contributions?)|write for us|contribute an? (?:article|post)|submit an? (?:article|post))\b/i],
 ];

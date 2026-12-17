@@ -50,7 +50,7 @@ export function normalizeEmail(value){
   if(!domain.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x))||!/\.[a-z]{2,63}$/.test(domain))return '';
   return e;
 }
-const BAD_LOCAL=/^(?:noreply|no-reply|donotreply|abuse|postmaster|mailer-daemon|sales|press|pr|support|help|service|billing|jobs|careers|hr|privacy|legal|gdpr|dpo|ads|advertis\w*|sponsor\w*|partner\w*|feedback|newsletter|test|example|yourname|email|user|name)(?:[._+-]|$)/i;
+const BAD_LOCAL=/^(?:noreply|no-reply|donotreply|abuse|postmaster|mailer-daemon|sales|press|pr|support|help|service|billing|jobs|careers|hr|privacy|legal|gdpr|dpo|data-?protection|dataprivacy|compliance|dmca|copyright|security|ads|advertis\w*|sponsor\w*|partner\w*|feedback|newsletter|test|example|yourname|email|user|name)(?:[._+-]|$)/i;
 const PLACEHOLDER=/(?:^|\.)(?:example\.(?:com|org|net)|invalid|test|localhost|yourdomain\.com|domain\.com)$/;
 const EDITOR=/^(?:editor|editors|editorial|submissions?|contribute|content|blog)(?:[._+-]|$)/;
 const PURPOSE=/\b(?:editorial|editor|article submissions?|contribut(?:e|ions|ors)|resource suggestions?|suggest (?:an? )?(?:article|resource))\b/i;
