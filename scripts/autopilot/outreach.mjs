@@ -5,6 +5,7 @@ import {readSent,publisherDomain} from './rebuild.mjs';
 import {followupPitch,reSubject,usableSection,isListPage} from './pitch.mjs';
 import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent,stripTags} from './util.mjs';
 import {QUALIFY_VERSION,mentionsUs,namesFor,placementSeller,siteKind,noteRejection} from './prospect.mjs';
+import {feeAskerReason} from './fee-askers.mjs';
 import {pitchFit} from './assets.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
 import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate,recheckPassRate,deliveredProof} from './recipient-policy.mjs';
@@ -1244,7 +1245,8 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(check.status!=='ok'){bump('page_unread');return 'ok'}
   // A prospect queued before publishers were screened for selling placements, or a site that started since: the page read here
   // is checked like a new one (prospect.mjs placementSeller, siteKind), before any credit. Never a mention (they already name us).
-  if(p.kind!=='mention'){const sells=placementSeller(res.body,p.page_url)||(siteKind(res.body)==='software_vendor'?'Software vendor (competing product)':null);
+  // A publisher or agency that asked us for a fee (fee-askers.mjs) is held back here too: its address or the page may name the agency.
+  if(p.kind!=='mention'){const sells=placementSeller(res.body,p.page_url)||feeAskerReason(state,{domain:p.domain||hostOf(p.page_url),email:p.email,html:res.body})||(siteKind(res.body)==='software_vendor'?'Software vendor (competing product)':null);
    if(sells){p.status='rejected';p.reason=sells;p.rejected_at=NOW();noteRejection(state,p);bump('seller_or_vendor');return 'gone'}}
   pageBodies.set(p,res.body);
   if(check.truncated)return 'ok'; // the rest of the page was not read: nothing is concluded from what is missing

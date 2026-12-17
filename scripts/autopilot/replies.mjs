@@ -32,6 +32,7 @@ import {SITES} from '../../functions/_lib/sites.js';
 import {STALE_DAYS,draftOfferOpen} from './exchange.mjs';
 import {DAY,sleep} from './util.mjs';
 import {ownerHold} from './owner-actions.mjs';
+import {noteFeeAsker} from './fee-askers.mjs';
 
 const EMAIL=/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
 /** Answers that make the owner's standing 3-way offer: to a fee request (no fee, an exchange instead) or a link-back request. */
@@ -319,6 +320,10 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
   const mode=['off','draft','send'].includes(config.replyMode)?config.replyMode:'draft';
   if(mode==='off'||typeof mailer?.draft!=='function'||!normalizeEmail(String(config.fromAddress||'').toLowerCase()))return stats;
   const t=()=>+now();state.suppression??={};
+  // Every fee request on record, including those from before this memory existed, marks the publisher and any agency that answered
+  // for it (fee-askers.mjs): neither is pitched again, nor any other site the same agency sells.
+  for(const p of Object.values(state.prospects||{}))for(const h of p?.history||[])
+    if(h?.type==='reply'&&(h.condition==='paid'||replyCondition({body:h.excerpt||''})==='paid'))noteFeeAsker(state,p,h,Date.parse(h.at)||t());
   const assetBy=new Map((assets||[]).map(a=>[a.url,a]));
   // Automatic sending needs what a pitch needs: outreach sending on (OUTREACH_HOLD turns it off), no pending mailbox
   // rebuild, this cycle's complete reply scan and Sent-folder check, and a transport that proves recipients.

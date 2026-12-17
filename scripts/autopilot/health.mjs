@@ -83,7 +83,7 @@ export function dailyEntry(prev,base,{state,newWithEmail=0,readySendable=null,in
 
 // ---- Inflow by source (public, counts only) ----
 /** Every prospect source, in the order the dashboard lists them (any other source discovery reports is added after these). */
-export const SOURCES=['neighbour','cited','deepdive','hn','search','linkgap','second_look'];
+export const SOURCES=['neighbour','cited','deepdive','hn','smallweb','search','linkgap','second_look'];
 const SOURCE_FIELDS=['candidates','qualified','with_email'];
 const SOURCE_NAME=/^[a-z][a-z_]{0,23}$/;
 /** Add per-source count rows ({name:{candidates,qualified,with_email}}); unknown fields and odd names are dropped. */

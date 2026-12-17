@@ -3,7 +3,8 @@
  * cold outreach. A quoted expert usually gets a credit link from a real publication (Country Living, Hello!, Women's Fitness...),
  * which is editorial and fine under Google's spam policies; no exchange or payment is involved.
  *
- * Each cycle reads the newest public Bluesky posts tagged #journorequest (public AppView, no login; logged-out search returns the
+ * Each cycle reads the newest public Mastodon posts tagged #journorequest (mastodon.social and journa.host tag timelines, no login)
+ * and the newest public Bluesky posts with it (public AppView, no login; logged-out search returns the
  * newest 100 posts, about three weeks, so a cycle every few hours sees all of them), keeps those that ask for an expert or
  * advice on a topic one of our sites covers, and writes the owner a Gmail draft per match: the brief, the journalist's contact,
  * our best matching page and a short answer outline. Speed decides these (Qwoted, Trends in Media 2025: pitches within 1 hour
@@ -18,6 +19,8 @@ import {rootDomain,hostOf} from './util.mjs';
 
 export const JOURNO_SEARCH='https://api.bsky.app/xrpc/app.bsky.feed.searchPosts';
 export const JOURNO_QUERIES=['journorequest'];
+/** Mastodon servers whose public tag timeline is read too (no login): the largest general server, and journa.host, run for journalists. */
+export const JOURNO_MASTODON=['https://mastodon.social','https://journa.host'];
 /** A request older than this is skipped: answers after two days rarely land. */
 export const JOURNO_MAX_AGE_H=48;
 /** Drafts written per cycle at most (the rest wait for the next cycle, newest first). */
@@ -97,9 +100,32 @@ export function matchRequest(text,profiles){
 const webUrl=post=>{const m=String(post?.uri||'').match(/^at:\/\/([^/]+)\/app\.bsky\.feed\.post\/([^/]+)$/);return m?`https://bsky.app/profile/${post.author?.handle||m[1]}/post/${m[2]}`:''};
 const briefLinks=rec=>[...new Set((rec?.facets||[]).flatMap(f=>(f.features||[]).filter(x=>/#link$/.test(x.$type||'')).map(x=>x.uri)).filter(u=>/^https:\/\//.test(u||'')))].slice(0,3);
 
+const UA={'user-agent':'LinkForge-Autopilot (+https://backlink-command-center.pages.dev)'};
+const unhtml=h=>String(h||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/p>\s*<p[^>]*>/gi,'\n\n').replace(/<[^>]*>/g,'')
+  .replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/&nbsp;/g,' ').trim();
+/** A Mastodon status reduced like a Bluesky post. Hashtag and mention links are not brief links. */
+export function fromMastodon(st,server){
+  const text=unhtml(st?.content).slice(0,3000),at=Date.parse(st?.created_at||'');
+  if(!st?.uri||!text||!Number.isFinite(at))return null;
+  const host=hostOf(server),acct=String(st.account?.acct||'');
+  const links=[...String(st.content||'').matchAll(/<a\b([^>]*)>/gi)].map(m=>m[1]).filter(a=>!/class\s*=\s*["'][^"']*(?:mention|hashtag)/i.test(a))
+    .map(a=>(a.match(/href\s*=\s*["'](https:\/\/[^"']+)["']/i)||[])[1]).filter(Boolean);
+  return {uri:st.uri,url:/^https:\/\//.test(st.url||'')?st.url:'',at,text,platform:'Mastodon',author:String(st.account?.display_name||acct).slice(0,80),
+    handle:(acct.includes('@')?acct:`${acct}@${host}`).slice(0,80),emails:[...new Set((text.match(EMAIL)||[]).map(e=>e.toLowerCase()))].slice(0,2),links:[...new Set(links)].slice(0,3)};
+}
+
 /** The public posts, newest first, each reduced to the fields a draft needs. Failures return [] (the channel waits a cycle). */
-export async function fetchRequests({fetchImpl=fetch,queries=JOURNO_QUERIES,log=()=>{}}={}){
+export async function fetchRequests({fetchImpl=fetch,queries=JOURNO_QUERIES,mastodon=JOURNO_MASTODON,log=()=>{}}={}){
   const out=new Map();
+  // Mastodon: the same post reaches several servers under one uri, so each request is kept once.
+  for(const server of mastodon){
+    try{
+      const r=await fetchImpl(`${server}/api/v1/timelines/tag/journorequest?limit=40`,{headers:{accept:'application/json',...UA}});
+      if(!r.ok){log(`journalist requests: ${hostOf(server)} answered ${r.status}`);continue}
+      const list=await r.json();if(!Array.isArray(list))continue;
+      for(const st of list){const q=fromMastodon(st,server);if(q&&!out.has(q.uri))out.set(q.uri,q)}
+    }catch(e){log(`journalist requests: ${hostOf(server)} failed (${String(e?.message||e).slice(0,80)})`)}
+  }
   for(const q of queries){
     try{
       const r=await fetchImpl(`${JOURNO_SEARCH}?${new URLSearchParams({q,limit:'100',sort:'latest'})}`,{headers:{accept:'application/json','user-agent':'LinkForge-Autopilot (+https://backlink-command-center.pages.dev)'}});
@@ -108,7 +134,7 @@ export async function fetchRequests({fetchImpl=fetch,queries=JOURNO_QUERIES,log=
       for(const p of posts){
         const text=String(p?.record?.text||'').slice(0,3000),at=Date.parse(p?.record?.createdAt||p?.indexedAt||'');
         if(!p?.uri||!text||!Number.isFinite(at)||out.has(p.uri))continue;
-        out.set(p.uri,{uri:p.uri,url:webUrl(p),at,text,author:String(p.author?.displayName||p.author?.handle||'').slice(0,80),
+        out.set(p.uri,{uri:p.uri,url:webUrl(p),at,text,platform:'Bluesky',author:String(p.author?.displayName||p.author?.handle||'').slice(0,80),
           handle:String(p.author?.handle||'').slice(0,80),emails:[...new Set((text.match(EMAIL)||[]).map(e=>e.toLowerCase()))].slice(0,2),links:briefLinks(p.record)});
       }
     }catch(e){log(`journalist requests: search failed (${String(e?.message||e).slice(0,80)})`)}
@@ -116,15 +142,15 @@ export async function fetchRequests({fetchImpl=fetch,queries=JOURNO_QUERIES,log=
   return [...out.values()].sort((a,b)=>b.at-a.at);
 }
 
-/** The draft: plain text, to the journalist's published address when the post gives one, else to the owner (reply on Bluesky). */
+/** The draft: plain text, to the journalist's published address when the post gives one, else to the owner (reply on Mastodon or Bluesky). */
 export function draftText(req,m,{senderName=''}={}){
   const lines=[
     `Journalist request (#journorequest) matched to ${m.site}: answer within the hour if you can.`,
     '',
-    `From: ${req.author}${req.handle?` (@${req.handle})`:''}`,
+    `From: ${req.author}${req.handle?` (@${req.handle}${req.platform?` on ${req.platform}`:''})`:''}`,
     `Post: ${req.url}`,
     ...(req.links.length?[`Brief: ${req.links.join(' ')}`]:[]),
-    `How to answer: ${req.emails.length?`email ${req.emails.join(' or ')} (this draft is addressed there)`:'reply or DM on Bluesky, or follow the brief link (no email in the post)'}`,
+    `How to answer: ${req.emails.length?`email ${req.emails.join(' or ')} (this draft is addressed there)`:`reply or DM on ${req.platform||'Bluesky'}, or follow the brief link (no email in the post)`}`,
     '',
     'The request:',
     ...req.text.split(/\r?\n/).map(l=>`> ${l}`),

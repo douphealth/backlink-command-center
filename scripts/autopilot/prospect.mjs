@@ -15,6 +15,8 @@ import {readArticle,cleanByline} from './article.mjs';
 import {usableSection,greetName} from './pitch.mjs';
 import {deepDive,queueDeepDive,reopenable,deepdiveAllow,DEEPDIVE} from './deepdive.mjs';
 import {hnCandidates,hnSettle,HN_LIMITS} from './hn.mjs';
+import {smallwebCandidates,smallwebSettle,SMALLWEB_LIMITS} from './smallweb.mjs';
+import {feeAskerReason} from './fee-askers.mjs';
 import {ownerSkippedDomain} from './owner-actions.mjs';
 import {verifiedOutcomes} from './verified-outcomes.mjs';
 
@@ -365,10 +367,10 @@ export function qualifyPage(url,html,{asset,site,ourDomains,provenLinker=false,c
  * "submit your tool/site/startup" listing link, or a sentence that offers paid placements. A plain "Advertise" link (display ads)
  * is not enough on its own. Returns the reason, or null.
  */
-const SELL_PATH=/\/(?:write[-_]?for[-_]?us|guest[-_]?post(?:s|ing)?(?:[-_]guidelines)?|submit[-_](?:a[-_])?guest[-_]?post|sponsored[-_]?(?:posts?|content)|sponsor(?:ship)?s?|link[-_]?insertions?|paid[-_]?(?:posts?|reviews?|placements?)|advertis(?:e|ing)[-_]with[-_]us)(?:[/.?#]|$)/i;
+const SELL_PATH=/\/(?:write[-_]?for[-_]?us|guest[-_]?post(?:s|ing)?(?:[-_]guidelines)?|submit[-_](?:a[-_])?guest[-_]?post|sponsored[-_]?(?:posts?|content)|(?:category|tag)\/(?:sponsored|collaborat(?:ive|ion)s?|contributed|partnered|paid)(?:[-_](?:posts?|content|articles?))?|sponsor(?:ship)?s?|link[-_]?insertions?|paid[-_]?(?:posts?|reviews?|placements?)|advertis(?:e|ing)[-_]with[-_]us)(?:[/.?#]|$)/i;
 const SELL_ANCHOR=/^(?:write for us|guest post(?:s|ing)?(?: guidelines)?|submit (?:a |your )?guest post|sponsored posts?|sponsored content|sponsor(?:ship)?s?|link insertions?|paid (?:posts?|reviews?|placements?))$/i;
 const SUBMIT_ANCHOR=/^(?:submit|add|list|promote) (?:your |a |an |my )?(?:ai )?(?:tool|tools|site|website|startup|product|app|listing|business|software)$/i;
-const SELL_TEXT=/\b(?:we (?:accept|offer|publish|sell) (?:paid |sponsored )(?:guest )?(?:posts?|articles?|links?|content|placements?)|sponsored posts? (?:start|cost|are|is) |(?:guest post|sponsored post|link insertion)s? (?:price|pricing|rates?|fees?|costs?)\b|price (?:for|per) (?:a )?(?:guest post|sponsored post|link insertion|backlink)|buy (?:a )?(?:guest post|backlinks?|link insertions?))/i;
+const SELL_TEXT=/\b(?:we (?:accept|offer|publish|sell) (?:paid |sponsored )(?:guest )?(?:posts?|articles?|links?|content|placements?)|sponsored posts? (?:start|cost|are|is) |(?:guest post|sponsored post|link insertion)s? (?:price|pricing|rates?|fees?|costs?)\b|price (?:for|per) (?:a )?(?:guest post|sponsored post|link insertion|backlink)|buy (?:a )?(?:guest post|backlinks?|link insertions?)|(?:collaborative|contributed) post\b|this (?:is a |post is |article is )(?:a )?(?:sponsored|paid) (?:post|article)\b)/i;
 export function placementSeller(html,url){
   const host=hostOf(url);let ad=false;
   for(const l of links(html,url)){
@@ -687,7 +689,7 @@ export function citedCandidates(state,sites,crawl,{pitchList=()=>[]}={}){
  * Run discovery for the chosen assets. Mutates `state.prospects` / `state.domains`.
  * Returns counters for the run report.
  */
-export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,deadGapCalls=0,pairPool=null,neighborPages=12,hnQueries=8,altSearch=null,primarySearch=null,crawl=null,citedPerSite=6,citedReopen=3,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,deadline=Infinity,log=()=>{}}){
+export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,deadGapCalls=0,pairPool=null,neighborPages=12,hnQueries=8,smallwebFeeds=SMALLWEB_LIMITS.feeds,altSearch=null,primarySearch=null,crawl=null,citedPerSite=6,citedReopen=3,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,deadline=Infinity,log=()=>{}}){
   state.prospects??={};state.domains??={};state.queries??={};
   // Page-level and transient rejections expire, so a recovered server or an improved page can be evaluated again.
   const backfilled=backfillRejections(state),expired=expireRejections(state);
@@ -715,7 +717,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     rejections_expired:expired,...(backfilled?{rejections_backfilled:backfilled}:{})};
   // Per source (counts only, published): candidates, qualified and with_email. with_email above stays the total.
   const row=()=>({candidates:0,qualified:0,with_email:0});
-  stats.sources={neighbour:row(),cited:row(),deepdive:{publishers:0,sitemaps:0,pages_checked:0,...row()},hn:{queries:0,hits:0,errors:0,timeouts:0,...row()},search:row(),linkgap:row()};
+  stats.sources={neighbour:row(),cited:row(),deepdive:{publishers:0,sitemaps:0,pages_checked:0,...row()},hn:{queries:0,hits:0,errors:0,timeouts:0,...row()},smallweb:{feeds:0,feeds_read:0,posts:0,errors:0,timeouts:0,...row()},search:row(),linkgap:row()};
   const src=kind=>stats.sources[{neighbor:'neighbour',resource:'search',mention:'search'}[kind]||kind||'search']??=row(),dd=stats.sources.deepdive;
   // The watchdog pauses paid searches that keep finding nothing; link gap and the free sources continue.
   const paidSerpPaused=Date.parse(state.paid_serp_paused_until||'')>Date.now();if(paidSerpPaused)stats.paid_serp_paused=true;
@@ -862,6 +864,13 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     // Usable stories beyond the room wait in the queue for the next cycle (after this cycle's own deferrals).
     fresh.push(...hn.candidates);later.push(...(hn.overflow||[]));const {candidates,qualified,with_email,...rest}=hn.stats;Object.assign(src('hn'),rest);
   }
+  // ---- Small web (free, Kagi's public list of personal blogs; see smallweb.mjs): recent posts about what our pitchable pages cover,
+  // from the next slice of about 46,000 blog feeds. Hobby bloggers rarely answer with a price. Paused sites take no candidates. ----
+  if(smallwebFeeds>0&&fresh.length<maxNewPerRun*2&&Date.now()<deadline){
+    const sw=await smallwebCandidates({state,sites,assets:(pairPool||assets).filter(a=>!Object.hasOwn(state.paused_sites||{},a.site)),fetchImpl,admit:(s,d,p)=>admit(s,d,p,dropBy),
+      maxFeeds:smallwebFeeds,maxCandidates:Math.min(SMALLWEB_LIMITS.candidates,maxNewPerRun*2-fresh.length),deadline:Math.min(deadline,Date.now()+SMALLWEB_LIMITS.budgetMs)});
+    fresh.push(...sw.candidates);const {candidates,qualified,with_email,...rest}=sw.stats;Object.assign(src('smallweb'),rest);
+  }
   // Searches get at most 40% of the time left, so their results can still be qualified in this run.
   const serpUntil=Number.isFinite(deadline)?Date.now()+Math.max(0,deadline-Date.now())*0.4:Infinity;
   const take=(job,results,paid=false)=>{
@@ -957,7 +966,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       if(!found){state.unresolved[c.domain]=NOW();const why=c.goto?`redirect_${diag.goto||'error'}`:'no_redirect';(stats.unresolved_why??={})[why]=(stats.unresolved_why[why]||0)+1;return {unresolved:c}}
       url=found.url;res=found.page||null;stats.resolved=(stats.resolved||0)+1;(stats.resolved_via??={})[found.via]=(stats.resolved_via[found.via]||0)+1;
     }
-    const site=bySite.get(c.site),mention=c.kind==='mention',deep=c.kind==='deepdive',free=c.kind==='neighbor'||c.kind==='cited'||deep;
+    const site=bySite.get(c.site),mention=c.kind==='mention',deep=c.kind==='deepdive',free=c.kind==='neighbor'||c.kind==='cited'||c.kind==='smallweb'||deep;
     // A deep-dive page and every redirect it follows are fetched only where the publisher's robots.txt allows (INF4-2).
     const allow=deep?await deepdiveAllow(state,c.domain,{fetchImpl}):null,get=u=>fetchPage(u,{fetchImpl,timeout:12000,maxBytes:500000,allow});
     res??=await get(url);
@@ -997,7 +1006,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     else if(!q.qualified)return {...rec,status:'rejected',reason:q.reasons.join('; ')||'Low fit score'};
     // A publisher that sells placements answers a link suggestion with a price: never pitched (placementSeller). A product
     // company's blog is caught here too, before any contact lookup, when the page's own navigation shows it.
-    if(!mention){const sells=placementSeller(res.body,rec.page_url);if(sells)return {...rec,qv:QUALIFY_VERSION,status:'rejected',reason:sells};
+    if(!mention){const sells=placementSeller(res.body,rec.page_url)||feeAskerReason(state,{domain:c.domain,html:res.body});if(sells)return {...rec,qv:QUALIFY_VERSION,status:'rejected',reason:sells};
       if(siteKind(res.body)==='software_vendor')return {...rec,qv:QUALIFY_VERSION,status:'rejected',reason:'Software vendor (competing product)'}}
     if(Date.now()>deadline)return {deferred:c};
     // Read the page the way a reader does (Mozilla Readability): what the article itself says and who wrote it.
@@ -1046,6 +1055,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   if(dd.publishers||dd.candidates)log(`publisher deep-dive (free): ${dd.publishers} publishers already evaluated, ${dd.sitemaps} sitemaps read, ${dd.urls||0} URLs scored, ${dd.candidates} pages to evaluate; ${dd.pages_checked} pages checked, ${dd.qualified} qualified, ${dd.with_email} with a usable email`);
   // HN's own line (its qualified/with_email equal the shared tally above), only when it searched or had candidates.
   if(stats.sources.hn.queries||stats.sources.hn.errors||stats.sources.hn.sites_resting||stats.sources.hn.candidates)hnSettle(stats,checked,log);
+  if(stats.sources.smallweb.feeds||stats.sources.smallweb.errors)smallwebSettle(stats,checked,log);
   log(`prospects: ${stats.from_queue} from the saved queue, ${stats.deferred} saved for next run; ${stats.linkgap_calls} competitor link-gap pulls (${stats.linkgap_candidates} candidates); ${stats.cited_candidates} from our own citations; ${stats.neighbor_candidates} from the link neighbourhood; ${stats.queries} queries (${stats.mention_queries} brand-mention)${paidSerpPaused?' [DataForSEO searches paused]':''}, ${stats.resolved||0} Google-wrapped results resolved, ${stats.unresolved||0} unresolvable; ${stats.candidates} candidates, ${stats.qualified} qualified (${stats.mentions} unlinked mentions), ${stats.with_email} with a usable email, ${stats.held_address} with only an address the send rules hold${stats.held_by_shape?` (${Object.entries(stats.held_by_shape).map(([k,n])=>`${k} x${n}`).join(', ')})`:''}, ${stats.broken_links} with a dead link we can replace, ${stats.already_linked} already linking; ${stats.rejections_expired} old rejections expired`);
   return stats;
 }

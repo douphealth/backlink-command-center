@@ -24,7 +24,9 @@ const web=async url=>{const u=new URL(url);
   if(u.hostname.endsWith('.example'))return resp(`<html><head><title>Running shoes for new runners: a beginner guide</title></head><body><main><h1>Running shoes for new runners</h1><p>Contact: editor@${u.hostname}</p><p>${'Choosing running shoes for road running, cushioning, stability and fit for new runners. '.repeat(40)}</p></main></body></html>`);
   return resp(`<html><head><title>Running Shoe Finder</title></head><body><main><h1>Running Shoe Finder: match running shoes to your gait</h1><form><select><option>neutral</option></select><button>Find</button></form><p>${'Running shoes for every runner: cushioning, stability, drop and fit explained with our shoe finder. '.repeat(60)}</p></main></body></html>`)};
 
-test('cycle 1 holds the pitch and asks for the citation; cycle 2 verifies it and sends a pitch that opens with it',async()=>{
+test('cycle 1 holds the pitch and asks for the citation; cycle 2 verifies it and sends a pitch that opens with it',async t=>{
+  // Recipients' business hours decide whether a pitch may leave: the clock is a weekday afternoon (UTC), whenever the suite runs.
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-16T14:00:00Z')});
   const dir=await mkdtemp(join(tmpdir(),'lf-cite-')),paths={vault:join(dir,'vault.json'),summary:join(dir,'autopilot.json'),cache:join(dir,'crawl.json')};
   const st={v:1,created_at:iso(Date.now()-60*DAY),suppression:{},queries:{},ledger:[],contacted:{},domains:{},first_send_at:iso(Date.now()-40*DAY),prospects:{a:{id:'a',site:SITE,
     domain:'pubone.example',page_url:THEIRS,title:'Running shoes for new runners: a beginner guide',excerpt:'Choosing running shoes for road running, cushioning, stability and fit for new runners.',

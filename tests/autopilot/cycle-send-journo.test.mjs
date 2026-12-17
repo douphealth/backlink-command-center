@@ -36,7 +36,9 @@ async function cycle(extraEnv={}){
   return {summary,sent,drafts,state:s};
 }
 
-test('a whole cycle sends a verified editorial pitch by default, and drafts the matching journalist request',async()=>{
+test('a whole cycle sends a verified editorial pitch by default, and drafts the matching journalist request',async t=>{
+  // Recipients' business hours decide whether a pitch may leave: the clock is a weekday afternoon (UTC), whenever the suite runs.
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-16T14:00:00Z')});
   const r=await cycle();
   assert.equal(r.summary.send_readiness.effective,'sending');assert.deepEqual(r.summary.send_readiness.blockers,[]);
   assert.equal(r.summary.stages.outreach.result.sent,1);assert.equal(r.sent.length,1);assert.equal(r.state.prospects.a.status,'sent');
