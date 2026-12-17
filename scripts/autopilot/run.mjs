@@ -36,6 +36,7 @@ import {googleAuthKind} from './google.mjs';
 import {submitToBing,bingStatus} from './bing.mjs';
 import {PitchWriter,aiProviders} from './pitch.mjs';
 import {planPartnerships,pilotStatus} from './partnership.mjs';
+import {planCitations,verifyCitations,citeFirstCounts} from './cite-first.mjs';
 import {planRestorations,restorationCounts,validateOwnerFixes} from './restoration.mjs';
 import {publisherCohorts,exchangeDiagnosis} from './cohorts.mjs';
 import {guardPublicSummary} from './public-guard.mjs';
@@ -791,6 +792,15 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   // Never for a prospect the owner holds (its site paused, or its publisher skipped): no stage offers it an exchange.
   // Our sites in an outage this cycle (exchange.mjs failingSites): no first pitch, follow-up, form message or proof links to one.
   const failing=new Set([...failingSites(indexation),...indexHold.keys()]);
+  // Give first (cite-first.mjs, owner decision Dec 2026): before a publisher is pitched, an article of ours on ANOTHER of our sites
+  // that covers the same subject cites their page (the owner adds it in WordPress); the pitch waits until the citation is
+  // verified live, then opens with it. Unconditional: no return favour is ever asked or offered. Free (our own pages only).
+  await stage('cite_first',vaultOk&&env.CITE_FIRST!=='off',async()=>{
+    const plan=planCitations({state,index:partnerIndex,sites:SITES,paused:paused||[],failing:[...failing],now:new Date()});
+    const check=await verifyCitations({state,fetchImpl,now:new Date(),deadline:deadline-3*60e3});
+    const counts=citeFirstCounts(state);
+    log(`cite-first: ${plan.proposed} new citations for you to add (${counts.open} waiting), ${check.verified} verified live, ${check.removed} removed, ${plan.expired} expired unplaced`);
+    return {...plan,...check,open:counts.open,counts}},!vaultOk?privateWhy:'CITE_FIRST=off');
   // Link exchanges are retired as an acquisition strategy (owner decision, Dec 2026 audit; Google's link-spam policy names
   // excessive link exchanges): no partner is ever picked, so no pitch, form message or answer proposes a new exchange. Deals a
   // publisher already accepted are still tracked and honoured (stage 'exchanges'); their confirmations are drafts for the owner.
@@ -969,7 +979,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
       asset_baselines:vaultOk?Object.keys(state.asset_baseline||{}).length:previous.capabilities?.asset_baselines??0},
     sender:senderSummary(cfg,{hold:rawEnv.OUTREACH_HOLD==='YES',configuredMode:configuredOutreachMode(rawEnv)}),
     ...(readiness?{send_readiness:readiness}:{}),
-    ...(vaultOk?{partnership_pilot:pilotStatus(state)}:previous.partnership_pilot?{partnership_pilot:previous.partnership_pilot}:{}),
+    ...(vaultOk?{partnership_pilot:{...pilotStatus(state),cite_first:citeFirstCounts(state)}}:previous.partnership_pilot?{partnership_pilot:previous.partnership_pilot}:{}),
     ...(vaultOk?{restoration:restorationCounts(state)}:previous.restoration?{restoration:previous.restoration}:{}),
     // Closed-loop outcomes per unique contacted publisher (cohorts.mjs): counts, matured rates with intervals, link origins.
     ...(vaultOk?{publisher_outcomes:publisherCohorts(state)}:previous.publisher_outcomes?{publisher_outcomes:previous.publisher_outcomes}:{}),

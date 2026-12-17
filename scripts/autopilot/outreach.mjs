@@ -17,6 +17,7 @@ import {normUrl as normUrlKey} from './util.mjs';
 import {formQueue} from './forms.mjs';
 import {publisherFootprint} from './exchange.mjs';
 import {ownerHold,syncOwnerSkippedEmails} from './owner-actions.mjs';
+import {citationHold} from './cite-first.mjs';
 import {permissionValid,contactScope,contactPermissionMode} from './contact-permission.mjs';
 export const PER_ASSET_DAILY=2;
 /** Editor pages read again before a first pitch (v8 AIP-6), at most this many a cycle. */
@@ -1169,7 +1170,9 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  const emailed=emailedAddresses(state,{sentIndex:config.sentIndex});
  const sameAddress=(p,t)=>{p.status='skipped_duplicate';p.skip_reason='This address was already emailed';
   if(!(Date.parse(state.contacted[p.domain])>=t))state.contacted[p.domain]=new Date(t).toISOString();stats.skipped++;stats.address_already_emailed=(stats.address_already_emailed||0)+1};
- const learned=assetStats(state),ready=Object.values(state.prospects||{}).filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION&&(!mailer.requiresDocumentedPermission||permissionValid(p)))
+ // A publisher whose citation the owner is adding first (cite-first.mjs) waits for it, at most CITE.holdDays.
+ stats.cite_first_held=Object.values(state.prospects||{}).filter(p=>p?.status==='ready'&&citationHold(p)).length;
+ const learned=assetStats(state),ready=Object.values(state.prospects||{}).filter(p=>p.status==='ready'&&p.email&&!citationHold(p)&&(p.qv||1)>=QUALIFY_VERSION&&(!mailer.requiresDocumentedPermission||permissionValid(p)))
   .map(p=>{p.likelihood=linkLikelihood(p,{assets:learned});return p}).sort((a,b)=>b.likelihood-a.likelihood||(b.score||0)-(a.score||0));
  // Already-verified inboxes go first (they need no credit); the rest by expected value per verification credit.
  if(requiresProof&&!stop){

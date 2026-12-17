@@ -386,6 +386,11 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     add('action','journo_requests',`${plural(jr.drafted,'journalist request matches','journalist requests match')} your sites (${sitesList}): ${jr.drafted===1?'its answer outline is':'their answer outlines are'} in Gmail Drafts.`,
       'Open Gmail Drafts, write your own first-hand answer in place of the outline and send it today: journalists pick from the first answers. Each draft has the brief, the journalist\'s contact and the page of yours to cite.');
   }
+  // Give first (cite-first.mjs): citations the owner adds in WordPress before those publishers are pitched. New ones are an action
+  // (GitHub issue, so the owner hears of them); the pitches wait at most 10 days for them. Counts only.
+  const cf=stages.cite_first?.result;
+  if(cf?.open>0)add(cf.proposed>0?'action':'info','cite_first',`${plural(cf.open,'citation waits','citations wait')} for you to add in WordPress${cf.proposed>0?` (${cf.proposed} new)`:''}: each is one link from an article of yours on another of your sites to a publisher's page on the same subject, before that publisher is pitched.`,
+    'Open the dashboard (Prospects tab, "Citations to add"), add each link in the named article as an ordinary source link, and update the post. Autopilot checks the page every cycle; once the link is live the pitch goes out and says your article already cites theirs. Not added within 10 days: the pitch goes out without it.');
   // Answers to our outreach that match no prospect (outreach.mjs processReplies, strong ties only: our message id, our subject,
   // a publisher we emailed). Nothing answers them automatically, so the owner is told (counts only; the vault keeps the rest).
   const unmatched=Number(outreach.unmatched_replies?.last_7d)||0;

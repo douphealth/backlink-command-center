@@ -400,7 +400,7 @@ async function renderSummary(h,s,{workspaces=false}={}){
     <div class="today-side">${progressPanel(s,h,{now})}${pipelinePanel(s,h,{now})}</div></div>`+engineRoom(s,h,{tasks:ny,control:ui.control,open:!!ui.open.engine,now,keyOpens});
   return `<h1 class="sr-only">Autopilot</h1>`+hero+msgs+banner+setup+attention+tabBar+
     pane('overview',today)+
-    pane('prospects',()=>`<div class="ap-gap ap-anchor" id="ap-private">${privatePanel(h,s,ny,marks,keptAt)}</div>`+(vp&&ui.vault?.partnerships?.length?`<div class="ap-gap ap-anchor" id="ap-partnerships">${partnershipsPanel(ui.vault.partnerships,h,s.partnership_pilot,{marks})}</div>`:'')+(vp?`<div class="ap-gap ap-anchor" id="ap-exchanges">${headed(exchangesPanel(vp,h),'ap-exchanges-title')}</div><div class="ap-gap ap-anchor" id="ap-forms">${headed(formsPanel(vp,h,pasted,marks,{token,held,keptAt}),'ap-forms-title')}</div>`:'')+(workspaces?'':winsPanel()))+
+    pane('prospects',()=>`<div class="ap-gap ap-anchor" id="ap-private">${privatePanel(h,s,ny,marks,keptAt)}</div>`+(vp&&ui.vault?.partnerships?.length?`<div class="ap-gap ap-anchor" id="ap-partnerships">${partnershipsPanel(ui.vault.partnerships,h,s.partnership_pilot,{marks})}</div>`:'')+(vp&&vp.some(p=>p?.cite_first)?`<div class="ap-gap ap-anchor" id="ap-citations">${headed(citationsPanel(vp,h),'ap-citations-title')}</div>`:'')+(vp?`<div class="ap-gap ap-anchor" id="ap-exchanges">${headed(exchangesPanel(vp,h),'ap-exchanges-title')}</div><div class="ap-gap ap-anchor" id="ap-forms">${headed(formsPanel(vp,h,pasted,marks,{token,held,keptAt}),'ap-forms-title')}</div>`:'')+(workspaces?'':winsPanel()))+
     (workspaces?pane('recover',winsPanel):'')+
     pane('sites',()=>portfolioNav('sites')+sitesPanel(sites,h,{vaultOpen:!!vp,token,s,keptAt}))+
     pane('pages',()=>portfolioNav('pages')+bestPanel()+internalPanel()+revenuePanel())+
@@ -1022,6 +1022,8 @@ export function decisionQueue(s){
   for(const b of bl.filter(x=>x&&FIELD[x.code]).slice(0,1))out.push({key:'sending',n:1,tone:'bad',field:FIELD[b.code],text:`Sending is blocked: set ${FIELD[b.code]} in Settings.`});
   if(bl.some(x=>x?.code==='recipient_permission_required'))out.push({key:'permission',n:1,tone:'warn',go:'prospects',text:'Review documented recipient permission in Acquire; no automatic email until it is recorded.'});
   if(t.replies)out.push({key:'replies',n:t.replies,tone:'warn',text:`Answer ${plural(t.replies,'publisher reply','publisher replies')} (drafts are in Gmail).`});
+  const cf=toInt(s?.partnership_pilot?.cite_first?.open);
+  if(cf)out.push({key:'cite_first',n:cf,tone:'warn',go:'prospects',text:`Add ${plural(cf,'citation')} in WordPress (one link each, from an article of yours to a publisher's page on the same subject); their pitches wait for them.`});
   if(toInt(pp.waiting))out.push({key:'partnerships',n:toInt(pp.waiting),tone:'warn',text:`Approve or reject ${plural(toInt(pp.waiting),'partnership proposal')}.`});
   if(toInt(pp.approved_unsent))out.push({key:'partnerships_send',n:toInt(pp.approved_unsent),tone:'warn',text:`Send ${plural(toInt(pp.approved_unsent),'approved proposal')} from Gmail.`});
   if(t.forms)out.push({key:'forms',n:t.forms,tone:'warn',text:`Paste or skip ${plural(t.forms,'prepared contact-form message')}.`});
@@ -1593,6 +1595,7 @@ export const ALERT_FIX={
   gsc_no_access:()=>[{type:'link',href:'https://search.google.com/search-console/users',label:'Open Search Console users'}],
   bing_site_missing:()=>[{type:'link',href:'https://www.bing.com/webmasters',label:'Open Bing Webmaster Tools'},settingsAct('BING_WEBMASTER_API_KEY')],
   exchange_offers_proactive:()=>[settingsAct('LINK_EXCHANGE')],backlinks_lost:()=>[{type:'tab',tab:workspaceMode?'recover':'prospects',label:'Open Backlinks'}],
+  cite_first:()=>[{type:'tab',tab:'prospects',label:'Open Citations to add'}],
   journo_requests:()=>[{type:'link',href:'https://mail.google.com/mail/u/0/#drafts',label:'Open Gmail Drafts'}],
   site_not_indexed:()=>[{type:'link',href:'https://search.google.com/search-console/manual-actions',label:'Open Manual actions'},{type:'tab',tab:'index',label:'Open Indexation'}],
   restoration_fixes:()=>[{type:'tab',tab:workspaceMode?'recover':'prospects',label:'Open Restoration proposals'}],restoration_check_failed:()=>[{type:'tab',tab:workspaceMode?'recover':'prospects',label:'Open Restoration proposals'}],
@@ -2022,6 +2025,23 @@ export function exchangeView(all,now=Date.now()){
     .sort((a,b)=>rank(a.exchange)-rank(b.exchange)||(XCH_CLOSED.includes(a.exchange.status)?ended(b.exchange).localeCompare(ended(a.exchange)):when(a.exchange).localeCompare(when(b.exchange))));
 }
 const copyBtn=(id,label)=>`<button class="outline-btn ap-copy" type="button" data-ap="copy" data-copy="${id}">${label}</button>`;
+/**
+ * Prospects > Citations to add (cite-first.mjs): before a publisher is pitched, one link from an article of ours on another of our
+ * sites to their page on the same subject. The owner adds it in WordPress; the engine verifies it, then the pitch opens with it.
+ * Nothing is asked in return. Waiting ones first (oldest first), then the verified ones still waiting for their pitch.
+ */
+export function citationsPanel(all,h,now=Date.now()){
+  const {escapeHTML:e,external,niceTime,panel,empty}=h,list=(Array.isArray(all)?all:[]).filter(p=>p&&p.cite_first&&typeof p.cite_first==='object');
+  const open=list.filter(p=>p.cite_first.status==='proposed').sort((a,b)=>String(a.cite_first.created_at).localeCompare(String(b.cite_first.created_at)));
+  const live=list.filter(p=>p.cite_first.status==='live'&&p.status==='ready');
+  const rows=open.slice(0,20).map((p,i)=>{const c=p.cite_first,url=httpUrl(c.their_url||p.page_url),page=httpUrl(c.page),anchor=naturalAnchor(c,p),id=`apc-${i}`,left=Date.parse(c.hold_until)-now;
+    return `<div class="ap-addlink" data-cite="${e(String(p.id||''))}"><strong>${e(p.domain||'')} <small>(pitched for ${e(p.site||'')})</small></strong>
+      <p>In ${page?external(page,c.title||page):e(c.title||'')}, add a link to ${url?external(url,url):'their page'} inside the body text, where it supports what you say, with an anchor such as <b>“${e(anchor)}”</b>.</p>
+      ${url?`<div class="ap-snippet"><code id="${id}">${e(returnLinkHtml(url,anchor))}</code>${copyBtn(id,'Copy HTML')}<span class="ap-hidden-copy" id="${id}-u">${e(url)}</span>${copyBtn(id+'-u','Copy URL')}</div>`:''}
+      <small>${Number.isFinite(left)&&left>0?`The pitch waits ${e(niceTime(c.hold_until))} at most`:'The wait is over: the pitch goes out without it'}${c.last_error?` · last check of your page failed (${e(c.last_error)})`:c.checked_at?` · last checked ${e(niceTime(c.checked_at))}, not found yet`:''}.</small></div>`});
+  const note=`${open.length} waiting for you${live.length?`, ${live.length} verified and about to be pitched`:''}. Each is a citation you give first: their page covers the same subject as your article. No link is asked in return; the email only says your article already cites theirs, once Autopilot has found the link on your page.`;
+  return panel('Citations to add',note,rows.length?rows.join('')+(open.length>20?`<p class="ap-note ap-pad">Showing 20 of ${open.length}.</p>`:''):empty('Nothing to add','New citations appear when a publisher about to be pitched fits an article on another of your sites.'));
+}
 /**
  * Prospects > Exchanges: which publisher (B) and article, which page of ours links back (C), the page they link to (A),
  * and the status. A live link of theirs gets the exact "Add this link" instruction with the HTML to paste; overdue ones

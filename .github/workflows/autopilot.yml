@@ -262,6 +262,7 @@ jobs:
           # CONTACT_PERMISSION=strict: every recipient also needs the owner's recorded permission (default: editorial checks only).
           CONTACT_PERMISSION: ${{ vars.CONTACT_PERMISSION }}
           JOURNO_REQUESTS: ${{ vars.JOURNO_REQUESTS }}
+          CITE_FIRST: ${{ vars.CITE_FIRST }}
         # Outbound hold lifted by the owner on 2026-11-05 after the recipient-verification gate
         # passed production checks (5 inboxes verified Deliverable via Verifalia).
         # Emergency brake: set repository variable OUTREACH_HOLD=YES to force OUTREACH_MODE=off

@@ -111,8 +111,15 @@ const placeOf=(p,list=false)=>{const sec=list?listSection(p):usableSection(p.fit
 const intro=site=>`I'm writing from ${site.domain}, a site about ${short(site.topic,50)}.`;
 const signOff=(senderName,site)=>['Best,',senderName,site?.domain].filter(Boolean);
 /** Said only when one of our pages really links to their article (set from our own crawl); never otherwise. */
-const citedLine=(p,asset)=>{const u=p.cited_by_us?.our_url;if(!u)return '';
+const citedLine=(p,asset)=>{const u=p.cited_by_us?.our_url;if(!u||citedFirst(p,asset))return '';
   return u===asset.url?`${short(asset.title,80)} already links to your article.`:`Our page ${String(u).replace(/^https?:\/\/(?:www\.)?/,'').replace(/\/+$/,'')} already links to your article.`};
+/**
+ * A citation the owner placed first (cite-first.mjs: verified live on another site of ours, before any contact): the email opens
+ * with it, saying plainly that we run that site too. Nothing is offered in return and nothing depends on their answer.
+ */
+const citedFirst=(p,asset)=>{const c=p?.cited_by_us;if(c?.via!=='cite_first'||!c.our_url||!c.our_title||p.kind==='mention')return null;
+  const host=bareHost(c.our_url);return host&&host!==bareHost(asset?.url)?{host,title:short(c.our_title,80)}:null};
+const citedFirstLine=(p,asset)=>{const c=citedFirst(p,asset);return c?`I also run ${c.host}, where my article "${c.title}" already links to your article as a source.`:''};
 export const reSubject=s=>{s=String(s||'').replace(/[\r\n]+/g,' ').trim();return /^re:/i.test(s)?s:`Re: ${s}`};
 /**
  * The opt-out every first pitch and follow-up closes with, on its own line right before the sign-off (the owner's
@@ -197,7 +204,13 @@ export function listInclusionPitch(p,asset,{senderName,site,exchange}={}){
       `If it fits, the entry could simply be "${title}" with a link to the page above.${ex?'':' Happy to send anything you need.'}`,'',
       OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:list_inclusion',ex),facts_used:proof?[proof]:[],context:contextFor(p,asset)};
 }
-export function templatePitch(p,asset,{senderName,site,exchange}={}){
+export function templatePitch(p,asset,o={}){
+  const out=basePitch(p,asset,o),line=citedFirstLine(p,asset);if(!line)return out;
+  // The verified citation opens the email, right after the greeting; the ask that follows is the ordinary one.
+  const lines=out.body.split('\n');lines.splice(2,0,line,'');
+  return {...out,subject:`Cited your "${short(p.title,56)}"`,body:lines.join('\n'),variant:'template:cited_first',base_variant:out.variant,context:'cited_by_us'};
+}
+function basePitch(p,asset,{senderName,site,exchange}={}){
   const o={senderName,site,exchange};
   if(p.broken_link)return brokenLinkPitch(p,asset,o);
   if(altLink(p,asset))return alternativePitch(p,asset,o);
@@ -864,6 +877,8 @@ export class PitchWriter{
       :p.kind==='mention'?mentionPitch(p,asset,{senderName,site}):templatePitch(p,asset,{senderName,site,exchange:ex});
     // Once every free writer is off for this cycle (quota, rejected key), later pitches still record why they are templates.
     if(!this.ai){const why=this.providers.find(x=>x.offWhy)?.offWhy;if(why)this.fail(why);return template}
+    // A first pitch that opens with our verified citation keeps the template's exact wording (the claim is checked, not written).
+    if(!followup&&citedFirst(p,asset))return template;
     const facts=followup?followupFacts(p,asset,site,{senderName,subject:template.subject,exchange:ex}):pitchFacts(p,asset,site,{senderName,exchange:ex});
     const stated=facts.our_asset.facts||[];
     // A follow-up keeps "Re: <original subject>" whatever the model wrote, so it threads. The closing opt-out sentence is
@@ -872,7 +887,7 @@ export class PitchWriter{
       const titles=[p.title,p.fit_section,p.list_page?.title,p.list_page?.other_section];
       return {o,why:pitchProblem(o,asset,{ownSubject:followup,exchange:ex,site,cited:!!p.cited_by_us?.our_url,titles})||(followup?followupProblem(o):shapeProblem(o))
         // Only hosts we captured ourselves (a dead link's, a competitor link's) are named: never a domain from their page text.
-        ||namedSitesProblem(o,asset,{exchange:ex,site,publisher:p.domain||p.page_url,hosts:[facts.broken_link?.site,facts.competitor_link?.site].filter(Boolean),titles})
+        ||namedSitesProblem(o,asset,{exchange:ex,site,publisher:p.domain||p.page_url,hosts:[facts.broken_link?.site,facts.competitor_link?.site,facts.cited_by_us?.our_page].filter(Boolean),titles})
         ||claimProblem(o,{p,asset,facts,situation:facts.situation})||(grounded(o,facts)?null:'number_not_in_facts')}};
     const done=(o,writer)=>({subject:o.subject.trim(),body:o.body.trim(),writer,facts_used:factsIn(`${o.subject}\n${o.body}`,stated),...(followup?{}:{context:template.context}),
       ...(ex&&!followup?{variant:'ai:link_exchange',base_variant:`ai:${facts.situation}`,exchange:ex}:{variant:`ai:${facts.situation}`,...(ex?{exchange:ex}:{})})});
