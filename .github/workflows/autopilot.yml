@@ -273,6 +273,7 @@ jobs:
           let settings={};try{settings=JSON.parse(process.env.LINKFORGE_SETTINGS||'{}')}catch{}
           if(process.env.OUTREACH_HOLD==='YES'){process.env.LINKFORGE_HELD_OUTREACH_MODE=String(settings.OUTREACH_MODE||'');process.env.LINKFORGE_SETTINGS=JSON.stringify({...settings,OUTREACH_MODE:'off'});console.log('OUTREACH_HOLD=YES: outbound email is held')}
           const {runAutopilot}=await import('./scripts/autopilot/run.mjs');
+          (await import('./scripts/autopilot/run.mjs')).useRepoSettingsFile(); // autopilot-settings.json: committed numeric limits, never the mode
           await runAutopilot();"
       # Saved even when the cycle failed, timed out or was cancelled: its page fetches are kept (each record is per URL and dated,
       # and run.mjs replaces the file atomically, so a cycle stopped mid-write leaves the previous cache). Main only (ACT-2); a

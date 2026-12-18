@@ -29,7 +29,8 @@ function cycleConfig(env){
 }
 
 test('OUTREACH_HOLD=YES forces the outreach mode off over ⚙ Settings and keeps every other setting',()=>{
-  const saved=JSON.stringify({OUTREACH_MODE:'send',REPLY_MODE:'send',OUTREACH_DAILY_LIMIT:'30',SENDER_NAME:'Alex'});
+  // Saved by today's dashboard (stamped after autopilot-settings.json's set_at), so its daily limit stands over the committed one.
+  const saved=JSON.stringify({OUTREACH_MODE:'send',REPLY_MODE:'send',OUTREACH_DAILY_LIMIT:'30',SENDER_NAME:'Alex',SETTINGS_SAVED_AT:'2099-01-01T00:00:00Z'});
   const on=cycleConfig({LINKFORGE_SETTINGS:saved,GMAIL_ADDRESS:'me@owned.example',GMAIL_APP_PASSWORD:'x',OUTREACH_HOLD:'YES'});
   assert.deepEqual(on,{held:true,mode:'off',reply:'send',daily:30},'the brake wins; the rest of the saved settings stay');
   const off=cycleConfig({LINKFORGE_SETTINGS:saved,GMAIL_ADDRESS:'me@owned.example',GMAIL_APP_PASSWORD:'x'});
@@ -39,6 +40,9 @@ test('OUTREACH_HOLD=YES forces the outreach mode off over ⚙ Settings and keeps
     const r=cycleConfig({LINKFORGE_SETTINGS,OUTREACH_MODE:'send',GMAIL_ADDRESS:'me@owned.example',GMAIL_APP_PASSWORD:'x',OUTREACH_HOLD:'YES'});
     assert.equal(r.mode,'off',`settings ${JSON.stringify(LINKFORGE_SETTINGS)}`);
   }
+  // The committed file sets numbers, never the mode: with an older save it changes the daily limit and the brake still wins.
+  const old=JSON.stringify({OUTREACH_MODE:'send',REPLY_MODE:'send',OUTREACH_DAILY_LIMIT:'30'});
+  assert.deepEqual(cycleConfig({LINKFORGE_SETTINGS:old,GMAIL_ADDRESS:'me@owned.example',GMAIL_APP_PASSWORD:'x',OUTREACH_HOLD:'YES'}),{held:true,mode:'off',reply:'send',daily:20});
   // Only YES is the brake.
   assert.equal(cycleConfig({LINKFORGE_SETTINGS:saved,OUTREACH_HOLD:'yes please'}).mode,'send');
 });

@@ -153,9 +153,10 @@ The script creates `LINKFORGE_DATA_KEY` when none exists (and saves it to `.link
 Where a value comes from, highest precedence first (`loadConfig()` in `scripts/autopilot/run.mjs`):
 
 1. **`OUTREACH_HOLD=YES`** (repository variable) is the emergency brake. The workflow then forces the outreach mode to `off` before the cycle starts, whatever else is set.
-2. **⚙ Settings** (the `LINKFORGE_SETTINGS` secret) for the keys marked ⚙ Settings below. A variable of the same name is ignored once a value is saved there, and nothing warns you that it is. Credentials, spend caps, paid verification and the `AUTOPILOT_*` sizes can never come from it.
-3. **Repository secrets and variables**, as the workflow's "Run Autopilot cycle" step passes them. A value the workflow does not pass has no effect, however it is set in GitHub.
-4. **The defaults below.** An empty or unreadable value falls back to the default, and every number is clamped to its range.
+2. **`autopilot-settings.json`** (committed at the repository root, so a change is a reviewed commit): only `OUTREACH_DAILY_LIMIT`, `FORM_QUEUE_DAILY` and `FORM_QUEUE_BACKLOG`, whole numbers only (never the outreach mode, an identity or a credential). Each applies over ⚙ Settings and the variable until the dashboard saves settings after the file's `set_at`; the summary lists them in `sender.from_repo`. It currently sets `OUTREACH_DAILY_LIMIT` to 20.
+3. **⚙ Settings** (the `LINKFORGE_SETTINGS` secret) for the keys marked ⚙ Settings below. A variable of the same name is ignored once a value is saved there, and nothing warns you that it is. Credentials, spend caps, paid verification and the `AUTOPILOT_*` sizes can never come from it.
+4. **Repository secrets and variables**, as the workflow's "Run Autopilot cycle" step passes them. A value the workflow does not pass has no effect, however it is set in GitHub.
+5. **The defaults below.** An empty or unreadable value falls back to the default, and every number is clamped to its range.
 
 Mailbox verification has its own default: saving a Verifalia login is the opt-in, at 25 checks a day on free credits only, unless the owner said otherwise in ⚙ Settings or with the variables: `EMAIL_VERIFICATION_ENABLED` `YES` or `NO` decides (`YES` without a daily limit: 25), and a daily limit on its own decides too (0 turns verification, and so sending, off). An empty variable counts as unset, and a field emptied in ⚙ Settings goes back to this default. With `VERIFALIA_ALLOW_PAID=YES` there is no default: verification runs only with an explicit daily limit.
 

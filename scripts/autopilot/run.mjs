@@ -12,7 +12,7 @@
  * (served by Cloudflare Pages); private state is AES-GCM sealed in public/data/vault.json.
  */
 import {readFile,writeFile,mkdir,stat} from 'node:fs/promises';
-import {existsSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {createHash} from 'node:crypto';
 import {resolve,dirname} from 'node:path';
@@ -72,7 +72,27 @@ export const DASHBOARD_SETTINGS=['SENDER_NAME','SENDER_NAMES','SENDER_POSTAL_ADD
 export function withDashboardSettings(env){
   let s={};try{s=JSON.parse(env.LINKFORGE_SETTINGS||'{}')}catch{}
   const picked=Object.fromEntries(DASHBOARD_SETTINGS.filter(k=>typeof s?.[k]==='string'&&s[k].trim()).map(k=>[k,s[k].trim()]));
-  return {...env,...picked};
+  return {...env,...picked,...repoSettings(env,s)};
+}
+/**
+ * Settings committed to the repository (autopilot-settings.json at its root; the CLI passes its text as LINKFORGE_REPO_SETTINGS),
+ * so a limit can be changed by a reviewed commit when nobody can write the secret. Only REPO_SETTINGS keys, numbers only:
+ * never the outreach mode (the OUTREACH_HOLD brake keeps winning), the sender's identity or a credential. A file value wins over
+ * the LINKFORGE_SETTINGS secret and the repository variable until the dashboard saves settings after its set_at (the dashboard
+ * stamps SETTINGS_SAVED_AT on every save; a secret saved before that stamp existed has none, so the file wins).
+ */
+/** Puts autopilot-settings.json (repository root) into env.LINKFORGE_REPO_SETTINGS unless set: the CLI and the workflow's cycle step call it. */
+export function useRepoSettingsFile(env=process.env){
+  const f=resolve(ROOT,'autopilot-settings.json');
+  if(!env.LINKFORGE_REPO_SETTINGS&&existsSync(f))env.LINKFORGE_REPO_SETTINGS=readFileSync(f,'utf8');
+  return env;
+}
+export const REPO_SETTINGS=['OUTREACH_DAILY_LIMIT','FORM_QUEUE_DAILY','FORM_QUEUE_BACKLOG'];
+export function repoSettings(env,dashboard={}){
+  let f=null;try{f=JSON.parse(env.LINKFORGE_REPO_SETTINGS||'null')}catch{return {}}
+  const setAt=Date.parse(f?.set_at||''),saved=Date.parse(dashboard?.SETTINGS_SAVED_AT||'');
+  if(!f||typeof f.settings!=='object'||!Number.isFinite(setAt)||Number.isFinite(saved)&&saved>setAt)return {};
+  return Object.fromEntries(REPO_SETTINGS.map(k=>[k,String(f.settings?.[k]??'').trim()]).filter(([,v])=>/^\d{1,3}$/.test(v)));
 }
 /**
  * Saving a Verifalia login is the opt-in: in free-credits-only mode verification cannot cost money, so it starts at 25
@@ -104,6 +124,7 @@ export function parseSenderNames(value){
  * The cycle's configuration. Where each value comes from, highest precedence first:
  *  1. OUTREACH_HOLD=YES (repository variable): the workflow forces OUTREACH_MODE=off in LINKFORGE_SETTINGS before this
  *     runs. It is the emergency brake and wins over everything below.
+ *  1b. autopilot-settings.json (committed): only REPO_SETTINGS, whole numbers, until a dashboard save after its set_at (repoSettings).
  *  2. Dashboard ⚙ Settings: the LINKFORGE_SETTINGS secret (JSON), only the keys in DASHBOARD_SETTINGS. Once saved there, a
  *     repository variable of the same name is ignored. Credentials, spend caps (DATAFORSEO_*_USD, WEBCLAW_MONTHLY_CREDITS,
  *     BRAVE_MONTHLY_REQUESTS), paid verification (VERIFALIA_ALLOW_PAID) and the AUTOPILOT_* knobs can never come from it.
@@ -123,6 +144,8 @@ export function dataKeys(env={}){
   return {dataKey:next,dataKeyPrevious:cur&&cur!==next?cur:''};
 }
 export function loadConfig(env=process.env,argv=process.argv){
+  let dash={};try{dash=JSON.parse(env.LINKFORGE_SETTINGS||'{}')}catch{}
+  const fromRepo=Object.keys(repoSettings(env,dash)); // published (names only), so the dashboard can say where a value came from
   env=verifierDefaults(withDashboardSettings(env));
   // A whole number in [min,max], or the default when empty or unreadable; an amount is any number from `min` up.
   const int=(v,d,min,max)=>Math.max(min,Math.min(max,Math.floor(num(v,d)))),amount=(v,d,min=0)=>Math.max(min,num(v,d));
@@ -134,7 +157,7 @@ export function loadConfig(env=process.env,argv=process.argv){
   const paidOff=dryRun&&env.DRY_RUN_PAID!=='YES';
   const mode=['off','draft','send'].includes(env.OUTREACH_MODE)?env.OUTREACH_MODE:gmail?'draft':'off';
   return {
-    dryRun,
+    dryRun,fromRepo,
     // crawl: the page-fetch budget per site and per cycle (crawl.mjs CRAWL_BUDGET). maxUrlsPerSite is no longer read: the crawl
     // rotates through every sitemap URL instead of keeping the newest 300 (CC-1).
     minutes:22,crawl:CRAWL_BUDGET,maxUrlsPerSite:300,assetsPerSite:3,queriesPerAsset:3,maxNewProspects:60,
@@ -256,7 +279,7 @@ export function senderSummary(cfg,{hold=false,configuredMode=null}={}){
     // mode the owner chose (OUTREACH_HOLD forces the effective one, capabilities.outreach_mode, to off) and whether the backlog
     // was set or is twice the daily number.
     outreach_mode:['off','draft','send'].includes(configuredMode)?configuredMode:o.mode,...(hold?{hold:true}:{}),form_queue_backlog_set:cfg.forms.backlogSet!==false,
-    outreach_daily_limit:Math.max(0,Math.floor(Number(o.dailyLimit)||0))};
+    outreach_daily_limit:Math.max(0,Math.floor(Number(o.dailyLimit)||0)),...(cfg.fromRepo?.length?{from_repo:cfg.fromRepo}:{})};
 }
 /**
  * The outreach mode the owner configured, before the OUTREACH_HOLD brake: the workflow keeps the saved Settings value in
@@ -1070,5 +1093,6 @@ function dryMailer(log){
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   if(!existsSync(resolve(ROOT,'functions/_lib/sites.js'))){console.error('Run from the repository');process.exit(1)}
+  useRepoSettingsFile();
   runAutopilot().catch(e=>{console.error('autopilot crashed:',e);process.exitCode=1});
 }
