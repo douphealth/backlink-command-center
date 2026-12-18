@@ -28,6 +28,7 @@ export function greetName(author){
   if(/^\p{Lu}{2}$/u.test(f)&&(s===f||s!==s.toUpperCase()))return f;
   return f===f.toUpperCase()||f===f.toLowerCase()?f.toLowerCase().replace(/(^|[-'])(\p{L})/gu,(m,sep,c)=>sep+c.toUpperCase()):f;
 }
+const REGION_LOCAL=/^(?:us|uk|eu|au|ca|nz|ie|de|fr|nl|es|it|in|za|global|intl|emea|apac|na|latam)$/;
 const ROLE_LOCAL=/^(?:info|staff|writers|reporters|feedback|connect|editor|editors|editorial|hello|hi|contact|contactus|team|news|newsroom|tips|press|admin|office|mail|web|webmaster|support|letters|submissions?|the|enquiries|inquiries|general|desk|content|blog|media)$/;
 /**
  * The name to greet, checked against the address the email goes to (Dec 17 2026: "Hi Aaron" went to grethe.schepers@...). A
@@ -41,7 +42,9 @@ export function greetFor(p){
   if(parts.length===1&&ROLE_LOCAL.test(parts[0]))return g;
   const authorTokens=String(p?.author||'').toLowerCase().split(/[^\p{L}]+/u).filter(t=>t.length>=3);
   if(g&&authorTokens.some(t=>local.includes(t)))return g;
-  if(parts.length>=2&&parts.every(t=>/^[a-z]{2,20}$/.test(t))&&!ROLE_LOCAL.test(parts[0]))return greetName(parts[0][0].toUpperCase()+parts[0].slice(1))||'';
+  // A role or region in any part marks a shared inbox, not first.last@ ("us-editorial@" greeted "Hi Us", Dec 2026).
+  if(parts.some(t=>ROLE_LOCAL.test(t)||REGION_LOCAL.test(t)))return g;
+  if(parts.length>=2&&parts.every(t=>/^[a-z]{2,20}$/.test(t)))return greetName(parts[0][0].toUpperCase()+parts[0].slice(1))||'';
   // A one-word personal address that is not the author's ("grethe@", "jsmith@" for a byline "Aaron Lee"): nobody by name.
   return /^[a-z]{3,20}$/.test(local)&&g?'':g;
 }
