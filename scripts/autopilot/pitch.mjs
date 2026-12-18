@@ -298,6 +298,20 @@ export function followupPitch(p,asset,{senderName,site,subject,restate=true}={})
 }
 
 /**
+ * The one placement reminder, in the same thread, to an editor who said yes but whose page still has no link to us (outreach.mjs
+ * placementReminderDue): thanks them, says the page was checked today, and puts the URL and link text in one place. Nothing new is
+ * claimed or offered; no "…" (a title too long is cut at a word or its subtitle).
+ */
+export function placementReminder(p,asset,{senderName,site,subject}={}){
+  const name=greetFor(p),cut=(t,n)=>{t=String(t||'').split(/\s[|–—-]\s/)[0].trim();if(t.length<=n)return t;const lead=t.split(/:\s|\s[–—]\s/)[0];return lead.length<=n&&lead.length>=12?lead:t.slice(0,n).replace(/\s+\S*$/,'')};
+  const ours=cut(asset.title||asset.h1||site?.domain||'our page',70),theirs=cut(p.title,80);
+  return {subject:subject||reSubject(p.last_subject||ours),
+    body:[`Hi ${name||'there'},`,'',`Thanks again for saying you'd add ${ours}${theirs?` to "${theirs}"`:' to your page'}. I looked at ${p.page_url} today and couldn't see it yet, so here are the details in one place in case they help:`,'',
+      `Link: ${asset.url}`,`Link text: ${ours}`,'','No rush at all, and thank you.','',OPT_OUT,'',...signOff(senderName,site)].join('\n'),
+    writer:'template',variant:'template:placement_reminder',facts_used:[]};
+}
+
+/**
  * Every number (2+ digits) in the email must come from the facts we supplied: a model that invents
  * "trusted by 10,000 readers" or a year is rejected and the template is used instead.
  */

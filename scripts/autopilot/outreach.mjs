@@ -2,7 +2,7 @@
 import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,lfKind,smtpSend,Imap,classifyReply,replyCondition,replyText,isQuestion,optOutSubject,lfIds,baseSubject,decodeWords} from './mail.mjs';
 import {readSent,publisherDomain} from './rebuild.mjs';
-import {followupPitch,reSubject,usableSection,isListPage} from './pitch.mjs';
+import {followupPitch,placementReminder,reSubject,usableSection,isListPage} from './pitch.mjs';
 import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent,stripTags} from './util.mjs';
 import {QUALIFY_VERSION,mentionsUs,namesFor,placementSeller,siteKind,noteRejection} from './prospect.mjs';
 import {feeAskerReason} from './fee-askers.mjs';
@@ -1167,6 +1167,27 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
    await sleep(config.gapMs())}
   catch(e){if(failed(p,e,'followup')){stop=true;break}}
  }
+ // Placement reminders (placementReminderDue): their page is read first, and a link already there is left to checkLinks (a win).
+ // Every recipient gate a follow-up has applies (verification under 24 hours, suppression, owner holds, send window, daily cap).
+ const tick=k=>{stats[k]=(stats[k]||0)+1};
+ if(config.mode==='send'&&config.placementReminders!==false&&typeof config.fetchImpl==='function')for(const p of Object.values(state.prospects||{})){
+  if(stop||budget<=0||Date.now()>deadline)break;
+  if(!placementReminderDue(p)||suppressed(state,p.email,p.domain)||ownerHold(state,p)||failingSites.has(bare(p.site)))continue;
+  if(mailer.requiresDocumentedPermission&&!permissionValid(p))continue;
+  if(sentSinceRecord(config.sentIndex,p,p.email)){p.no_reminder=true;continue}
+  if(outOfHours(p)){stats.deferred++;continue}
+  const res=await fetchPage(p.page_url,{fetchImpl:config.fetchImpl,timeout:12000,maxBytes:800000}).catch(()=>null),check=res?classifyCheck(res,{ourDomains:sites.map(s=>s.domain)}):{status:'error'};
+  if(check.status!=='ok'){tick('reminder_page_unread');continue}
+  if((check.links||[]).some(l=>sameSite(hostOf(l.url),p.site))){p.next_link_check=NOW();tick('reminder_link_found');continue}
+  if(!await prepare(p,true)){tick('reminder_unverified');continue}
+  const asset=assetByUrl.get(p.asset_url)||{url:p.asset_url,title:p.asset_title};if(!asset.url){p.no_reminder=true;continue}
+  const site=siteBy.get(p.site)||{domain:p.site||'',topic:''},initial=(p.history||[]).find(h=>h.type==='initial'&&h.mode!=='draft');
+  const thread=[...(p.history||[])].reverse().find(h=>h.type==='reply'&&h.message_id)?.message_id||initial?.message_id;
+  if(!thread){p.no_reminder=true;continue} // only ever in their thread
+  const senderName=initial?.sender_name||config.senderName,pitch=placementReminder(p,asset,{senderName,site,subject:reSubject(initial?.subject||p.last_subject||asset.title||site.domain)});
+  try{await deliver(p,pitch,'followup',{inReplyTo:thread,senderName});p.placement_reminder_at=NOW();p.status='positive';tick('placement_reminders');budget--;await sleep(config.gapMs())}
+  catch(e){if(failed(p,e,'followup')){stop=true;break}}
+ }
  // An address already emailed is never pitched again within 90 days, whichever publisher it is found on now. Checked before
  // and after verification, which may switch to another published address.
  const emailed=emailedAddresses(state,{sentIndex:config.sentIndex});
@@ -1324,7 +1345,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
    [stats.paid_publisher,'rejected: the publisher asked another of our sites for payment'],[stats.followups_off_topic,'follow-ups dropped: the first email was off-topic'],
    [stats.exchange_not_restated,'offers not repeated: the partner page is unrelated']].filter(x=>x[0]).map(x=>`${x[0]} ${x[1]}`);
   if(g.length)log(`quality gates: ${g.join('; ')}`)}
- log(`outreach: ${stats.sent} sent, ${stats.followups} follow-ups, ${stats.drafted} drafts, ${stats.verification_held} held for verification${stats.followups_retired?`, ${stats.followups_retired} follow-ups retired (address no longer verifiable)`:''}${stats.exchange_offered?`, ${stats.exchange_offered} with a return-link offer`:''}${stats.send_blocked?`; sending stopped (${stats.send_blocked})`:''}`);return stats;
+ log(`outreach: ${stats.sent} sent, ${stats.followups} follow-ups, ${stats.placement_reminders?`${stats.placement_reminders} placement reminders, `:''}${stats.drafted} drafts, ${stats.verification_held} held for verification${stats.followups_retired?`, ${stats.followups_retired} follow-ups retired (address no longer verifiable)`:''}${stats.exchange_offered?`, ${stats.exchange_offered} with a return-link offer`:''}${stats.send_blocked?`; sending stopped (${stats.send_blocked})`:''}`);return stats;
 }
 /**
  * When a page says it was last changed (else first published): schema.org dateModified/datePublished, article:modified_time,
@@ -1407,6 +1428,22 @@ export function backlinkOf(p){
  return null;
 }
 /** Whether checkLinks reads `p`'s page at time `t` (ms; default now). */
+/**
+ * Placement reminder: an editor said a plain yes (a positive reply with no condition: no fee, link-back or guest-post terms), we
+ * answered, and 10 to 45 days later their page still has no link to us. One reminder, in the same thread, then nothing more.
+ * Never in a conversation the owner handles or decided, with an exchange on record, or after any later reply.
+ */
+export const REMIND={afterDays:10,maxDays:45};
+export function placementReminderDue(p,now=Date.now()){
+ if(p?.status!=='positive'||p.placement_reminder_at||p.no_reminder||p.awaiting_us||p.condition||p.exchange||p.needs_owner)return false;
+ if(p.owner_answered_at||p.owner_settled_at||p.owner_decided_at||!p.email||!p.page_url)return false;
+ const h=p.history||[],replies=h.filter(x=>x?.type==='reply'),last=replies.at(-1);
+ if(!last||last.sentiment!=='positive'||replies.some(x=>x.condition||x.sentiment==='negative'))return false;
+ const at=Date.parse(last.at),age=(now-at)/DAY;
+ if(!(age>=REMIND.afterDays&&age<=REMIND.maxDays))return false;
+ // Our answer to their yes went out (an automatic one or the owner's draft, sent): a reminder never replaces the answer.
+ return h.some(x=>x.type==='answer'&&Date.parse(x.at)>=at)||!!p.reply_draft?.owner_sent_at;
+}
 export function linkCheckDue(p,t=Date.now()){
  if(!p||typeof p!=='object')return false;
  const age=x=>x?(t-Date.parse(x))/DAY:Infinity,now=new Date(t).toISOString(),passed=x=>!x||x<=now;
