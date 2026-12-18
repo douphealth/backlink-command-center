@@ -212,7 +212,7 @@ test('GA-3: Google Analytics is read once a day into the vault; the summary gets
   assert.equal(summary.analytics.find(x=>x.site===OWN[1]).tracking,false);
   assert.deepEqual(summary.capabilities.analytics,{key:true,connected:true,sites_tracking:1,sites_with_property:1,error:null});
   assert.match(row(summary,'GSC_SERVICE_ACCOUNT_JSON').unlocks,/Google Analytics: 1 site tracked/);
-  const day=summary.history.at(-1);assert.equal(day.ga4_sessions_28d,150);assert.equal(day.ga4_key_events_28d,7);assert.equal(day.first_pitches_with_offer,0,'ACQ-EX-2 in the daily history');
+  const day=summary.history.at(-1);assert.equal(day.ga4_sessions_28d,150);assert.equal(day.ga4_key_events_28d,7);assert.equal(day.first_pitches_with_offer,undefined,'no exchange-offer count in the daily history (exchanges retired)');
   const pub=JSON.stringify(summary)+text+printed;
   assert.doesNotMatch(pub,/revenue_28d|4420|4321|987654321|properties\//,'no revenue and no property id in public outputs');
   assert.ok(g.calls.oauth['https://www.googleapis.com/auth/analytics.readonly']===1,'its own token, once');

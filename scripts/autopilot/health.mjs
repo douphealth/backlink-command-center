@@ -10,7 +10,6 @@
  */
 import {sendWindowOpen,sendPolicy} from './outreach.mjs';
 import {ownerHold} from './owner-actions.mjs';
-import {EXCHANGE_PAUSE_AT} from './exchange.mjs';
 import {ownerDecisionPending,answerDue} from './replies.mjs';
 
 export const TUNING={minQueries:8,maxQueries:40,step:4,start:24};
@@ -58,11 +57,6 @@ export function sendsOn(state,date){
     if(h.mode!=='draft'&&String(h.at||'').startsWith(date)){if(h.type==='initial')first++;else if(h.type==='followup')fu++}
   return {first_pitches:first,followups:fu,sent:first+fu};
 }
-/** First pitches sent that day that also offered a 3-way exchange (v8 ACQ-EX-2; variant *link_exchange). 0 with LINK_EXCHANGE=abc_replies or off. */
-export const offersOn=(state,date)=>{let n=0;
-  for(const p of Object.values(state.prospects||{}))for(const h of p.history||[])
-    if(h.type==='initial'&&h.mode!=='draft'&&String(h.at||'').startsWith(date)&&/link_exchange/.test(String(h.variant||'')))n++;
-  return n};
 /**
  * True when at least one queued inbox is inside its recipient's business hours right now (a cycle that could have sent).
  * An inbox the owner holds (its site paused, its publisher skipped) could not have been emailed, so it never counts.
@@ -398,15 +392,6 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   const unmatched=Number(outreach.unmatched_replies?.last_7d)||0;
   if(unmatched>0)add('warn','replies_unmatched',`${plural(unmatched,'reply','replies')} to your outreach in the last 7 days could not be tied to a publisher Autopilot pitched (another address or a colleague answered), so nothing was drafted or sent for ${unmatched===1?'it':'them'}; follow-ups to a publisher ${unmatched===1?'it is':'they are'} tied to are stopped.`,
     'Search Gmail for recent replies to your pitches (your subject lines, or "Re:") from addresses you did not write to, and answer them yourself in the same thread.');
-  // 3-way exchanges: a publisher who linked to us is owed the return link the owner promised (counts only; which publisher
-  // and which of our pages live in the vault). Offers pause by themselves while EXCHANGE_PAUSE_AT or more are overdue.
-  // One code for every return link owed: a warning while they are only due, escalated to an action once any is overdue (notify.mjs
-  // then adds one "Escalated" comment), and closed only when none is owed. Both counts are in the message.
-  const xOverdue=Number(funnel.exchanges_overdue)||0,xOwed=Math.max(xOverdue,Number(funnel.exchanges_owed)||0),xDue=xOwed-xOverdue;
-  if(xOverdue>0)add('action','exchange_owed',`${plural(xOverdue,'return link you promised is','return links you promised are')} overdue; the ${xOverdue===1?'publisher':'publishers'} already linked to you${xDue?`. ${plural(xDue,'more is','more are')} due within 7 days of their link`:''}. Open Prospects > Exchanges to see exactly where to add each one.`,
-    'Unlock the vault on the dashboard, open Prospects > Exchanges and add each link as shown there: a contextual link to their article from the page of your other site that is named. Autopilot finds it on the next crawl and closes this alert.');
-  else if(xOwed>0)add('warn','exchange_owed',`${plural(xOwed,'publisher has','publishers have')} linked to you in a link exchange; the return link you promised is due within 7 days of their link (none is overdue yet).`,
-    'Unlock the vault on the dashboard, open Prospects > Exchanges and add each link from the page shown there. Autopilot verifies it from the crawl by itself.');
   // v8 BL-7: links confirmed lost in the last 7 days (two strikes, backlinks.mjs), counts and reasons only; the pages stay in the vault.
   const bl=signals.backlinks,blN=Number(bl?.lost_7d)||0;
   if(blN>0)add('warn','backlinks_lost',`${plural(blN,'backlink','backlinks')} lost in the last 7 days (${[['page_gone','page gone'],['link_removed','link removed'],['redirected','redirected']].filter(([k])=>Number(bl[k])>0).map(([k,l])=>`${Number(bl[k])} ${l}`).join(', ')||'reason not recorded'}).`,
@@ -426,12 +411,6 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   const waitingP=Number(ps?.waiting)||0,approvedP=Number(ps?.approved_unsent)||0;
   if(waitingP>0)add('info','partnership_decisions',`${plural(waitingP,'partnership proposal waits','partnership proposals wait')} for your decision${approvedP?` (${approvedP} approved, not sent yet)`:''}.`,
     'Unlock the vault, open Prospects > Partnership proposals and approve or reject each one. Nothing is sent by Autopilot: an approved draft is yours to send from Gmail.');
-  // Proactive 3-way offers (LINK_EXCHANGE=abc, an owner opt-in; the default since 2026-12-07 is abc_replies) are the owner's choice:
-  // an info line that says what is offered and how it is capped, not a warning.
-  if(sender?.exchange_proactive===true&&sender?.link_exchange!=='off')add('info','exchange_offers_proactive','Proactive link-exchange offers are on: first pitches, contact-form messages and follow-ups may offer a return link from a related page on another site of yours (never the site they link to), and exchange answers may go out by themselves. Offers are capped per partner site per month and per partner page, and pause while promised return links are overdue, because Google\'s spam policies count excessive link exchanges as a link scheme.',
-    'To offer an exchange only when a publisher asks for something in return (as a draft for you), open ⚙ Settings and set LINK_EXCHANGE to abc_replies, or to off for no exchange at all. Offers already made are still tracked and honoured.');
-  if(xOverdue>=EXCHANGE_PAUSE_AT&&sender?.link_exchange!=='off')add('info','exchanges_paused',`New link-exchange offers are paused while ${plural(xOverdue,'promised return link is','promised return links are')} overdue; pitches still go out, asking for the link only.`,
-    `Add the overdue return links (Prospects > Exchanges). Offers resume by themselves once fewer than ${EXCHANGE_PAUSE_AT} are overdue.`);
   // Contact-form-only publishers: messages prepared for the owner to paste (forms.mjs). Autopilot never submits a form.
   // A full backlog (FORM_QUEUE_BACKLOG, forms.mjs) holds new messages until the owner marks some sent or skipped: said here, still
   // at 'info' level (the queue is optional, and the cap already stops publishers being used up by messages nobody pastes).

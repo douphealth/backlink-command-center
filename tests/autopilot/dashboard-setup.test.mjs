@@ -178,7 +178,7 @@ test('W2-D1 health codes: each new warn/action code has its fix (Settings field,
   assert.deepEqual(acts('gsc_api_disabled'),[{type:'link',href:'https://console.cloud.google.com/apis/library/searchconsole.googleapis.com',label:'Enable the API'}]);
   assert.deepEqual(acts('gsc_no_access'),[{type:'link',href:'https://search.google.com/search-console/users',label:'Open Search Console users'}]);
   const b=acts('bing_site_missing');assert.equal(b[0].href,'https://www.bing.com/webmasters');assert.equal(b[1].field,'BING_WEBMASTER_API_KEY');
-  assert.deepEqual(acts('exchange_offers_proactive').map(a=>a.field),['LINK_EXCHANGE']);
+  assert.equal(F.exchange_offers_proactive,undefined,'link exchanges are retired: the engine no longer raises that code');
   assert.deepEqual(acts('backlinks_lost'),[{type:'tab',tab:'prospects',label:'Open Backlinks'}]);
 });
 

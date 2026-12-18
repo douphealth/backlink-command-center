@@ -17,7 +17,7 @@
  *                      canonicalized elsewhere): recorded only. A publisher's rel or placement is their editorial choice: never
  *                      ask for a followed link (Google link spam policies);
  *  - transient         missing or unverifiable (not confirmed: re-checked by the ledger): wait.
- * Links from the retired 3-way exchanges are kept visible but never get a draft. Preexisting links (origin 'existing', found
+ * A lost link recorded by the retired 3-way exchanges (legacy ledger origin 'exchange') gets no draft. Preexisting links (origin 'existing', found
  * already linking) are told apart from acquired ones (outreach, won elsewhere) and ranked below them.
  */
 import {hashId,normUrl,hostOf,sameSite,fetchPage} from './util.mjs';
@@ -30,7 +30,7 @@ export const RESTORATION_VERSION=1;
 const DAY=864e5;
 /** Lost links older than this are not proposed (the ledger stops re-checking them at 180 days too). */
 export const RESTORE_WINDOW_DAYS=180;
-export const CAUSES=['target_broken','target_redirect','link_removed','source_moved','source_gone','degraded','transient','exchange_held'];
+export const CAUSES=['target_broken','target_redirect','link_removed','source_moved','source_gone','degraded','transient'];
 const BROKEN=new Set(['not_found','server_error','noindex','redirect_offsite','redirect_loop','canonical_elsewhere']);
 const ACQUIRED=new Set(['outreach','won_elsewhere']);
 const SOURCE_FLAGS=['noindexed','canonicalized'],LINK_FLAGS=['rel_degraded','moved_to_boilerplate'];
@@ -45,7 +45,7 @@ export function causeOf(e,{now=Date.now()}={}){
   if(!e||typeof e!=='object')return null;
   if(e.state==='missing'||e.state==='unverifiable')return 'transient';
   if(e.state==='lost'){
-    if(e.origin==='exchange')return 'exchange_held';
+    if(e.origin==='exchange')return null; // legacy: exchanges are retired and nothing asks for one back
     if(now-ms(e.lost_at||e.last_seen)>RESTORE_WINDOW_DAYS*DAY)return null; // too old to ask about
     return e.lost_reason==='page_gone'?'source_gone':e.lost_reason==='redirected'?'source_moved':'link_removed';
   }

@@ -111,7 +111,7 @@ test('README: documented defaults and ranges are the ones loadConfig applies',()
   const GET={OUTREACH_DAILY_LIMIT:c=>c.outreach.dailyLimit,FOLLOWUP_DAYS:c=>c.outreach.followupDays,FOLLOWUP_MAX_DAYS:c=>c.outreach.followupMaxDays,
     DATAFORSEO_DAILY_USD:c=>c.dfs.dailyUsd,DATAFORSEO_MONTHLY_USD:c=>c.dfs.monthlyUsd,WEBCLAW_MONTHLY_CREDITS:c=>c.webclaw.monthlyCredits,BRAVE_MONTHLY_REQUESTS:c=>c.brave.monthlyRequests,
     AUTOPILOT_NEIGHBOR_PAGES:c=>c.neighborPages,AUTOPILOT_LINKGAP_CALLS:c=>c.linkGapCalls,AUTOPILOT_SECOND_LOOK:c=>c.secondLook,AUTOPILOT_PREVERIFY:c=>c.preverifyMax,
-    EXCHANGE_PER_SITE_MONTH:c=>c.exchange.perPartnerSiteMonth,FORM_QUEUE_DAILY:c=>c.forms.daily,HUNTER_DAILY_LIMIT:c=>c.verifier.hunterDailyLimit};
+    FORM_QUEUE_DAILY:c=>c.forms.daily,HUNTER_DAILY_LIMIT:c=>c.verifier.hunterDailyLimit};
   for(const [n,get] of Object.entries(GET)){
     const r=documented.get(n);assert.ok(r,`${n} is documented`);
     const d=Number(String(r.def).match(/-?\d+(?:\.\d+)?/)?.[0]);
@@ -164,7 +164,7 @@ test('OPERATIONS: the alert table explains every code the self-diagnosis raises,
     const r=seen.get(c);assert.ok(r,`${c} is in the OPERATIONS alert table`);
     for(const l of levels)assert.match(r[1].toLowerCase(),new RegExp(`\\b${l}\\b`),`${c}: level ${l} is listed`);
     const issue=r[4]?.toLowerCase()||'';
-    const want=WARN_CODES.has(c)||c==='exchange_owed'?'yes':levels.has('action')?(levels.size>1?'only as an action':'yes'):'no';
+    const want=WARN_CODES.has(c)?'yes':levels.has('action')?(levels.size>1?'only as an action':'yes'):'no';
     assert.equal(issue.replace(/[.*]/g,'').trim(),want,`${c}: GitHub issue column`);
     assert.ok(r[2]&&r[3],`${c}: meaning and owner action are filled in`);
   }
@@ -245,36 +245,19 @@ test('README: names the sidebar, every one-tap action and every engine module; l
 });
 
 // ---- R4X-10, R4R1-E2E-4: when an answer goes out by itself, as loadConfig's defaults decide ----
-test('RECIPIENT-SAFETY and README: every statement of when an answer goes out automatically names EXCHANGE_REPLIES, which no longer sends',()=>{
-  const cfg=loadConfig({},[]);assert.equal(cfg.outreach.replyMode,'send');assert.equal(cfg.exchange.replies,'draft');
+// ---- Link exchanges retired and their code removed (Dec 2026). The docs say what the code does ----
+test('RECIPIENT-SAFETY and README: link exchanges are removed, no setting brings them back, a reply to a legacy offer is the owner\'s',async()=>{
+  for(const v of [undefined,'abc','abc_pitches','abc_replies','off'])assert.equal(loadConfig(v?{LINK_EXCHANGE:v,EXCHANGE_REPLIES:'send'}:{},[]).exchange,undefined,String(v));
+  assert.equal(existsSync(join(ROOT,'scripts/autopilot/exchange.mjs')),false,'the module is gone');
   const rs=doc['RECIPIENT-SAFETY.md'],readme=read('README.md');
-  const said=rs.split(/(?<=[.!?])\s+/).filter(s=>/REPLY_MODE=send/.test(s)&&/automatic/i.test(s));
-  assert.ok(said.length>=2,'the policy says when answers go out automatically');
-  for(const s of said)assert.match(s,/EXCHANGE_REPLIES/,s.slice(0,200));
-  assert.match(rs,/`REPLY_MODE=off` writes and sends no answer at all, the `EXCHANGE_REPLIES` ones included/);
-  assert.match(rs,/no exchange answer goes out automatically any more/);
-  assert.match(readme,/Link exchanges are retired: a link-back request is left to you/);assert.match(readme,/a fee request \(one polite no/);
-  assert.match(rs,/Automatic answers keep the same hours/);
-});
-
-// ---- Link exchanges retired (Dec 2026 audit). The docs say what the code does ----
-test('RECIPIENT-SAFETY and README: link exchanges are retired, no value of LINK_EXCHANGE brings them back, offers already made are honoured',async()=>{
-  const {exchangeScope}=await import('../../scripts/autopilot/outreach.mjs');
-  for(const v of [undefined,'abc','abc_pitches','abc_replies'])
-    {const x=loadConfig(v?{LINK_EXCHANGE:v}:{},[]).exchange;assert.equal(exchangeScope({exchange:x}),'replies',String(v));assert.equal(x.retired,true);}
-  assert.equal(loadConfig({LINK_EXCHANGE:'off'},[]).exchange.mode,'off');
-  const rs=doc['RECIPIENT-SAFETY.md'],readme=read('README.md');
-  assert.match(rs,/\*\*Link exchanges are retired as an acquisition strategy\*\*/);
+  assert.match(rs,/\*\*Link exchanges are retired and their code is removed\*\*/);
   assert.match(rs,/count \*excessive\* link exchanges/);
-  assert.match(rs,/No first pitch, contact-form message, follow-up or answer proposes a new exchange/);
-  assert.match(rs,/only ever a Gmail draft for the owner to review, never sent automatically: `EXCHANGE_REPLIES=send` acts as `draft`/);
-  assert.match(rs,/Offers already made stay on record and are tracked, verified and honoured/);
-  for(const s of rs.split(/(?<=[.!?])\s+/).filter(s=>/EXCHANGE_REPLIES=send/.test(s)&&/(?:go(?:es)? out|sent) (?:by itself|automatically)/i.test(s)))
-    assert.match(s,/acts as `draft`|while exchanges were offered|no longer/,s.slice(0,200));
-  const row=r=>section(readme,'Configuration reference').split('\n').find(l=>l.startsWith(`| \`${r}\``))||'';
-  assert.match(row('LINK_EXCHANGE'),/\*\*Retired\*\*/);assert.match(row('LINK_EXCHANGE'),/Offers made before the retirement are still tracked and honoured/);
-  assert.match(row('EXCHANGE_REPLIES'),/\| `draft` \|/);assert.match(row('EXCHANGE_REPLIES'),/`send` acts as `draft`/);
-  assert.doesNotMatch(readme+rs,/abc_pitches` is the explicit opt-in|Answers only is the default again/);
+  assert.match(rs,/No first pitch, contact-form message, follow-up or answer offers anything in return for the link/);
+  assert.match(rs,/gets no answer, drafted or sent \(`replies.mjs` `answerKind` → `owner`\)/);
+  assert.match(rs,/Automatic answers keep the same hours/);
+  assert.doesNotMatch(readme+rs,/EXCHANGE_REPLIES|EXCHANGE_PER_SITE_MONTH|LINK_EXCHANGE/,'no exchange setting is documented');
+  assert.match(readme,/a fee request \(one polite no/);
+  assert.match(readme,/any reply to an offer made before the retirement is left to you/);
 });
 
 // ---- Webclaw (W1INT-3, W1PRI-2, W1SPE-1): the spend promises say exactly when they hold ----

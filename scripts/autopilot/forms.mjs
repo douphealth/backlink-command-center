@@ -11,10 +11,9 @@
  *    per cycle, and only when its last check is missing, stale or for another URL.
  *  - New messages wait for a complete, current reply scan and Sent-folder check (opt-outs and earlier emails known).
  *  - Preparing a message counts as contacting the publisher: state.contacted[domain] is set, so it is never also emailed
- *    within 90 days. A message makes a 3-way exchange offer only with proactive offers turned on (exchange scope 'pitches');
- *    one it makes is recorded on the prospect (p.exchange, via 'form').
+ *    within 90 days. A message never offers anything in return (link exchanges are retired).
  *  - A prepared message without a reply after 21 days expires (form_expired) and is never prepared again.
- * Only counts are logged and returned; the message, the form URL and the offer stay in the sealed vault.
+ * Only counts are logged and returned; the message and the form URL stay in the sealed vault.
  */
 import {fetchPage,hostOf,rootDomain,sameSite,stripTags,normUrl,DAY,contactedFamily} from './util.mjs';
 import {stripComments,blocks,replaceBlocks} from './html-blocks.mjs';
@@ -24,7 +23,6 @@ import {bestPitchAsset,pitchable} from './assets.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
 import {assetFacts,isListPage,greetName,greetFor} from './pitch.mjs';
 import * as copy from './pitch.mjs';
-import {publisherFootprint} from './exchange.mjs';
 import {ownerHold} from './owner-actions.mjs';
 
 export const FORM_EXPIRE_DAYS=21,FORM_CHECK_VERSION=1,FORM_WORDS=[60,100];
@@ -76,30 +74,15 @@ export function formPageVerdict(html,url=''){
   return {ok:false,why:sales?'sales_form':'no_form'};
 }
 
-/* ---------- The exchange offer ---------- */
-/**
- * A 3-way offer is used only when it is what the owner allows: C (partner_site) is one of our own sites and never the
- * site the publisher is asked to link to (A), the C page is on C, and their article is on the publisher's own domain.
- * Anything else is dropped (fail closed), so the message never offers what the engine cannot track.
- */
-export function validOffer(o,p,sites=[]){
-  if(!o||typeof o!=='object')return null;
-  const own=new Set(sites.map(s=>String(s?.domain||'').toLowerCase()).filter(Boolean)),c=String(o.partner_site||'').toLowerCase();
-  if(!c||!own.has(c)||c===String(p?.site||'').toLowerCase())return null;
-  if(!sameSite(hostOf(o.partner_page),c)||!p?.domain||!sameSite(hostOf(o.their_url),p.domain))return null;
-  return {partner_site:c,partner_page:String(o.partner_page),partner_title:String(o.partner_title||'').slice(0,180),their_url:String(o.their_url),
-    their_title:String(o.their_title||'').slice(0,180),...(Number.isFinite(Number(o.score))&&o.score!==null&&o.score!==''?{score:Number(o.score)}:{})};
-}
-
 /* ---------- The message ---------- */
 const PAYMENT=/\b(?:(?:we|i)(?:'d| would| will| can)? (?:happily )?pay|paid (?:link|post|placement|article)|sponsored (?:post|article|link)|for a fee|fee for|payment for)\b|[$€£]\s?\d/i;
 const CLAIMS_PLACED=/\b(?:already (?:linked|added|placed|links? to (?:you|your))|(?:i|we)(?:'ve| have) (?:already )?(?:linked|added (?:a|the|your) link))\b/i;
 /**
  * Why a form message cannot be used, or null. 60-100 words, a subject, our page's URL as the only URL, our Gmail address as
  * the only address and the reply address, the closing opt-out sentence, at most one question, no payment, no claim that a
- * link exists; an exchange offer names C and says it is a separate site I run, and without an offer no exchange is mentioned.
+ * link exists, and nothing offered in return.
  */
-export function formProblem(out,{asset,offer=null,from='',optOut=formOptOut()}={}){
+export function formProblem(out,{asset,from='',optOut=formOptOut()}={}){
   if(!out||typeof out.subject!=='string'||typeof out.body!=='string')return 'no_subject_or_body';
   const s=out.subject.trim(),b=out.body,f=String(from||'').toLowerCase();
   if(s.length<8||s.length>90||/[\r\n]/.test(s))return 'subject_length';
@@ -115,16 +98,14 @@ export function formProblem(out,{asset,offer=null,from='',optOut=formOptOut()}={
   if(/\[|\{\{|\}\}|lorem|<\w+>/i.test(b))return 'placeholder_or_markup';
   if(PAYMENT.test(`${s}\n${b}`))return 'payment_mentioned';
   if(CLAIMS_PLACED.test(b))return 'claims_link_placed';
-  if(offer){if(!b.toLowerCase().includes(offer.partner_site)||!/\ba separate site I run\b/i.test(b))return 'exchange_not_stated'}
-  else if(/\b(?:in return|link exchange|exchange links|link swap|swap links|reciprocal|separate site I run)\b/i.test(b))return 'exchange_without_offer';
+  if(/\b(?:in return|in exchange|link exchange|exchange links|link swap|swap links|reciprocal|separate site I run)\b/i.test(b))return 'offer_not_allowed';
   return null;
 }
 /**
- * The owner's form message: who we are, one direct ask, our page, what it is, the exact edit, the 3-way offer when there
- * is one, the closing opt-out sentence, the per-site sender name and our Gmail address to reply to. Options drop optional
+ * The owner's form message: who we are, one direct ask, our page, what it is, the exact edit, the closing opt-out sentence, the per-site sender name and our Gmail address to reply to. Options drop optional
  * parts so a long title still fits in 100 words.
  */
-export function formTemplate(p,asset,site,{senderName,from,offer=null,optOut=formOptOut(),desc=true,proof=true,edit=true,happy=true,titleLen=80}={}){
+export function formTemplate(p,asset,site,{senderName,from,optOut=formOptOut(),desc=true,proof=true,edit=true,happy=true,titleLen=80}={}){
   const name=greetFor(p),mention=p.kind==='mention',list=!mention&&isListPage(p);
   const title=short(asset.title||site.domain,titleLen),theirs=short(list?p.list_page?.title||p.title:p.title,titleLen)||'your page';
   // The proposed link text is the page's whole title, never a shortened one.
@@ -133,41 +114,40 @@ export function formTemplate(p,asset,site,{senderName,from,offer=null,optOut=for
   const about=desc==='short'||!(d.length>=40&&d.length<=220)?`It covers ${short(site.topic||'the topic',50)}.`:sentence(d);
   const ask=mention?`Thanks for mentioning ${title} in "${theirs}". Would you consider turning the mention into a link, so readers can find it in one click?`
     :`Would you consider adding ${title} to ${list?`your list "${theirs}"`:`"${theirs}"`}?`;
-  const give=offer?`If you ${mention?'link it':'add it'}, I'll link to your ${offer.their_title?`"${short(offer.their_title,60)}"`:'article'} from ${offer.partner_title?`my related page "${short(offer.partner_title,60)}"`:'a related page'} on ${offer.partner_site}, a separate site I run.`:'';
   const what=[desc?about:'',fact?sentence(fact):''].filter(Boolean).join(' ');
   const body=[`Hi ${name||'there'},`,'',`I'm ${senderName} from ${site.domain}, a site about ${short(site.topic||'the topic',50)}. ${ask}`,'',asset.url,'',
-    ...(what?[what,'']:[]),...(editLine?[editLine,'']:[]),...(give?[give,'']:[]),
+    ...(what?[what,'']:[]),...(editLine?[editLine,'']:[]),
     `${happy?'Happy to send anything you need. ':''}${optOut}`,'','Best,',senderName,site.domain,`Reply to: ${from}`].join('\n');
   const subject=mention?`Thanks for mentioning ${short(title,40)}`:list?`A suggestion for "${short(theirs,46)}"`:`Suggestion for "${short(theirs,48)}"`;
-  return {subject,body,writer:'template',variant:offer?'template:form_link_exchange':'template:form',facts_used:fact?[fact]:[]};
+  return {subject,body,writer:'template',variant:'template:form',facts_used:fact?[fact]:[]};
 }
-// Longest first: the first variant inside 60-100 words is used. The offer is dropped only when nothing else fits.
+// Longest first: the first variant inside 60-100 words is used.
 const TRIES=[{},{proof:false},{proof:false,happy:false},{desc:'short',proof:false,happy:false},{desc:'short',proof:false,happy:false,titleLen:45},
   {desc:false,proof:false,happy:false,titleLen:45},{desc:false,proof:false,happy:false,edit:false,titleLen:45}];
 /** A writer that can write for a contact form says so (writer.channels includes 'form'); others are never asked. */
 export const writesForms=w=>!!w&&typeof w.write==='function'&&(w.channels instanceof Set?w.channels.has('form'):Array.isArray(w.channels)&&w.channels.includes('form'));
-export async function composeForm(p,asset,site,{writer=null,senderName,from,offer=null,optOut=formOptOut(),stats={}}={}){
+export async function composeForm(p,asset,site,{writer=null,senderName,from,optOut=formOptOut(),stats={}}={}){
   if(writesForms(writer)){
-    let out=null;try{out=await writer.write(p,asset,site,{senderName,exchange:offer,channel:'form',from,optOut})}catch{}
-    const why=formProblem(out,{asset,offer,from,optOut});
-    if(!why)return {subject:out.subject.trim(),body:out.body.trim(),writer:out.writer||'ai',variant:out.variant||(offer?'ai:form_link_exchange':'ai:form'),offer};
+    let out=null;try{out=await writer.write(p,asset,site,{senderName,channel:'form',from,optOut})}catch{}
+    const why=formProblem(out,{asset,from,optOut});
+    if(!why)return {subject:out.subject.trim(),body:out.body.trim(),writer:out.writer||'ai',variant:out.variant||'ai:form'};
     (stats.writer_rejected??={})[why]=(stats.writer_rejected[why]||0)+1;
   }
-  for(const o of offer?[offer,null]:[null])for(const t of TRIES){
-    const m=formTemplate(p,asset,site,{senderName,from,offer:o,optOut,...t});
-    if(!formProblem(m,{asset,offer:o,from,optOut}))return {...m,offer:o};
+  for(const t of TRIES){
+    const m=formTemplate(p,asset,site,{senderName,from,optOut,...t});
+    if(!formProblem(m,{asset,from,optOut}))return m;
   }
   return null;
 }
 
 /* ---------- The queue ---------- */
 /**
- * Messages that wait for the owner to paste them: the dashboard's paste queue. A paused site's, a skipped publisher's and one
- * whose 3-way offer names a paused partner site are not shown there (public/autopilot-view.js formQueueView), so they hold no room.
+ * Messages that wait for the owner to paste them: the dashboard's paste queue. A paused site's and a skipped publisher's are not
+ * shown there (public/autopilot-view.js formQueueView), so they hold no room.
  */
 export function formBacklog(state){
-  let n=0;const paused=state?.paused_sites||{},off=d=>!!d&&Object.hasOwn(paused,String(d).toLowerCase().replace(/^www\./,''));
-  for(const p of Object.values(state?.prospects||{}))if(p?.status==='form_ready'&&!ownerHold(state,p)&&!(p.exchange?.via==='form'&&p.exchange.status==='offered'&&off(p.exchange.partner_site)))n++;
+  let n=0;
+  for(const p of Object.values(state?.prospects||{}))if(p?.status==='form_ready'&&!ownerHold(state,p))n++;
   return n;
 }
 /** Prospects that publish only a contact form whose form is still usable: not a cached failed check (an unreachable page may recover). */
@@ -201,26 +181,24 @@ const repliedAfter=(p,t)=>!!p.replied_at||(p.history||[]).some(h=>h.type==='repl
 /** The most prepared messages that may wait for the owner at once: config.backlog, else twice the daily number. */
 export const formBacklogCap=(config={},daily=0)=>{const b=Number(config.backlog);return Math.max(0,Math.floor(config.backlog!==undefined&&config.backlog!==null&&config.backlog!==''&&Number.isFinite(b)?b:2*daily))};
 /**
- * One cycle of the queue. `config`: {daily, backlog, fromAddress, senderName, senderNames, allowDach, exchangeMode, exchangeScope
- * (or exchange.scope), pickAsset, blockedAssets, failingSites, hold, maxChecks, requireMailbox}. `hold` (a reason code) stops new messages but not expiry. A full backlog
+ * One cycle of the queue. `config`: {daily, backlog, fromAddress, senderName, senderNames, allowDach, pickAsset, blockedAssets, failingSites, hold, maxChecks, requireMailbox}. `hold` (a reason code) stops new messages but not expiry. A full backlog
  * (config.backlog messages waiting to be pasted) holds new ones too: stats.held 'owner_queue_full', stats.waiting.
- * `exchangePartner(p,site)` returns a 3-way offer or null. Returns counts only.
+ * Returns counts only.
  */
-export async function prepareForms({state,writer=null,config={},exchangePartner=null,sites=[],assets=[],fetchImpl=fetch,log=()=>{},now=()=>new Date(),deadline=Infinity}){
+export async function prepareForms({state,writer=null,config={},sites=[],assets=[],fetchImpl=fetch,log=()=>{},now=()=>new Date(),deadline=Infinity}){
   const t=now(),ms=t.getTime(),at=t.toISOString(),stats={prepared:0,expired:0,skipped:0};
   state.contacted??={};const all=Object.values(state.prospects||{});
-  // 1. Expiry: 21 days without a reply. The publisher stays contacted, and an offer the message made lapses.
+  // 1. Expiry: 21 days without a reply. The publisher stays contacted.
   for(const p of all){
     if(p?.status!=='form_ready')continue;
     const prepared=Date.parse(p.form_message?.at||(p.history||[]).findLast?.(h=>h.type==='form_prepared')?.at||'');
     if(!(ms-prepared>FORM_EXPIRE_DAYS*DAY)||repliedAfter(p,prepared))continue;
     p.status='form_expired';p.form_expired_at=at;stats.expired++;
-    if(p.exchange?.status==='offered'&&p.exchange.via==='form'){p.exchange.status='lapsed';p.exchange.lapsed_at=at}
   }
   const daily=Math.max(0,Math.floor(Number(config.daily)||0)),from=normalizeEmail(String(config.fromAddress||'').trim().toLowerCase());
   const senderFor=p=>String(config.senderNames?.[String(p.site||'').toLowerCase()]||config.senderName||'').trim();
   const done=()=>{const why=Object.entries(stats.skipped_by||{}).map(([k,n])=>`${k} x${n}`).join(', ');
-    log(`forms: ${stats.prepared} contact-form messages prepared for you to paste (never submitted automatically)${stats.exchange_offers?`, ${stats.exchange_offers} with a 3-way exchange offer`:''}`+
+    log(`forms: ${stats.prepared} contact-form messages prepared for you to paste (never submitted automatically)`+
       `${stats.skipped?`; ${stats.skipped} skipped (${why})`:''}${stats.expired?`; ${stats.expired} expired after ${FORM_EXPIRE_DAYS} days without a reply`:''}`+
       `${stats.held==='owner_queue_full'?`; new messages held (owner_queue_full): ${stats.waiting} waiting for you to paste, none prepared until you mark some sent or skipped`:stats.held?`; new messages held (${stats.held})`:''}`);return stats};
   const held=String(config.hold||'')||(!daily?'daily_limit_0':'')||(!from?'no_reply_address':'')||(!config.senderName&&!Object.keys(config.senderNames||{}).length?'no_sender_name':'')||
@@ -238,12 +216,8 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
   const emailRoute=new Set(all.filter(p=>p?.status==='ready'&&p.email).map(p=>p.domain));
   const queue=all.filter(p=>formCandidate(p)&&(p.qv||1)>=QUALIFY_VERSION)
     .map(p=>({p,v:linkLikelihood(p,{assets:learned})})).sort((a,b)=>b.v-a.v||(b.p.score||0)-(a.p.score||0)).map(x=>x.p);
-  // A 3-way offer is made only while proactive offers are on (exchange scope 'pitches', the rule of outreach.mjs exchangeScope;
-  // config.exchange.scope or config.exchangeScope; run.mjs sets it only with LINK_EXCHANGE=abc). With abc_replies, or no
-  // scope given, the message leads with its value alone.
-  const proactive=(config.exchange?.scope??config.exchangeScope)==='pitches';
-  const exchangeOn=proactive&&typeof exchangePartner==='function'&&(config.exchangeMode??'abc')==='abc',optOut=formOptOut();
-  // Our sites failing right now (config.failingSites, exchange.mjs failingSites of the indexation report): no message links to one.
+  const optOut=formOptOut();
+  // Our sites failing right now (config.failingSites, our-pages.mjs failingSites of the indexation report): no message links to one.
   const failing=new Set([...(config.failingSites||[])].map(d=>rootDomain(String(d||'').trim())));
   const maxChecks=Math.max(1,Math.floor(Number(config.maxChecks)||Math.max(3,daily*3)));let checks=0;
   const skip=k=>{stats.skipped++;(stats.skipped_by??={})[k]=(stats.skipped_by[k]||0)+1};
@@ -289,17 +263,12 @@ export async function prepareForms({state,writer=null,config={},exchangePartner=
       p.form_check={v:FORM_CHECK_VERSION,url,at,ok:v.ok,...(v.why?{why:v.why}:{})};
       if(!v.ok){skip(v.why);continue}
     }
-    let offer=null;
-    // One exchange per publisher domain at a time (another prospect of the same publisher may hold one already).
-    const busy=exchangeOn&&publisherFootprint(state,p.domain,{except:p}).running;if(busy)stats.offers_publisher_busy=(stats.offers_publisher_busy||0)+1;
-    if(exchangeOn&&!busy){let raw=null;try{raw=await exchangePartner(p,site)||await exchangePartner(p,site,{loose:true})}catch{raw=null}offer=validOffer(raw,p,sites);if(raw&&!offer)stats.offers_rejected=(stats.offers_rejected||0)+1}
-    const msg=await composeForm(p,asset,site,{writer,senderName,from,offer,optOut,stats});
+    const msg=await composeForm(p,asset,site,{writer,senderName,from,optOut,stats});
     if(!msg){skip('copy_rejected');continue}
     if(repaired){p.asset_repaired_from=p.asset_url;p.asset_url=repaired.url;p.asset_title=repaired.title;stats.repaired=(stats.repaired||0)+1}
     p.form_message={subject:msg.subject,body:msg.body,form_url:url,at,variant:msg.variant,writer:msg.writer};
     p.status='form_ready';state.contacted[p.domain]=at;
     (p.history??=[]).push({type:'form_prepared',at,form_url:url,variant:msg.variant,writer:msg.writer,sender_name:senderName});
-    if(msg.offer){p.exchange={...msg.offer,status:'offered',offered_at:at,via:'form'};stats.exchange_offers=(stats.exchange_offers||0)+1}
     stats.prepared++;budget--;
   }
   return done();

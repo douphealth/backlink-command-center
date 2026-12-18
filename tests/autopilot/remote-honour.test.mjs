@@ -1,11 +1,10 @@
 // Paused sites and publishers the owner skipped (owner-actions.mjs) are honoured by every sending path: pitches, follow-ups,
-// pre-verification credits, the contact-form queue and automatic answers. Replies are still read; link_placed reorders checks.
+// pre-verification credits, the contact-form queue and automatic answers. Replies are still read.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runOutreach,preverify,processReplies,outreachStatus} from '../../scripts/autopilot/outreach.mjs';
 import {prepareForms} from '../../scripts/autopilot/forms.mjs';
 import {answerReplies} from '../../scripts/autopilot/replies.mjs';
-import {buildPartnerIndex,trackExchanges} from '../../scripts/autopilot/exchange.mjs';
 import {templatePitch} from '../../scripts/autopilot/pitch.mjs';
 import {hunterVerdict,verifaliaVerdict} from '../../scripts/autopilot/recipient-policy.mjs';
 import {QUALIFY_VERSION} from '../../scripts/autopilot/prospect.mjs';
@@ -121,25 +120,6 @@ test('replies: a paused site or a skipped publisher gets a draft for the owner, 
   const imap={recentHeaders:async()=>Object.assign([{uid:1,messageId:'<r1@o.example>',from:'ed@o.example',subject:'Re: Resource',date:new Date().toUTCString(),inReplyTo:'<lf-o@owned.example>',references:'<lf-o@owned.example>',autoSubmitted:'',body:'No thanks, please remove us.'}],{complete:true})};
   await processReplies({state,imap,self:'me@owned.example'});
   assert.equal(p.status,'declined');assert.ok(state.suppression['o.example'],'the opt-out suppresses the publisher');
-});
-
-test('link_placed: the exchanges stage checks that partner page first this cycle, then clears the flag',async()=>{
-  const PARTNER='https://lang.example/flashcards/';
-  const ex=(id,dueIn)=>({id,site:'study.example',domain:`${id}.example`,email:`ed@${id}.example`,status:'won',history:[{type:'initial',at:older(10),mode:'send'}],
-    exchange:{partner_site:'lang.example',partner_page:`https://lang.example/${id}/`,partner_title:'Flashcards',their_url:`https://${id}.example/article/`,status:'their_link_live',their_link_at:older(3),owed_by:iso(Date.now()+dueIn*DAY),offered_at:older(10),via:'email'}});
-  const state={prospects:{late:ex('late',-2),...Object.fromEntries(Array.from({length:4},(_,i)=>[`n${i}`,ex(`n${i}`,1+i)])),mine:ex('mine',5)}};
-  const r0=act(state,[{id:'mine',a:'link_placed'}]);assert.equal(r0.applied,1);
-  const index=buildPartnerIndex([{site:'lang.example',pages:[{site:'lang.example',url:PARTNER,final_url:PARTNER,status:200,technical_status:'technically_eligible',canonical:PARTNER,title:'Flashcards',h1:'Flashcards',words:900,terms:['flashcard'],external_links:[]}]}],[{domain:'study.example'},{domain:'lang.example'}]);
-  const asked=[];
-  const f=async u=>{const id=new URL(u).pathname.split('/')[1];asked.push(id);
-    return new Response(`<html><body><main><p>${id==='mine'?'<a href="https://mine.example/article/">a good comparison of apps</a>':'Nothing yet.'}</p></main></body></html>`,{status:200,headers:{'content-type':'text/html'}})};
-  const r=await trackExchanges({state,index,cfg:{fulfilDays:7},fetchImpl:f,maxFetches:2});
-  assert.deepEqual(asked,['mine','late'],'the page the owner just linked from goes first, ahead of overdue ones');
-  assert.equal(state.prospects.mine.exchange.status,'fulfilled');assert.equal(state.prospects.mine.exchange.verify_now,undefined);assert.equal(r.fulfilled,1);
-  // Not placed yet after all: still checked first this cycle, and the flag is cleared once checked.
-  const s2={prospects:{late:ex('late',-2),mine:ex('mine',5)}};act(s2,[{id:'mine',a:'link_placed'}]);asked.length=0;
-  await trackExchanges({state:s2,index,cfg:{fulfilDays:7},fetchImpl:async u=>{asked.push(new URL(u).pathname.split('/')[1]);return new Response('<html><body><main><p>none</p></main></body></html>',{status:200,headers:{'content-type':'text/html'}})},maxFetches:1});
-  assert.deepEqual(asked,['mine']);assert.equal(s2.prospects.mine.exchange.status,'their_link_live');assert.equal(s2.prospects.mine.exchange.verify_now,undefined);
 });
 
 test('the public queue split counts owner-held prospects apart, so a pause never reads as sendable (or as a stall)',()=>{

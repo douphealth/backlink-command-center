@@ -123,7 +123,7 @@ test('ownerActions dispatches autopilot.yml on main with keyed tokens and our do
   await assert.rejects(control.ownerActions([{site:SITES[0].domain,a:'pause_site'}],{key:KEYV}),e=>e.unknown===true);
   // ▶ Run switches the schedule back on and carries the kept actions; a prospect action without the key stays behind.
   const run=mockGitHub({wf:'disabled_manually'});
-  const rr=await control.run({pending:[{site:SITES[0].domain,a:'pause_site'},{id:'abc',a:'link_placed'}],key:'',enable:true});
+  const rr=await control.run({pending:[{site:SITES[0].domain,a:'pause_site'},{id:'abc',a:'decided'}],key:'',enable:true});
   const en=run.calls.findIndex(c=>c.path.endsWith('/enable')),dp=run.calls.findIndex(c=>c.path.endsWith('/dispatches'));
   assert.ok(en>=0&&dp>en);assert.deepEqual(JSON.parse(run.calls[dp].body.inputs.owner_actions),[{site:SITES[0].domain,a:'pause_site'}]);
   assert.equal(rr.count,1);assert.deepEqual(rr.sent,[{site:SITES[0].domain,a:'pause_site'}]);

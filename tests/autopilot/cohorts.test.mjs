@@ -1,7 +1,7 @@
-// Closed-loop learning per unique publisher, the exchange diagnosis, and footprints weighed by outcomes, not readiness alone.
+// Closed-loop learning per unique publisher, and footprints weighed by outcomes, not readiness alone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {publisherCohorts,exchangeDiagnosis,MATURE_DAYS} from '../../scripts/autopilot/cohorts.mjs';
+import {publisherCohorts,MATURE_DAYS} from '../../scripts/autopilot/cohorts.mjs';
 import {footprintYield,OUTCOME_MIN} from '../../scripts/autopilot/prospect.mjs';
 
 const DAY=864e5,ago=d=>new Date(Date.now()-d*DAY).toISOString();
@@ -29,28 +29,12 @@ test('outcomes count each publisher once, in its best outcome, on matured publis
   assert.deepEqual(o.replies_after,{first_pitch:3,followup:1});
   assert.equal(o.reply_rate.n,4);assert.ok(o.reply_rate.low<1&&o.reply_rate.high===1);
   assert.equal(o.exploratory,true,'4 matured publishers is below the sample threshold');
-  assert.deepEqual(o.links,{earned_editorial_domains:1,earned_qualified_domains:1,earned_other_domains:0,existing_domains:1,exchange_domains:1});
+  assert.deepEqual(o.links,{earned_editorial_domains:1,earned_qualified_domains:1,earned_other_domains:0,existing_domains:1},'a legacy exchange-origin link is counted in no bucket (exchanges retired)');
   assert.equal(o.dataforseo_usd_total,2);assert.equal(o.dataforseo_usd_per_earned_domain,2);
   assert.equal(Object.values(o.by_cohort).reduce((n,c)=>n+c.contacted,0),5);
   assert.doesNotMatch(JSON.stringify(o),/example|@|https?:/,'counts only');
   assert.equal(publisherCohorts({prospects:{}}).dataforseo_usd_per_earned_domain,null);
   assert.equal(MATURE_DAYS,21);
-});
-
-test('exchange diagnosis: offered vs not offered matured publishers, offers by channel, status and score; replies placed around the offer',()=>{
-  const x=(status,via,score,offered)=>({exchange:{status,via,score,offered_at:ago(offered)}});
-  const state={prospects:{
-    a:P('a','a.example','sent',[sent(40)],x('lapsed','email',8,39)),
-    b:P('b','b.example','replied',[sent(40),{type:'reply',at:ago(38)}],x('declined','email',16,37)),
-    c:P('c','c.example','replied',[sent(40),{type:'reply',at:ago(30)}],x('offered','form',12,35)),
-    d:P('d','d.example','replied',[sent(40),{type:'reply',at:ago(35)}]),
-    e:P('e','e.example','sent',[sent(40)])}};
-  const r=exchangeDiagnosis(state);
-  assert.equal(r.offers,3);assert.deepEqual(r.by_via,{email:2,form:1});assert.deepEqual(r.by_status,{lapsed:1,declined:1,offered:1});
-  assert.deepEqual(r.score_buckets,{below_10:1,from_10_to_14:1,from_15:1,unknown:0});
-  assert.equal(r.reply_before_offer,1);assert.equal(r.reply_after_offer,1);assert.equal(r.no_reply,1);
-  assert.equal(r.offered_publishers.matured,3);assert.equal(r.offered_publishers.replied,2);assert.equal(r.not_offered_publishers.matured,2);assert.equal(r.not_offered_publishers.replied,1);
-  assert.equal(r.exploratory,true);assert.doesNotMatch(JSON.stringify(r),/example/);
 });
 
 test('footprints: readiness alone does not steer searches; outcomes do once enough publishers were contacted, within bounds',()=>{

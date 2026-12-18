@@ -1,12 +1,11 @@
 // CONV-1: the contact-form queue is pulled, not pushed. Each prepared message retires its publisher for 90 days, so at most
 // FORM_QUEUE_BACKLOG (default twice FORM_QUEUE_DAILY) wait for the owner to paste at once; a full queue holds new ones
-// (owner_queue_full) without touching any publisher, expiry frees room, and the public counts split form offers from emailed
-// ones and usable forms from failed form checks. Forms are still never submitted automatically.
+// (owner_queue_full) without touching any publisher, expiry frees room, and the public counts split usable forms from
+// failed form checks. Forms are still never submitted automatically.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {prepareForms,formQueue,formBacklog,formBacklogCap,formUnusable,FORM_EXPIRE_DAYS,FORM_CHECK_VERSION} from '../../scripts/autopilot/forms.mjs';
 import {QUALIFY_VERSION} from '../../scripts/autopilot/prospect.mjs';
-import {exchangeCounts} from '../../scripts/autopilot/exchange.mjs';
 import {funnel,loadConfig,formsConfig} from '../../scripts/autopilot/run.mjs';
 import {diagnose} from '../../scripts/autopilot/health.mjs';
 import {WARN_CODES} from '../../scripts/autopilot/notify.mjs';
@@ -81,9 +80,8 @@ test('pasted or skipped messages free their room; a paused site\'s or a skipped 
   const ps={...queue(10),...candidates(3)};
   ps.w0.status='form_submitted';ps.w1.status='form_skipped';
   ps.w2.site='gearuptogrow.com';ps.w3.domain='skipme.com';
-  ps.w4.exchange={partner_site:'gearuptogrow.com',partner_page:'https://gearuptogrow.com/p',their_url:'https://waiting4.com/a',status:'offered',via:'form'};
   const state=fresh(ps);state.paused_sites={'gearuptogrow.com':iso(T0-DAY)};state.owner_skipped={'skipme.com':iso(T0-DAY)};
-  assert.equal(formBacklog(state),5,'w5..w9 are what the owner sees in the paste queue');
+  assert.equal(formBacklog(state),6,'w4..w9 are what the owner sees in the paste queue');
   const {stats}=await run(state,{fetchImpl:web()});
   assert.equal(stats.prepared,3);
 });
@@ -101,21 +99,18 @@ test('settings: FORM_QUEUE_BACKLOG from a variable or the dashboard settings, de
   assert.match(view.settingsField(F.FORM_QUEUE_BACKLOG,{},{escapeHTML}),/<input name="FORM_QUEUE_BACKLOG" type="number" min="1" max="40"[^>]*placeholder="2 × per day \(default\)"/);
 });
 
-test('public counts: exchange offers split by email and contact form; usable contact forms next to contact_form_only',()=>{
-  const x=(via,status='offered')=>({exchange:{partner_site:'gearuptogrow.com',status,via,offered_at:iso(T0)}});
-  const state={domains:{},prospects:{a:x('email'),b:x('email','accepted'),c:x('form'),d:x('form','lapsed'),e:x(undefined),f:{status:'sent'},
+test('public counts: usable contact forms next to contact_form_only',()=>{
+  const state={domains:{},prospects:{f:{status:'sent'},
     ok:mk('ok','ok.com'),never:mk('never','never.com',{form_check:undefined}),
     down:mk('down','down.com',{form_check:{v:FORM_CHECK_VERSION,url:'https://down.com/contact/',ok:false,why:'unreachable',tries:1}}),
     noform:mk('noform','noform.com',{form_check:{v:FORM_CHECK_VERSION,url:'https://noform.com/contact/',ok:false,why:'no_form'}}),
     sales:mk('sales','sales.com',{form_check:{v:FORM_CHECK_VERSION,url:'https://sales.com/contact/',ok:false,why:'sales_form'}}),
     moved:mk('moved','moved.com',{form_check:{v:FORM_CHECK_VERSION,url:'https://moved.com/old-contact/',ok:false,why:'no_form'}})}};
-  const c=exchangeCounts(state);
-  assert.deepEqual([c.exchanges_offered,c.exchanges_offered_email,c.exchanges_offered_form],[5,3,2]);
   assert.equal(formUnusable(state.prospects.noform),true);assert.equal(formUnusable(state.prospects.down),false,'an unreachable page may come back');
   assert.equal(formUnusable(state.prospects.moved),false,'a check of another form URL says nothing about this one');
   const f=funnel(state);
   assert.equal(f.contact_form_only,6);assert.equal(f.contact_form_usable,4);
-  assert.equal(f.exchanges_offered_form,2);assert.equal(f.exchanges_offered_email,3);
+  assert.equal(f.exchanges_offered,undefined,'no exchange counts (exchanges retired)');
 });
 
 test('health: a full queue is said in the info-level forms_ready text and opens no issue',()=>{

@@ -10,6 +10,8 @@ import {fetchBox,openVault} from './vault-open.js';
 import {createRecovery,browserLocal} from './vault-recovery.js';
 import {recoveryQueue} from './recovery-queue.js';
 const REPO='https://github.com/'+control.REPO;
+// An action Autopilot no longer knows (link_placed, from the removed link exchanges) is never sent: it would fail the whole list.
+const knownAction=a=>control.OWNER_ACTIONS.has(a)||control.SITE_ACTIONS.has(a); // `control` is shadowed in prunePending
 // The vault key as non-extractable keys, never as text in browser storage (DASH-P6, keystore.js).
 const vaultKey=createKeystore();
 // Automatic unlock for the repository owner (vault-recovery.js): started by itself once per page load in a browser, never in
@@ -86,11 +88,6 @@ export const FIELDS=[
   {name:'OUTREACH_MODE',label:'Outreach mode',type:'select',kind:'setting',default:'draft',options:[['send','Hands-free: send pitches + 1 follow-up automatically'],['draft','Safe: write pitches into Gmail Drafts'],['off','Research only']]},
   {name:'OUTREACH_DAILY_LIMIT',label:'Max new pitches per day',type:'number',kind:'setting',help:'Starts at 5/day and ramps up by 2/day to this limit'},
   {name:'REPLY_MODE',label:'When a publisher replies',type:'select',kind:'setting',default:'send',options:[['send','Answer automatically when every check passes; a draft for the rest (recommended)'],['draft','Write every answer into Gmail Drafts for me'],['off','Only alert me']]},
-  // Link exchanges are retired as an acquisition strategy (Dec 2026 audit): the engine never proposes one, whatever is saved.
-  {name:'LINK_EXCHANGE',label:'3-way link exchanges (retired)',type:'select',kind:'setting',default:'abc_replies',options:[['abc_replies','Retired: never offered in pitches, form messages or answers; deals a publisher accepted earlier are still tracked and honoured'],
-    ['off','Off: also stop tracking deals made earlier']]},
-  {name:'EXCHANGE_REPLIES',label:'A yes to an exchange offered before the retirement',type:'select',kind:'setting',default:'draft',options:[['draft','Save its confirmation as a Gmail draft for me to send'],['off','Do nothing: show it to me']]},
-  {name:'EXCHANGE_PER_SITE_MONTH',label:'Exchange links per partner site per month',type:'number',kind:'setting',min:0,max:20,placeholder:'6 (default)',help:'Caps how many return links any one of your sites gives out, so no site looks like a link farm'},
   {name:'SATURDAY_SENDS',label:'Saturday morning sending',type:'select',kind:'setting',default:'YES',options:[['YES','Yes: also send Saturday mornings (recipient\'s time)'],['NO','Weekdays only']]},
   {name:'LIST_UNSUBSCRIBE_HEADER',label:'Bulk-mail unsubscribe header',type:'select',kind:'setting',default:'off',options:[['off','Off: plain 1-to-1 email (each email still says one reply stops all email)'],['on','On: add the List-Unsubscribe header']]},
   {name:'FORM_QUEUE_DAILY',label:'Contact-form messages prepared per day',type:'number',kind:'setting',min:0,max:20,placeholder:'5 (default)',help:'For publishers with only a contact form: a ready-to-paste message appears on the dashboard. Never submitted automatically'},
@@ -402,7 +399,7 @@ async function renderSummary(h,s,{workspaces=false}={}){
     <div class="today-side">${progressPanel(s,h,{now})}${pipelinePanel(s,h,{now})}</div></div>`+engineRoom(s,h,{tasks:ny,control:ui.control,open:!!ui.open.engine,now,keyOpens});
   return `<h1 class="sr-only">Autopilot</h1>`+hero+msgs+banner+setup+attention+tabBar+
     pane('overview',today)+
-    pane('prospects',()=>`<div class="ap-gap ap-anchor" id="ap-private">${privatePanel(h,s,ny,marks,keptAt)}</div>`+(vp&&ui.vault?.partnerships?.length?`<div class="ap-gap ap-anchor" id="ap-partnerships">${partnershipsPanel(ui.vault.partnerships,h,s.partnership_pilot,{marks})}</div>`:'')+(vp&&vp.some(p=>p?.cite_first)?`<div class="ap-gap ap-anchor" id="ap-citations">${headed(citationsPanel(vp,h),'ap-citations-title')}</div>`:'')+(vp?`<div class="ap-gap ap-anchor" id="ap-exchanges">${headed(exchangesPanel(vp,h),'ap-exchanges-title')}</div><div class="ap-gap ap-anchor" id="ap-forms">${headed(formsPanel(vp,h,pasted,marks,{token,held,keptAt}),'ap-forms-title')}</div>`:'')+(workspaces?'':winsPanel()))+
+    pane('prospects',()=>`<div class="ap-gap ap-anchor" id="ap-private">${privatePanel(h,s,ny,marks,keptAt)}</div>`+(vp&&ui.vault?.partnerships?.length?`<div class="ap-gap ap-anchor" id="ap-partnerships">${partnershipsPanel(ui.vault.partnerships,h,s.partnership_pilot,{marks})}</div>`:'')+(vp&&vp.some(p=>p?.cite_first)?`<div class="ap-gap ap-anchor" id="ap-citations">${headed(citationsPanel(vp,h),'ap-citations-title')}</div>`:'')+(vp?`<div class="ap-gap ap-anchor" id="ap-forms">${headed(formsPanel(vp,h,pasted,marks,{token,held,keptAt}),'ap-forms-title')}</div>`:'')+(workspaces?'':winsPanel()))+
     (workspaces?pane('recover',winsPanel):'')+
     pane('sites',()=>portfolioNav('sites')+sitesPanel(sites,h,{vaultOpen:!!vp,token,s,keptAt}))+
     pane('pages',()=>portfolioNav('pages')+bestPanel()+internalPanel()+revenuePanel())+
@@ -424,7 +421,7 @@ export function untilText(t,now=Date.now()){
 }
 const agoAt=(t,now=Date.now())=>{const m=Math.round((now-(typeof t==='number'?t:Date.parse(t)))/60000);return !Number.isFinite(m)?'never':m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'};
 /** Alert codes the to-do list carries as the owner's own tasks, and the ones about funding discovery (not engine faults). */
-export const OWNER_CODES=new Set(['owner_decision_pending','replies_waiting','exchange_owed','forms_ready']);
+export const OWNER_CODES=new Set(['owner_decision_pending','replies_waiting','forms_ready']);
 /** Short to-do titles for alerts whose message is long; the message itself becomes the detail. */
 const ALERT_TITLE={sender_identity_incomplete:'Add your postal address for the email footer',gmail_send_blocked:'Gmail refused to send this cycle',gmail_rejected:'Gmail refused the login',
   dataforseo_rejected:'DataForSEO refused the login',webclaw_rejected:'Replace the saved Webclaw API key',verifier_off:'Connect a mailbox verifier, or nothing is sent',verifier_rejected:'The mailbox verifier refused the login',vault_locked:'The vault could not be opened',
@@ -593,7 +590,6 @@ export function actionShown(x,{byId=null,paused=null,since='',partners=null,rest
   const p=byId.get(x?.id);if(!p)return true;
   if(x.a==='decided')return !!p.owner_decided_at||(!p.awaiting_us&&!needsOwner(p));
   if(x.a==='form_sent'||x.a==='form_skip')return p.status!=='form_ready';
-  if(x.a==='link_placed'){const e=p.exchange;return e?.verify_now===true||!!since&&String(e?.verify_checked_at||'')>=String(since)||!['their_link_live','accepted'].includes(e?.status)}
   if(x.a==='skip')return p.status==='owner_skipped';
   return true;
 }
@@ -640,6 +636,8 @@ export function prunePending(marks,{prospects=null,paused=null,summary=null,cont
   const idle=!!control&&!control.error&&!control.running&&!(last>now-DEPLOY_GRACE),stopped=!!control&&!control.error&&control.enabled===false;
   for(const [k,mark] of Object.entries(marks&&typeof marks==='object'?marks:{})){
     const {vault:_was,...m}=mark&&typeof mark==='object'?mark:{}; // whether it still waits for the vault is decided again below
+    // An action Autopilot no longer knows (link_placed, from the retired link exchanges) is dropped: sending it would fail the list.
+    if(m.x?.a&&!knownAction(m.x.a))continue;
     // A dispatched mark expires `ttl` after its dispatch, not after the tap: a kept action sent days after the tap is still
     // watched for a lost run like any other dispatch (R5C-2).
     const at=Date.parse(m?.at||''),sentAt=Date.parse(m?.sent_at||'')||at;
@@ -661,14 +659,14 @@ function pendingMarks(vp,s,now,ctl=null){
   return kept;
 }
 /** Actions not dispatched yet (kept while stopped, a failed dispatch, or a lost one set back to unsent): a new tap or one of these starts a dispatch. */
-export const unsentMarks=marks=>Object.values(marks||{}).filter(m=>m?.x&&!m.sent).slice(-50);
+export const unsentMarks=marks=>Object.values(marks||{}).filter(m=>m?.x&&!m.sent&&knownAction(m.x.a)).slice(-50);
 /**
  * What a dispatch carries: every action no published run has acknowledged yet, sent or not (the newest 50 by tap time).
  * GitHub cancels a run that waits behind another as soon as a newer one is queued, so a second tap during a cycle used to
  * cancel the run that carried the first one; now the newer run carries both. Replays are harmless: each action carries its
  * tap time and the run applies only the newest (owner-actions.mjs).
  */
-export const carryMarks=(marks,summary=null)=>Object.values(marks||{}).filter(m=>m?.x&&!acknowledged(m,summary))
+export const carryMarks=(marks,summary=null)=>Object.values(marks||{}).filter(m=>m?.x&&knownAction(m.x.a)&&!acknowledged(m,summary))
   .sort((a,b)=>String(a.at).localeCompare(String(b.at))).slice(-50);
 const queuedForms=marks=>Object.fromEntries(Object.values(marks||{}).filter(m=>m.x.a==='form_sent'||m.x.a==='form_skip').map(m=>[m.x.id,m.at]));
 /**
@@ -786,30 +784,12 @@ export function todoItems(s,{prospects=null,pending={},pasted={},now=Date.now(),
         // The draft for this publisher, not the whole Drafts folder (in drafts mode it also holds every pitch).
         actions:[drafted?{type:'link',href:gmailSearch('in:drafts '+(p.email||p.domain)),label:'Open the draft'}:{type:'link',href:gmailSearch(p.email||p.domain),label:'Open in Gmail'},{type:'do',a:'decided',id:p.id,label:'Mark handled'}]});
     }
-    for(const p of exchangeView(prospects,now).filter(x=>x.exchange.status==='their_link_live')){
-      const x=p.exchange,late=lateOwed(x,now),url=httpUrl(x.their_url),anchor=naturalAnchor(x,p),page=httpUrl(x.partner_page);
-      // After "I placed it": checked since (and not found), or waiting for the check the vault already holds.
-      const placed=Date.parse(x.owner_placed_at||''),checked=Number.isFinite(placed)&&Date.parse(x.verify_checked_at||'')>=placed;
-      // Tried since the tap but the page never loaded (404, 5xx, a bot wall): no longer "checking", it is a task again (P4).
-      const tried=Number.isFinite(placed)&&!checked&&Date.parse(x.return_checked_at||'')>=placed;
-      const waiting=x.verify_now===true&&!tried&&!pending?.['link_placed:'+p.id];
-      add({key:'link_placed:'+p.id,prio:late?P.overdue:P.due,tone:late?'urgent':'warn',kind:'link',title:`Add your return link for ${p.domain}`,
-        meta:`${late?'Overdue since':'Due by'} ${shortDate(utcDay(x.owed_by))||'—'} · on ${x.partner_site}`,
-        ...(checked?{note:`Checked ${agoAt(x.verify_checked_at,now)}: your link to their article was not found on that page yet. It must be in the body text (not a sidebar or a comment); then tap I placed it again.`}
-          :tried?{note:`Autopilot could not load that page when it checked ${agoAt(x.return_checked_at,now)} (no answer, or an error page), so it cannot see your link yet. It tries again every run: make sure the page is public and loads.`}:{}),
-        detail:`They linked to ${p.site}. On your page “${x.partner_title||x.partner_page||'on '+x.partner_site}”, link to their article inside the body text, with a natural anchor such as “${anchor}”.`,
-        snippet:url?returnLinkHtml(url,anchor):'',
-        ...(waiting?{queued:{x:{id:p.id,a:'link_placed'},at:x.owner_placed_at||'',sent:true,checking:true}}:{}),
-        // Two taps: copy the HTML and open the page in one, then "I placed it". Not while the page could not be loaded: the
-        // check the tap asks for is already queued (verify_now) and retried every run, so a tap there would change nothing (R5UI-2).
-        actions:[...(url&&page?[{type:'copyopen',part:'h',href:page,label:'Copy HTML & open your page'}]:url?[{type:'copy',part:'h',label:'Copy HTML'}]:page?[{type:'link',href:page,label:'Open your page'}]:[]),...(tried?[]:[{type:'do',a:'link_placed',id:p.id,label:'I placed it'}])]});
-    }
     // Contact forms are one card: the next few messages, each with its own one-tap buttons; the rest are one tap away.
     // Held: a paused site's messages, and any to a publisher the owner said never to contact (they are not offered here).
     const all=formQueueView(prospects),forms=formQueueView(prospects,held||{}).filter(p=>!pasted?.[p.id]),heldN=all.length-formQueueView(prospects,held||{}).length;
     const q=p=>pending?.['form:'+p.id]||null,waiting=forms.filter(p=>!q(p));
     const row=p=>{const m=p.form_message,url=httpUrl(m.form_url);return {key:'form:'+p.id,id:p.id,domain:p.domain,queued:q(p),subject:String(m.subject||''),body:String(m.body||''),url,
-      meta:[`for ${p.site}`,m.at&&`prepared ${agoAt(m.at,now)}`,p.exchange?.via==='form'&&p.exchange.status==='offered'&&`offers a link from ${p.exchange.partner_site}`].filter(Boolean).join(' · ')}};
+      meta:[`for ${p.site}`,m.at&&`prepared ${agoAt(m.at,now)}`].filter(Boolean).join(' · ')}};
     // Contact forms are optional and count as one task in the headline, so the card names them so and shows no count badge.
     if(forms.length)add({key:'forms',prio:P.form,kind:'form',count:waiting.length,title:waiting.length?`${plural(waiting.length,'optional contact-form message')} to paste`:'Contact-form messages: all marked',
       note:`${FORMS_NOTE}${heldN?` ${plural(heldN,'message')} for a paused site or a publisher you skipped ${heldN===1?'is':'are'} held, not shown.`:''}`,
@@ -824,8 +804,6 @@ export function todoItems(s,{prospects=null,pending={},pasted={},now=Date.now(),
     if(t.other)add({key:'replies',prio:P.reply,tone:'warn',kind:'reply',count:t.other,vault:true,title:t.other===1?'A reply waits for your answer':`${t.other} replies wait for your answer`,
       detail:said('replies_waiting')||(mode==='draft'?'Autopilot drafts an answer in Gmail Drafts for each one: check it and press Send.':'Answer them in the same Gmail thread.'),
       actions:[{type:'link',href:mode==='draft'?GMAIL_DRAFTS:GMAIL_INBOX,label:mode==='draft'?'Open Gmail Drafts':'Open Gmail'},unlock]});
-    if(t.overdue)add({key:'links-overdue',prio:P.overdue,tone:'urgent',kind:'link',count:t.overdue,vault:true,title:t.overdue===1?'A return link you promised is overdue':`${t.overdue} return links you promised are overdue`,detail:'The publisher already linked to you. Unlock to see the exact page and the HTML to paste.',actions:[unlock]});
-    if(t.owed>t.overdue)add({key:'links-due',prio:P.due,tone:'warn',kind:'link',count:t.owed-t.overdue,vault:true,title:`${plural(t.owed-t.overdue,'return link')} due within 7 days`,detail:'Unlock to see the exact page and the HTML to paste.',actions:[unlock]});
     if(t.forms)add({key:'forms',prio:P.form,kind:'form',count:t.forms,vault:true,title:`${plural(t.forms,'optional contact-form message')} to paste`,detail:'These publishers publish no email address. Unlock to see each message, copy it and open their form.',note:FORMS_NOTE,actions:[unlock]});
     needsVault=items.some(x=>x.vault);
   }
@@ -901,7 +879,7 @@ const queuedNote=(key,q,keptAt='stopped')=>{
     :held?held.card
     :q.sent?'Queued: Autopilot applies it in its next run (usually 5–10 minutes; this card updates by itself)'
     :q.hold==='error'?'Not sent yet: use Send now above':'Queued: sending it to Autopilot…';
-  const did=q.x?.a==='form_skip'?'Skipped':q.x?.a==='form_sent'?'Marked sent':q.x?.a==='link_placed'?'Marked placed':q.x?.a==='decided'?'Marked handled':q.x?.a==='skip'?'Never contact':'Sent';
+  const did=q.x?.a==='form_skip'?'Skipped':q.x?.a==='form_sent'?'Marked sent':q.x?.a==='decided'?'Marked handled':q.x?.a==='skip'?'Never contact':'Sent';
   return `<p class="td-queued" tabindex="-1" id="tdq-${sid(key)}" data-queued="${String(key).replace(/[&<>"']/g,'')}"><span><span aria-hidden="true">✓ </span>${what}</span><small>${did}${q.checking?'':' from this device'} ${agoAt(q.at)}. It leaves this list once that run has published.</small></p>`;
 };
 
@@ -925,7 +903,7 @@ export function dailySeries(s,{days=14,now=Date.now()}={}){
 }
 /**
  * This week (the last 7 UTC days, today included) against the 7 days before, from the daily history (counts only): emails sent,
- * and new replies, positive replies, links won and 3-way exchanges offered (growth of the cumulative counts). A count first
+ * and new replies, positive replies and links won (growth of the cumulative counts). A count first
  * recorded inside a window starts from its first value there ({since}); null where nothing was recorded.
  */
 export function weekCompare(s,{now=Date.now()}={}){
@@ -936,7 +914,7 @@ export function weekCompare(s,{now=Date.now()}={}){
     if(start==null){const first=H.find(x=>x.date>from&&x.date<=to&&x[k]!=null&&Number.isFinite(Number(x[k])));if(!first)return null;start=Number(first[k]);since=first.date}
     return {value:Math.max(0,end-start),since}};
   const series=dailySeries(s,{days:14,now}),sum=xs=>{const v=xs.filter(x=>x.sent!=null);return v.length?{value:v.reduce((a,x)=>a+x.sent,0),since:null}:null};
-  const span=(from,to,rows)=>({emails:sum(rows),replies:growth('replied',from,to),positive:growth('positive',from,to),won:growth('won',from,to),exchanges:growth('exchanges_offered',from,to)});
+  const span=(from,to,rows)=>({emails:sum(rows),replies:growth('replied',from,to),positive:growth('positive',from,to),won:growth('won',from,to)});
   return {now:span(day(7),today,series.slice(7)),prev:span(day(14),day(7),series.slice(0,7)),from:day(6),to:today};
 }
 /**
@@ -1095,7 +1073,7 @@ export function progressPanel(s,h,{now=Date.now()}={}){
     const delta=d==null?`<small class="pg-d">${v==null?'not recorded yet':cur.since?`counted since ${e(shortDate(cur.since))}`:'no data for last week'}</small>`
       :`<small class="pg-d ${d>0?'up':d<0?'down':''}">${d>0?`<span aria-hidden="true">▲</span> ${n(d)} more than`:d<0?`<span aria-hidden="true">▼</span> ${n(-d)} fewer than`:'Same as'} last week (${n(p)})</small>`;
     return `<div class="pg-tile"><span>${e(label)}</span><strong>${v==null?'—':n(v)}</strong>${delta}</div>`};
-  const tiles=`<div class="pg-week">${tile('Emails sent',w.now.emails,w.prev.emails)}${tile('Replies',w.now.replies,w.prev.replies)}${tile('Positive replies',w.now.positive,w.prev.positive)}${tile('Links won',w.now.won,w.prev.won)}${tile('Exchanges offered',w.now.exchanges,w.prev.exchanges)}</div>`;
+  const tiles=`<div class="pg-week">${tile('Emails sent',w.now.emails,w.prev.emails)}${tile('Replies',w.now.replies,w.prev.replies)}${tile('Positive replies',w.now.positive,w.prev.positive)}${tile('Links won',w.now.won,w.prev.won)}</div>`;
   const capNow=toInt(s?.outreach?.cap_today??s?.capabilities?.daily_send_cap)||null,split=series.some(r=>r.first!=null);
   const sends=barChart(series.map(r=>({date:r.date,value:r.sent,parts:r.first!=null&&r.sent!=null?[r.first,r.follow]:null})),{e,id:'pg-sent',title:'Emails sent per day',unit:'emails',cap:capNow,stack:split?['First pitches','Follow-ups']:null,empty:'Sends per day appear after the next cycle.'});
   const inflow=barChart(series.map(r=>({date:r.date,value:r.newEmail})),{e,id:'pg-new',title:'New prospects with a usable address',unit:'prospects',empty:'Counted per day from the next cycle on.'});
@@ -1163,7 +1141,7 @@ function prospectLinkRows(prospects){
       first_seen:found,found_at:found,last_seen:l.last_seen_at||(state==='lost'?'':checked||found),lost_at:l.lost_at||gone?.at||'',lost_reason:l.lost_reason||gone?.reason||'',
       missing_since:l.missing_since||'',missing_reason:l.missing_reason||'',recovered_at:l.recovered_at||'',recheck,
       note:kind==='existing'&&!recheck?`not re-checked since ${utcDay(found)||'it was found'}`:checked?`${state==='live'?'last verified':'last checked'} ${utcDay(checked)}`:'',
-      exchange:!!p.exchange?.status,impact:p.link_impact||null}}).sort((a,b)=>String(b.found_at).localeCompare(String(a.found_at)));
+      impact:p.link_impact||null}}).sort((a,b)=>String(b.found_at).localeCompare(String(a.found_at)));
 }
 /** The backlink ledger (state.backlinks, v8 BL-5), one row per link: problems first (missing, lost, unverifiable), newest first. */
 function ledgerRows(ledger,prospects){
@@ -1176,7 +1154,7 @@ function ledgerRows(ledger,prospects){
       missing_since:x.missing_since||'',missing_reason:x.missing_reason||'',recovered_at:x.recovered_at||'',http_status:x.http_status,unverifiable_reason:x.unverifiable_reason||'',
       noindex:x.noindex,canonical_matches:x.canonical_matches,canonical:x.canonical||'',page_nofollow:x.page_nofollow,flags:Array.isArray(x.flags)?x.flags.map(String):[],target_issue:x.target_issue||'',
       note:x.last_checked?`last checked ${utcDay(x.last_checked)}`:'not re-checked yet',
-      exchange:x.origin==='exchange'||['their_link_live','accepted','fulfilled'].includes(p?.exchange?.status),impact:p?.link_impact||null}})
+      impact:p?.link_impact||null}})
     .sort((a,b)=>(own(BL_ORDER,a.state)??9)-(own(BL_ORDER,b.state)??9)||at(b).localeCompare(at(a)));
 }
 /**
@@ -1211,7 +1189,7 @@ function backlinkRow(w,h){
     :w.state==='missing'?`<span class="tag amber">Missing since ${d(w.missing_since)||'—'}</span><small>${e(blReason(w.missing_reason)||'link not found')}; lost only if still missing 3 days later</small>`
     :w.state==='unverifiable'?`<span class="tag blue">Unverifiable: ${e(blUnverifiable(w.unverifiable_reason,w.http_status))}</span>`
     :`<span class="tag green">Live</span>${w.kind==='existing'?' <span class="tag blue">Already linking</span>':''}`;
-  const status=state+(w.exchange?' <span class="tag amber">3-way exchange</span>':'')+(w.recovered_at?`<small>recovered ${d(w.recovered_at)}</small>`:'')+flags.map(f=>`<small>${e(f)}</small>`).join('')+(impactLine(w.impact)?`<small>${e(impactLine(w.impact))}</small>`:'');
+  const status=state+(w.recovered_at?`<small>recovered ${d(w.recovered_at)}</small>`:'')+flags.map(f=>`<small>${e(f)}</small>`).join('')+(impactLine(w.impact)?`<small>${e(impactLine(w.impact))}</small>`:'');
   const canon=httpUrl(w.canonical);
   const index=w.noindex===true||w.canonical_matches===false||w.page_nofollow===true
     ?[w.noindex===true&&'<span class="tag red">noindex</span>',w.canonical_matches===false&&`<span class="tag amber">canonical elsewhere</span>${canon?`<small>${e(canon)}</small>`:''}`,w.page_nofollow===true&&'<span class="tag amber">page-level nofollow</span>'].filter(Boolean).join(' ')
@@ -1526,7 +1504,7 @@ export function engineRoom(s,h,{tasks=ownerTasks(s),control=null,open=false,now=
   const log=`<details class="data-note" data-keep="enginelog"${ui.open.enginelog?' open':''}><summary><strong>Last run log</strong></summary><div class="pre-detail ap-log">${e((s?.log||[]).join('\n'))}</div></details>`;
   return `<details class="engine ap-gap" data-keep="engine"${open?' open':''}><summary><span class="engine-title">Engine room</span><small>Health notes, sending and the verification ledger, the last cycle's stages and its log</small></summary><div class="engine-body">
     <div class="overview-grid ap-ov">${healthPanel(s,h,tasks,{runUrl:httpUrl(control?.run?.url),keyOpens})}${headed(sendingPanel(s,h,{now}),'ap-sending-title')}</div>
-    <div class="overview-grid ap-ov-b ap-gap">${panel('Outreach funnel','Every number is a stored, verified record',funnel+exchangeFunnel(s,h))}${panel('Last cycle','Each stage runs independently',`<div class="sites-list">${stageRows}</div>`)}</div>
+    <div class="overview-grid ap-ov-b ap-gap">${panel('Outreach funnel','Every number is a stored, verified record',funnel)}${panel('Last cycle','Each stage runs independently',`<div class="sites-list">${stageRows}</div>`)}</div>
     <div class="data-note"><strong>Why aren't more pitches going out?</strong>${readinessLine(s,h)}${outreachLine(s,h,now)}<ul class="ap-list">${facts.map(x=>`<li>${e(x)}</li>`).join('')}</ul></div>${log}</div></details>`;
 }
 
@@ -1560,16 +1538,16 @@ export function needsYou(f){
 }
 /**
  * Everything that waits for the owner, from the public summary (counts only): reply decisions and other unanswered replies,
- * promised return links that are overdue (owed: overdue plus those still due), and contact-form messages to paste.
+ * and contact-form messages to paste.
  * `local.forms` replaces the public form count with what this browser has not marked as pasted (vault open).
  */
 export function ownerTasks(s,local={}){
-  const int=x=>Math.max(0,Math.floor(Number(x)||0)),ny=needsYou(s?.funnel),f=s?.funnel||{};
-  const overdue=int(f.exchanges_overdue),owed=Math.max(overdue,int(f.exchanges_owed)),forms=int(local?.forms??s?.outreach?.form_queue?.ready);
-  return {...ny,replies:ny.total,overdue,owed,forms,total:ny.total+overdue+forms};
+  const int=x=>Math.max(0,Math.floor(Number(x)||0)),ny=needsYou(s?.funnel);
+  const forms=int(local?.forms??s?.outreach?.form_queue?.ready);
+  return {...ny,replies:ny.total,forms,total:ny.total+forms};
 }
 /** The watchdog codes the to-do list shows as tasks while there are any (the health list leaves them out). */
-export const stripCodes=t=>new Set([...(t?.replies?STRIP_CODES:[]),...(t?.overdue?['exchange_owed']:[]),...(t?.forms?['forms_ready']:[])]);
+export const stripCodes=t=>new Set([...(t?.replies?STRIP_CODES:[]),...(t?.forms?['forms_ready']:[])]);
 const LEVELS={action:['red','Do this'],warn:['amber','Watch'],info:['blue','Note']};
 // Where each alert is fixed (DASH-3): the exact Settings field, a section of this page, the provider's own page, the alert's
 // GitHub issue (notify.mjs titles it "LinkForge: <code>") or the run log. Every code health.mjs raises at warn or action level
@@ -1591,12 +1569,12 @@ export const ALERT_FIX={
   sender_identity_incomplete:(a,{s})=>[settingsAct(s?.sender?.sender_name===false?'SENDER_NAME':'SENDER_POSTAL_ADDRESS')],
   dataforseo_external:()=>[{type:'link',href:DFS_BILLING,label:'Open DataForSEO'}],
   sending_stalled:(a,{s})=>sendingActs(s),low_throughput:(a,{s})=>sendingActs(s),
-  // v8 W2-D1 codes (health.mjs): Search Console and Bing keys and access, proactive exchange offers, lost backlinks.
+  // v8 W2-D1 codes (health.mjs): Search Console and Bing keys and access, lost backlinks.
   gsc_rejected:()=>[settingsAct('GSC_SERVICE_ACCOUNT_JSON')],
   gsc_api_disabled:()=>[{type:'link',href:'https://console.cloud.google.com/apis/library/searchconsole.googleapis.com',label:'Enable the API'}],
   gsc_no_access:()=>[{type:'link',href:'https://search.google.com/search-console/users',label:'Open Search Console users'}],
   bing_site_missing:()=>[{type:'link',href:'https://www.bing.com/webmasters',label:'Open Bing Webmaster Tools'},settingsAct('BING_WEBMASTER_API_KEY')],
-  exchange_offers_proactive:()=>[settingsAct('LINK_EXCHANGE')],backlinks_lost:()=>[{type:'tab',tab:workspaceMode?'recover':'prospects',label:'Open Backlinks'}],
+  backlinks_lost:()=>[{type:'tab',tab:workspaceMode?'recover':'prospects',label:'Open Backlinks'}],
   cite_first:()=>[{type:'tab',tab:'prospects',label:'Open Citations to add'}],
   journo_requests:()=>[{type:'link',href:'https://mail.google.com/mail/u/0/#drafts',label:'Open Gmail Drafts'}],
   site_not_indexed:()=>[{type:'link',href:'https://search.google.com/search-console/manual-actions',label:'Open Manual actions'},{type:'tab',tab:'index',label:'Open Indexation'}],
@@ -1611,7 +1589,6 @@ export const ALERT_FIX={
   // stage_<name>: a stage that keeps failing (replies, Sent check) stops opt-out reading or duplicate checks, so it stays a task.
   stage_:(a,{runUrl})=>[{type:'link',href:runUrl||`${REPO}/actions/workflows/autopilot.yml`,label:'Open the run log'}],
   // Owner work and funding (their to-do items come from the counts; these are Engine health's buttons).
-  exchange_owed:()=>[{type:'ap',ap:'goto-exchanges',label:'Open Exchanges'}],
   owner_decision_pending:()=>[{type:'link',href:GMAIL_INBOX,label:'Open Gmail'}],replies_waiting:()=>[{type:'link',href:GMAIL_INBOX,label:'Open Gmail'}],
   // Replies to our outreach that match no prospect (CONV-7): nothing answers them, so the owner finds them in Gmail.
   replies_unmatched:()=>[{type:'link',href:GMAIL_INBOX,label:'Open Gmail'}],
@@ -1637,22 +1614,6 @@ export function healthPanel(s,h,tasks=ownerTasks(s),ctx={}){
   const ok=!count.action&&!count.warn?`<div class="ap-health-ok"><span class="status-dot"></span><span><strong>Engine healthy.</strong> Nothing to fix from the last cycle${count.info?'; notes below':''}.</span></div>`:'';
   const counts=count.action||count.warn?`<p class="ap-note">${[count.action&&`<b>${n(count.action)}</b> to do`,count.warn&&`<b>${n(count.warn)}</b> to watch`,count.info&&`${n(count.info)} note${count.info===1?'':'s'}`].filter(Boolean).join(' · ')}</p>`:'';
   return panel('Engine health',sub,`<div class="panel-pad ap-health">${ok}${counts}${rows?`<ul class="ap-atts">${rows}</ul>`:''}${s.tuning?.max_queries?`<p class="ap-note">Self-tuning: up to ${n(s.tuning.max_queries)} searches next cycle.</p>`:''}${vaultLine(s.capabilities,h)}</div>`);
-}
-/** ACQ-EX-2: first pitches that carried a return-link offer over the history's last 7 days ('' before the engine counts them). */
-function offerWeek(s,n){const H=(Array.isArray(s?.history)?s.history:[]).filter(x=>Number.isFinite(x?.first_pitches_with_offer)&&ISO_DAY.test(String(x.date||'')));if(!H.length)return '';
-  const last=H.map(x=>x.date).sort().at(-1),from=new Date(Date.parse(last+'T00:00:00Z')-6*864e5).toISOString().slice(0,10);
-  return `First pitches with a return-link offer, last 7 days: ${n(H.filter(x=>x.date>=from).reduce((a,x)=>a+toInt(x.first_pitches_with_offer),0))}.`}
-/** The funnel card's 3-way exchange counts (public): offered, accepted, owed by the owner (overdue in red) and fulfilled. */
-export function exchangeFunnel(s,{escapeHTML:e,n}){
-  const f=s?.funnel||{};if(f.exchanges_offered==null)return '';
-  const int=x=>Math.max(0,Math.floor(Number(x)||0)),over=int(f.exchanges_overdue),owed=Math.max(over,int(f.exchanges_owed)),sites=int(s?.exchanges?.by_partner_site_count);
-  const items=[['Offered',f.exchanges_offered,''],['Accepted',f.exchanges_accepted,''],[over?`Owed by you · ${n(over)} overdue`:'Owed by you',owed,over?'bad':owed?'warn':''],['Fulfilled',f.exchanges_fulfilled,'good']];
-  const mode=LIVE_SETTING.LINK_EXCHANGE(s);
-  // Retired (Dec 2026 audit): no new offer is made in any case; only deals made earlier are tracked (none with 'off').
-  const note=[mode==='off'?'Link exchanges are retired and tracking is off (setting: 3-way link exchanges).'
-    :'Link exchanges are retired: no pitch, form message or answer offers one. Deals publishers accepted earlier are still tracked and honoured.',
-    sites?`${n(sites)} of your sites ${sites===1?'gives or owes':'give or owe'} return links.`:'',offerWeek(s,n)].filter(Boolean).join(' ');
-  return `<div class="panel-pad ap-xfunnel"><h3 class="ap-sub">3-way link exchanges</h3><div class="ap-split ap-split-4">${items.map(([l,x,t])=>`<div class="ap-split-item ${t}"><strong>${n(int(x))}</strong><span>${e(l)}</span></div>`).join('')}</div><p class="ap-note">${e(note)}</p></div>`;
 }
 const SHORT_DAY=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}); // built once (DASH-P2)
 const shortDay=d=>{const t=new Date(String(d)+'T12:00:00Z');return Number.isNaN(t.getTime())?String(d||''):SHORT_DAY.format(t)};
@@ -1717,7 +1678,7 @@ export const pctText=x=>{const v=100*(Number(x)||0);return (v>0&&v<10?v.toFixed(
 /** Replies per email by writer and by message, with the Wilson 95% range drawn as a range, and what free screening retired. */
 export function workingPanel(s,h){
   const {escapeHTML:e,n,panel,empty}=h,o=s.outreach||{};
-  // by_situation (ACQ-EX-2): first pitches only, keyed by the pitch situation; with_offer says how many carried a 3-way offer.
+  // by_situation (ACQ-EX-2): first pitches only, keyed by the pitch situation.
   const groups=[['Pitch writer',o.by_writer,writerLabel],['Message',o.by_variant,variantLabel],['Situation (first pitches)',o.by_situation,k=>k==='unrecorded'?'Before tracking began':String(k).replaceAll('_',' ')],
     ['Context (first pitches)',o.by_context,k=>k==='unrecorded'?'Before tracking began':String(k).replaceAll('_',' ')]].map(([t,m,label])=>[t,Object.entries(m&&typeof m==='object'?m:{}).filter(([,r])=>r&&Number(r.sent)>0),label]);
   const ci=r=>Array.isArray(r.reply_ci95)&&r.reply_ci95.length===2&&r.reply_ci95.every(Number.isFinite)?r.reply_ci95:null;
@@ -1787,14 +1748,9 @@ const verifyLimit=s=>{const v=s?.capabilities?.verifier;if(!v||typeof v!=='objec
 // OUTREACH_MODE: the mode the owner configured (sender.outreach_mode), never the one OUTREACH_HOLD forces off; FORM_QUEUE_BACKLOG:
 // only a value the owner set, never the derived default (twice the daily number), so a save never pins either (R1UX-6).
 const LIVE_SETTING={OUTREACH_MODE:s=>s?.sender?.outreach_mode??(s?.sender?.hold?undefined:s?.capabilities?.outreach_mode),REPLY_MODE:s=>s?.sender?.reply_mode,OUTREACH_DACH:s=>yesNo(s?.sender?.allow_dach,'YES','NO'),OUTREACH_CATCH_ALL:s=>s?.sender?.catch_all,OUTREACH_CATCH_ALL_DAILY:s=>s?.sender?.catch_all==='published'?s?.sender?.catch_all_daily:undefined,
-  // The engine publishes link_exchange 'abc' (proactive, the default) | 'abc_replies' | 'off', plus exchange_proactive and
-  // exchange_scope. An older engine published 'abc' for both scopes: its exchange_proactive false (or scope 'replies') is
-  // answers-only. The legacy 'abc_pitches' is today's 'abc'.
-  LINK_EXCHANGE:s=>{const x=s?.sender?.link_exchange;return x==='off'?'off':x?'abc_replies':x},EXCHANGE_REPLIES:s=>{const x=s?.sender?.exchange_replies;return x==='off'?'off':x?'draft':x},SATURDAY_SENDS:s=>yesNo(s?.sender?.saturday,'YES','NO'),LIST_UNSUBSCRIBE_HEADER:s=>yesNo(s?.sender?.list_unsubscribe,'on','off'),
-  OUTREACH_DAILY_LIMIT:s=>whole(s?.sender?.outreach_daily_limit),EXCHANGE_PER_SITE_MONTH:s=>whole(s?.sender?.exchange_per_site_month),FORM_QUEUE_DAILY:s=>whole(s?.sender?.form_queue_daily),FORM_QUEUE_BACKLOG:s=>s?.sender?.form_queue_backlog_set===false?undefined:whole(s?.sender?.form_queue_backlog),
+  SATURDAY_SENDS:s=>yesNo(s?.sender?.saturday,'YES','NO'),LIST_UNSUBSCRIBE_HEADER:s=>yesNo(s?.sender?.list_unsubscribe,'on','off'),
+  OUTREACH_DAILY_LIMIT:s=>whole(s?.sender?.outreach_daily_limit),FORM_QUEUE_DAILY:s=>whole(s?.sender?.form_queue_daily),FORM_QUEUE_BACKLOG:s=>s?.sender?.form_queue_backlog_set===false?undefined:whole(s?.sender?.form_queue_backlog),
   EMAIL_VERIFY_DAILY_LIMIT:verifyLimit,HUNTER_DAILY_LIMIT:s=>whole(s?.capabilities?.verifier?.hunter_daily_limit)};
-// Stored values an older dashboard saved that now read as another option: the exchange values from before the retirement.
-const LEGACY_VALUE={LINK_EXCHANGE:{abc_pitches:'abc_replies',abc:'abc_replies'},EXCHANGE_REPLIES:{send:'draft'}}; // exchanges retired (Dec 2026)
 const SENDER_SET={SENDER_NAME:x=>!!x.sender_name,SENDER_POSTAL_ADDRESS:x=>!!x.postal_address,SENDER_NAMES:x=>Number(x.per_site_names)>0};
 /** How long before a cycle's own start its job may already have read the settings (checkout, install): the margin for R1UX-2. */
 const SETTINGS_MARGIN=10*60e3;
@@ -1822,8 +1778,8 @@ export function settingValue(f,saved={},s=null){
   if(f.kind!=='setting')return '';
   const mine=saved?.[f.name];
   if(f.type!=='select'){if(mine!=null&&mine!=='')return String(mine);const live=f.type==='number'?LIVE_SETTING[f.name]?.(s):undefined;return live==null?'':String(live)}
-  const ok=x=>f.options.some(([v])=>v===x),legacy=x=>LEGACY_VALUE[f.name]?.[x]??x;
-  return [legacy(mine),LIVE_SETTING[f.name]?.(s),f.default].find(ok)??f.options[0][0];
+  const ok=x=>f.options.some(([v])=>v===x);
+  return [mine,LIVE_SETTING[f.name]?.(s),f.default].find(ok)??f.options[0][0];
 }
 /**
  * One field of the Settings form. `saved`: this browser's settings; `done`: GitHub has it; `bad`: the last run's login failed with
@@ -2006,27 +1962,15 @@ function connectPanel(h,s=null){
     ready?`<span class="panel-link">${c.secrets.has('LINKFORGE_DATA_KEY')?'✓ vault key set':'vault key missing'}</span>`:'');
 }
 
-// 3-way link exchanges (vault only, decrypted in this browser): what the owner promised, where, and by when.
-const XCH_OPEN=['their_link_live','accepted','offered'],XCH_CLOSED=['fulfilled','declined','lapsed'],XCH_ORDER=[...XCH_OPEN,...XCH_CLOSED];
-const XCH_WORDS={their_link_live:'Their link is live: add yours',accepted:'Agreed: waiting for their link',offered:'Offered, no answer yet',fulfilled:'Done: both links verified',declined:'Declined',lapsed:'Lapsed'};
-const LAPSE_WORDS={no_reply:'no answer within 60 days',no_link:'no link within 120 days of their answer',bounced:'the email bounced',
-  countered:'they asked for the link back from another site or page, so nothing is owed from this page; that conversation is yours to settle',partner_gone:'the partner site is no longer one of your sites'};
-const lateOwed=(x,now)=>x?.status==='their_link_live'&&Date.parse(x.owed_by)<now;
+// Return-link HTML for the citations the owner adds (cite-first): their page, with a natural anchor.
 const httpUrl=u=>/^https?:\/\/\S+$/i.test(String(u||'').trim())?String(u).trim():'';
-/** A natural anchor for the return link: their article's title without a site-name suffix ("Title | Site"), else the domain. */
+/** A natural anchor for the link: their article's title without a site-name suffix ("Title | Site"), else the domain. */
 export function naturalAnchor(x,p={}){
   const t=String(x?.their_title||p?.title||'').replace(/\s+/g,' ').trim(),head=t.split(/\s+[|–—·]\s+/)[0].trim();
   return (head.length>=12?head:t)||String(p?.domain||'their article');
 }
-/** The exact HTML the owner pastes on the partner page (HTML-escaped as markup, so it is safe to paste as is). */
+/** The exact HTML the owner pastes on their own page (HTML-escaped as markup, so it is safe to paste as is). */
 export const returnLinkHtml=(url,anchor)=>`<a href="${String(url).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'%3C').replace(/>/g,'%3E')}">${String(anchor).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</a>`;
-/** Every exchange: overdue return links first, then those due, agreed and offered; then fulfilled, declined and lapsed (newest first). */
-export function exchangeView(all,now=Date.now()){
-  const when=x=>String(x.owed_by||x.accepted_at||x.offered_at||''),ended=x=>String(x.fulfilled_at||x.declined_at||x.lapsed_at||x.offered_at||'');
-  const rank=x=>lateOwed(x,now)?-1:XCH_ORDER.indexOf(x.status);
-  return (all||[]).filter(p=>XCH_ORDER.includes(p?.exchange?.status))
-    .sort((a,b)=>rank(a.exchange)-rank(b.exchange)||(XCH_CLOSED.includes(a.exchange.status)?ended(b.exchange).localeCompare(ended(a.exchange)):when(a.exchange).localeCompare(when(b.exchange))));
-}
 const copyBtn=(id,label)=>`<button class="outline-btn ap-copy" type="button" data-ap="copy" data-copy="${id}">${label}</button>`;
 /**
  * Prospects > Citations to add (cite-first.mjs): before a publisher is pitched, one link from an article of ours on another of our
@@ -2045,36 +1989,6 @@ export function citationsPanel(all,h,now=Date.now()){
   const note=`${open.length} waiting for you${live.length?`, ${live.length} verified and about to be pitched`:''}. Each is a citation you give first: their page covers the same subject as your article. No link is asked in return; the email only says your article already cites theirs, once Autopilot has found the link on your page.`;
   return panel('Citations to add',note,rows.length?rows.join('')+(open.length>20?`<p class="ap-note ap-pad">Showing 20 of ${open.length}.</p>`:''):empty('Nothing to add','New citations appear when a publisher about to be pitched fits an article on another of your sites.'));
 }
-/**
- * Prospects > Exchanges: which publisher (B) and article, which page of ours links back (C), the page they link to (A),
- * and the status. A live link of theirs gets the exact "Add this link" instruction with the HTML to paste; overdue ones
- * come first, in red. Fulfilled, declined and lapsed exchanges sit collapsed below.
- */
-export function exchangesPanel(all,h,now=Date.now()){
-  const {escapeHTML:e,external,niceTime,panel,table,empty}=h,list=exchangeView(all,now);
-  const open=list.filter(p=>XCH_OPEN.includes(p.exchange.status)),closed=list.filter(p=>XCH_CLOSED.includes(p.exchange.status));
-  const owed=open.filter(p=>p.exchange.status==='their_link_live').length,late=open.filter(p=>lateOwed(p.exchange,now)).length;
-  const HEAD=['Publisher and their article','Your page that links back','Their link goes to','Status'];
-  const row=(p,i)=>{const x=p.exchange,overdue=lateOwed(x,now),live=x.status==='their_link_live';
-    const tone=overdue?'red':live?'amber':x.status==='fulfilled'?'green':XCH_CLOSED.includes(x.status)?'':'blue';
-    const note=live?`${overdue?'Overdue since':'Due by'} ${niceTime(x.owed_by)}`:x.status==='fulfilled'?`Verified ${niceTime(x.fulfilled_at)}`
-      :x.status==='accepted'?`Agreed ${niceTime(x.accepted_at)}`:x.status==='declined'?`Declined ${niceTime(x.declined_at)}`
-      :x.status==='lapsed'?`Lapsed ${niceTime(x.lapsed_at)}${LAPSE_WORDS[x.lapse_reason]?`: ${LAPSE_WORDS[x.lapse_reason]}`:''}`
-      :`Offered ${niceTime(x.offered_at)}${x.via==='form'?' on their contact form':''}`;
-    const main=`<tr class="ap-xrow${overdue?' ap-late':live?' ap-owed':''}"><td data-th="Publisher (B)"><strong>${e(p.domain)}</strong><small>${external(x.their_url||p.page_url,(x.their_title||p.title||x.their_url||'').slice(0,80))}</small></td><td data-th="Your page that links back (C)">${external(x.partner_page,(x.partner_title||x.partner_page||'').slice(0,80))}<small>on ${e(x.partner_site)}: a contextual link to their article, in the text</small></td><td data-th="Their link goes to (A)">${external(p.asset_url,(p.asset_title||p.asset_url||'').slice(0,60))}<small>${e(p.site)}</small></td><td data-th="Status"><span class="tag ${tone}">${e(XCH_WORDS[x.status])}</span><small>${e(note)}</small></td></tr>`;
-    if(!live)return main;
-    const url=httpUrl(x.their_url),anchor=naturalAnchor(x,p),id=`apx-${i}`;
-    return main+`<tr class="ap-xdo${overdue?' ap-late':' ap-owed'}"><td colspan="4"><div class="ap-addlink"><strong>Add this link${overdue?' now: it is overdue':''}</strong>
-      <p>On ${external(x.partner_page,x.partner_page)}, add a link to ${url?external(url,url):'their article (open it from the first column)'} inside the body text, with a natural anchor such as <b>“${e(anchor)}”</b>.</p>
-      ${url?`<div class="ap-snippet"><code id="${id}">${e(returnLinkHtml(url,anchor))}</code>${copyBtn(id,'Copy HTML')}<span class="ap-hidden-copy" id="${id}-u">${e(url)}</span>${copyBtn(id+'-u','Copy URL')}</div>`:''}
-      ${x.over_cap?`<small>This page already carries 2 exchanges: you may add the link on another related page of ${e(x.partner_site)} instead; Autopilot accepts it from any page of that site.</small>`:''}
-      <small>Autopilot finds the link on the next crawl and marks this exchange done.</small></div></td></tr>`};
-  const f=closed.filter(p=>p.exchange.status==='fulfilled').length,gone=closed.length-f;
-  const closedHtml=closed.length?`<details class="ap-closed"><summary>${[f&&`${f} fulfilled`,gone&&`${gone} declined or lapsed`].filter(Boolean).join(' · ')}</summary><div class="ap-stack">${table(HEAD,closed.map((p,i)=>row(p,open.length+i)))}</div></details>`:'';
-  const body=open.length?`<div class="ap-stack">${table(HEAD,open.map(row))}</div>`:closed.length?`<p class="ap-note ap-pad">No open exchanges right now.</p>`:'';
-  return panel('Exchanges (legacy, retired)',owed?`${owed} return link${owed===1?'':'s'} to add${late?` (${late} overdue)`:''}. Autopilot verifies each one from the next crawl. Decrypted locally.`:'3-way exchanges: they link to one of your sites, you link back from a related page on another of your sites. Decrypted locally.',
-    list.length?body+closedHtml:empty('No link exchanges yet','Pitches offer one when a genuinely related page on another of your sites can link back.'));
-}
 /** Is this domain one the owner skipped (vault owner_skipped): the key itself, a subdomain of it, or its parent (owner-actions.mjs)? */
 export function skippedDomain(skipped,domain){
   const d=String(domain||'').toLowerCase().replace(/^www\./,'');if(!d||!skipped||typeof skipped!=='object')return false;
@@ -2083,14 +1997,11 @@ export function skippedDomain(skipped,domain){
 }
 /**
  * Contact-form messages waiting to be pasted, newest first (Autopilot never submits a form). `paused` (our paused sites) and
- * `skipped` (the vault's owner_skipped): their messages are held, never offered for pasting. So is a message whose 3-way offer
- * names a partner site (C) paused since it was prepared: pasting it would promise a link from that site.
+ * `skipped` (the vault's owner_skipped): their messages are held, never offered for pasting.
  */
-const bareSite=d=>String(d||'').toLowerCase().trim().replace(/^https?:\/\//,'').split(/[\/?#:]/)[0].replace(/^www\./,'');
 export function formQueueView(all,{paused=[],skipped=null}={}){
   const off=new Set(Array.isArray(paused)?paused:[]);
-  const offersPaused=p=>p.exchange?.via==='form'&&p.exchange.status==='offered'&&off.has(bareSite(p.exchange.partner_site));
-  return (all||[]).filter(p=>p?.status==='form_ready'&&p.form_message?.body&&!off.has(p.site)&&!skippedDomain(skipped,p.domain)&&!offersPaused(p)).sort((a,b)=>String(b.form_message.at||'').localeCompare(String(a.form_message.at||'')));
+  return (all||[]).filter(p=>p?.status==='form_ready'&&p.form_message?.body&&!off.has(p.site)&&!skippedDomain(skipped,p.domain)).sort((a,b)=>String(b.form_message.at||'').localeCompare(String(a.form_message.at||'')));
 }
 // Which prepared messages the owner marked as pasted, in this browser only (the engine cannot see a form being sent).
 const PASTED=local('linkforge-forms-pasted',{});
@@ -2119,7 +2030,7 @@ function privatePanel(h,s=null,tasks=ownerTasks(s),marks={},keptAt='stopped'){
   const vline=vaultLine(s?.capabilities,h),vaultInfo=vline?`<div class="ap-inset">${vline}</div>`:'';
   if(!ui.vault){
     const canReset=!!ui.diag?.secrets;
-    const waiting=[tasks.owed&&`${n(tasks.owed)} return link${tasks.owed===1?'':'s'} to add${tasks.overdue?` (${n(tasks.overdue)} overdue)`:''}`,tasks.forms&&`${n(tasks.forms)} contact-form message${tasks.forms===1?'':'s'} to paste`].filter(Boolean);
+    const waiting=[tasks.forms&&`${n(tasks.forms)} contact-form message${tasks.forms===1?'':'s'} to paste`].filter(Boolean);
     return panel('Prospects & conversations','Encrypted in the public repo · unlocked only in your browser with the vault key',
     `${vaultInfo}${waiting.length?`<div class="ap-inset ap-unlock-why"><b>Unlock to see:</b> ${e(waiting.join(' and '))}, with the exact pages and text.</div>`:''}<div class="ap-inset ap-vault-help"><p>The <b>vault key</b> is not your GitHub token. It is the separate <code>LINKFORGE_DATA_KEY</code> created during setup (saved on the setup computer in <code>.linkforge/autopilot-unlock-key.txt</code>). Don't have it? Use <b>New key, keep my data</b>: this browser and GitHub get the same new key, and the next run re-seals your vault with it, so nothing is lost.</p></div>
     <div class="ap-inset">${recoveryLine(recovery.state,{e,busy:recovery.busy,hasToken:!!control.token.get()})}</div><form class="inline-form ap-inset" id="ap-unlock" data-unlock><input id="ap-key" aria-label="Vault key" type="password" autocomplete="off" placeholder="Paste vault key (LINKFORGE_DATA_KEY)" minlength="16" required><button class="primary" type="submit">Unlock</button>
@@ -2348,7 +2259,7 @@ export function bindAutopilot(reload){
     if(a==='bl-filter'){ui.blFilter=['live','lost','all'].includes(b.dataset.blf)?b.dataset.blf:'all';await reload({soft:true});focusEl('bl-f-'+ui.blFilter);return}
     if(a==='more-rows'){ui.rows=Math.min(PROSPECT_ROWS,Math.max(PROSPECT_PAGE,ui.rows||0)+PROSPECT_PAGE);await reload({soft:true});if(!focusEl('ap-more-rows'))focusEl('ap-search');return}
     if(a==='needs-you'){ui.filter='needs_you';ui.rows=0;showApTab('prospects');await reload();window.scrollTo({top:0});return}
-    if(a==='goto-exchanges'||a==='goto-forms')return jumpTo(a==='goto-forms'?'ap-forms':'ap-exchanges');
+    if(a==='goto-forms')return jumpTo('ap-forms');
     if(a==='goto-backlinks')return jumpTo('ap-backlinks');
     // The Engine room's Sending panel (a stall's to-do): open the folded section, then its heading takes focus.
     if(a==='goto-sending'){showApTab('overview');ui.open.engine=true;const d=document.querySelector('details.engine');if(d)d.open=true;

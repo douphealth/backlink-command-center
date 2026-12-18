@@ -1,15 +1,14 @@
-// The contact-form message itself (forms.mjs): length, one ask, honest 3-way offer, the closing opt-out sentence,
+// The contact-form message itself (forms.mjs): length, one ask, nothing offered in return, the closing opt-out sentence,
 // the reply address, and which form pages count as an editorial route.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {composeForm,formTemplate,formProblem,formOptOut,formPageVerdict,validOffer,wordCount,writesForms,FORM_OPT_OUT,FORM_WORDS} from '../../scripts/autopilot/forms.mjs';
+import {composeForm,formTemplate,formProblem,formOptOut,formPageVerdict,wordCount,writesForms,FORM_OPT_OUT,FORM_WORDS} from '../../scripts/autopilot/forms.mjs';
 import * as pitch from '../../scripts/autopilot/pitch.mjs';
 import {classifyReply} from '../../scripts/autopilot/mail.mjs';
 
 const SITES=[{domain:'gearuptofit.com',topic:'running shoes'},{domain:'gearuptogrow.com',topic:'study skills spaced repetition'}],SITE=SITES[0],FROM='owner@gmail.com';
 const ASSET={url:'https://gearuptofit.com/shoe-finder/',title:'Shoe Finder',type:'interactive_tool',interactive:true,description:'Answer six questions and get running shoe picks matched to your gait, weight and mileage.'};
 const P={id:'p1',site:'gearuptofit.com',domain:'runblog.com',page_url:'https://runblog.com/flat-feet/',title:'What are the best running shoes for flat feet?',author:'Maria Lopez'};
-const OFFER={partner_site:'gearuptogrow.com',partner_page:'https://gearuptogrow.com/learning/spaced-repetition/',partner_title:'Spaced repetition guide',their_url:'https://runblog.com/flat-feet/',their_title:'Best running shoes for flat feet',score:0.7};
 const compose=(p=P,asset=ASSET,o={})=>composeForm(p,asset,SITE,{senderName:'Alex',from:FROM,...o});
 const urls=b=>b.match(/https?:\/\/\S+/g)||[];
 
@@ -19,18 +18,18 @@ test('every message: 60-100 words, a subject, one ask, our page as the only URL,
     [{...P,list_page:{items:12,title:'Best running tools'}},ASSET],[{...P,kind:'mention',author:''},{url:'https://gearuptofit.com/',title:'GearUpToFit'}],
     [{...P,title:'An extraordinarily long article title about running shoes for people who have flat feet and overpronation issues'},long],
     [{...P,title:'Best trail shoes [2026 Update] {draft}'},ASSET]];
-  for(const [p,asset] of cases)for(const offer of [null,OFFER]){
-    const m=await compose(p,asset,{offer});
+  for(const [p,asset] of cases){
+    const m=await compose(p,asset);
     assert.ok(m,`a message for ${p.title}`);const n=wordCount(m.body);
     assert.ok(n>=FORM_WORDS[0]&&n<=FORM_WORDS[1],`${n} words`);
-    assert.equal(formProblem(m,{asset,offer:m.offer,from:FROM}),null);
+    assert.equal(formProblem(m,{asset,from:FROM}),null);
     assert.deepEqual(urls(m.body),[asset.url]);
     assert.ok(m.body.includes(formOptOut()));assert.match(m.body,/\nReply to: owner@gmail\.com$/);
     assert.doesNotMatch(m.body,/P\.S\.|reply "no"|\[|\{/);
     assert.match(m.body,p.author==='Maria Lopez'?/^Hi Maria,\n/:/^Hi there,\n/,'greeted by first name or "there", never by an address');
     assert.ok(m.subject.length>=8&&m.subject.length<=90);
-    assert.equal(m.writer,'template');assert.equal(m.variant,m.offer?'template:form_link_exchange':'template:form');
-    if(offer)assert.ok(m.offer,'the offer fits in every case above');
+    assert.equal(m.writer,'template');assert.equal(m.variant,'template:form');assert.equal(m.offer,undefined);
+    assert.doesNotMatch(m.body,/separate site I run|in return|link (?:back )?to your/i,'nothing is offered in return');
   }
   const m=await compose();
   assert.equal(m.subject,'Suggestion for "What are the best running shoes for flat feet?"');
@@ -38,19 +37,6 @@ test('every message: 60-100 words, a subject, one ask, our page as the only URL,
   assert.match(m.body,/The edit would be one link, with "Shoe Finder" as the link text\./);
   const list=await compose({...P,list_page:{items:12,title:'Best running tools'}});assert.match(list.body,/to your list "Best running tools"\?/);assert.equal(list.subject,'A suggestion for "Best running tools"');
   const mention=await compose({...P,kind:'mention'},{url:'https://gearuptofit.com/',title:'GearUpToFit'});assert.match(mention.body,/Thanks for mentioning GearUpToFit in /);assert.doesNotMatch(mention.body,/The edit would be/);
-});
-
-test('the 3-way offer says C is a separate site I run, names its page without linking it, and never mentions payment or a placed link',async()=>{
-  const m=await compose(P,ASSET,{offer:OFFER});
-  assert.match(m.body,/If you add it, I'll link to your "Best running shoes for flat feet" from my related page "Spaced repetition guide" on gearuptogrow\.com, a separate site I run\./);
-  assert.doesNotMatch(m.body,/\b(?:pay|paid|fee|price|already linked|have linked)\b/i);
-  const mention=await compose({...P,kind:'mention'},{url:'https://gearuptofit.com/',title:'GearUpToFit'},{offer:{...OFFER,partner_title:'',their_title:''}});
-  assert.match(mention.body,/If you link it, I'll link to your article from a related page on gearuptogrow\.com, a separate site I run\./);
-  // validOffer: C must be one of ours, never A, its page on C and their article on their own domain.
-  assert.deepEqual(validOffer({...OFFER,extra:'x'},P,SITES),OFFER);
-  for(const bad of [{...OFFER,partner_site:'gearuptofit.com',partner_page:'https://gearuptofit.com/a/'},{...OFFER,partner_site:'other.com',partner_page:'https://other.com/a/'},
-    {...OFFER,partner_page:'https://elsewhere.com/a/'},{...OFFER,their_url:'https://notrunblog.com/a/'},null,'offer'])assert.equal(validOffer(bad,P,SITES),null);
-  assert.equal(validOffer(OFFER,P,[]),null,'without the list of our sites nothing can be proven ours');
 });
 
 test('formProblem rejects what the owner\'s rules forbid',()=>{
@@ -65,8 +51,8 @@ test('formProblem rejects what the owner\'s rules forbid',()=>{
   assert.equal(bad({body:ok.body.replace('Happy to send anything you need.','Could we pay you for it? We could.')}),'more_than_one_ask');
   assert.equal(bad({body:ok.body.replace('Happy to send anything you need.','We would happily pay a small fee.')}),'payment_mentioned');
   assert.equal(bad({body:ok.body.replace('Happy to send anything you need.','Our page already links to your article.')}),'claims_link_placed');
-  assert.equal(bad({body:ok.body.replace('Happy to send anything you need.','In return, a link from my other site.')}),'exchange_without_offer');
-  assert.equal(bad({},{offer:OFFER}),'exchange_not_stated');
+  assert.equal(bad({body:ok.body.replace('Happy to send anything you need.','In return, a link from my other site.')}),'offer_not_allowed');
+  assert.equal(bad({body:ok.body.replace('Happy to send anything you need.','A link swap could work too.')}),'offer_not_allowed');
   assert.equal(bad({body:ok.body+' extra'.repeat(40)}),'too_long');
   assert.equal(bad({body:`Hi there,\n\n${ASSET.url}\n\n${formOptOut()}\nReply to: ${FROM}`}),'too_short');
   assert.equal(bad({subject:'Hi'}),'subject_length');
@@ -104,8 +90,8 @@ test('only a writer that says it writes for forms is asked, and its output must 
   assert.equal((await compose(P,ASSET,{writer:plain})).writer,'template');assert.equal(asked,0,'an email writer is never asked for form copy');
   const good=formTemplate(P,ASSET,SITE,{senderName:'Alex',from:FROM});let args;
   const formWriter={channels:['form'],write:async(...a)=>{args=a;return {...good,writer:'groq',variant:'ai:form'}}};
-  const m=await compose(P,ASSET,{writer:formWriter,offer:null});
-  assert.equal(m.writer,'groq');assert.equal(m.variant,'ai:form');assert.equal(args[3].channel,'form');assert.equal(args[3].exchange,null);assert.equal(args[3].from,FROM);
+  const m=await compose(P,ASSET,{writer:formWriter});
+  assert.equal(m.writer,'groq');assert.equal(m.variant,'ai:form');assert.equal(args[3].channel,'form');assert.equal('exchange' in args[3],false);assert.equal(args[3].from,FROM);
   const stats={},badWriter={channels:new Set(['form']),write:async()=>({subject:'A good subject line',body:good.body.replace(formOptOut(),'Bye.')})};
   const fallback=await compose(P,ASSET,{writer:badWriter,stats});
   assert.equal(fallback.writer,'template');assert.deepEqual(stats.writer_rejected,{opt_out_missing:1});

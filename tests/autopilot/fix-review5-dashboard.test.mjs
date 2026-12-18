@@ -1,6 +1,5 @@
 // Review 5, dashboard. No network: fetch is injected, the DOM is a stub (the browser checks are Playwright scripts kept with
 // the review's screenshots).
-//  R5UI-2  a return link whose page could not be loaded offers no "I placed it" (a tap there could do nothing).
 //  R5UI-3  a quoted reply carries all the text Autopilot stored, so a fee named late in it is on screen.
 //  R5UI-4  actions kept while Autopilot was stopped are described from what GitHub says now, never "sending now" when nothing is.
 //  R5UI-5  a save that cannot start a run never shows "started Autopilot", not even for one render.
@@ -41,20 +40,6 @@ async function click(ap,extra={}){
   for(const f of handlers.click||[])await f({target:{closest:s=>s==='[data-ap]'?b:null,id:''}});
 }
 const json=(b,s=200,hd={})=>new Response(JSON.stringify(b),{status:s,headers:{'content-type':'application/json',...hd}});
-
-// ---- R5UI-2 ----
-test('R5UI-2: "could not load that page" keeps Copy HTML / Open your page but offers no "I placed it"; a check that found nothing still does',()=>{
-  const x=o=>({status:'their_link_live',partner_site:'plantastichaven.com',partner_page:'https://plantastichaven.com/p/',partner_title:'Purple plants',their_url:'https://late.example/a/',owed_by:iso(NOW+2*DAY),...o});
-  const p=o=>({id:'p00005',site:SITE,domain:'late.example',status:'won',history:[],exchange:x(o)});
-  const tried=view.todoItems({},{prospects:[p({owner_placed_at:iso(NOW-10*H),verify_now:true,return_checked_at:iso(NOW-H)})],now:NOW});
-  const it=tried.items[0];
-  assert.match(it.note,/could not load that page/);assert.equal(tried.count,1,'still a counted task');
-  assert.deepEqual(it.actions.map(a=>a.a||a.type),['copyopen'],'no button whose tap the next render drops');
-  const html=view.todoPanel(tried,h,{now:NOW,vaultOpen:true,token:true});
-  assert.doesNotMatch(html,/data-act="link_placed"/);assert.match(html,/Copy HTML &amp; open your page/);
-  const checked=view.todoItems({},{prospects:[p({owner_placed_at:iso(NOW-10*H),verify_checked_at:iso(NOW-H),return_checked_at:iso(NOW-H)})],now:NOW}).items[0];
-  assert.deepEqual(checked.actions.map(a=>a.a||a.type),['copyopen','link_placed']);
-});
 
 // ---- R5UI-3 ----
 test('R5UI-3: the to-do quote carries the whole stored reply, so a fee named after 240 characters is on screen',()=>{

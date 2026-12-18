@@ -2,7 +2,7 @@
 // pitch and follow-up (it must still say how to stop all email), and the List-Unsubscribe header is off unless turned on.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {OPT_OUT,withOptOut,templatePitch,listInclusionPitch,brokenLinkPitch,alternativePitch,mentionPitch,followupPitch,exchangePitch,
+import {OPT_OUT,withOptOut,templatePitch,listInclusionPitch,brokenLinkPitch,alternativePitch,mentionPitch,followupPitch,
   PitchWriter,aiProviders,followupProblem} from '../../scripts/autopilot/pitch.mjs';
 import {classifyReply,buildMessage} from '../../scripts/autopilot/mail.mjs';
 import {runOutreach} from '../../scripts/autopilot/outreach.mjs';
@@ -11,7 +11,6 @@ import {hunterVerdict} from '../../scripts/autopilot/recipient-policy.mjs';
 const site={domain:'gearuptofit.com',topic:'running shoes'};
 const asset={url:'https://gearuptofit.com/shoe-finder/',title:'Running Shoe Finder | GearUpToFit',type:'interactive_tool',interactive:true,words:1900,
   description:'Answer six questions and get matched to running shoes by gait and terrain.',reasons:['2 data tables']};
-const offer={partner_site:'plantastichaven.com',partner_page:'https://plantastichaven.com/plant-tools/',partner_title:'Best Houseplant Tools',their_url:'https://pub.example/resources/',their_title:'Resources for New Runners',score:0.7};
 const p={id:'a',domain:'pub.example',page_url:'https://pub.example/resources/',title:'Resources for New Runners',author:'Jane Doe',fit_section:'Choosing shoes'};
 const o={senderName:'Alex',site};
 const CLOSE=/\n\nIf it's not a fit, just say so and I won't follow up\.\n\nBest,\nAlex\ngearuptofit\.com$/;
@@ -21,10 +20,10 @@ test('the opt-out is one natural closing sentence, right before the sign-off, in
   const all=[templatePitch(p,asset,o),listInclusionPitch({...p,title:'15 Best Running Apps'},asset,o),
     brokenLinkPitch({...p,broken_link:{anchor:'old fit guide',host:'dead.example',reason:'not_found'}},asset,o),
     alternativePitch({...p,kind:'linkgap',competitor_link:{host:'other.example',anchor:'shoe quiz',match:'specific'}},asset,o),
-    mentionPitch({...p,kind:'mention'},asset,o),exchangePitch(p,asset,{...o,exchange:offer}),templatePitch({...p,title:'Top 7 Running Apps'},asset,{...o,exchange:offer}),
+    mentionPitch({...p,kind:'mention'},asset,o),templatePitch({...p,title:'Top 7 Running Apps'},asset,o),
     followupPitch(p,asset,{...o,subject:'Re: x'}),followupPitch({...p,facts_used:[]},asset,{...o,subject:'Re: x'}),
     followupPitch({...p,broken_link:{anchor:'old fit guide',host:'dead.example',reason:'gone'}},asset,{...o,subject:'Re: x'}),
-    followupPitch({...p,kind:'mention'},asset,{...o,subject:'Re: x'}),followupPitch({...p,exchange:{...offer,status:'offered'}},asset,{...o,subject:'Re: x'})];
+    followupPitch({...p,kind:'mention'},asset,{...o,subject:'Re: x'})];
   for(const t of all){
     assert.equal(t.body.split(OPT_OUT).length,2,`${t.variant}: exactly once`);
     assert.match(t.body,CLOSE,`${t.variant}: last line before the sign-off`);

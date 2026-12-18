@@ -165,8 +165,8 @@ export function extractFeatures(url,html,domain){
     internal_links:[...internal].slice(0,400),terms:topTerms(`${title} ${h1} ${h1} ${h2.join(' ')} ${text}`,60),
     // Pages this article cites from its own content (no navigation, footer, social or shop links): free prospects for sites with no sends yet.
     external_links:outboundCandidates(html,url,{ourDomains:[domain],max:20}).map(l=>({url:l.url,anchor:l.anchor.slice(0,80)})),
-    // Every host this page's content links to, unfiltered (wordpress.com, share- paths and all): what 3-way exchanges check for
-    // a return link to a publisher, and for "this page already links to that publisher" (exchange.mjs).
+    // Every host this page's content links to, unfiltered (wordpress.com, share- paths and all): for "this page already links
+    // to that publisher" (our-pages.mjs).
     external_hosts:[...hosts].slice(0,60),
     og_image:attr((html.match(/<meta\b[^>]*property=["']og:image["'][^>]*>/i)||[''])[0],'content')||null,
     // Readiness features (heuristic, display only) and monetization counts (observed in the HTML; no affiliate id is kept).

@@ -210,45 +210,27 @@ test('sender names per site are read from JSON or "domain = Name" lines, and rep
   assert.equal(load({OUTREACH_DACH:'YES',HUNTER_DAILY_LIMIT:'500'},[]).verifier.hunterDailyLimit,50);
 });
 
-test('exchange, Saturday, unsubscribe-header and form-queue settings default to the owner\'s choices and can be switched off',async()=>{
+test('Saturday, unsubscribe-header and form-queue settings default to the owner\'s choices and can be switched off',async()=>{
   const {loadConfig:load}=await import('../../scripts/autopilot/run.mjs');
   const d=load({},[]);
-  assert.deepEqual(d.exchange,{mode:'abc',scope:'replies',replies:'draft',retired:true,perPartnerSiteMonth:6,perPartnerPage:2,fulfilDays:7},'exchanges retired: answers about a deal are drafts');
+  assert.equal(d.exchange,undefined,'link exchanges are retired and their code removed: no exchange config');
   assert.equal(d.outreach.listUnsubscribe,false);assert.equal(d.outreach.saturday,true);assert.equal(d.forms.daily,5);
-  const o=load({LINKFORGE_SETTINGS:JSON.stringify({LINK_EXCHANGE:'off',SATURDAY_SENDS:'NO',LIST_UNSUBSCRIBE_HEADER:'on',FORM_QUEUE_DAILY:'0',EXCHANGE_PER_SITE_MONTH:'99',EXCHANGE_REPLIES:'draft'})},[]);
-  assert.equal(o.exchange.replies,'draft');assert.equal(load({EXCHANGE_REPLIES:'bogus'},[]).exchange.replies,'draft');assert.equal(load({EXCHANGE_REPLIES:'send'},[]).exchange.replies,'draft');
-  assert.equal(o.exchange.mode,'off');assert.equal(o.exchange.perPartnerSiteMonth,20);assert.equal(o.outreach.saturday,false);assert.equal(o.outreach.listUnsubscribe,true);assert.equal(o.forms.daily,0);
+  const o=load({LINKFORGE_SETTINGS:JSON.stringify({LINK_EXCHANGE:'abc',SATURDAY_SENDS:'NO',LIST_UNSUBSCRIBE_HEADER:'on',FORM_QUEUE_DAILY:'0',EXCHANGE_PER_SITE_MONTH:'99',EXCHANGE_REPLIES:'send'})},[]);
+  assert.equal(o.exchange,undefined,'a stored exchange setting is ignored');
+  assert.equal(o.outreach.saturday,false);assert.equal(o.outreach.listUnsubscribe,true);assert.equal(o.forms.daily,0);
 });
 
-test('Exchanges retired (Dec 2026 audit): no value offers in pitches, abc and the legacy abc_pitches included; the summary says so',async()=>{
+test('Exchanges retired and removed: no stored value brings back an exchange setting, alert or count',async()=>{
   const {loadConfig:load,senderSummary}=await import('../../scripts/autopilot/run.mjs');
-  const {exchangeScope}=await import('../../scripts/autopilot/outreach.mjs');
-  const at=v=>load({LINKFORGE_SETTINGS:JSON.stringify(v===undefined?{}:{LINK_EXCHANGE:v})},[]).exchange;
-  assert.deepEqual([undefined,'abc','abc_pitches','pitches','ABC','ABC_REPLIES','bogus',''].map(v=>at(v).scope),Array(8).fill('replies'),'no value turns proactive offers on');
-  assert.deepEqual(at('abc_replies'),at('abc'));assert.deepEqual(at('abc_pitches'),at('abc'));
-  assert.equal(exchangeScope({exchange:at('abc')}),'replies');assert.equal(exchangeScope({exchange:at()}),'replies');assert.equal(exchangeScope({exchange:at('abc_replies')}),'replies');
-  assert.equal(at('off').mode,'off');assert.equal(at('abc_replies').mode,'abc');
-  const sum=v=>senderSummary(load({LINKFORGE_SETTINGS:JSON.stringify(v===undefined?{}:{LINK_EXCHANGE:v})},[]));
-  for(const [v,mode] of [[undefined,'abc_replies'],['abc','abc_replies'],['abc_pitches','abc_replies'],['abc_replies','abc_replies'],['off','off']]){
-    const s=sum(v);assert.deepEqual([s.link_exchange,s.exchange_proactive,s.exchange_scope,s.exchange_retired],[mode,false,'replies',true],String(v));
+  const {diagnose,dailyEntry}=await import('../../scripts/autopilot/health.mjs');
+  for(const v of [undefined,'abc','abc_pitches','abc_replies','off']){
+    const s=senderSummary(load({LINKFORGE_SETTINGS:JSON.stringify(v===undefined?{}:{LINK_EXCHANGE:v})},[]));
+    assert.ok(!Object.keys(s).some(k=>/exchange/.test(k)),String(v));
   }
-});
-test('The exchange_offers_proactive line is info (the owner\'s choice) while proactive offers are on; none with abc_replies or off',async()=>{
-  const {diagnose}=await import('../../scripts/autopilot/health.mjs');
   const base={capabilities:{verifier:{ready:true}},outreach:{mode:'send'},funnel:{ready:5}};
-  const on=diagnose({...base,sender:{link_exchange:'abc',exchange_proactive:true}}).find(a=>a.code==='exchange_offers_proactive');
-  assert.equal(on?.level,'info');assert.match(on.message,/link scheme/);assert.match(on.message,/capped per partner site/);
-  assert.match(on.fix,/LINK_EXCHANGE to abc_replies, or to off/);
-  for(const sender of [null,{link_exchange:'abc_replies',exchange_proactive:false},{link_exchange:'abc',exchange_proactive:false},{link_exchange:'abc'},{link_exchange:'off',exchange_proactive:true}])
-    assert.equal(diagnose({...base,sender}).some(a=>a.code==='exchange_offers_proactive'),false,JSON.stringify(sender));
-});
-test('ACQ-EX-2: the daily history counts the first pitches that carried a 3-way offer (real sends only)',async()=>{
-  const {offersOn}=await import('../../scripts/autopilot/health.mjs');
-  const day='2026-12-01',h=(variant,extra={})=>({type:'initial',at:day+'T10:00:00Z',variant,...extra});
-  const state={prospects:{a:{history:[h('ai:broken_link_exchange',{base_variant:'ai:broken_link'})]},b:{history:[h('template:list')]},
-    c:{history:[h('template:list_link_exchange',{mode:'draft'})]},d:{history:[{...h('ai:mention_link_exchange'),at:'2026-11-30T10:00:00Z'}]}}};
-  assert.equal(offersOn(state,day),1,'one of the two first pitches sent that day carried an offer; a draft does not count');
-  assert.equal(offersOn(state,'2026-11-29'),0);assert.equal(offersOn({},day),0);
+  assert.equal(diagnose({...base,sender:{link_exchange:'abc',exchange_proactive:true}}).some(a=>/exchange/.test(a.code)),false);
+  const e=dailyEntry(null,{date:'2026-12-01'},{state:{prospects:{a:{history:[{type:'initial',at:'2026-12-01T10:00:00Z',variant:'ai:broken_link_exchange'}]}}}});
+  assert.equal(e.first_pitches_with_offer,undefined);
 });
 test('W2-B: competitor_cited (pages that cite a competitor) is carried per source into the day\'s history and the 7-day window',async()=>{
   const {dailyEntry,sourcesWindow}=await import('../../scripts/autopilot/health.mjs');

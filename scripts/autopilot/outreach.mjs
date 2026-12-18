@@ -16,7 +16,6 @@ import {classifyCheck,observePage,relFlags} from './backlinks.mjs';
 import {wordpressSearchUrls} from './serp-unwrap.mjs';
 import {normUrl as normUrlKey} from './util.mjs';
 import {formQueue} from './forms.mjs';
-import {publisherFootprint} from './exchange.mjs';
 import {ownerHold,syncOwnerSkippedEmails} from './owner-actions.mjs';
 import {citationHold} from './cite-first.mjs';
 import {checkRelevance} from './relevance.mjs';
@@ -30,15 +29,6 @@ const bareSite=d=>String(d||'').trim().toLowerCase().replace(/^[a-z]+:\/\//,'').
 /** What this cycle's send loop could not use, per state object (in memory only, never stored): preverify runs after it in the
  * same process and buys no proof that loop would leave unused (our sites in an outage, prospects it found unsendable). */
 const CYCLE=new WeakMap();
-/**
- * Where a 3-way exchange may be offered: 'pitches' when the config says so (cfg.exchange.scope, or the flat exchangeScope a
- * stage config carries). run.mjs loadConfig sets it for every run: 'replies' by default (LINK_EXCHANGE unset or abc_replies),
- * 'pitches' only with LINK_EXCHANGE=abc (proactive offers, an owner opt-in). A stage called without a scope (a missing value
- * included) falls back to 'replies': no first pitch, contact-form message or follow-up offers a return link, and the answers
- * that offer or confirm one (to a fee or link-back request, a yes to an earlier offer) are owner drafts.
- * Offers already made are still tracked, verified and honoured either way.
- */
-export const exchangeScope=config=>(config?.exchange?.scope??config?.exchangeScope)==='pitches'?'pitches':'replies';
 // Recipient regions: [TLD pattern, weekday window as UTC hours [from,to), UTC offset in hours]. The offset decides the
 // recipient's own weekday for the weekday windows.
 const REGIONS=[
@@ -137,8 +127,7 @@ export function contextOf(p){
  * exposure_days = days since that writer, variant or week first went out, so a young variant's wide interval reads as
  * "too early", not "worse". Rates are per message sent.
  * by_situation (v8 ACQ-EX-2): first pitches only, by the value they led with (base_variant, else variant, without the
- * ai:/template: prefix, so an exchange pitch counts under its broken-link, list or mention situation); with_offer = those
- * that also offered a 3-way exchange (variant *link_exchange); a publisher's reply is credited to the situation of its first pitch.
+ * ai:/template: prefix); a publisher's reply is credited to the situation of its first pitch.
  * by_context (v8 AIP-7): first pitches only, by the verified context they had (history context, see contextOf; older sends
  * 'unrecorded'); a publisher's reply is credited to the context of its first pitch.
  */
@@ -147,11 +136,11 @@ export function sendStats(state,now=Date.now()){
  const keyOf=h=>({writer:key(h.variant||h.type==='initial'?h.writer||'template':'template'),variant:key(h.variant||'unrecorded'),week:isoWeek(h.at)||'unknown'});
  const sit=h=>{const v=h.base_variant||h.variant;return v?key(String(v).replace(/^(?:ai|template):/,'')):'unrecorded'};
  const ctx=h=>CONTEXTS.has(h.context)?h.context:'unrecorded';
- const row=(dim,k)=>by[dim][k]??={sent:0,replied:0,positive:0,first_at:null,...(dim==='situation'?{with_offer:0}:{})};
+ const row=(dim,k)=>by[dim][k]??={sent:0,replied:0,positive:0,first_at:null};
  for(const p of Object.values(state.prospects||{})){
   const sends=(p.history||[]).filter(h=>(h.type==='initial'||h.type==='followup')&&h.mode!=='draft');if(!sends.length)continue;
   for(const h of sends){const k=keyOf(h);for(const dim of DIMS){const r=row(dim,k[dim]);r.sent++;if(h.at&&(!r.first_at||h.at<r.first_at))r.first_at=h.at}
-   if(h.type==='initial'){const r=row('situation',sit(h));r.sent++;if(/link_exchange/.test(String(h.variant||'')))r.with_offer++;if(h.at&&(!r.first_at||h.at<r.first_at))r.first_at=h.at;
+   if(h.type==='initial'){const r=row('situation',sit(h));r.sent++;if(h.at&&(!r.first_at||h.at<r.first_at))r.first_at=h.at;
     const c=row('context',ctx(h));c.sent++;if(h.at&&(!c.first_at||h.at<c.first_at))c.first_at=h.at}}
   const replies=(p.history||[]).filter(h=>h.type==='reply');if(!replies.length&&!p.replied_at)continue;
   const first=replies[0],initial=sends.find(h=>h.type==='initial'),answered=(first?.in_reply_to&&sends.find(h=>h.message_id===first.in_reply_to))||initial||sends[0];
@@ -160,7 +149,7 @@ export function sendStats(state,now=Date.now()){
   if(initial){const r=row('situation',sit(initial));r.replied++;if(positive)r.positive++;const c=row('context',ctx(initial));c.replied++;if(positive)c.positive++}
  }
  const fmt=([k,r])=>[k,{sent:r.sent,replied:r.replied,positive:r.positive,reply_rate:Number((r.replied/r.sent).toFixed(3)),reply_ci95:wilson(r.replied,r.sent),
-  exposure_days:r.first_at?Math.max(0,Math.floor((now-Date.parse(r.first_at))/DAY)):null,...(r.with_offer!==undefined?{with_offer:r.with_offer}:{})}];
+  exposure_days:r.first_at?Math.max(0,Math.floor((now-Date.parse(r.first_at))/DAY)):null}];
  const top=m=>Object.fromEntries(Object.entries(m).sort((a,b)=>b[1].sent-a[1].sent).slice(0,20).map(fmt));
  return {by_writer:top(by.writer),by_variant:top(by.variant),by_week:Object.fromEntries(Object.entries(by.week).sort((a,b)=>a[0].localeCompare(b[0])).slice(-12).map(fmt)),by_situation:top(by.situation),by_context:top(by.context)};
 }
@@ -259,9 +248,6 @@ export function applyOptOut(state,p,from){
  for(const e of new Set([p.email,from].map(x=>normalizeEmail(String(x||'').toLowerCase())).filter(Boolean)))state.suppression[e]={reason:'Opt-out',at};
  // The publisher closed the conversation: nothing is left for the owner to decide (the flag itself stays).
  if(p.needs_owner&&!p.owner_decided_at){p.owner_decided_at=at;p.owner_decision='closed_by_opt_out'}
- // A 3-way exchange they had not linked for yet is off (one whose link is already live is still owed to them).
- if(['offered','accepted'].includes(p.exchange?.status)){p.exchange.status='declined';p.exchange.declined_at=at}
- delete p.exchange_draft;
 }
 /**
  * A condition (fee, link back, guest post) raises the owner flag; the strongest one is kept. `at`: when the message was
@@ -275,9 +261,9 @@ export function noteCondition(p,condition,{at=null}={}){
  if(p.owner_decided_at&&['dashboard','answered_in_gmail'].includes(p.owner_decision))p.owner_settled_at??=p.owner_decided_at;
  p.needs_owner=true;delete p.owner_decided_at;delete p.owner_decision;return true;
 }
-import {replyConditions,exchangeIntent} from './mail.mjs';
-/** 3-way exchange states in which our offer still stands: a reply about the link back is about this offer. */
-const EXCHANGE_OPEN=new Set(['offered','accepted','their_link_live']);
+import {replyConditions} from './mail.mjs';
+/** Legacy 3-way exchange states (exchanges retired) in which an old offer may still be answered: such a reply is the owner's. */
+export const LEGACY_EXCHANGE_OPEN=new Set(['offered','accepted','their_link_live']);
 /** History entries that mean we wrote to the publisher (a reply to any of them is theirs). */
 const OUTBOUND=new Set(['initial','followup','answer','form_prepared']);
 /**
@@ -295,27 +281,6 @@ function suppressFamily(state,domains,{byDomain,me='',reason,at=NOW(),addresses=
  for(const d of hosts)state.suppression[d]??={reason,at};
  return hosts;
 }
-/**
- * An exchange offer from an answer draft (replies.mjs, kind exchange_offer) counts as offered only once the owner has
- * sent that draft: their reply to its id, or its id in the Sent folder. Never when another exchange is on record.
- * Sending it is the owner's answer to the link-back request that draft answered. The draft held its page while it waited
- * (exchange.mjs exchangeTally); if the page is still over its cap (`pageCap`, an older draft), the offer that went out is
- * recorded as made, flagged `over_cap` so the owner may place the link on another related page of the same site.
- */
-export function promoteExchangeDraft(p,at=NOW(),{state=null,pageCap=2}={}){
- const d=p.exchange_draft;if(!d||p.exchange)return false;
- const {message_id,at:drafted,kind,...offer}=d,u=normUrlKey(offer.partner_page||'');
- const load=state&&u?Object.values(state.prospects||{}).filter(q=>q!==p&&['offered','accepted','their_link_live','fulfilled'].includes(q?.exchange?.status)&&normUrlKey(q.exchange.partner_page||'')===u).length:0;
- p.exchange={...offer,status:'offered',offered_at:at,via:'email',...(load>=Math.max(1,Number(pageCap)||2)?{over_cap:true}:{})};delete p.exchange_draft;
- settleLinkBack(p,'exchange_offer_sent',at);
- // The no-fee counter-offer the owner sent from Drafts answers the fee request it was written for, as an automatic one does
- // (R4X-5); a fee request that arrived after the draft was written is not answered by it and stays with the owner.
- if(kind==='paid_counter'&&p.needs_owner&&!p.owner_decided_at&&p.condition==='paid'&&
-   !(p.history||[]).some(h=>h?.type==='reply'&&h.condition==='paid'&&Date.parse(h.at)>Date.parse(drafted))){p.owner_decided_at=at;p.owner_decision='fee_declined_exchange_offered';p.exchange.paid_counter_at=p.paid_counter_at||at}
- return true;
-}
-/** A pending owner flag raised only by a link-back request is settled once our own 3-way offer answers it (a fee or guest post is not). */
-function settleLinkBack(p,decision,at=NOW()){if(p.needs_owner&&!p.owner_decided_at&&p.condition==='reciprocal'){p.owner_decided_at=at;p.owner_decision=decision}}
 const ADDRESS=/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
 /**
  * How a message that matches no prospect is tied to our outreach, strongest first: an id from our Sent folder restored
@@ -342,11 +307,9 @@ function sentAt(m,now=Date.now()){const t=Date.parse(m?.date||'');return Number.
  * owner flag stay set once raised. Every new human reply that is not an opt-out marks the conversation as waiting
  * for our answer (awaiting_us) until the owner's own answer shows up in Sent (reconcileSent) or replies.mjs answers.
  *
- * 3-way exchange (p.exchange, offered by our email or contact-form message): a reply that accepts (a yes, or the link
- * back we offered ourselves: "sure, if you link back", "deal", "happy to swap") sets the exchange to accepted and the
- * conversation to positive, with no owner flag, since the owner approved these exchanges in advance. A fee, a guest post,
- * or a link back from the site they were pitched or from a site we did not offer still needs the owner (exchangeIntent).
- * An opt-out declines the exchange. A reply from an address at the domain of a prospect waiting in the contact-form queue
+ * Link exchanges are retired and their code removed: a reply (not an opt-out) to a prospect still holding a legacy 3-way
+ * offer (p.exchange offered, accepted or live) raises the owner flag (condition 'reciprocal'), so the owner settles it
+ * and nothing answers it automatically (replies.mjs). A reply from an address at the domain of a prospect waiting in the contact-form queue
  * (status form_ready) is recorded on it when nothing else matches.
  */
 export async function processReplies({state,imap,self='',log=()=>{}}){
@@ -376,7 +339,7 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
  // One-time repair: replies stored under the narrower rules are read again with the current ones. "No" with a signature,
  // "please remove us", "we have never linked" and fee or swap wording the old patterns missed (v3, 2026-11-27), and the answers
  // the closing sentence invites ("isn't a fit", "please don't follow up", "thanks, but no", "no deal": v4, 2026-11-28) become
- // what they are: an opt-out suppresses the publisher and declines an open exchange offer.
+ // what they are: an opt-out suppresses the publisher.
  if(!state.migrations.reply_class_v4){
   let optOuts=0,flagged=0;
   for(const p of Object.values(state.prospects||{}))for(const h of (p.history||[]).filter(h=>h.type==='reply'&&h.sentiment!=='negative')){
@@ -506,37 +469,25 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
    const negative=kind==='negative',conds=negative?[]:replyConditions(m),question=!negative&&isQuestion(m);
    const theirId=String(m.messageId||'').match(/<[^<>\s]+>/)?.[0]||null,answers=ids.find(i=>byMsg.get(i)===p)||null;
    if(negative&&inSubject.length&&byMsg.get(inSubject[0])===p)stats.unsubscribe_links=(stats.unsubscribe_links||0)+1;
-   // An exchange offered in an answer draft: their reply to that draft shows the owner sent it.
-   if(p.exchange_draft&&[...replyTo,...refs].includes(p.exchange_draft.message_id)&&promoteExchangeDraft(p,NOW(),{state}))stats.exchange_offers_sent=(stats.exchange_offers_sent||0)+1;
-   // How this reply answers a 3-way exchange we offered (null when none is open or it says nothing about it).
-   const ex=!negative&&EXCHANGE_OPEN.has(p.exchange?.status)?p.exchange:null;
-   const intent=ex?exchangeIntent(m,{offer:ex,site:p.site,domain:p.domain,sentiment:kind,question,assetTitle:p.asset_title||''}):null;
-   const mark=intent==='accept'?(ex.status==='offered'?'accepted':'agreed'):intent==='decline'?'declined':intent==='counter'||intent==='question'?intent:null;
-   // The link back we offered ourselves is not a condition for the owner; a different one (from A, another site) is, and
-   // so is a fee or a guest post raised alongside it (that one is kept: the link back was ours).
-   const condition=(intent==='owner'?conds.find(c=>c!=='reciprocal'):conds[0])||(mark==='counter'?'reciprocal':null),owned=condition&&!['accepted','agreed','question','declined'].includes(mark);
+   // A reply to a legacy 3-way offer (exchanges retired): whatever it says, the owner settles it (a link back is on the table).
+   const legacy=!negative&&LEGACY_EXCHANGE_OPEN.has(p.exchange?.status);
+   const condition=conds[0]||(legacy?'reciprocal':null),owned=!!condition;
    const written=sentAt(m);
    // Stored only in the encrypted vault: the dashboard shows what they asked for without opening Gmail.
    // Our ids their reply names (In-Reply-To, References): an email of ours it names was sent before it (reconcileSent, R4R2-S2).
    const named=[...new Set([...replyTo,...refs])].slice(0,12);
-   p.history.push({type:'reply',at:NOW(),...(written?{written_at:written}:{}),from,sentiment:kind,...(condition?{condition}:{}),...(mark?{exchange:mark}:{}),question,message_id:theirId,in_reply_to:answers,
+   p.history.push({type:'reply',at:NOW(),...(written?{written_at:written}:{}),from,sentiment:kind,...(condition?{condition}:{}),...(legacy?{legacy_exchange:true}:{}),question,message_id:theirId,in_reply_to:answers,
     ...(named.length?{lf_refs:named}:{}),subject:String(m.subject||'').slice(0,140),excerpt:replyText(m).replace(/\s+/g,' ').slice(0,600)});
    if(!(Date.parse(p.last_reply_at)>=Date.parse(written||NOW())))p.last_reply_at=written||NOW();
    // A new condition re-opens the owner's decision even if an earlier one was already answered.
    if(owned){noteCondition(p,condition);stats.conditional=(stats.conditional||0)+1}
-   // A yes to the offer as made clears an earlier counter; a counter (the link back from A or elsewhere) means the offer as made
-   // is not agreed, so a link they place later starts no obligation from C (exchange.mjs noteTheirLink) until they accept it.
-   if(mark==='accepted'||mark==='agreed')delete ex.countered_at;
-   if(mark==='accepted'){ex.status='accepted';ex.accepted_at=NOW();stats.exchange_accepted=(stats.exchange_accepted||0)+1;settleLinkBack(p,'exchange_accepted')}
-   else if(mark==='counter'){ex.countered_at=NOW();stats.exchange_counter=(stats.exchange_counter||0)+1}
-   // They want nothing back: an exchange they have not linked for yet is off (a link already live stays owed).
-   else if(mark==='declined'&&['offered','accepted'].includes(ex.status)){ex.status='declined';ex.declined_at=NOW();stats.exchange_declined=(stats.exchange_declined||0)+1}
+   if(legacy)stats.legacy_exchange_replies=(stats.legacy_exchange_replies||0)+1;
    // An opt-out matched to a prospect (an older one on the sender's own host included) is the publisher's opt-out all the same:
    // every host of it we emailed is suppressed, as for one matched to no prospect, so the parent or subdomain we pitched last
    // week gets no follow-up either (R7E-1).
    if(negative){stats.negative++;applyOptOut(state,p,from);suppressFamily(state,[fromDomain,p.domain],{byDomain,me,reason:'Opt-out'})}
    else{
-    if(kind==='positive'||mark==='accepted'){if(kind==='positive')stats.positive++;if(!SETTLED.has(p.status))p.status='positive';if(p.status!=='declined')p.next_link_check=NOW()}
+    if(kind==='positive'){stats.positive++;if(!SETTLED.has(p.status))p.status='positive';if(p.status!=='declined')p.next_link_check=NOW()}
     else if(!SETTLED.has(p.status))p.status='replied';
     if(question)stats.questions=(stats.questions||0)+1;
     // A suppressed or declined conversation is never answered again, so it never waits for us either.
@@ -548,7 +499,7 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
  if(msgs.cursor)state.mail_cursor=msgs.cursor;
  if(Array.isArray(state.unmatched_replies))state.unmatched_replies=state.unmatched_replies.filter(r=>ageDays(r?.at)<UNMATCHED_KEEP_DAYS).slice(-200);
  state.reply_health={status:msgs.complete===false?'backlog':'ok',checked_at:NOW(),scanned:msgs.length};
- log(`replies: ${stats.scanned} scanned, ${stats.replies} replies, ${stats.bounces} failures, ${stats.delays} delays; ${state.reply_health.status}${stats.unmatched_optouts?`; ${stats.unmatched_optouts} opt-outs not matched to a prospect (sender suppressed)`:''}${stats.unmatched_replies?`; ${stats.unmatched_replies} replies to our outreach not matched to a prospect (kept for you; ${stats.followups_stopped||0} follow-ups stopped)`:''}${stats.exchange_accepted?`; ${stats.exchange_accepted} 3-way exchanges accepted`:''}${stats.form_replies?`; ${stats.form_replies} replies to contact-form messages`:''}`);
+ log(`replies: ${stats.scanned} scanned, ${stats.replies} replies, ${stats.bounces} failures, ${stats.delays} delays; ${state.reply_health.status}${stats.unmatched_optouts?`; ${stats.unmatched_optouts} opt-outs not matched to a prospect (sender suppressed)`:''}${stats.unmatched_replies?`; ${stats.unmatched_replies} replies to our outreach not matched to a prospect (kept for you; ${stats.followups_stopped||0} follow-ups stopped)`:''}${stats.legacy_exchange_replies?`; ${stats.legacy_exchange_replies} replies to old exchange offers (left to you)`:''}${stats.form_replies?`; ${stats.form_replies} replies to contact-form messages`:''}`);
  return stats;
 }
 /** Accept a recipient proof only if it is complete, current, first-party and unsuppressed; record the outcome on the prospect. */
@@ -637,8 +588,7 @@ export async function screenQueue({state,mailer,max=40,rescreenMax=30,deadline=I
  * record has no pitch (state lost or overwritten, as on 2026-11-25 when two cycles overlapped) is marked as
  * contacted so it is never pitched again; anyone who received two emails within a day gets no further email.
  * It also notices the owner's own answers: mail to a publisher who replied, sent after that reply and not by
- * Autopilot, means the owner has answered (awaiting_us cleared) and has decided any condition they raised. A 3-way
- * exchange offer Autopilot saved as an answer draft becomes an offer on record once that draft is in Sent.
+ * Autopilot, means the owner has answered (awaiting_us cleared) and has decided any condition they raised.
  *
  * The whole contact window (90 days) is read, paging back past the newest 1000 messages; if it cannot be read in
  * full this throws, so the stage fails and nothing is sent. `index` (a Map, optional) receives every recipient
@@ -662,8 +612,6 @@ export async function reconcileSent({state,imap,days=90,index=null,now=()=>Date.
  for(const m of sent){const e=normalizeEmail(m.to);if(!e)continue;(byTo.get(e)||byTo.set(e,[]).get(e)).push(Date.parse(m.at)||Date.now());
   // Only mail with a real Date, and without one of our own <lf-...> ids (unless it is a draft we saved for the owner), can be the owner's answer.
   const t=Date.parse(m.at),id=String(m.message_id||m.messageId||'');if(Number.isFinite(t)&&(!/<lf-/.test(id)||draftIds.has(id.match(/<lf-[^>]+>/)?.[0])))(ownBy.get(e)||ownBy.set(e,[]).get(e)).push(t)}
- // An exchange offer saved as an answer draft is on record once the owner has sent that draft (its id is in Sent).
- const sentById=new Map();for(const m of sent){const id=String(m?.message_id||m?.messageId||'').match(/<lf-[^>]+>/)?.[0],t=Date.parse(m?.at);if(id&&Number.isFinite(t))sentById.set(id,t)}
  // Each Sent-folder message belongs to one prospect, so one email is never counted twice (R5E-2). By our own <lf-...> id: the
  // prospect whose history holds it (a pitch, follow-up or answer, sent or saved as a draft: a draft the owner sends belongs to
  // the prospect that drafted it), or the prospect it was restored on earlier in this pass. Mail without an id of ours (sent by
@@ -683,8 +631,6 @@ export async function reconcileSent({state,imap,days=90,index=null,now=()=>Date.
   return recorded.some(([re,rt,q,rid])=>q!==p&&re===e&&Math.abs(rt-t)<15*60e3&&!(id&&rid))};
  let answered=0;
  for(const p of Object.values(state.prospects||{})){
-  const offerSent=sentById.get(p.exchange_draft?.message_id);
-  if(offerSent&&promoteExchangeDraft(p,new Date(offerSent).toISOString(),{state}))stats.exchange_offers_sent=(stats.exchange_offers_sent||0)+1;
   const addrs=new Set([p.email,...(p.history||[]).map(h=>h.to)].map(x=>normalizeEmail(x||'')).filter(Boolean));
   const people=new Set([...addrs,...(p.history||[]).filter(h=>h.type==='reply').map(h=>normalizeEmail(h.from||''))].filter(Boolean));
   // Mail a cycle sent but never published (■ Stop, a failed push or publish job, the leak guard, the time limit; R4R1-E2E-1,
@@ -711,7 +657,8 @@ export async function reconcileSent({state,imap,days=90,index=null,now=()=>Date.
     if(answer){
      (p.history??=[]).push({type:'answer',at:when,message_id:id,to:e,via:'send',reconciled:true});
      if(p.awaiting_us){p.awaiting_us=false;lostAnswer=true}
-     // Whatever it said, a fee request it answered counts as countered: a second automatic counter never follows.
+     // Whatever it said, a fee request it answered counts as answered (field name kept from the retired counter-offer, read by
+     // answerReplies): no automatic no-fee answer follows it.
      if(p.condition==='paid'&&p.needs_owner&&!p.owner_decided_at)p.paid_counter_at??=when;
      stats.answers_restored=(stats.answers_restored||0)+1;
     }else{
@@ -1113,7 +1060,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  };
  let fuChecks=0,stop=false;
  const maxAge=followupMaxDays(config.followupDays,config.followupMaxDays);
- const bare=bareSite,ours=new Set(sites.map(s=>bare(s.domain)));
+ const bare=bareSite;
  const failingSites=new Set([...(config.failingSites||[])].map(bare));
  const cycle={failing:failingSites,stuck:new Set()};CYCLE.set(state,cycle);
  if(config.mode==='send')for(const p of Object.values(state.prospects||{})){
@@ -1155,18 +1102,8 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   // Same name as the first email (older records: SENDER_NAME, which signed them), same thread, same subject.
   const site=siteBy.get(p.site)||{domain:p.site||'',topic:''},senderName=initial.sender_name||config.senderName;
   const subject=reSubject(initial.subject||p.last_subject||asset.title||site.domain);
-  // The first email's 3-way offer is restated only while proactive offers are on (exchangeScope 'pitches', the default) and C is still one of
-  // our sites (and never A): a site the owner no longer runs ends the offer (lapsed, partner_gone); a site failing right now is
-  // just not restated this time. Not restated, an open offer stays on record and is honoured if they accept it.
-  let restate=true;
-  if(p.exchange?.status==='offered'){const c=bare(p.exchange.partner_site);
-   if(!c||!ours.has(c)||c===bare(site.domain)){p.exchange.status='lapsed';p.exchange.lapsed_at=NOW();p.exchange.lapse_reason='partner_gone';stats.exchange_partner_gone=(stats.exchange_partner_gone||0)+1;restate=false}
-   else if(exchangeScope(config)!=='pitches'||failingSites.has(c)||Object.hasOwn(state.paused_sites||{},c))restate=false; // answers-only (abc_replies), failing now, or paused by the owner
-   // An offer made from a page that is not about their article (before exchange.mjs tested the subject) is not repeated.
-   else if(typeof config.exchangeRelated==='function'&&!config.exchangeRelated(p)){restate=false;stats.exchange_not_restated=(stats.exchange_not_restated||0)+1}
-  }
-  let pitch=null;try{pitch=await writer.write(p,asset,site,{situation:'followup',senderName,subject,...(restate?{}:{restate:false})})}catch{}
-  if(typeof pitch?.body!=='string'||!pitch.body.trim())pitch=followupPitch(p,asset,{senderName,site,subject,restate});
+  let pitch=null;try{pitch=await writer.write(p,asset,site,{situation:'followup',senderName,subject})}catch{}
+  if(typeof pitch?.body!=='string'||!pitch.body.trim())pitch=followupPitch(p,asset,{senderName,site,subject});
   pitch={...pitch,subject};
   try{await deliver(p,pitch,'followup',{inReplyTo:initial.message_id,senderName});p.status='followed_up';stats.followups++;budget--;
    if(pitch.facts_used?.length)p.facts_used=[...new Set([...(p.facts_used||[]),...pitch.facts_used])];
@@ -1214,23 +1151,6 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   for(const p of portfolioOrder(unverified,p=>creditValue(state,p,p.likelihood,nowMs)))ready.push(p);
  }
  const perAsset=new Map();for(const p of Object.values(state.prospects||{}))if((p.history||[]).some(h=>h.type==='initial'&&String(h.at).startsWith(NOW().slice(0,10))))perAsset.set(p.asset_url,(perAsset.get(p.asset_url)||0)+1);
- // 3-way exchange (cfg.exchange.mode 'abc' with exchangeScope 'pitches', the default the owner turned on): exchange.mjs picks a
- // related page on another of our sites (C) whose link to the editor's article is offered in return, within its caps. Only first
- // pitches; never a mention; never C = A, and C must be one of our sites. With LINK_EXCHANGE=abc_replies (scope 'replies') a first
- // pitch leads with its value alone.
- const offerFor=(p,site)=>{
-  if(config.exchange?.mode!=='abc'||exchangeScope(config)!=='pitches'||typeof config.exchangePartner!=='function'||p.kind==='mention')return null;
-  if(p.exchange&&!['declined','lapsed'].includes(p.exchange.status))return null; // one open promise per prospect
-  if(publisherFootprint(state,p.domain,{except:p}).running){stats.exchange_publisher_busy=(stats.exchange_publisher_busy||0)+1;return null} // and per publisher domain
-  // The closest related page first; else one with the wider topical match (two shared subject words, exchange.mjs LOOSE), so
-  // more first pitches lead with something in return instead of a bare ask.
-  let o=null;try{o=config.exchangePartner(p,site)||null}catch{o=null}
-  if(!o){try{o=config.exchangePartner(p,site,{loose:true})||null}catch{o=null}if(o)stats.exchange_loose=(stats.exchange_loose||0)+1}
-  if(!o)return null;
-  const c=bare(o.partner_site);
-  if(!c||!ours.has(c)||c===bare(site.domain)||!String(o.partner_title||'').trim()||!sameSite(hostOf(o.partner_page),c)||!sameSite(hostOf(o.their_url),bare(p.domain))){stats.exchange_refused=(stats.exchange_refused||0)+1;return null}
-  return o;
- };
  // The send loop's own gates on a prospect that need no credit and hold for days, not hours: an owner hold, our site gone or
  // in an outage, the page blocked from indexing, no pitchable page on its site, an address already emailed. '' = can go out.
  const picks=new Map(),pickFor=(p,site)=>{
@@ -1285,7 +1205,6 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   return 'ok';
  };
  const paidPublishers=[...new Set(Object.values(state.prospects||{}).filter(q=>q.condition==='paid'&&q.domain).map(q=>q.domain))];
- const madeOffer=(pitch,o)=>bare(pitch.exchange?.partner_site)===bare(o.partner_site)&&String(pitch.body||'').toLowerCase().includes(bare(o.partner_site));
  for(const p of ready){
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
   if((perAsset.get(p.asset_url)||0)>=PER_ASSET_DAILY)continue;if(outOfHours(p)){stats.deferred++;continue}
@@ -1332,13 +1251,9 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   const asset=assetByUrl.get(p.asset_url)||{url:p.asset_url,title:p.asset_title||site.domain,type:p.kind==='mention'?'brand':'resource',description:''};
   // The email states that a link is dead: confirm it still is, seconds before writing it.
   if(p.broken_link){const r=await (config.recheckBroken||(u=>checkDead(u)))(p.broken_link.url).catch(()=>null);if(!r?.dead){p.broken_link_cleared_at=NOW();delete p.broken_link}else stats.broken_link_pitches=(stats.broken_link_pitches||0)+1}
-  const senderName=senderFor(p),offer=offerFor(p,site);
-  const pitch=await writer.write(p,asset,site,{senderName,...(offer?{exchange:offer}:{})});p.writer=pitch.writer;
+  const senderName=senderFor(p);
+  const pitch=await writer.write(p,asset,site,{senderName});p.writer=pitch.writer;
   try{await deliver(p,pitch,'initial',{senderName});state.contacted[p.domain]=NOW();emailed.set(normalizeEmail(p.email),Date.now()); // also a draft: one address gets one pitch per run
-   // The return-link promise is recorded only once the email that makes it is delivered (or saved as the owner's draft),
-   // and only when the email really makes it: a writer that left the offer out promised nothing.
-   if(offer&&pitch.exchange&&madeOffer(pitch,offer)){p.exchange={...offer,status:'offered',offered_at:NOW(),via:'email'};stats.exchange_offered=(stats.exchange_offered||0)+1}
-   else if(offer)stats.exchange_not_included=(stats.exchange_not_included||0)+1;
    if(config.mode==='send'){state.first_send_at??=NOW();noteBaseline(state,p.asset_url,config.demand)}
    // The facts this email states: a follow-up may add only a fact that is not among them.
    if(Array.isArray(pitch.facts_used))p.facts_used=pitch.facts_used;else delete p.facts_used;
@@ -1348,10 +1263,9 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  }
  // What the quality gates kept back this cycle (counts only): why a ready prospect got no email.
  {const g=[[stats.no_pitchable_page,'held: no page of ours matches theirs'],[stats.seller_or_vendor,'rejected: the publisher sells placements or is a product company'],[stats.off_topic,'rejected: their readers would not use our page (relevance check)'],
-   [stats.paid_publisher,'rejected: the publisher asked another of our sites for payment'],[stats.followups_off_topic,'follow-ups dropped: the first email was off-topic'],
-   [stats.exchange_not_restated,'offers not repeated: the partner page is unrelated']].filter(x=>x[0]).map(x=>`${x[0]} ${x[1]}`);
+   [stats.paid_publisher,'rejected: the publisher asked another of our sites for payment'],[stats.followups_off_topic,'follow-ups dropped: the first email was off-topic']].filter(x=>x[0]).map(x=>`${x[0]} ${x[1]}`);
   if(g.length)log(`quality gates: ${g.join('; ')}`)}
- log(`outreach: ${stats.sent} sent, ${stats.followups} follow-ups, ${stats.placement_reminders?`${stats.placement_reminders} placement reminders, `:''}${stats.drafted} drafts, ${stats.verification_held} held for verification${stats.followups_retired?`, ${stats.followups_retired} follow-ups retired (address no longer verifiable)`:''}${stats.exchange_offered?`, ${stats.exchange_offered} with a return-link offer`:''}${stats.send_blocked?`; sending stopped (${stats.send_blocked})`:''}`);return stats;
+ log(`outreach: ${stats.sent} sent, ${stats.followups} follow-ups, ${stats.placement_reminders?`${stats.placement_reminders} placement reminders, `:''}${stats.drafted} drafts, ${stats.verification_held} held for verification${stats.followups_retired?`, ${stats.followups_retired} follow-ups retired (address no longer verifiable)`:''}${stats.send_blocked?`; sending stopped (${stats.send_blocked})`:''}`);return stats;
 }
 /**
  * When a page says it was last changed (else first published): schema.org dateModified/datePublished, article:modified_time,
@@ -1363,9 +1277,8 @@ export function pageChangedAt(html){
   const mod=max([...ld.map(x=>t(x?.dateModified)),t(metaContent(html,'article:modified_time')),t(metaContent(html,'og:updated_time'))]);
   return Number.isFinite(mod)?mod:max([...ld.map(x=>t(x?.datePublished)),t(metaContent(html,'article:published_time'))]);
 }
-/** Engaged with our outreach: a positive or neutral reply, a 3-way exchange they accepted, or a contact-form message the owner pasted. */
-export const engaged=p=>(p?.history||[]).some(h=>(h.type==='reply'&&(h.sentiment==='positive'||h.sentiment==='neutral'))||h.type==='form_submitted')||
-  p?.exchange?.status==='accepted'||p?.status==='form_submitted';
+/** Engaged with our outreach: a positive or neutral reply, or a contact-form message the owner pasted. */
+export const engaged=p=>(p?.history||[]).some(h=>(h.type==='reply'&&(h.sentiment==='positive'||h.sentiment==='neutral'))||h.type==='form_submitted')||p?.status==='form_submitted';
 const linkTo=(html,url,site)=>links(contentHtml(html),url).find(l=>sameSite(hostOf(l.url),site))||null;
 /**
  * Site-wide look for an engaged publisher whose pitched page shows no link (CONV-3): editors sometimes add the link to another
@@ -1437,7 +1350,7 @@ export function backlinkOf(p){
 /**
  * Placement reminder: an editor said a plain yes (a positive reply with no condition: no fee, link-back or guest-post terms), we
  * answered, and 10 to 45 days later their page still has no link to us. One reminder, in the same thread, then nothing more.
- * Never in a conversation the owner handles or decided, with an exchange on record, or after any later reply.
+ * Never in a conversation the owner handles or decided, with a legacy exchange offer on record (the owner's), or after any later reply.
  */
 export const REMIND={afterDays:10,maxDays:45};
 export function placementReminderDue(p,now=Date.now()){
@@ -1462,7 +1375,7 @@ export function linkCheckDue(p,t=Date.now()){
  // A lost link is re-read for 180 days after the loss, whenever we first wrote to them (older records without a date: as below).
  if(p.status==='lost'){const l=lostAt(p);if(l)return age(l)<=LOST_RECHECK_DAYS&&passed(p.next_link_check)}
  // A contact-form message the owner was given to paste (forms.mjs, history 'form_prepared') counts as a first contact too.
- const first=(p.history||[]).find(h=>h.type==='initial'||h.type==='form_prepared')||(p.exchange?.via==='form'&&p.exchange.offered_at?{at:p.exchange.offered_at}:null);
+ const first=(p.history||[]).find(h=>h.type==='initial'||h.type==='form_prepared');
  return Boolean(first)&&age(first.at)<150&&!['declined','bounced'].includes(p.status)&&passed(p.next_link_check);
 }
 /**
@@ -1477,10 +1390,8 @@ export function linkCheckSoon(state,{now=Date.now(),within=2*DAY,overdue=2*DAY}=
  return out;
 }
 /**
- * Won and lost links from the live page. 3-way exchanges (exchange.mjs): a link to the pitched site A on a page with an open
- * offer starts our return-link obligation in the same cycle (owed within `fulfilDays`), and a verified read without it cancels
- * it (at once, as before). Prospects reached through a prepared contact-form message (no email in the history) are checked too,
- * from the day the message was prepared or the offer made.
+ * Won and lost links from the live page. Prospects reached through a prepared contact-form message (no email in the history)
+ * are checked too, from the day the message was prepared.
  * v8 BL-1..4, ACQ-LL-1 (the page is read by backlinks.mjs classifyCheck):
  * - Only a link in the page's content counts (contentHtml: no nav, footer, sidebar or comments); a link to the pitched site
  *   first, then to another of ours, a followed one preferred (rel_flags kept next to rel). A page linking to us only from its
@@ -1494,26 +1405,24 @@ export function linkCheckSoon(state,{now=Date.now(),within=2*DAY,overdue=2*DAY}=
  *   link found again, on its page or another of the publisher's, is 'recovered' (history, stats.recovered, recovered_at), never a
  *   new win; lost links are re-read for 180 days after the loss.
  * - A page that answers 404/410 is unverifiable once; answering 404/410 again at least 7 days later, it is gone, and so is the
- *   link on it (lost_reason 'page_gone'), and a return link owed for it is no longer owed.
+ *   link on it (lost_reason 'page_gone').
  * - Links found while prospecting (status already_linked, existing_link) are re-read every 30 days, at most `existingMax` a
  *   cycle: first_seen_at, last_seen_at, the same two-strike loss (existing_link.lost_at; the status stays already_linked so the
  *   publisher is still never pitched).
  * Every page read is also observed into the backlink ledger (state.backlinks, backlinks.mjs observePage; created on the first
- * link seen) and its URL added to `read` (for the ledger re-check to skip). Which links belong to an exchange is never published:
- * the returned stats are counts only.
+ * link seen) and its URL added to `read` (for the ledger re-check to skip). The returned stats are counts only.
  * A publisher engaged with our outreach (see `engaged`) whose pitched page shows no link gets a site-wide look (lookElsewhere,
  * at most `siteWide` publishers a cycle): a link to A found on another of their pages, changed since our first contact, is won
  * there (p.won.kind 'won_elsewhere', p.won.page_url), and that page is the one re-checked from then on.
  */
-export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadline=Infinity,fulfilDays=7,pageCap=2,siteWide=5,existingMax=EXISTING_MAX,read=null,log=()=>{}}){
+export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadline=Infinity,siteWide=5,existingMax=EXISTING_MAX,read=null,log=()=>{}}){
  const stats={checked:0,won:0,lost:0,unverifiable:0};let wide=0;
  const bump=k=>{stats[k]=(stats[k]||0)+1};
- const firstAt=p=>Math.min(...(p.history||[]).filter(h=>h.type==='initial'||h.type==='form_prepared').map(h=>Date.parse(h.at)).filter(Number.isFinite),...[Date.parse(p.exchange?.offered_at||'')].filter(Number.isFinite));
+ const firstAt=p=>Math.min(...(p.history||[]).filter(h=>h.type==='initial'||h.type==='form_prepared').map(h=>Date.parse(h.at)).filter(Number.isFinite));
  const due=Object.values(state.prospects||{}).filter(p=>linkCheckDue(p));
  const ex=due.filter(p=>p.status==='already_linked');
  const exSlots=ex.slice(0,Math.max(0,Math.min(existingMax,max))); // their slots are kept within max: a long queue never starves them
  const list=[...due.filter(p=>p.status!=='already_linked').slice(0,Math.max(0,max-exSlots.length)),...exSlots];
- const xch=list.some(p=>p.exchange)?await import('./exchange.mjs'):null;
  const had=state.backlinks,ledger=had&&typeof had==='object'&&!Array.isArray(had)?had:{};
  for(const p of list){if(Date.now()>deadline)break;
   const existing=p.status==='already_linked',mine=l=>sameSite(hostOf(l.url),p.site);
@@ -1522,7 +1431,7 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
   const res=await fetchPage(url,{fetchImpl,timeout:12000,maxBytes:800000});stats.checked++;if(existing)bump('existing_checked');
   try{read?.add?.(url)}catch{}
   const check=classifyCheck(res,{ourDomains}),prev=p.link_check||{};
-  try{observePage(ledger,url,check,{origin:existing?'existing':elsewhere?'won_elsewhere':['their_link_live','fulfilled'].includes(p.exchange?.status)?'exchange':'outreach',prospect_id:p.id||null});
+  try{observePage(ledger,url,check,{origin:existing?'existing':elsewhere?'won_elsewhere':'outreach',prospect_id:p.id||null});
    if(!had&&Object.keys(ledger).length)state.backlinks=ledger}catch{}
   p.link_check={status:res.status||0,at:NOW(),...(res.error?{error:String(res.error).slice(0,40)}:{})};
   const cands=check.status==='ok'?(elsewhere?check.links.filter(mine):check.links):[],content=cands.filter(l=>l.placement==='content');
@@ -1542,7 +1451,6 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
     if(ageDays(p.page_gone_since)>=7){
      if(p.status==='won'){stats.lost++;p.status='lost';loseLink(p,p.won??={},'page_gone',elsewhere)}
      else if(existing&&!p.existing_link.lost_at){bump('existing_lost');loseLink(p,p.existing_link,'page_gone',null,true)}
-     if(xch&&p.exchange?.status==='their_link_live')xch.noteTheirLinkLost(p);
     }
    }
    continue;
@@ -1583,8 +1491,6 @@ export async function checkLinks({state,ourDomains,fetchImpl=fetch,max=60,deadli
      found_at:was==='lost'&&w.found_at||at,checked_at:at,last_seen_at:at,...(was==='lost'?{recovered_at:at}:{})};delete p.existing_elsewhere}
    else if(away?.existing){p.existing_elsewhere=away.existing;stats.existing_elsewhere=(stats.existing_elsewhere||0)+1}
   }
-  // Only a link to A itself counts for an exchange (a link to C would make it a direct swap); anywhere on the page, as before.
-  if(xch&&p.exchange){if(p.site&&(check.links.some(mine)||away?.hit))xch.noteTheirLink(p,{fulfilDays,state,pageCap});else xch.noteTheirLinkLost(p)}
  }
  log(`link checks: ${stats.checked} pages, ${stats.won} new links won${stats.won_elsewhere?` (${stats.won_elsewhere} on another page of the publisher's site)`:''}${stats.recovered?`, ${stats.recovered} recovered`:''}, ${stats.lost} lost${stats.missing?`, ${stats.missing} missing once (re-checked in 3 days)`:''}${stats.unverifiable?`, ${stats.unverifiable} pages did not load (unverifiable this time)`:''}`+
   `${stats.existing_checked?`; ${stats.existing_checked} existing links re-read${stats.existing_lost?` (${stats.existing_lost} lost)`:''}`:''}`+

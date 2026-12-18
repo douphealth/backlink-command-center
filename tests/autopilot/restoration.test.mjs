@@ -17,7 +17,7 @@ const page=(path,title,extra={})=>({site:OURS,url:`https://${OURS}${path}`,final
 const PAGES=[page('/running-pace-calculator/','Running Pace Calculator'),page('/marathon-training-plan/','Marathon Training Plan'),page('/about/','About us'),
   page('/old-pace-tool/','Pace tool',{technical_status:'blocked_noindex'})];
 
-test('each problem gets exactly one cause: our page, the publisher, gone, weaker, unconfirmed, exchange; healthy links none',()=>{
+test('each problem gets exactly one cause: our page, the publisher, gone, weaker, unconfirmed; healthy links and legacy exchange links none',()=>{
   const T=`https://${OURS}/x/`,S='https://pub.example/a/';
   assert.equal(causeOf(link(S,T)),null);
   assert.equal(causeOf(link(S,T,{target_issue:'redirect_ok'})),null,'a 301 to a healthy page is not a problem');
@@ -30,7 +30,7 @@ test('each problem gets exactly one cause: our page, the publisher, gone, weaker
   assert.equal(causeOf(link(S,T,{state:'lost',lost_at:ago(5),lost_reason:'link_removed'})),'link_removed');
   assert.equal(causeOf(link(S,T,{state:'lost',lost_at:ago(5),lost_reason:'redirected',final_url:'https://pub.example/b/'})),'source_moved');
   assert.equal(causeOf(link(S,T,{state:'lost',lost_at:ago(5),lost_reason:'page_gone'})),'source_gone');
-  assert.equal(causeOf(link(S,T,{state:'lost',lost_at:ago(5),lost_reason:'link_removed',origin:'exchange'})),'exchange_held');
+  assert.equal(causeOf(link(S,T,{state:'lost',lost_at:ago(5),lost_reason:'link_removed',origin:'exchange'})),null,'a legacy exchange link: exchanges are retired and nothing asks for one back');
   assert.equal(causeOf(link(S,T,{state:'lost',lost_at:ago(200),lost_reason:'link_removed'})),null,'past the 180-day window');
   assert.equal(causeOf(link(S,T,{target_issue:'not_found',flags:['rel_degraded']})),'target_broken','our side first: one cause');
 });
@@ -74,7 +74,8 @@ test('publisher side: one proposal per page, a draft only when allowed, acquired
     f:link('https://weak.example/w/',T,{flags:['rel_degraded'],nofollow:true}),
     g:lost('https://swap.example/s/',{origin:'exchange'})}};
   const r=planRestorations({state,pages:PAGES,senderName:'Alex'});
-  assert.equal(r.causes.link_removed,4);assert.equal(r.causes.source_moved,1);assert.equal(r.causes.source_gone,1);assert.equal(r.causes.degraded,1);assert.equal(r.causes.exchange_held,1);
+  assert.equal(r.causes.link_removed,4);assert.equal(r.causes.source_moved,1);assert.equal(r.causes.source_gone,1);assert.equal(r.causes.degraded,1);assert.equal(r.causes.exchange_held,undefined);
+  assert.ok(!Object.values(state.restorations).some(x=>x.domain==='swap.example'),'a legacy exchange link gets no proposal');
   const R=Object.values(state.restorations),by=d=>R.find(x=>x.domain===d);
   assert.equal(R.filter(x=>x.domain==='pub1.example').length,1,'two lost links on one page: one proposal');
   assert.equal(by('pub1.example').targets.length,2);

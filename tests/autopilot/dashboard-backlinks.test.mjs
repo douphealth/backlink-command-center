@@ -28,17 +28,17 @@ test('locked: counts in all and per site of ours, and never a list, not even an 
   assert.match(view.backlinksPanel({},h),/No verified backlinks yet/);
 });
 
-test('unlocked: each link from the vault, newest first, with its page, anchor and target; exchanges are marked',()=>{
+test('unlocked: each link from the vault, newest first, with its page, anchor and target; a legacy exchange record gets no tag',()=>{
   const prospects=[
     {id:'a',site:A,domain:'older.example',status:'already_linked',page_url:'https://older.example/p',title:'Older page',found_at:'2026-10-01T00:00:00Z',existing_link:{url:`https://${A}/x`,anchor:'Older anchor',rel:'ugc nofollow'}},
     {id:'b',site:B,domain:'newer.example',status:'won',page_url:'https://newer.example/q',title:'Newer page',found_at:'2026-09-01T00:00:00Z',won:{target:`https://${B}/tool/`,anchor:'Tool anchor',rel:'follow',found_at:'2026-11-20T00:00:00Z'},
       exchange:{status:'fulfilled'}},
     {id:'c',site:A,domain:'pending.example',status:'sent',page_url:'https://pending.example/'}];
   const rows=view.backlinkRows(prospects);
-  assert.deepEqual(rows.map(r=>[r.publisher,r.kind,r.anchor,r.exchange]),[['newer.example','won','Tool anchor',true],['older.example','existing','Older anchor',false]]);
+  assert.deepEqual(rows.map(r=>[r.publisher,r.kind,r.anchor,r.exchange]),[['newer.example','won','Tool anchor',undefined],['older.example','existing','Older anchor',undefined]]);
   const html=view.backlinksPanel({backlinks:{won:1,already_linking:1,by_site:{}},wins:legacy},h,{prospects});
   assert.ok(html.indexOf('newer.example')<html.indexOf('older.example'));
-  assert.match(html,/Tool anchor/);assert.match(html,/3-way exchange/);assert.doesNotMatch(html,/pending\.example|sitelike/);
+  assert.match(html,/Tool anchor/);assert.doesNotMatch(html,/3-way exchange/);assert.doesNotMatch(html,/pending\.example|sitelike/);
 });
 
 // ---- v8 BL-8: the ledger-backed panel (state.backlinks in the vault), lost and missing links, indexability, honest copy ----

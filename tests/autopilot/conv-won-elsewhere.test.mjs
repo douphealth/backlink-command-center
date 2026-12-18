@@ -1,5 +1,5 @@
 // CONV-3: a link an engaged publisher adds to another of its pages is found. Only for prospects that answered (positive or
-// neutral), accepted a 3-way exchange or got a pasted contact-form message, and only when the pitched page shows no link:
+// neutral) or got a pasted contact-form message, and only when the pitched page shows no link:
 // pages named in their replies first, then one request to their own WordPress search (free, no key) and at most 3 results,
 // within their robots.txt. A link to the pitched site counts only on a page changed since our first contact; otherwise it
 // is recorded as existing. No sitemap crawl, no new alert, no paid call.
@@ -83,7 +83,7 @@ test('not engaged, or the pitched page links already: no site-wide request at al
   const f=web({'https://pub.example/running-guide':html(`Linked ${toA}`)});
   const state={prospects:{p1:prospect()}};await run(state,f);
   assert.deepEqual(f.calls,['https://pub.example/running-guide']);assert.equal(state.prospects.p1.won.kind,undefined,'won on the pitched page as before');
-  assert.equal(engaged({status:'form_submitted'}),true);assert.equal(engaged({exchange:{status:'accepted'}}),true);
+  assert.equal(engaged({status:'form_submitted'}),true);assert.equal(engaged({exchange:{status:'accepted'}}),false,'a legacy exchange record alone is not engagement (exchanges retired)');
   assert.equal(engaged({history:[{type:'reply',sentiment:'neutral'}]}),true);assert.equal(engaged({history:[{type:'reply',sentiment:'negative'}]}),false);
   assert.equal(engaged({status:'sent',history:[{type:'initial'}]}),false);
 });
@@ -117,12 +117,12 @@ test('bounded: at most 3 result pages per publisher and `siteWide` publishers pe
   assert.equal(f.calls.filter(u=>/\/r\d\/$/.test(u)).length,6,'3 result pages for each of the 2 publishers');
 });
 
-test('an accepted 3-way exchange whose link to A appears on another page starts the obligation',async()=>{
+test('a positive publisher with a legacy 3-way exchange record: its link on another page is won; the legacy record is left untouched',async()=>{
   const f=web({'https://pub.example/running-guide':html('No link.'),[SEARCH]:{json:[{url:'https://pub.example/new/'}]},'https://pub.example/new':html(`New ${toA}`,{modified:ago(1)})});
   const exchange={partner_site:'gearuptogrow.com',partner_page:'https://gearuptogrow.com/p',their_url:'https://pub.example/running-guide',status:'accepted',offered_at:ago(10),accepted_at:ago(5),via:'email'};
   const state={prospects:{p1:prospect({status:'positive',exchange})}};
   await run(state,f);
-  assert.equal(state.prospects.p1.won.kind,'won_elsewhere');assert.equal(state.prospects.p1.exchange.status,'their_link_live');assert.ok(state.prospects.p1.exchange.owed_by);
+  assert.equal(state.prospects.p1.won.kind,'won_elsewhere');assert.deepEqual(state.prospects.p1.exchange,exchange,'no obligation is started (exchanges retired)');
 });
 
 test('page change dates: modified first, else published; none is NaN',()=>{

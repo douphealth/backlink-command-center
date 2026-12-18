@@ -14,7 +14,6 @@ const MID='<lf-ow1@owned.example>',ASSET={url:'https://owned.example/tool/',titl
 const c=body=>classifyReply({from:'ed@pub.example',subject:'Re: Resource for your page',body});
 const quoted=body=>`${body}\n\nOn Tue, 24 Nov 2026 at 10:00, Alex <owner@gmail.com> wrote:\n> Would you consider adding Shoe Finder?\n> ${OPT_OUT}`;
 const conv=(extra={})=>({id:'a',site:'owned.example',domain:'pub.example',page_url:'https://pub.example/r/',email:'ed@pub.example',status:'sent',qv:99,asset_url:ASSET.url,asset_title:'Shoe Finder',
-  exchange:{partner_site:'other.example',partner_page:'https://other.example/x/',partner_title:'Marathon recovery',their_url:'https://pub.example/r/',their_title:'R',status:'offered',offered_at:older(3),via:'email'},
   history:[{type:'initial',mode:'send',to:'ed@pub.example',at:older(3),message_id:MID,sender_name:'Alex',subject:'Resource for your page'}],...extra});
 const inbox=(...msgs)=>({recentHeaders:async()=>Object.assign(msgs,{complete:true,cursor:{mailbox:'x',uidvalidity:'1',uid:msgs.length}})});
 const msg=body=>({uid:'5',messageId:`<r${Math.random().toString(36).slice(2)}@pub.example>`,from:'ed@pub.example',subject:'Re: Resource for your page',date:new Date().toUTCString(),inReplyTo:MID,references:MID,autoSubmitted:'',body});
@@ -40,25 +39,25 @@ test('coverage F1: a yes that says a part of the page is "not a fit" is not an o
   for(const b of ["Thanks! It's not a fit for the intro, but I've added it to the resources section.",'Sure, happy to add it. Not a fit in the first paragraph, so I put it lower down.'])
     assert.equal(c(b),'neutral',`${b}: left to the owner, never suppressed`);
   for(const b of ['Not a fit, thanks.',"It's not a fit for us.","It doesn't fit our page.",'Not a fit for us after all.'])assert.equal(c(b),'negative',b);
-  // A deal refused but a yes to the link ("no swap needed") stays a yes; the exchange is declined separately (exchangeIntent).
+  // A deal refused but a yes to the link ("no swap needed") stays a yes.
   assert.equal(c('Happy to add it, no swap needed.'),'positive');assert.equal(c('Happy to add it. No swap, though.'),'positive');
 });
 
-test('coverage F1 end to end: the publisher who placed the link "lower down" is not suppressed; the link is honoured and the return link owed',async()=>{
+test('coverage F1 end to end: the publisher who placed the link "lower down" is not suppressed; the link is honoured',async()=>{
   const p=conv(),state={prospects:{a:p},suppression:{},contacted:{'pub.example':older(3)}};
   await processReplies({state,imap:inbox(msg("Thanks! It's not a fit for the intro, but I've added it to the resources section."))});
-  assert.notEqual(p.status,'declined');assert.ok(!isSuppressed(state,'ed@pub.example','pub.example'));assert.notEqual(p.exchange.status,'declined');
+  assert.notEqual(p.status,'declined');assert.ok(!isSuppressed(state,'ed@pub.example','pub.example'));
   p.next_link_check=null;
   const fetchImpl=async()=>new Response('<html><body><main><p>Resources: <a href="https://owned.example/tool/">Shoe finder</a></p></main></body></html>',{status:200,headers:{'content-type':'text/html'}});
   const r=await checkLinks({state,ourDomains:['owned.example'],fetchImpl});
-  assert.equal(r.won,1);assert.equal(p.exchange.status,'their_link_live');
+  assert.equal(r.won,1);assert.equal(p.status,'won');
 });
 
-test('safety F2 end to end: "please don\'t follow up" and "no deal" suppress the publisher, decline the open offer and get no answer',async()=>{
+test('safety F2 end to end: "please don\'t follow up" and "no deal" suppress the publisher and get no answer',async()=>{
   for(const b of ["Please don't follow up.",'No need to follow up, thanks.','Thanks, but no.','No deal.']){
     const p=conv(),state={prospects:{a:p},suppression:{},contacted:{'pub.example':older(3)}};
     await processReplies({state,imap:inbox(msg(b))});
-    assert.equal(p.status,'declined',b);assert.ok(isSuppressed(state,'ed@pub.example','pub.example'),b);assert.ok(state.suppression['pub.example'],b);assert.equal(p.exchange.status,'declined',b);
+    assert.equal(p.status,'declined',b);assert.ok(isSuppressed(state,'ed@pub.example','pub.example'),b);assert.ok(state.suppression['pub.example'],b);
     const m=transport(),a=await answerReplies({state:ready(state),mailer:m,assets:[ASSET],config:CFG});
     assert.equal(a.drafted+a.sent,0,b);assert.equal(m.drafts.length,0,b);
   }
@@ -69,7 +68,7 @@ test('safety F5: replies stored under the earlier rules are read again once (rep
   p.history.push({type:'reply',at:older(2),from:'ed@pub.example',sentiment:'neutral',question:false,message_id:'<old@pub.example>',subject:'Re: x',excerpt:"Thanks Alex, but this isn't a fit."});
   const state={prospects:{a:p},suppression:{},contacted:{},migrations:{reply_status_v2:older(30),reply_class_v3:older(30)}},logs=[];
   await processReplies({state,imap:inbox(),log:x=>logs.push(x)});
-  assert.equal(p.history.at(-1).sentiment,'negative');assert.equal(p.status,'declined');assert.ok(state.suppression['pub.example']);assert.equal(p.exchange.status,'declined');
+  assert.equal(p.history.at(-1).sentiment,'negative');assert.equal(p.status,'declined');assert.ok(state.suppression['pub.example']);
   assert.ok(state.migrations.reply_class_v4);assert.ok(logs.some(l=>/1 earlier replies re-read as opt-outs/.test(l)));
   // Once only: a later cycle does not read them again.
   const again=[];await processReplies({state,imap:inbox(),log:x=>again.push(x)});assert.ok(!again.some(l=>/re-read/.test(l)));

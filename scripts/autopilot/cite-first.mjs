@@ -1,7 +1,7 @@
 /**
  * Give first, unconditionally (owner decision, Dec 2026). For a publisher B we are about to pitch for our site A, the engine
  * picks an article of ours on ANOTHER site C (never A, never B's) that genuinely covers the same subject as B's page
- * (exchange.mjs relevance: shared subject words, a real article, not a utility page) and asks the owner to cite B's article
+ * (our-pages.mjs relevance: shared subject words, a real article, not a utility page) and asks the owner to cite B's article
  * there, in WordPress, as a normal editorial source. The pitch to B waits (at most CITE.holdDays) until the citation is live;
  * the engine verifies it by reading C's page, and only then does the first email say, truthfully, that our article already
  * links to theirs, followed by the ordinary ask for A's page.
@@ -17,7 +17,7 @@
  */
 import {normUrl,rootDomain,fetchPage,links,DAY} from './util.mjs';
 import {contentHtml} from './broken.mjs';
-import {pickPartner} from './exchange.mjs';
+import {pickOurPage} from './our-pages.mjs';
 import {ownerHold} from './owner-actions.mjs';
 import {isSuppressed} from './recipient-policy.mjs';
 
@@ -33,14 +33,14 @@ export function citationHold(p,now=Date.now()){const c=p?.cite_first;return !!c&
 /** Whether `p` may get a cite-first proposal now (no I/O): a ready, uncontacted, unheld editorial prospect with an inbox. */
 function eligible(state,p,{bySite,paused,now}){
   if(!p||p.status!=='ready'||!p.email||!p.page_url||p.cite_first||p.cited_by_us?.our_url)return false;
-  if(p.kind==='mention'||p.exchange||p.fee_request||contacted(p))return false;
+  if(p.kind==='mention'||p.exchange||p.fee_request||contacted(p))return false; // p.exchange: a legacy offer (exchanges retired), the owner's
   if(!bySite.has(p.site)||paused.has(p.site)||ownerHold(state,p)||isSuppressed(state,p.email,p.domain)||state.suppression?.[p.domain])return false;
   const t=Date.parse(p.found_at||'');return !Number.isFinite(t)||ms(now)-t<=CITE.staleDays*DAY;
 }
 
 /**
- * Close what moved on, then propose citations for the strongest eligible prospects. `index`: buildPartnerIndex of this cycle's
- * crawl (exchange.mjs). Returns counts: {open, proposed, expired, withdrawn, considered, no_page}.
+ * Close what moved on, then propose citations for the strongest eligible prospects. `index`: buildPageIndex of this cycle's
+ * crawl (our-pages.mjs). Returns counts: {open, proposed, expired, withdrawn, considered, no_page}.
  */
 export function planCitations({state,index,sites=[],paused=[],failing=[],now=new Date(),max=CITE.maxOpen}){
   const t=ms(now),iso=new Date(t).toISOString(),stats={open:0,proposed:0,expired:0,withdrawn:0,considered:0,no_page:0};
@@ -62,11 +62,11 @@ export function planCitations({state,index,sites=[],paused=[],failing=[],now=new
   for(const p of cands){
     if(stats.open>=max)break;stats.considered++;
     const open=new Map([...index.sites].filter(([s])=>(perSite.get(s)||0)<CITE.perSiteMonth&&!down.has(s)).map(([s,l])=>[s,l.filter(c=>!usedPages.has(normUrl(c.url)))]));
-    const pick=pickPartner(p,p.site,{index:{...index,sites:open},state,cfg:{},now:new Date(t),failing:[...down]});
+    const pick=pickOurPage(p,p.site,{index:{...index,sites:open},state,failing:[...down]});
     if(!pick){stats.no_page++;continue}
-    p.cite_first={v:1,status:'proposed',site:pick.partner_site,page:pick.partner_page,title:pick.partner_title,their_url:p.page_url,
+    p.cite_first={v:1,status:'proposed',site:pick.site,page:pick.page,title:pick.title,their_url:p.page_url,
       their_title:pick.their_title,score:pick.score,created_at:iso,hold_until:new Date(t+CITE.holdDays*DAY).toISOString(),checks:0};
-    usedPages.add(normUrl(pick.partner_page));perSite.set(pick.partner_site,(perSite.get(pick.partner_site)||0)+1);
+    usedPages.add(normUrl(pick.page));perSite.set(pick.site,(perSite.get(pick.site)||0)+1);
     stats.proposed++;stats.open++;
   }
   return stats;

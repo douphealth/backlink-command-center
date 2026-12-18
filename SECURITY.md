@@ -14,7 +14,7 @@ Search Console, Bing and Google Analytics (v8): the summary says whether each wo
 
 ## The vault
 
-All private state (prospects, addresses, conversations, suppressions, exchanges, cost ledgers) is one JSON document, sealed by `scripts/autopilot/vault.mjs`:
+All private state (prospects, addresses, conversations, suppressions, cost ledgers) is one JSON document, sealed by `scripts/autopilot/vault.mjs`:
 
 - **AES-256-GCM**, with the key derived from `LINKFORGE_DATA_KEY` by **PBKDF2**-SHA256 at **210,000** iterations; a fresh random 16-byte salt and 12-byte IV for every seal. Since November 2026 the JSON is gzipped before encryption (format v2). The engine's reader accepts a stored iteration count between 100,000 and 5,000,000.
 - The key must be at least 16 characters. The dashboard's "Create a new vault key" generates 24 random bytes (48 hex characters); the setup script generates 24 random bytes in base64url.
@@ -71,7 +71,7 @@ Anyone can read the encrypted annotation while the run exists; without the brows
 
 ## The public summary and the leak guard
 
-- **By construction**: the summary carries counts, our own sites and pages, stage results, setup booleans and alert texts. Backlinks are counts per site of ours (`backlinkCounts()` in `scripts/autopilot/run.mjs`); publishers, pages, anchors, replies and exchange partners stay in the vault. Alert messages are written to name nobody, and any address in them is masked. `tests/autopilot/public-summary-counts.test.mjs` runs whole cycles and fails if the summary names any host other than our own sites and the providers.
+- **By construction**: the summary carries counts, our own sites and pages, stage results, setup booleans and alert texts. Backlinks are counts per site of ours (`backlinkCounts()` in `scripts/autopilot/run.mjs`); publishers, pages, anchors, replies and citation pages stay in the vault. Alert messages are written to name nobody, and any address in them is masked. `tests/autopilot/public-summary-counts.test.mjs` runs whole cycles and fails if the summary names any host other than our own sites and the providers.
 - **The guard**: before anything is published, the summary is checked for an email address and the vault for being sealed (`AES-256-GCM` with ciphertext): once in the cycle job ("Guard against leaking private data") and again in the publish job, on the downloaded files. A summary that fails is uploaded nowhere, nothing is committed, and the owner gets a `public_guard_failed` issue. The guard looks for addresses only; domains and names are kept out by construction and by the tests above.
 - **Issues**: the alert job posts only code, level, message and fix, through `clean()` in `scripts/autopilot/notify.mjs`, which masks addresses, defuses @mentions, strips HTML and breaks links.
 

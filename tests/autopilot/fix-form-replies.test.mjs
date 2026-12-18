@@ -11,8 +11,7 @@ const iso=(ms=Date.now())=>new Date(ms).toISOString(),ago=d=>iso(Date.now()-d*86
 const ASSET='https://gearuptofit.com/shoe-finder/';
 const BODY=`Hi there,\n\nI'm Alex from gearuptofit.com, a site about running shoes. Would you consider adding Running Shoe Finder to "Trail shoes for beginners"?\n\n${ASSET}\n\nIf it's not a fit, just say so and I won't follow up.\n\nBest,\nAlex\ngearuptofit.com\nReply to: owner@gmail.com`;
 const form=(id,domain,extra={})=>({id,domain,site:'gearuptofit.com',email:null,page_url:`https://${domain}/trail/`,title:'Trail shoes for beginners',asset_url:ASSET,status:'form_ready',
-  form_message:{subject:'Suggestion for "Trail shoes for beginners"',body:BODY,form_url:`https://${domain}/contact/`,at:ago(2)},history:[{type:'form_prepared',at:ago(2)}],
-  exchange:{partner_site:'gearuptogrow.com',partner_page:'https://gearuptogrow.com/x/',their_url:`https://${domain}/trail/`,status:'offered',offered_at:ago(2),via:'form'},...extra});
+  form_message:{subject:'Suggestion for "Trail shoes for beginners"',body:BODY,form_url:`https://${domain}/contact/`,at:ago(2)},history:[{type:'form_prepared',at:ago(2)}],...extra});
 const stateOf=(...ps)=>({prospects:Object.fromEntries(ps.map(p=>[p.id,p])),suppression:{},contacted:Object.fromEntries(ps.map(p=>[p.domain,ago(2)])),migrations:{reply_class_v4:ago(9),reply_status_v2:ago(9)}});
 const inbox=(...msgs)=>({recentHeaders:async()=>Object.assign(msgs,{complete:true})});
 let n=0;const mail=(from,body,extra={})=>({uid:String(++n),messageId:`<m${n}@${from.split('@')[1]}>`,from,subject:'Re: New message from your contact form',date:new Date().toUTCString(),autoSubmitted:'',body,...extra});
@@ -38,12 +37,12 @@ test('E2E-2: the acknowledgement does not take the form match; the editor\'s rea
 
 test('coverage F2: after the first reply, later messages from that publisher (an answer to our answer, a colleague) are still recorded',async()=>{
   const fp=form('fp','formpub.example'),state=stateOf(fp);
-  await processReplies({state,imap:inbox(mail('jo@formpub.example','Thanks, what would the link back look like?'))});
+  await processReplies({state,imap:inbox(mail('jo@formpub.example','Thanks, what would the link look like?'))});
   assert.equal(fp.status,'replied');assert.equal(fp.awaiting_us,true);
   // The owner sends our answer draft; Jo answers it in the same thread.
-  fp.history.push({type:'answer',at:iso(),message_id:'<lf-ans1@gmail.com>',to:'jo@formpub.example',subject:'Re: x',via:'draft',kind:'exchange_question'});fp.awaiting_us=false;
-  const r=await processReplies({state,imap:inbox(mail('jo@formpub.example',"Deal, sounds good. I'll add it this week, please add yours too.",{inReplyTo:'<lf-ans1@gmail.com>',references:'<lf-ans1@gmail.com>'}))});
-  assert.equal(r.replies,1);assert.equal(fp.awaiting_us,true);assert.equal(fp.exchange.status,'accepted');assert.equal(fp.history.filter(h=>h.type==='reply').length,2);
+  fp.history.push({type:'answer',at:iso(),message_id:'<lf-ans1@gmail.com>',to:'jo@formpub.example',subject:'Re: x',via:'draft',kind:'question'});fp.awaiting_us=false;
+  const r=await processReplies({state,imap:inbox(mail('jo@formpub.example',"Sounds good. I'll add it this week.",{inReplyTo:'<lf-ans1@gmail.com>',references:'<lf-ans1@gmail.com>'}))});
+  assert.equal(r.replies,1);assert.equal(fp.awaiting_us,true);assert.equal(fp.history.filter(h=>h.type==='reply').length,2);
   // A colleague at the same domain, with no thread ids, is tied to it by the domain (form conversations stay matchable).
   const r3=await processReplies({state,imap:inbox(mail('lee@formpub.example','Lee here, Jo is away. The link is in the article now.'))});
   assert.equal(r3.replies,1);assert.equal(fp.history.filter(h=>h.type==='reply').length,3);
@@ -55,8 +54,8 @@ test('coverage F2: after the first reply, later messages from that publisher (an
 test('coverage F3: a reply from a webmail address that quotes our form message is matched; its opt-out suppresses the publisher domain',async()=>{
   const quoted=b=>`${b}\n\nOn Mon, Nov 23, 2026 at 8:39 PM Contact form <wordpress@formpub.example> wrote:\n> ${BODY.replace(/\n/g,'\n> ')}`;
   const fp=form('fp','formpub.example'),other=form('fo','otherpub.example',{title:'Road shoes',page_url:'https://otherpub.example/road/'}),state=stateOf(fp,other);
-  const r=await processReplies({state,imap:inbox(mail('jo.formpub@gmail.com',quoted('Hi Alex, sure, happy to add it, and thanks for the link back!'),{subject:'Re: New message from formpub.example contact form'}))});
-  assert.equal(r.form_replies,1);assert.equal(fp.status,'positive');assert.equal(fp.exchange.status,'accepted');assert.equal(fp.form_contact,'jo.formpub@gmail.com');
+  const r=await processReplies({state,imap:inbox(mail('jo.formpub@gmail.com',quoted('Hi Alex, sure, happy to add it, thanks!'),{subject:'Re: New message from formpub.example contact form'}))});
+  assert.equal(r.form_replies,1);assert.equal(fp.status,'positive');assert.equal(fp.form_contact,'jo.formpub@gmail.com');
   assert.equal(other.status,'form_ready','only the publisher the quote names');
   // The next message from that webmail address matches by address; an opt-out suppresses the publisher's domain too.
   await processReplies({state,imap:inbox(mail('jo.formpub@gmail.com','On second thought, not interested.'))});

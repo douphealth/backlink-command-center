@@ -8,9 +8,9 @@
  * never the removed text), which run.mjs logs and publishes as `public_guard`.
  */
 export const PUBLIC_SUMMARY_KEYS=Object.freeze(['schema','generated_at','duration_s','dry_run','schedule','capabilities','sender','send_readiness',
-  'partnership_pilot','restoration','publisher_outcomes','exchange_diagnosis','setup','stages','http_total','totals','spend','outreach','funnel',
+  'partnership_pilot','restoration','publisher_outcomes','setup','stages','http_total','totals','spend','outreach','funnel',
   'funnel_stale','history','learning','sites','best_urls','internal_links','revenue_paths','indexation','search_performance','gsc_sitemaps','analytics',
-  'google_index','bing','tuning','backlinks','link_impact','log','exchanges','owner_actions','paused_sites','sources7d','attention','watchdog','public_guard']);
+  'google_index','bing','tuning','backlinks','link_impact','log','owner_actions','paused_sites','sources7d','attention','watchdog','public_guard']);
 export const WITHHELD='[withheld]';
 
 const EMAIL=/[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/i;

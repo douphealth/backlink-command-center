@@ -13,7 +13,6 @@ const tool={url:'https://gearuptofit.com/finder/',title:'Running Shoe Finder | G
   description:'Answer six questions and get matched to running shoes by gait and terrain.',reasons:['Cites 12 authoritative sources']};
 const p={id:'abc',kind:'resource',domain:'pub.example',page_url:'https://pub.example/new-runners/',title:'Resources for New Runners',author:null,
   fit_section:'Choosing shoes',fit_excerpt:'Pick shoes that fit well. Visit a store.',excerpt:'Running is great. Pick shoes that fit well.'};
-const ex={partner_site:'plantastichaven.com',partner_page:'https://plantastichaven.com/t/',partner_title:'Best Houseplant Tools',their_url:'https://pub.example/new-runners/',their_title:'Resources for New Runners'};
 
 const completion=content=>new Response(JSON.stringify({choices:[{message:{content}}]}),{status:200,headers:{'content-type':'application/json'}});
 const writerWith=(answer,seen=[])=>new PitchWriter({senderName:'Alex',providers:aiProviders({GROQ_API_KEY:'k'}),log:()=>{},
@@ -56,7 +55,7 @@ test('AIP-1: a clean AI draft, one quoting their matched section text word for w
   }
 });
 
-test('AIP-1: every template (first pitches, offers, mentions, all follow-ups) passes claimProblem with the facts the AI would get',async()=>{
+test('AIP-1: every template (first pitches, mentions, all follow-ups) passes claimProblem with the facts the AI would get',async()=>{
   assert.equal(typeof P.claimProblem,'function');
   const shapes=[['author',{...p,author:'Jane Doe'}],['plain',{...p,fit_section:null,fit_excerpt:null}],
     ['broken',{...p,broken_link:{url:'https://dead.example/x',anchor:'shoe fitting chart',host:'dead.example',reason:'not_found'}}],
@@ -69,13 +68,11 @@ test('AIP-1: every template (first pitches, offers, mentions, all follow-ups) pa
   for(const a of [guide,tool])for(const [name,pr] of shapes){
     const label=`${a.type}/${name}`;
     await verify(label,pr,a,{});
-    if(pr.kind!=='mention')await verify(label+' offer',pr,a,{exchange:ex});
     await verify(label+' followup fact',{...pr,facts_used:[]},a,{situation:'followup',subject:'Re: x'});
     await verify(label+' followup nudge',{...pr,facts_used:assetFacts(a)},a,{situation:'followup',subject:'Re: x'});
-    if(pr.kind!=='mention')await verify(label+' followup offer',{...pr,facts_used:[],exchange:{...ex,status:'offered'}},a,{situation:'followup',subject:'Re: x'});
   }
   assert.deepEqual(bad,[],`false positives: ${bad.length} of ${n}`);
-  assert.equal(n,56);
+  assert.equal(n,36);
 });
 
 test('AIP-2: only structured hosts are allowed: a domain copied from their excerpt is refused; the dead link\'s host is fine',async()=>{
@@ -117,7 +114,7 @@ test('AIP-5: greetName drops honorifics and returns nothing for a publication or
   for(const t of [P.templatePitch(org,guide,{senderName:'Alex',site}),P.templatePitch({...org,broken_link:{anchor:'shoe fitting chart',host:'dead.example',reason:'not_found'}},guide,{senderName:'Alex',site}),
     P.templatePitch({...org,kind:'linkgap',competitor_link:{host:'rival.com',anchor:'Rival shoe guide',match:'specific'}},guide,{senderName:'Alex',site}),
     P.templatePitch({...org,title:'10 Best Running Tools',list_page:{title:'10 Best Running Tools',items:8}},guide,{senderName:'Alex',site}),
-    P.exchangePitch(org,guide,{senderName:'Alex',site,exchange:ex}),P.mentionPitch({...org,kind:'mention'},guide,{senderName:'Alex',site}),
+    P.mentionPitch({...org,kind:'mention'},guide,{senderName:'Alex',site}),
     P.followupPitch({...org,facts_used:[]},guide,{senderName:'Alex',site,subject:'Re: x'})])
     assert.match(t.body,/^Hi there,/,t.variant);
   assert.match(P.templatePitch({...p,author:'Dr. Jane Doe'},guide,{senderName:'Alex',site}).body,/^Hi Jane,/);
@@ -138,7 +135,6 @@ test('AIP-4: a stored sidebar or boilerplate section is dropped when writing: te
   const side={...p,author:'Jane Doe',fit_section:'Related posts',fit_excerpt:'Shoe review 1. Shoe review 2.'};
   for(const id of ['a','b','c','d','e','f']){const t=P.templatePitch({...side,id},guide,{senderName:'Alex',site});
     assert.doesNotMatch(`${t.subject}\n${t.body}`,/Related posts|in that section/,id);assert.match(t.body,/adding Running Shoe Buying Guide to "Resources for New Runners"\?/,id)}
-  const xp=P.exchangePitch(side,guide,{senderName:'Alex',site,exchange:ex});assert.doesNotMatch(`${xp.subject}\n${xp.body}`,/Related posts|in that section/);
   const fu=P.followupPitch({...side,facts_used:[]},guide,{senderName:'Alex',site,subject:'Re: x'});assert.doesNotMatch(fu.body,/Related posts/);
   const list=P.templatePitch({...side,title:'10 Best Running Tools',list_page:{title:'10 Best Running Tools',items:8,other_section:'Popular tools'}},guide,{senderName:'Alex',site});
   assert.doesNotMatch(list.body,/Popular tools|Related posts/);assert.match(list.body,/your list "10 Best Running Tools"/);

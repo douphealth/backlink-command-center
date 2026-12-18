@@ -174,10 +174,10 @@ test('the ledger records what checkLinks read; pages read are reported for the l
   const q=sent(),s2={prospects:{q}};await run(s2,serve(page('<p>No link.</p>')));assert.equal(s2.backlinks,undefined);
 });
 
-test('an unverifiable read never cancels an exchange; a verified miss still does at once',async()=>{
+test('a legacy exchange record is never changed by the link check (exchanges retired), whether the read is unverifiable or a miss',async()=>{
   const x=()=>won({exchange:{partner_site:'gearuptogrow.com',status:'their_link_live',their_link_at:ago(20),owed_by:ago(13),offered_at:ago(30),via:'email'}});
   const p=x();await run({prospects:{p}},serve('<html><head><title>Just a moment...</title></head><body>Checking your browser</body></html>'));
   assert.equal(p.exchange.status,'their_link_live');
-  const q=x();await run({prospects:{q}},serve(page('<p>No link.</p>')));
-  assert.equal(q.status,'won','one miss: still won');assert.equal(q.exchange.status,'accepted','the exchange is cancelled on the first miss, as before');
+  const q=x(),before=structuredClone(q.exchange);await run({prospects:{q}},serve(page('<p>No link.</p>')));
+  assert.equal(q.status,'won','one miss: still won');assert.deepEqual(q.exchange,before,'no obligation is cancelled or started');
 });

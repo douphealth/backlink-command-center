@@ -8,7 +8,7 @@
  * - Replies are attributed to the first pitch or to a follow-up by time (the first reply before the first follow-up).
  * - Links (the backlink ledger, live, by referring domain): earned editorial (followed, in content, after outreach or won
  *   elsewhere) apart from earned but qualified (nofollow, ugc or sponsored: never counted as ranking equity), links that already
- *   existed when found, and links from the retired exchanges.
+ *   existed when found.
  * - DataForSEO spend per earned editorial referring domain (null with none): the only paid cost the vault ledger records.
  */
 import {wilson} from './partnership.mjs';
@@ -52,40 +52,10 @@ export function publisherCohorts(state,{now=Date.now()}={}){
   const live=Object.values(state?.backlinks||{}).filter(e=>e&&e.state==='live'),set=f=>new Set(live.filter(f).map(e=>bare(e.source_domain)).filter(Boolean)).size;
   const earned=e=>['outreach','won_elsewhere'].includes(e.origin),qualified=e=>e.nofollow||e.sponsored||e.ugc;
   out.links={earned_editorial_domains:set(e=>earned(e)&&!qualified(e)&&e.placement==='content'),earned_qualified_domains:set(e=>earned(e)&&qualified(e)),
-    earned_other_domains:set(e=>earned(e)&&!qualified(e)&&e.placement!=='content'),existing_domains:set(e=>e.origin==='existing'),exchange_domains:set(e=>e.origin==='exchange')};
+    earned_other_domains:set(e=>earned(e)&&!qualified(e)&&e.placement!=='content'),existing_domains:set(e=>e.origin==='existing')};
   const spend=(Array.isArray(state?.ledger)?state.ledger:[]).reduce((n,x)=>n+(Number(x?.cost)||0),0);
   out.dataforseo_usd_total=Math.round(spend*100)/100;
   out.dataforseo_usd_per_earned_domain=out.links.earned_editorial_domains?Math.round(spend/out.links.earned_editorial_domains*100)/100:null;
   return out;
 }
 
-/**
- * Why the retired 3-way exchange offers were not accepted (59 offers, 0 accepted on Dec 10 2026): counts only. Per unique publisher,
- * matured publishers that got an offer are compared with matured ones that did not (reply and positive rates with intervals),
- * offers are split by channel, status and the partner page's relevance score, and replies are placed before or after the offer.
- * Diagnosis only: exchanges stay retired whatever it shows.
- */
-export function exchangeDiagnosis(state,{now=Date.now()}={}){
-  const pubs=new Map();
-  for(const p of Object.values(state?.prospects||{})){if(!p?.domain)continue;
-    const h=Array.isArray(p.history)?p.history:[],first=h.filter(x=>x?.type==='initial'&&x.mode!=='draft').map(x=>ms(x.at)).filter(Number.isFinite).sort((a,b)=>a-b)[0];
-    if(!Number.isFinite(first)&&!p.exchange)continue;
-    const d=bare(p.domain),o=pubs.get(d)||{first:Infinity,offer:null,best:0,replyAt:Infinity};
-    if(Number.isFinite(first))o.first=Math.min(o.first,first);
-    if(p.exchange&&(!o.offer||ms(p.exchange.offered_at)<ms(o.offer.offered_at)))o.offer=p.exchange;
-    o.best=Math.max(o.best,RANK[p.status==='won'?'won':p.status==='positive'?'positive':['replied','declined'].includes(p.status)?'replied':'contacted']||0);
-    for(const x of h)if(x?.type==='reply'){const t=ms(x.at);if(t<o.replyAt)o.replyAt=t}
-    pubs.set(d,o)}
-  const arm=()=>({matured:0,replied:0,positive:0});const offered=arm(),none=arm();
-  const out={offers:0,by_via:{},by_status:{},score_buckets:{below_10:0,from_10_to_14:0,from_15:0,unknown:0},reply_before_offer:0,reply_after_offer:0,no_reply:0};
-  for(const o of pubs.values()){
-    if(o.offer){out.offers++;const x=o.offer;out.by_via[x.via||'unknown']=(out.by_via[x.via||'unknown']||0)+1;out.by_status[x.status||'unknown']=(out.by_status[x.status||'unknown']||0)+1;
-      const sc=Number(x.score);out.score_buckets[!Number.isFinite(sc)?'unknown':sc<10?'below_10':sc<15?'from_10_to_14':'from_15']++;
-      const at=ms(x.offered_at);if(!Number.isFinite(o.replyAt))out.no_reply++;else if(Number.isFinite(at)&&o.replyAt<at)out.reply_before_offer++;else out.reply_after_offer++}
-    if(!(Number.isFinite(o.first)&&now-o.first>=MATURE_DAYS*DAY))continue;
-    const a=o.offer?offered:none;a.matured++;if(o.best>=2)a.replied++;if(o.best>=3)a.positive++}
-  for(const a of [offered,none]){a.reply_rate=wilson(a.replied,a.matured);a.positive_rate=wilson(a.positive,a.matured)}
-  out.offered_publishers=offered;out.not_offered_publishers=none;
-  out.exploratory=offered.matured<MIN_SAMPLE||none.matured<MIN_SAMPLE;
-  return out;
-}

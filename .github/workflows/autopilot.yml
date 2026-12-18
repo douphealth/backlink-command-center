@@ -33,7 +33,7 @@ on:
         default: ''
       # Remote control from the dashboard (scripts/autopilot/owner-actions.mjs). Public in the Actions UI and the run log. A
       # prospect id is not opaque (an unsalted hash of our site and the publisher's page), so a prospect travels as a token keyed
-      # with LINKFORGE_DATA_KEY that only the run maps back: [{"t":"<16 hex>","a":"decided|skip|form_sent|form_skip|link_placed|partner_approve|partner_reject|restore_applied|restore_dismiss","at":"<tap time>"},
+      # with LINKFORGE_DATA_KEY that only the run maps back: [{"t":"<16 hex>","a":"decided|skip|form_sent|form_skip|partner_approve|partner_reject|restore_applied|restore_dismiss","at":"<tap time>"},
       # {"site":"<our domain>","a":"pause_site|resume_site","at":"<tap time>"}], at most 50 items. Applied right after the vault opens.
       # The dashboard never dispatches this while Autopilot is stopped: ▶ Run carries the actions kept meanwhile.
       owner_actions:

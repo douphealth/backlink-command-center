@@ -18,24 +18,23 @@ const F=Object.fromEntries(view.FIELDS.map(f=>[f.name,f]));
 const SETTINGS='LINKFORGE_SETTINGS';
 
 test('the engine publishes the numeric settings it uses, as numbers, and never a name or an address',()=>{
-  const cfg=loadConfig({SENDER_NAME:'Alex Secretname',SENDER_POSTAL_ADDRESS:'PO Box 77, Secretville',LINKFORGE_SETTINGS:JSON.stringify({OUTREACH_DAILY_LIMIT:'9',EXCHANGE_PER_SITE_MONTH:'3',FORM_QUEUE_DAILY:'2',
+  const cfg=loadConfig({SENDER_NAME:'Alex Secretname',SENDER_POSTAL_ADDRESS:'PO Box 77, Secretville',LINKFORGE_SETTINGS:JSON.stringify({OUTREACH_DAILY_LIMIT:'9',FORM_QUEUE_DAILY:'2',
     SENDER_NAMES:'gearuptofit.com = Bob Secretsign'})},[]);
   const s=senderSummary(cfg);
-  assert.equal(s.outreach_daily_limit,9);assert.equal(s.exchange_per_site_month,3);assert.equal(s.form_queue_daily,2);
+  assert.equal(s.outreach_daily_limit,9);assert.equal(s.form_queue_daily,2);
   assert.equal(s.sender_name,true);assert.equal(s.postal_address,true);assert.equal(s.per_site_names,1);
   assert.doesNotMatch(JSON.stringify(s),/Secret|Alex|Bob|PO Box/);
-  for(const [k,v] of Object.entries(s))assert.ok(['number','boolean'].includes(typeof v)||/^(draft|send|off|abc|abc_replies|pitches|replies)$/.test(v),`${k} is a number, a flag or a fixed mode`);
+  for(const [k,v] of Object.entries(s))assert.ok(['number','boolean'].includes(typeof v)||/^(draft|send|off|published)$/.test(v),`${k} is a number, a flag or a fixed mode`);
   const d=senderSummary(loadConfig({},[]));
-  assert.deepEqual([d.link_exchange,d.exchange_proactive,d.exchange_scope],['abc_replies',false,'replies'],'answers only by default');
-  assert.equal(d.outreach_daily_limit,12);assert.equal(d.exchange_per_site_month,6);assert.equal(d.form_queue_daily,5);
+  assert.ok(!Object.keys(d).some(k=>/exchange/.test(k)),'link exchanges are retired: no exchange setting is published');
+  assert.equal(d.outreach_daily_limit,12);assert.equal(d.form_queue_daily,5);
 });
 
 const live={capabilities:{outreach_mode:'send',verifier:{key:true,enabled:true,ready:true,daily_limit:25,hunter_daily_limit:0}},
-  sender:{sender_name:true,postal_address:false,per_site_names:0,reply_mode:'draft',allow_dach:false,list_unsubscribe:false,saturday:true,link_exchange:'abc',form_queue_daily:4,outreach_daily_limit:9,exchange_per_site_month:3}};
+  sender:{sender_name:true,postal_address:false,per_site_names:0,reply_mode:'draft',allow_dach:false,list_unsubscribe:false,saturday:true,form_queue_daily:4,outreach_daily_limit:9}};
 
 test('every number field is prefilled with the live value; verification stays off when it was turned off, and blank when no verifier is saved',()=>{
   assert.equal(view.settingValue(F.OUTREACH_DAILY_LIMIT,{},live),'9');
-  assert.equal(view.settingValue(F.EXCHANGE_PER_SITE_MONTH,{},live),'3');
   assert.equal(view.settingValue(F.FORM_QUEUE_DAILY,{},live),'4');
   assert.equal(view.settingValue(F.HUNTER_DAILY_LIMIT,{},live),'0');
   assert.equal(view.settingValue(F.EMAIL_VERIFY_DAILY_LIMIT,{},live),'25');
@@ -63,7 +62,7 @@ test('one setting changed from a new device (name typed) keeps every other live 
   assert.equal(plan.error,undefined,plan.error);
   assert.equal(plan.writeSettings,true);
   assert.equal(plan.settings.OUTREACH_MODE,'off');
-  for(const [k,v] of [['OUTREACH_DAILY_LIMIT','9'],['EXCHANGE_PER_SITE_MONTH','3'],['FORM_QUEUE_DAILY','4'],['HUNTER_DAILY_LIMIT','0'],['EMAIL_VERIFY_DAILY_LIMIT','25'],['REPLY_MODE','draft'],['SATURDAY_SENDS','YES'],['LINK_EXCHANGE','abc_replies']])
+  for(const [k,v] of [['OUTREACH_DAILY_LIMIT','9'],['FORM_QUEUE_DAILY','4'],['HUNTER_DAILY_LIMIT','0'],['EMAIL_VERIFY_DAILY_LIMIT','25'],['REPLY_MODE','draft'],['SATURDAY_SENDS','YES']])
     assert.equal(plan.settings[k],v,k);
   assert.equal(plan.settings.EMAIL_VERIFICATION_ENABLED,'YES');
 });
@@ -123,27 +122,7 @@ test('R2UX-3: the Settings form passes the fields the owner emptied to settingsP
   assert.match(submit,/const cleared=new Set\(/);assert.match(submit,/settingsPlan\(\{values,changed,cleared,/);
 });
 
-test('LINK_EXCHANGE (retired, Dec 2026 audit): only abc_replies (earlier deals tracked) and off; no value turns proactive offers back on',()=>{
-  const f=F.LINK_EXCHANGE,o=Object.fromEntries(f.options);
-  assert.deepEqual(f.options.map(([v])=>v),['abc_replies','off']);assert.equal(f.default,'abc_replies');
-  assert.match(o.abc_replies,/Retired/);assert.match(o.abc_replies,/never offered in pitches, form messages or answers/);assert.match(o.abc_replies,/tracked and honoured/);
-  const v=sender=>view.settingValue(f,{},{sender});
-  for(const s of [{link_exchange:'abc'},{link_exchange:'abc',exchange_scope:'pitches'},{link_exchange:'abc_pitches'},{link_exchange:'abc',exchange_proactive:true},{link_exchange:'abc_replies'},{}])
-    assert.equal(v(s),'abc_replies',JSON.stringify(s));
-  assert.equal(v({link_exchange:'off',exchange_proactive:true}),'off');
-  for(const legacy of ['abc','abc_pitches'])assert.equal(view.settingValue(f,{LINK_EXCHANGE:legacy},null),'abc_replies','a stored proactive value is read as retired: '+legacy);
-  assert.doesNotMatch(view.settingsField(f,{s:{sender:{link_exchange:'abc',exchange_scope:'pitches'}}},h),/value="abc"/);
-  // EXCHANGE_REPLIES: confirmations of deals made earlier are drafts; 'send' (stored by an older dashboard) reads as draft.
-  assert.deepEqual(F.EXCHANGE_REPLIES.options.map(([v])=>v),['draft','off']);
-  assert.equal(view.settingValue(F.EXCHANGE_REPLIES,{EXCHANGE_REPLIES:'send'},null),'draft');
-});
-
-test('the 3-way exchange note says exchanges are retired, whatever an older engine published',()=>{
-  const n=x=>Number(x||0).toLocaleString('en-US'),f={exchanges_offered:54,exchanges_accepted:0};
-  const note=sender=>view.exchangeFunnel({funnel:f,sender},{escapeHTML,n});
-  for(const s of [{link_exchange:'abc_replies'},{link_exchange:'abc',exchange_scope:'pitches'},{link_exchange:'abc_pitches'},{link_exchange:'abc',exchange_proactive:true},undefined]){
-    assert.doesNotMatch(note(s),/offer a return link|offered only when/,'no claim that anything offers an exchange: '+JSON.stringify(s));
-    assert.match(note(s),/Link exchanges are retired/);assert.match(note(s),/still tracked and honoured/);
-  }
-  assert.match(note({link_exchange:'off'}),/retired and tracking is off/);
+test('link exchanges are retired and their code removed: no exchange field is left in Settings',()=>{
+  assert.ok(!view.FIELDS.some(f=>/EXCHANGE/.test(f.name)),'no LINK_EXCHANGE, EXCHANGE_REPLIES or EXCHANGE_PER_SITE_MONTH field');
+  assert.equal(view.exchangeFunnel,undefined);
 });

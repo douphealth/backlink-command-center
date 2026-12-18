@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 const {planCitations,verifyCitations,citationHold,citeFirstCounts,citationTasks,CITE}=await import('../../scripts/autopilot/cite-first.mjs');
-const {buildPartnerIndex}=await import('../../scripts/autopilot/exchange.mjs');
+const {buildPageIndex}=await import('../../scripts/autopilot/our-pages.mjs');
 const {templatePitch,pitchProblem,OPT_OUT}=await import('../../scripts/autopilot/pitch.mjs');
 
 const DAY=864e5,NOW=Date.parse('2026-12-17T12:00:00Z'),iso=t=>new Date(t).toISOString();
@@ -17,7 +17,7 @@ const crawl=[{site:'runlab.example',pages:[page('runlab.example','/running-shoes
   {site:'plantastichaven.com',pages:[page('plantastichaven.com','/monstera-care','Monstera care guide',{h2:['Watering'],terms:['monstera care','watering']})]}];
 const prospect=(id,o={})=>({id,site:'gearuptofit.com',domain:`${id}.example`,page_url:`https://${id}.example/running-shoes-for-beginners`,title:'Running shoes for new runners: a beginner guide',
   excerpt:body(6),email:`editor@${id}.example`,status:'ready',score:80,found_at:iso(NOW-2*DAY),history:[],asset_url:'https://gearuptofit.com/shoe-finder/',...o});
-const index=()=>buildPartnerIndex(crawl,SITES);
+const index=()=>buildPageIndex(crawl,SITES);
 
 test('a ready publisher gets one citation from a related article on ANOTHER of our sites, and its pitch waits for it',()=>{
   const state={prospects:{a:prospect('pubone')},suppression:{}};

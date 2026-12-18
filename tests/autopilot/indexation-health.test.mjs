@@ -90,7 +90,7 @@ test('a site that fails most requests is left alone for the cycle, and the failu
 });
 
 test('CC-2: only answers from the last 24 hours raise a failing-site alert; older problem records are reported as stale',async()=>{
-  const {failingSites}=await import('../../scripts/autopilot/exchange.mjs');
+  const {failingSites}=await import('../../scripts/autopilot/our-pages.mjs');
   const now=Date.parse('2026-12-03T12:00:00Z'),at=h=>new Date(now-h*36e5).toISOString();
   const err=(site,i,h,extra={})=>({url:`https://${site}/t/${i}`,status:503,technical_status:'origin_or_edge_error',fetched_at:at(h),...extra});
   const good=(site,h)=>({...ok,url:`https://${site}/ok`,canonical:`https://${site}/ok`,fetched_at:at(h)});
