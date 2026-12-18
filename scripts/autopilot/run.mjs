@@ -48,7 +48,7 @@ import {answerReplies,ownerDecisionPending,answerDue,verifyDrafts} from './repli
 import {sealJson,open,vaultFormat,vaultText} from './vault.mjs';
 import {permissionCounts,stampPermissionScopes} from './contact-permission.mjs';
 import {requireRebuild,rebuildHold,rebuildFromMailbox,linkRestoredSends,pruneRestoredSends} from './rebuild.mjs';
-import {verifyLedger,mxClassStats} from './recipient-policy.mjs';
+import {verifyLedger,mxClassStats,setCatchAllPolicy,catchAllPolicy,catchAllOpen} from './recipient-policy.mjs';
 import {buildPartnerIndex,pickPartner,failingSites,trackExchanges,exchangeCounts,exchangeSummary,offerStillRelated} from './exchange.mjs';
 import {NOW,ageDays,normUrl} from './util.mjs';
 import {indexHoldSites,indexHoldSummary,QUALITY_REJECTED} from './index-guard.mjs';
@@ -67,7 +67,7 @@ export function formsConfig(env={}){
 }
 
 // The verifier opt-in and budget are read by the recipient gate (recipient-policy.mjs).
-export const DASHBOARD_SETTINGS=['SENDER_NAME','SENDER_NAMES','SENDER_POSTAL_ADDRESS','OUTREACH_MODE','OUTREACH_DAILY_LIMIT','REPLY_MODE','EMAIL_VERIFICATION_ENABLED','EMAIL_VERIFY_DAILY_LIMIT','HUNTER_DAILY_LIMIT','OUTREACH_DACH','LINK_EXCHANGE','EXCHANGE_REPLIES','EXCHANGE_PER_SITE_MONTH','LIST_UNSUBSCRIBE_HEADER','SATURDAY_SENDS','FORM_QUEUE_DAILY','FORM_QUEUE_BACKLOG'];
+export const DASHBOARD_SETTINGS=['SENDER_NAME','SENDER_NAMES','SENDER_POSTAL_ADDRESS','OUTREACH_MODE','OUTREACH_DAILY_LIMIT','REPLY_MODE','EMAIL_VERIFICATION_ENABLED','EMAIL_VERIFY_DAILY_LIMIT','HUNTER_DAILY_LIMIT','OUTREACH_DACH','OUTREACH_CATCH_ALL','OUTREACH_CATCH_ALL_DAILY','LINK_EXCHANGE','EXCHANGE_REPLIES','EXCHANGE_PER_SITE_MONTH','LIST_UNSUBSCRIBE_HEADER','SATURDAY_SENDS','FORM_QUEUE_DAILY','FORM_QUEUE_BACKLOG'];
 /** The dashboard saves these as one JSON secret; it takes precedence over older repo variables. */
 export function withDashboardSettings(env){
   let s={};try{s=JSON.parse(env.LINKFORGE_SETTINGS||'{}')}catch{}
@@ -256,7 +256,7 @@ function assessReadiness({mode,dryRun=false,vaultOk=true,gmailOk=false,senderNam
 }
 export function senderSummary(cfg,{hold=false,configuredMode=null}={}){
   const o=cfg.outreach;
-  return {sender_name:!!o.senderName,postal_address:!!o.postalAddress,per_site_names:Object.keys(o.senderNames||{}).length,reply_mode:o.replyMode,allow_dach:o.allowDach,
+  return {sender_name:!!o.senderName,postal_address:!!o.postalAddress,per_site_names:Object.keys(o.senderNames||{}).length,reply_mode:o.replyMode,allow_dach:o.allowDach,catch_all:catchAllPolicy().mode,catch_all_daily:catchAllPolicy().daily,
     list_unsubscribe:o.listUnsubscribe,saturday:o.saturday,link_exchange:cfg.exchange.mode==='off'?'off':cfg.exchange.scope==='pitches'?'abc':'abc_replies',exchange_proactive:cfg.exchange.scope==='pitches',exchange_retired:!!cfg.exchange.retired,exchange_scope:cfg.exchange.scope,exchange_replies:cfg.exchange.replies,form_queue_daily:cfg.forms.daily,form_queue_backlog:cfg.forms.backlog,
     // The configured values next to the effective ones (R1UX-6), so Settings never saves what the engine only derived: the outreach
     // mode the owner chose (OUTREACH_HOLD forces the effective one, capabilities.outreach_mode, to off) and whether the backlog
@@ -560,6 +560,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const P={...PATHS,...paths}; // summary, vault and crawl-cache files (tests run whole cycles against a temporary folder)
   const rawEnv=env; // before the dashboard settings are merged in: the configured outreach mode under OUTREACH_HOLD (senderSummary)
   env=verifierDefaults(withDashboardSettings(env)); // the recipient verifier reads its opt-in and budget from here
+  setCatchAllPolicy(env); // OUTREACH_CATCH_ALL / _DAILY (recipient-policy.mjs, ⚙ Settings or variable): off unless the owner opted in
   (await import('./outreach.mjs')).setSendPolicy({saturday:cfg.outreach.saturday}); // Saturday-morning send windows follow the owner's setting, for every stage
   // Logs are published in the public summary: never let an address through, nor a saved search key (a provider error that
   // echoed it, for instance). Keys under 8 characters are not real keys and would mask ordinary words.
@@ -975,7 +976,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     capabilities:{ai_writer:aiWriter,vault:vaultOk,dataforseo:dfs.enabled,gmail:cfg.outreach.gmail&&gmailOk,connections,outreach_mode:cfg.outreach.mode,claude:!!cfg.claude.apiKey,gsc:cfg.gsc,search_console:searchConsole,bing:bingCap,analytics:analyticsCap,
       daily_send_cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit,
       verifier:{ready:verifierReady(cfg),providers:cfg.verifier.providers,key:cfg.verifier.providers.length>0,enabled:cfg.verifier.enabled,daily_limit:cfg.verifier.dailyLimit,
-        used_today:state.email_verifier_usage?.[NOW().slice(0,10)]||0,balance:state.verifier_balance||null,catch_all_domains_skipped:Object.keys(state.catch_all_domains||{}).length,
+        used_today:state.email_verifier_usage?.[NOW().slice(0,10)]||0,balance:state.verifier_balance||null,catch_all_domains_skipped:Object.keys(state.catch_all_domains||{}).length,catch_all_option:vaultOk?(({open,reason,daily,used})=>({open,reason,daily,used}))(catchAllOpen(state)):{open:false,reason:'vault_locked',daily:catchAllPolicy().daily,used:null},
         // Catch-all domains verify() skips without a credit: those seen in the last 90 days (verifyLedger forgets older ones; CV-6).
         catch_all_domains_known:vaultOk?Object.values(state.catch_all_domains||{}).filter(t=>Date.now()-Date.parse(t)<90*864e5).length:previous.capabilities?.verifier?.catch_all_domains_known??null,
         hunter_daily_limit:cfg.verifier.hunterDailyLimit,hunter_used_today:state.hunter_usage?.[NOW().slice(0,10)]||0,ledger:vLedger.ledger,credits_per_email:vLedger.credits_per_email,

@@ -8,7 +8,7 @@ import {QUALIFY_VERSION,mentionsUs,namesFor,placementSeller,siteKind,noteRejecti
 import {feeAskerReason} from './fee-askers.mjs';
 import {pitchFit} from './assets.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
-import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate,recheckPassRate,deliveredProof} from './recipient-policy.mjs';
+import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate,recheckPassRate,deliveredProof,catchAllOpen} from './recipient-policy.mjs';
 import {checkDead,contentHtml} from './broken.mjs';
 import {blocks} from './html-blocks.mjs';
 import {deepdiveAllow} from './deepdive.mjs';
@@ -564,7 +564,7 @@ export function applyProof(state,p,proof,{followup=false}={}){
   // ready queue (record kept) so each cycle's checks go to prospects that can actually be emailed. A catch-all server
   // can never give a positive answer (the recipient rules hold it for good), and an inbox that answered "unknown" twice will
   // not either: those retire on the first strike.
-  if(!followup&&p.status==='ready'&&(RETIRE_AT_ONCE.test(detail||'')||publisherHold(detail)&&prev?.status==='held'&&publisherHold(prev.detail))){p.status='contact_unverifiable';p.reason=`No verifiable editorial inbox (${detail})`}
+  if(!followup&&p.status==='ready'&&!(CATCH_ALL_HOLD.test(detail||'')&&catchAllOpen(state).open)&&(RETIRE_AT_ONCE.test(detail||'')||publisherHold(detail)&&prev?.status==='held'&&publisherHold(prev.detail))){p.status='contact_unverifiable';p.reason=`No verifiable editorial inbox (${detail})`}
   return false;
  }
  p.email=e;p.email_source=proof.evidence.source;p.email_rank=proof.evidence.rank;
@@ -575,7 +575,7 @@ export function applyProof(state,p,proof,{followup=false}={}){
  * Holds caused on our side (login, permissions, credits, provider outage, time budget, our DNS resolver timing out) or with no recorded reason
  * are re-checked on the next run: fixing a login must not leave inboxes stuck for days.
  */
-export const OUR_SIDE_HOLD=/^(?:mailbox_(?:verifalia_|verification_|verifier_|recently_inconclusive$|unknown_server$)|time_budget$|verification_error$|recipient_not_verified$|email_source_unreachable$|recipient_permission_required$|mx_dns_timeout$)/;
+export const OUR_SIDE_HOLD=/^(?:mailbox_(?:verifalia_|verification_|verifier_|recently_inconclusive$|unknown_server$)|time_budget$|catch_all_daily_cap$|verification_error$|recipient_not_verified$|email_source_unreachable$|recipient_permission_required$|mx_dns_timeout$)/;
 export const publisherHold=detail=>!!detail&&!OUR_SIDE_HOLD.test(detail);
 /** Holds that mean "this mail server accepts every address": no check can ever pass there. */
 export const CATCH_ALL_HOLD=/^(?:mailbox_accept_all|catch_all_domain)$/;
@@ -876,7 +876,13 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  syncOwnerSkippedEmails(state); // no credit for an address of a skipped publisher, as it is now
  const t=now(),nowMs=t.getTime(),horizon=withinHours*36e5,today=utcDay(nowMs),all=Object.values(state.prospects||{});
  // Catch-all servers accept every address, so no check can ever pass there: such holds leave the queue at once.
- for(const p of all)if(p.status==='ready'&&p.contact_quality?.status==='held'&&CATCH_ALL_HOLD.test(p.contact_quality.detail||'')){
+ // OUTREACH_CATCH_ALL=published (recipient-policy.mjs catchAllOpen): publishers retired only because their server is catch-all come
+ // back to the ready queue, unless anything ever went to them (an email, an answer or a contact-form message) or they are held.
+ const caOpen=catchAllOpen(state,nowMs).open;
+ if(caOpen)for(const p of all)if(p.status==='contact_unverifiable'&&CATCH_ALL_HOLD.test(p.contact_quality?.detail||'')&&p.email&&p.page_url&&
+   !(p.history||[]).some(h=>['initial','followup','answer','form_prepared','form_submitted'].includes(h?.type))&&!suppressed(state,p.email,p.domain)&&!contactedWithin(state,p.domain,90)&&!ownerHold(state,p)){
+   p.status='ready';delete p.contact_quality;delete p.reason;p.catch_all_revived_at=NOW();extra.catch_all_revived=(extra.catch_all_revived||0)+1}
+ if(!caOpen)for(const p of all)if(p.status==='ready'&&p.contact_quality?.status==='held'&&CATCH_ALL_HOLD.test(p.contact_quality.detail||'')){
   p.status='contact_unverifiable';p.reason=`No verifiable editorial inbox (${p.contact_quality.detail})`;extra.catch_all_retired++}
  // Setup blocks still allow local queue maintenance. No credit query,
  // third-party prescreen or mailbox proof may start during this hold.
@@ -957,7 +963,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
    if(/^(?:mailbox_(?:verifalia_|verification_|verifier_)|time_budget$|verification_error$|mx_dns_timeout$)/.test(r.detail||''))continue; // no answer (our side): screen it again later
    extra.screened++;const at=NOW();x.p.prescreen={result:r.screened||'unknown',at};
    if(r.screened==='valid')extra.prescreen_valid++;
-   else if(x.p.status==='ready'&&(r.screened==='invalid'||r.screened==='catch_all'||RETIRE_AT_ONCE.test(r.detail||''))){
+   else if(x.p.status==='ready'&&(r.screened==='invalid'||(r.screened==='catch_all'||RETIRE_AT_ONCE.test(r.detail||''))&&!(caOpen&&(r.screened==='catch_all'||CATCH_ALL_HOLD.test(r.detail||''))))){
     x.p.status='contact_unverifiable';x.p.reason=`No verifiable editorial inbox (${r.detail})`;x.p.contact_quality={status:'held',reason:'no_verified_mailbox',detail:r.detail,checked_at:at};extra.prescreen_retired++}
   }};
  // The send stage cannot run (v8 CV-7: Gmail login, SENDER_NAME, Sent-folder check): a proof bought now would expire unused, so
@@ -1000,7 +1006,7 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  const why=Object.entries(heldBy).sort((a,b)=>b[1]-a[1]).map(([k,c])=>`${k.replaceAll('_',' ')} ${c}`).join(', ');
  log(`pre-verify (nothing sent): ${stats.checked} inboxes visited${measured?`, ${spent} credits spent`:''}${extra.followups_checked?` (${extra.followups_checked} due follow-ups first)`:''}, ${stats.verified} verified, ${stats.held} held${why?` (${why})`:''}`+
   `${extra.followups_retired?`, ${extra.followups_retired} follow-ups retired (address can no longer pass)`:''}${extra.followups_expired?`, ${extra.followups_expired} follow-ups past their window`:''}`+
-  `${reserved?`, ${reserved} credits kept for follow-ups due later today`:''}${extra.capacity_full?`, ${extra.capacity_full} skipped (the day's sends are already covered)`:''}${extra.asset_full?`, ${extra.asset_full} skipped (their page already has its first emails for that day)`:''}${extra.same_publisher?`, ${extra.same_publisher} skipped (their publisher already has a proof)`:''}${extra.not_sendable?`, ${extra.not_sendable} skipped (their page or site cannot be pitched now)`:''}${extra.asset_site_failing?`, ${extra.asset_site_failing} skipped (our site is failing right now)`:''}${stats.send_blocked?'; sending is blocked this cycle, so no send proofs were bought':''}${extra.catch_all_retired?`, ${extra.catch_all_retired} catch-all holds retired`:''}`+
+  `${extra.catch_all_revived?`, ${extra.catch_all_revived} catch-all publishers back in the queue (OUTREACH_CATCH_ALL=published)`:''}${reserved?`, ${reserved} credits kept for follow-ups due later today`:''}${extra.capacity_full?`, ${extra.capacity_full} skipped (the day's sends are already covered)`:''}${extra.asset_full?`, ${extra.asset_full} skipped (their page already has its first emails for that day)`:''}${extra.same_publisher?`, ${extra.same_publisher} skipped (their publisher already has a proof)`:''}${extra.not_sendable?`, ${extra.not_sendable} skipped (their page or site cannot be pitched now)`:''}${extra.asset_site_failing?`, ${extra.asset_site_failing} skipped (our site is failing right now)`:''}${stats.send_blocked?'; sending is blocked this cycle, so no send proofs were bought':''}${extra.catch_all_retired?`, ${extra.catch_all_retired} catch-all holds retired`:''}`+
   `${extra.screened?`; ${extra.screened} inboxes screened with free credits no send could use before they reset (${extra.prescreen_valid} deliverable, ${extra.prescreen_retired} retired; a screen is never a send proof)`:''}`);
  return stats;
 }
@@ -1074,7 +1080,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(config.mode==='send'){stats.attempted=(stats.attempted||0)+1;await mailer.send({to:p.email,raw,recipientProof:p.recipient_proof})}else await mailer.draft(raw);
   p.history??=[];p.history.push({type,at:NOW(),message_id:messageId,subject,to:p.email,mode:config.mode,writer:by,
    variant:pitch.variant||`${by==='template'?'template':'ai'}:${type==='followup'?'followup':'pitch'}`,rev,verified,
-   facts_used:Array.isArray(pitch.facts_used)?pitch.facts_used:[],sender_name:senderName||null,...(pitch.base_variant?{base_variant:pitch.base_variant}:{}),
+   facts_used:Array.isArray(pitch.facts_used)?pitch.facts_used:[],sender_name:senderName||null,...(p.recipient_proof?.verification?.provider==='catch_all_published'?{proof:'catch_all_published'}:{}),...(pitch.base_variant?{base_variant:pitch.base_variant}:{}),
    ...(type==='initial'?{context:CONTEXTS.has(pitch.context)?pitch.context:contextOf(p)}:{})});
   if(type==='initial'){const c=p.history.at(-1).context;(stats.context??={})[c]=(stats.context[c]||0)+1} // this cycle's first pitches by context (labels only)
   p.last_subject=subject;

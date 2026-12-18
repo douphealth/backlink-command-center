@@ -184,8 +184,47 @@ export function isSuppressed(state,email,domain){
   return Object.keys(state.suppression||{}).some(key=>{const k=key.toLowerCase();return k===e||(!k.includes('@')&&(d===host(k)||d.endsWith('.'+host(k))))});
 }
 /** A screen-only answer (weekend screening with credits that would expire) is never a send proof, whatever it says. */
+/**
+ * Owner decision (Dec 2026), opt-in: OUTREACH_CATCH_ALL=published. A catch-all mail server accepts every address, so no provider can
+ * prove an inbox there, and 198 publishers had retired for it. With the option on, an address the publisher itself publishes on its
+ * own site, at its own domain, whose domain has working MX, may be emailed on a "catch_all_published" proof instead: at most
+ * OUTREACH_CATCH_ALL_DAILY (default 3, at most 10) such proofs a day, and none for 30 days after any bounce from a catch-all send
+ * (catchAllOpen). The proof lasts a day like any other and is accepted, at the SMTP boundary too, only while the option is on:
+ * turning it off stops these sends at once. Default off: catch-all never passes, as before.
+ */
+let CATCH_ALL={mode:'off',daily:0};
+export function setCatchAllPolicy(env=process.env){
+  const n=Math.floor(Number(env?.OUTREACH_CATCH_ALL_DAILY));
+  CATCH_ALL=env?.OUTREACH_CATCH_ALL==='published'?{mode:'published',daily:Number.isFinite(n)&&n>=1?Math.min(10,n):3}:{mode:'off',daily:0};
+  return {...CATCH_ALL};
+}
+export const catchAllPolicy=()=>({...CATCH_ALL});
+setCatchAllPolicy(process.env);
+export const CATCH_ALL_PAUSE_DAYS=30,CATCH_ALL_BOUNCE_DAYS=60;
+/**
+ * Whether a catch-all proof may be issued now: {open, reason, daily, used, left}. Closed when the option is off, while paused, or
+ * (pausing it for CATCH_ALL_PAUSE_DAYS) when any address we emailed on a catch-all proof bounced in the last CATCH_ALL_BOUNCE_DAYS.
+ */
+export function catchAllOpen(state,now=Date.now()){
+  const pol=CATCH_ALL,day=new Date(now).toISOString().slice(0,10),used=Number(state?.catch_all_issued?.[day])||0,base={daily:pol.daily,used};
+  if(pol.mode!=='published')return {open:false,reason:'off',left:0,...base};
+  if(Date.parse(state?.catch_all_paused_until||'')>now)return {open:false,reason:'paused',left:0,...base};
+  for(const p of Object.values(state?.prospects||{})){
+    const h=p?.history||[],sends=h.filter(x=>x?.proof==='catch_all_published');if(!sends.length)continue;
+    const bounced=h.some(x=>x?.type==='bounce'&&now-Date.parse(x.at)<CATCH_ALL_BOUNCE_DAYS*DAY&&sends.some(s=>Date.parse(s.at)<=Date.parse(x.at)&&(!x.to||normalizeEmail(x.to)===normalizeEmail(s.to))));
+    if(bounced){state.catch_all_paused_until=new Date(now+CATCH_ALL_PAUSE_DAYS*DAY).toISOString();return {open:false,reason:'bounced',left:0,...base}}
+  }
+  return {open:true,reason:null,left:Math.max(0,pol.daily-used),...base};
+}
+/** The proof for a published address on a catch-all server (see setCatchAllPolicy). */
+export function catchAllProof(email,{mxClass=null,now=Date.now()}={}){
+  return {policy_version:POLICY_VERSION,email,status:'accept_all',provider:'catch_all_published',published:true,mx:true,mx_class:mxClass,
+    checked_at:new Date(now).toISOString(),expires_at:new Date(now+DAY).toISOString(),smtp_check:false,accept_all:true,block:false,disposable:false,catch_all:true};
+}
 export function usableVerification(v,email,now=Date.now()){
   const checked=Date.parse(v?.checked_at||''),expires=Date.parse(v?.expires_at||'');
+  if(v?.provider==='catch_all_published')return CATCH_ALL.mode==='published'&&v.policy_version===POLICY_VERSION&&v.email===normalizeEmail(email)&&v.status==='accept_all'&&
+    v.published===true&&v.mx===true&&v.disposable===false&&v.block===false&&checked<=now&&now-checked<=DAY&&expires>now&&expires<=checked+DAY;
   if(v?.provider==='delivery_history'&&!(typeof v.message_id==='string'&&v.message_id&&Number.isFinite(Date.parse(v.delivered_at||''))))return false;
   return !!v&&v.policy_version===POLICY_VERSION&&v.email===normalizeEmail(email)&&v.status==='valid'&&v.smtp_check===true&&v.accept_all===false&&v.block===false&&v.disposable===false&&v.screen_only!==true&&checked<=now&&now-checked<=DAY&&expires>now&&expires<=checked+DAY;
 }
@@ -366,6 +405,19 @@ export class RecipientVerifier{
   get hunterLimit(){return Math.min(50,Math.max(0,Math.floor(Number(this.env.HUNTER_DAILY_LIMIT)||0)))}
   get cost(){return VERIFALIA_COST[Object.hasOwn(VERIFALIA_COST,this.env.VERIFALIA_QUALITY)?this.env.VERIFALIA_QUALITY:'Standard']}
   get allowDach(){return this.env.OUTREACH_DACH==='YES'}
+  /** 'ok' when a catch-all proof may be issued for this published address now, 'cap' when only today's limit stops it, else null. */
+  catchAllFor(c,p){
+    const d=String(c?.email||'').split('@')[1]||'';
+    if(!d||!samePublisher('https://'+d+'/',p.domain)||!samePublisher(c.source,p.domain))return null; // their own address, found on their own site
+    this.catchAll??=catchAllOpen(this.state,this.now());if(!this.catchAll.open)return null;
+    return this.catchAll.left>0?'ok':'cap';
+  }
+  issueCatchAll(c,mx){
+    const day=new Date(this.now()).toISOString().slice(0,10),u=this.state.catch_all_issued??={};
+    for(const k of Object.keys(u))if(k<new Date(this.now()-14*DAY).toISOString().slice(0,10))delete u[k];
+    u[day]=(Number(u[day])||0)+1;this.catchAll.left--;this.catchAll.used++;
+    return {ok:true,email:c.email,evidence:c,verification:catchAllProof(c.email,{mxClass:mx?.class||null,now:this.now()})};
+  }
   day(){return new Date(this.now()).toISOString().slice(0,10)}
   /** Add counts to today's verification ledger (counts only). */
   tally(add){
@@ -561,7 +613,10 @@ export class RecipientVerifier{
       const d=c.email.split('@')[1];
       if(!this.allowDach&&jurisdictionHold({email:c.email,source:c.source})){out('jurisdiction_consent_required');continue} // costs no credit
       // A catch-all mail server accepts every address, so no provider can prove this inbox: don't spend a credit.
-      const seenCatchAll=this.state.catch_all_domains?.[d];if(seenCatchAll&&this.now()-Date.parse(seenCatchAll)<CATCH_ALL_DAYS*DAY){this.tally({catch_all_skipped:1});out('catch_all_domain');continue}
+      const seenCatchAll=this.state.catch_all_domains?.[d];if(seenCatchAll&&this.now()-Date.parse(seenCatchAll)<CATCH_ALL_DAYS*DAY){
+        // With OUTREACH_CATCH_ALL=published: this published address may go out on a catch-all proof (no credit, only the free MX check).
+        const ca=!prescreen&&this.catchAllFor(c,p);if(ca){if(ca==='cap'){out('catch_all_daily_cap');continue}const mx=await this.mx(d);if(!mx.ok){out('mx_'+mx.reason);continue}return this.issueCatchAll(c,mx)}
+        this.tally({catch_all_skipped:1});out('catch_all_domain');continue}
       // This cycle the server already timed out or was unavailable: another address there would get the same answer. It waits as
       // long as the inbox whose server did not answer, so the prospect cools instead of costing a credit next cycle (v8 CV-2).
       if(this.serverDown.has(d)){this.tally({server_skipped:1});out('mailbox_unknown_server',this.serverRetry.get(d)||null);continue}
@@ -569,6 +624,7 @@ export class RecipientVerifier{
       const v=await this.mailbox(c.email,{mxClass:mx.class,screen:prescreen});
       if(prescreen&&v.status==='valid'&&!v.reason)return {ok:false,reason:'screen_only',screened:'valid',email:c.email,outcomes:[...outcomes,'mailbox_valid']};
       if(!prescreen&&usableVerification(v,c.email,this.now()))return {ok:true,email:c.email,evidence:c,verification:v};
+      if(v.catch_all){const ca=!prescreen&&this.catchAllFor(c,p);if(ca){if(ca==='cap'){out('catch_all_daily_cap');continue}return this.issueCatchAll(c,mx)}}
       if(v.reason==='recently_inconclusive'){out('mailbox_recently_inconclusive',v.retry_after||null);continue}
       // A fresh "unknown" from this inbox itself. The second one (the stored answer keeps them at least 3 days apart), server-level
       // or mailbox-level, means this inbox will not be verified: it retires the prospect instead of costing a credit every 3-24 days.
