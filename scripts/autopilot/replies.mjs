@@ -25,7 +25,7 @@
  */
 import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,classifyReply,replyCondition,decodeWords,exchangeAutoOk} from './mail.mjs';
-import {grounded,greetName,unsupportedClaim} from './pitch.mjs';
+import {grounded,greetName,greetFor,unsupportedClaim} from './pitch.mjs';
 import {applyProof,applyOptOut,noteCondition,sendFailure,promoteExchangeDraft,sendWindowOpen,sentSinceRecord,exchangeScope} from './outreach.mjs';
 import {isSuppressed,usableVerification,normalizeEmail} from './recipient-policy.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
@@ -431,7 +431,7 @@ export async function answerReplies({state,writer,mailer,config={},assets=[],exc
     }
     // An AI answer that passed its checks and defers nothing to later: the one kind of neutral or question answer sent by itself.
     const checkedAnswer=wrote!=='template'&&['neutral','question'].includes(kind)&&!DEFERS.test(middle);
-    const greet=to===normalizeEmail(String(p.email||'').toLowerCase())?greetName(p.author):'';
+    const greet=to===normalizeEmail(String(p.email||'').toLowerCase())?greetFor(p):'';
     const text=[`Hi ${greet||'there'},`,'',middle,'',`Best,`,...(name?[name]:[]),...(p.site?[p.site]:[])].join('\n')+(config.postalAddress?`\n\n${config.postalAddress}`:'');
     const subject=answerSubject(reply.subject,p.last_subject||asset.title);
     // Their Message-ID keeps the answer in the same Gmail thread; References also names our email they answered.

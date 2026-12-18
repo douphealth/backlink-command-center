@@ -28,6 +28,23 @@ export function greetName(author){
   if(/^\p{Lu}{2}$/u.test(f)&&(s===f||s!==s.toUpperCase()))return f;
   return f===f.toUpperCase()||f===f.toLowerCase()?f.toLowerCase().replace(/(^|[-'])(\p{L})/gu,(m,sep,c)=>sep+c.toUpperCase()):f;
 }
+const ROLE_LOCAL=/^(?:info|staff|writers|reporters|feedback|connect|editor|editors|editorial|hello|hi|contact|contactus|team|news|newsroom|tips|press|admin|office|mail|web|webmaster|support|letters|submissions?|the|enquiries|inquiries|general|desk|content|blog|media)$/;
+/**
+ * The name to greet, checked against the address the email goes to (Dec 17 2026: "Hi Aaron" went to grethe.schepers@...). A
+ * shared inbox (info@, editor@) keeps the byline's name; a personal address that is not the author's greets its owner by the
+ * first name it spells out (first.last@), or nobody by name.
+ */
+export function greetFor(p){
+  const g=greetName(p?.author),local=String(p?.email||'').split('@')[0].toLowerCase();
+  if(!local)return g;
+  const parts=local.split(/[._-]+/).filter(Boolean);
+  if(parts.length===1&&ROLE_LOCAL.test(parts[0]))return g;
+  const authorTokens=String(p?.author||'').toLowerCase().split(/[^\p{L}]+/u).filter(t=>t.length>=3);
+  if(g&&authorTokens.some(t=>local.includes(t)))return g;
+  if(parts.length>=2&&parts.every(t=>/^[a-z]{2,20}$/.test(t))&&!ROLE_LOCAL.test(parts[0]))return greetName(parts[0][0].toUpperCase()+parts[0].slice(1))||'';
+  // A one-word personal address that is not the author's ("grethe@", "jsmith@" for a byline "Aaron Lee"): nobody by name.
+  return /^[a-z]{3,20}$/.test(local)&&g?'':g;
+}
 const KIND={interactive_tool:'free interactive tool',methodology:'transparent methodology',research_candidate:'data-driven resource',reference:'reference guide',comparison:'side-by-side comparison',practical_guide:'practical guide'};
 
 // Only a page that IS a tool is called one: guides with an embedded widget and software reviews are described as what they are.
@@ -180,7 +197,7 @@ const altLink=(p,asset)=>{const c=p?.competitor_link;return !!c?.host&&(c.asset_
  * as a second option for the same readers. Never claims ours is better and never criticises the other site.
  */
 export function alternativePitch(p,asset,{senderName,site,exchange}={}){
-  const c=p.competitor_link,name=greetName(p.author),kind=KIND[asset.type]||'resource',title=short(asset.title,80),v=valueOf(asset,site),ex=usableOffer(exchange,site,asset,p);
+  const c=p.competitor_link,name=greetFor(p),kind=KIND[asset.type]||'resource',title=short(asset.title,80),v=valueOf(asset,site),ex=usableOffer(exchange,site,asset,p);
   // "Same topic" is claimed only when the competitor link and our page share specific subject words.
   const opener=c.match==='specific'?`so I thought you might want a second option on the same topic.`
     :`If you ever add another ${short(site.topic,40)} resource there, this one might be useful to the same readers.`;
@@ -196,7 +213,7 @@ export function alternativePitch(p,asset,{senderName,site,exchange}={}){
  * section when known), at most one checkable proof point, nothing else.
  */
 export function listInclusionPitch(p,asset,{senderName,site,exchange}={}){
-  const name=greetName(p.author),title=short(asset.title,80),proof=assetFacts(asset)[0],cited=citedLine(p,asset),ex=usableOffer(exchange,site,asset,p);
+  const name=greetFor(p),title=short(asset.title,80),proof=assetFacts(asset)[0],cited=citedLine(p,asset),ex=usableOffer(exchange,site,asset,p);
   return {subject:`A suggestion for "${short(listName(p),46)}"`,
     body:[`Hi ${name||'there'},`,'',
       `${intro(site)} Would you consider adding ${title} to ${placeOf(p,true)}?${ex?' '+exchangeLine(p,ex):''}${proof?' '+sentence(proof):''}${cited?' '+cited:''}`,'',
@@ -216,7 +233,7 @@ function basePitch(p,asset,{senderName,site,exchange}={}){
   if(altLink(p,asset))return alternativePitch(p,asset,o);
   if(isListPage(p))return listInclusionPitch(p,asset,o);
   if(usableOffer(exchange,site,asset,p))return exchangePitch(p,asset,o);
-  const name=greetName(p.author),kind=KIND[asset.type]||'resource',pick=parseInt(hashId(p.id),36)%3,title=short(asset.title,80),v=valueOf(asset,site),cited=citedLine(p,asset);
+  const name=greetFor(p),kind=KIND[asset.type]||'resource',pick=parseInt(hashId(p.id),36)%3,title=short(asset.title,80),v=valueOf(asset,site),cited=citedLine(p,asset);
   const subject=[`Resource for your "${short(p.title,48)}" page`,`A ${kind} for your "${short(usableSection(p.fit_section)||p.title,40)}" readers`,`Suggestion for "${short(p.title,48)}"`][pick];
   // Who we are, one direct ask, the page, one proof point, and the exact edit proposed. No compliments, no filler.
   const body=[`Hi ${name||'there'},`,'',
@@ -233,7 +250,7 @@ function basePitch(p,asset,{senderName,site,exchange}={}){
  */
 export function exchangePitch(p,asset,{senderName,site,exchange}={}){
   const ex=usableOffer(exchange,site,asset,p);if(!ex)return templatePitch(p,asset,{senderName,site});
-  const name=greetName(p.author),kind=KIND[asset.type]||'resource',pick=parseInt(hashId(p.id),36)%3,title=short(asset.title,80),v=valueOf(asset,site);
+  const name=greetFor(p),kind=KIND[asset.type]||'resource',pick=parseInt(hashId(p.id),36)%3,title=short(asset.title,80),v=valueOf(asset,site);
   const subject=[`Resource for your "${short(p.title,48)}" page`,`A ${kind} for your "${short(usableSection(p.fit_section)||p.title,40)}" readers`,`Suggestion for "${short(p.title,48)}"`][pick];
   const body=[`Hi ${name||'there'},`,'',
     `${intro(site)} Would you consider adding ${title} to ${placeOf(p)}? ${exchangeLine(p,ex)}`,'',
@@ -248,7 +265,7 @@ const deadLink=b=>b.anchor&&b.anchor.length>=3?`the link to "${short(b.anchor,60
 const deadSpot=(p,b)=>{const sec=usableSection(b.section);return sec?`In the "${short(sec,70)}" section of "${short(p.title,90)}"`:`In "${short(p.title,90)}"`};
 /** A real dead link on their page (re-checked before sending) and our page as a replacement. */
 export function brokenLinkPitch(p,asset,{senderName,site,exchange}={}){
-  const b=p.broken_link,name=greetName(p.author),title=short(asset.title,80),v=valueOf(asset,site),ex=usableOffer(exchange,site,asset,p);
+  const b=p.broken_link,name=greetFor(p),title=short(asset.title,80),v=valueOf(asset,site),ex=usableOffer(exchange,site,asset,p);
   return {subject:`Broken link on "${short(p.title,48)}"`,
     body:[`Hi ${name||'there'},`,'',
       `${deadSpot(p,b)}, ${deadLink(b)} ${DEAD[b.reason]||'no longer works'}.`,'',
@@ -258,7 +275,7 @@ export function brokenLinkPitch(p,asset,{senderName,site,exchange}={}){
 }
 /** The editor already mentions us without a link: thank them, ask for the link. */
 export function mentionPitch(p,asset,{senderName,site}){
-  const name=greetName(p.author),brand=short(asset.title||site.domain,60)||site.domain,sec=usableSection(p.mention?.section);
+  const name=greetFor(p),brand=short(asset.title||site.domain,60)||site.domain,sec=usableSection(p.mention?.section);
   return {subject:`Thanks for mentioning ${short(brand,40)}`,
     body:[`Hi ${name||'there'},`,'',
       `Thanks for mentioning ${brand} in ${sec?`your "${short(sec,70)}" section of `:''}"${short(p.title,90)}".`,'',
@@ -270,7 +287,7 @@ export function mentionPitch(p,asset,{senderName,site}){
  * email did not contain it (or says a re-checked dead link is still dead), and never claims anything else is new.
  */
 export function followupPitch(p,asset,{senderName,site,subject,restate=true}={}){
-  const name=greetName(p.author),b=p.broken_link,fact=b?null:unusedFact(p,asset),title=short(asset.title,80),ex=restate===false?null:standingOffer(p,site,asset);
+  const name=greetFor(p),b=p.broken_link,fact=b?null:unusedFact(p,asset),title=short(asset.title,80),ex=restate===false?null:standingOffer(p,site,asset);
   // An offer the first email made is restated in one clause, so the follow-up alone still says what is offered and by whom.
   const ask=p.kind==='mention'?`just checking whether you'd consider turning the mention of ${short(asset.title||site?.domain||'us',60)} in "${short(p.title,80)}" into a link.`
     :`just checking whether you'd consider adding ${title} to ${placeOf(p,isListPage(p))}${ex?`, in return for a link to ${theirRef(p,ex)} from ${bareHost(ex.partner_site)} (a separate site I run)`:''}.`;
@@ -557,7 +574,7 @@ const aboutThem=(t,i)=>{const seg=t.slice(Math.max(...[...'.?!;:\n,'].map(c=>t.l
 export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situation}={}){
   if(!out||typeof out.body!=='string')return 'no_subject_or_body';
   const followup=situation==='followup';
-  const first=core(greetName(p?.author)),name=greetingName(out.body);
+  const first=core(greetFor(p)),name=greetingName(out.body);
   if(name&&![...(first?[first,core(p.author),core(String(p.author).split(/\s+/).filter(w=>!HONORIFIC.test(w)).join(' '))]:[]),'there'].includes(name))return 'greeting_not_author';
   const text=canonText(`${followup?'':out.subject||''}\n${out.body}`.replace(/https?:\/\/\S+/g,' ').replace(EMAIL_ADDR,' ')).split(canonText(OPT_OUT)).join(' ');
   const sections=[p?.fit_section,p?.list_page?.other_section,p?.broken_link?.section,p?.mention?.section].map(usableSection).filter(Boolean).map(core);
@@ -648,7 +665,7 @@ export function paragraphs(body){
  * A&I Wealth Management."): a paragraph that starts in lower case, "?." or "!.", a long heading named without quotes, and a page
  * title copied with its site-name suffix. Any of these and the checked template goes out instead.
  */
-export function pitchProseProblem(out,{titles=[]}={}){
+export function pitchProseProblem(out,{titles=[],asset=null}={}){
   const body=String(out?.body||'').replace(/\r\n/g,'\n').trim();
   const paras=body.split(/\n[ \t]*\n+/).map(x=>x.trim()).filter(Boolean);
   for(const para of paras){
@@ -659,7 +676,22 @@ export function pitchProseProblem(out,{titles=[]}={}){
   if(/[?!]\.(?=\s|$)/.test(body))return 'broken_sentence';
   if(/\b(?:in|into|to|under) (?:the |your )?\p{Lu}[^.!?"\u201c\u201d\n]{24,}? section\b/u.test(body))return 'unquoted_heading';
   for(const t of titles)if(typeof t==='string'&&/\s[|\u2013\u2014-]\s/.test(t)&&body.includes(t.trim()))return 'raw_page_title';
+  // Our page's title said three times or more (once as the link text included) reads as a template stuffed by a machine.
+  {const t=short(asset?.title||'',80);if(t.length>=20&&body.split(t).length-1>=3)return 'repetitive'}
   return null;
+}
+/**
+ * Copy-editing a model's pitch before it is checked: their page's title, run into a sentence, is put in quotes ("to your Great
+ * Health Resolutions to Live By in 2018 page"), and a question written with a full stop ("Would you consider adding it.") gets its
+ * question mark. Nothing else is changed.
+ */
+export function copyEdit(body,{titles=[]}={}){
+  let b=String(body||'');
+  const t=short(titles[0]||'',120);
+  if(t.length>=12){let at=b.indexOf(t);while(at>=0){const before=b[at-1]||'',after=b[at+t.length]||'';
+    if(!/["\u201c\u2018']/.test(before)&&!/["\u201d\u2019']/.test(after)){b=b.slice(0,at)+'"'+t+'"'+b.slice(at+t.length);at=b.indexOf(t,at+t.length+2)}else at=b.indexOf(t,at+t.length)}}
+  b=b.replace(/((?:^|[.!?:]\s+|\n)(?:Would|Could|Can|Will|Do|Does|Are|Is|May|Might) you\b[^.?!\n]*)\.(?=\s|$)/g,'$1?');
+  return b;
 }
 export const shapeProblem=out=>String(out?.body||'').replace(/\r\n/g,'\n').trim().split(/\n[ \t]*\n+/).filter(x=>x.trim()).length<4?'not_in_paragraphs':null;
 export const validPitch=(out,asset)=>pitchProblem(out,asset)===null;
@@ -720,7 +752,7 @@ function pitchFacts(p,asset,site,{senderName,exchange=null}){
   const cited=p.cited_by_us?.our_url?String(p.cited_by_us.our_url).replace(/^https?:\/\/(?:www\.)?/,'').replace(/\/+$/,''):null;
   // A stored section that is page furniture is not named, and the text under it is not "where the link would go".
   const section=usableSection(p.fit_section),dropped=!!p.fit_section&&!section;
-  return {editor_page:{title:p.title,url:p.page_url,author:greetName(p.author)||null,relevant_section:section,
+  return {editor_page:{title:p.title,url:p.page_url,author:greetFor(p)||null,relevant_section:section,
       relevant_section_text:p.fit_excerpt&&!dropped?String(p.fit_excerpt).slice(0,600):null,excerpt:(p.excerpt||'').slice(0,1500)},
     // Only the editor-facing facts (assetFacts), never the dashboard's ranking notes ("earns links naturally", "citation-worthy").
     // A list-inclusion ask carries at most one proof point.
@@ -739,7 +771,7 @@ function pitchFacts(p,asset,site,{senderName,exchange=null}){
 /** What the AI writer is told for the follow-up: the original subject, and at most one fact the first email did not state. */
 function followupFacts(p,asset,site,{senderName,subject,exchange=null}){
   const fact=p.broken_link?null:unusedFact(p,asset),list=isListPage(p);
-  return {editor_page:{title:p.title,url:p.page_url,author:greetName(p.author)||null,relevant_section:usableSection(p.fit_section)},
+  return {editor_page:{title:p.title,url:p.page_url,author:greetFor(p)||null,relevant_section:usableSection(p.fit_section)},
     ...(list?{list:{name:listName(p),section:listSection(p)}}:{}),
     our_asset:{title:asset.title,url:asset.url,facts:fact?[fact]:[]},new_fact:fact,
     ...(p.broken_link?{broken_link:{anchor:p.broken_link.anchor||null,site:p.broken_link.host,problem:`still ${DEAD[p.broken_link.reason]||'does not work'}`}}:{}),
@@ -902,9 +934,9 @@ export class PitchWriter{
     const stated=facts.our_asset.facts||[];
     // A follow-up keeps "Re: <original subject>" whatever the model wrote, so it threads. The closing opt-out sentence is
     // put in when the model left it out (or reworded it), so every email still says how to stop all further email.
-    const check=out=>{const o=out&&typeof out==='object'&&typeof out.body==='string'?{...out,body:withOptOut(followup?out.body:withGreeting(paragraphs(out.body),greetName(p.author))),...(followup?{subject:template.subject}:{})}:out;
+    const check=out=>{const o=out&&typeof out==='object'&&typeof out.body==='string'?{...out,body:withOptOut(followup?out.body:copyEdit(withGreeting(paragraphs(out.body),greetFor(p)),{titles:[p.title]})),...(followup?{subject:template.subject}:{})}:out;
       const titles=[p.title,p.fit_section,p.list_page?.title,p.list_page?.other_section];
-      return {o,why:pitchProblem(o,asset,{ownSubject:followup,exchange:ex,site,cited:!!p.cited_by_us?.our_url,titles})||(followup?followupProblem(o):shapeProblem(o)||pitchProseProblem(o,{titles}))
+      return {o,why:pitchProblem(o,asset,{ownSubject:followup,exchange:ex,site,cited:!!p.cited_by_us?.our_url,titles})||(followup?followupProblem(o):shapeProblem(o)||pitchProseProblem(o,{titles,asset}))
         // Only hosts we captured ourselves (a dead link's, a competitor link's) are named: never a domain from their page text.
         ||namedSitesProblem(o,asset,{exchange:ex,site,publisher:p.domain||p.page_url,hosts:[facts.broken_link?.site,facts.competitor_link?.site,facts.cited_by_us?.our_page].filter(Boolean),titles})
         ||claimProblem(o,{p,asset,facts,situation:facts.situation})||(grounded(o,facts)?null:'number_not_in_facts')}};

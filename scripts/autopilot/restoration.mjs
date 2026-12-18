@@ -23,7 +23,7 @@
 import {hashId,normUrl,hostOf,sameSite,fetchPage} from './util.mjs';
 import {isSuppressed} from './recipient-policy.mjs';
 import {ownerHold} from './owner-actions.mjs';
-import {OPT_OUT,greetName} from './pitch.mjs';
+import {OPT_OUT,greetName,greetFor} from './pitch.mjs';
 import {targetConfirmed,inspectPage,canonicalElsewhere} from './backlinks.mjs';
 
 export const RESTORATION_VERSION=1;
@@ -86,7 +86,7 @@ const pathOf=u=>{try{return new URL(u).pathname}catch{return ''}};
 // ---- drafts (never sent here) ----
 /** The draft for a removed or not-carried-over link: no pressure, no reciprocity, an easy no. */
 export function restoreDraft({prospect,source_url,moved_to,target_url,target_title,anchor,senderName,site}){
-  const hi=`Hi ${greetName(prospect?.author)||'there'},`,page=prospect?.title?`"${String(prospect.title).slice(0,90)}"`:'your article';
+  const hi=`Hi ${(prospect?greetFor(prospect):'')||'there'},`,page=prospect?.title?`"${String(prospect.title).slice(0,90)}"`:'your article';
   const what=`a link${anchor?` ("${String(anchor).slice(0,60)}")`:''} to ${target_title?`"${String(target_title).slice(0,80)}"`:'our page'}`;
   const body=moved_to?`I noticed ${page} has moved to ${moved_to}. The earlier version had ${what}, and it didn't come across with the move. If that was unintended, the page is still at ${target_url}.`
     :`I noticed ${page} (${source_url}) used to include ${what}, and it isn't there any more. If it went missing in an edit, the page is still at ${target_url}. If it was removed on purpose, no problem at all.`;

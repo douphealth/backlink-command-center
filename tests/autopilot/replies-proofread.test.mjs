@@ -69,3 +69,19 @@ test('a data-protection inbox is never a pitch recipient',async()=>{
   assert.deepEqual(extractEmails('<p>Write to dataprotection@netmums.com or editor@netmums.com</p>',{domain:'netmums.com'}),['editor@netmums.com']);
   assert.ok(rankEmail('data-protection@netmums.com','netmums.com')<0);
 });
+
+test('greeting follows the address it goes to; questions end with "?"; their title is quoted; our title is not repeated',async()=>{
+  const {greetFor,pitchProseProblem}=await import('../../scripts/autopilot/pitch.mjs');
+  assert.equal(greetFor({author:'Aaron Pressman',email:'grethe.schepers@fortune.com'}),'Grethe');
+  assert.equal(greetFor({author:'Annie Qureshi',email:'info@healthworkscollective.com'}),'Annie');
+  assert.equal(greetFor({author:'Tiffany Means',email:'staff@sciencing.com'}),'Tiffany');
+  assert.equal(greetFor({author:'John Smith',email:'jsmith@x.example'}),'John');
+  assert.equal(greetFor({author:'Aaron Lee',email:'grethe@x.example'}),'');
+  const asset={title:'Calorie Cycling Guide: Proven Strategies for Rapid Weight Loss'},titles=['Great Health Resolutions to Live By in 2018'];
+  const sent='Hi Annie,\n\nOur page, Calorie Cycling Guide: Proven Strategies for Rapid Weight Loss, is a guide.\n\nWould you consider adding Calorie Cycling Guide: Proven Strategies for Rapid Weight Loss to your Great Health Resolutions to Live By in 2018 page as a link with Calorie Cycling Guide: Proven Strategies for Rapid Weight Loss as the link text.\n\nIf it is not a fit, just say so.';
+  const {copyEdit}=await import('../../scripts/autopilot/pitch.mjs');
+  const fixed=copyEdit(sent,{titles});
+  assert.match(fixed,/to your "Great Health Resolutions to Live By in 2018" page/);assert.match(fixed,/as the link text\?/);
+  assert.equal(copyEdit(fixed,{titles}),fixed,'already edited text is left alone');
+  assert.equal(pitchProseProblem({body:fixed},{titles,asset}),'repetitive');
+});
