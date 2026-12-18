@@ -77,6 +77,9 @@ test('greeting follows the address it goes to; questions end with "?"; their tit
   assert.equal(greetFor({author:'Tiffany Means',email:'staff@sciencing.com'}),'Tiffany');
   assert.equal(greetFor({author:'John Smith',email:'jsmith@x.example'}),'John');
   assert.equal(greetFor({author:'Aaron Lee',email:'grethe@x.example'}),'');
+  assert.equal(greetFor({author:'The Conversation',email:'us-editorial@theconversation.com'}),'');
+  assert.equal(greetFor({author:'Jane Roe',email:'uk.news@x.example'}),'Jane');
+  assert.equal(greetFor({author:'',email:'maria.lopez@x.example'}),'Maria');
   const asset={title:'Calorie Cycling Guide: Proven Strategies for Rapid Weight Loss'},titles=['Great Health Resolutions to Live By in 2018'];
   const sent='Hi Annie,\n\nOur page, Calorie Cycling Guide: Proven Strategies for Rapid Weight Loss, is a guide.\n\nWould you consider adding Calorie Cycling Guide: Proven Strategies for Rapid Weight Loss to your Great Health Resolutions to Live By in 2018 page as a link with Calorie Cycling Guide: Proven Strategies for Rapid Weight Loss as the link text.\n\nIf it is not a fit, just say so.';
   const {copyEdit}=await import('../../scripts/autopilot/pitch.mjs');
