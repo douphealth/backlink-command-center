@@ -24,6 +24,8 @@ export const MIN_PAGE_SENDS=10;
  * the pooled score per pitch with PRIOR_STRENGTH pseudo-pitches; `lift` is rate / pooled (1 = average), and stays 1 below
  * MIN_PAGE_SENDS pitches or while nothing has been earned anywhere. The map also carries `pooled`.
  */
+/** Pitches of one kind before its own answer rate moves the queue. */
+export const MIN_KIND_SENDS=15;
 export function assetStats(state){
   const m=new Map();
   for(const p of Object.values(state.prospects||{})){
@@ -37,6 +39,17 @@ export function assetStats(state){
   const pooled=sent?earned/sent:0;
   for(const r of m.values()){r.rate=(score(r)+PRIOR_STRENGTH*pooled)/(r.sent+PRIOR_STRENGTH);r.lift=r.sent>=MIN_PAGE_SENDS&&pooled>0?r.rate/pooled:1}
   m.pooled=pooled;
+  // The same evidence by kind of prospect (link gap, resource page, neighbour...): how its pitches were answered, shrunk toward the
+  // pooled rate, so a source whose editors answer (by 2026-12: link-gap pages, 4 replies and 2 yeses from 18) moves up the queue
+  // and one whose editors never do moves down. Only after MIN_KIND_SENDS pitches of that kind.
+  const kinds=new Map();
+  for(const p of Object.values(state.prospects||{})){
+    if(!(p.history||[]).some(h=>h.type==='initial')&&!CONTACTED.has(p.status))continue;
+    const k=p.kind||'search',r=kinds.get(k)||{sent:0,replied:0,positive:0,won:0};
+    r.sent++;if(p.replied_at)r.replied++;if(p.status==='positive')r.positive++;if(p.status==='won')r.won++;kinds.set(k,r);
+  }
+  for(const r of kinds.values()){r.rate=(score(r)+PRIOR_STRENGTH*pooled)/(r.sent+PRIOR_STRENGTH);r.lift=r.sent>=MIN_KIND_SENDS&&pooled>0?r.rate/pooled:1}
+  m.kinds=kinds;
   const verified=verifiedOutcomes(state,p=>p.asset_url);for(const [url,r] of m){const v=verified.rows.get(url);Object.assign(r,{verified_matured:v?.matured||0,verified_earned:v?.earned||0,acquisition_lift:v?.lift||1,acquisition_basis:v?.basis||'insufficient_verified_outcomes'})}
   m.acquisition={matured:verified.matured,earned:verified.earned,pooled:verified.pooled,retained_30d:verified.retained_30d,retained_60d:verified.retained_60d,retained_90d:verified.retained_90d};
   return m;
@@ -67,6 +80,7 @@ export function linkLikelihood(p,{assets=new Map()}={}){
   // ranks in Google's top 10 for our topic is both clearly on-topic and a placement readers actually see.
   const dr=p.authority?.domain_rank;if(dr!=null)s+=dr>=400?8:dr>=200?5:dr>=100?2:0;
   if(p.serp_rank!=null&&p.serp_rank<=10)s+=5;
+  const kd=assets.kinds?.get(p.kind||'search');if(kd&&kd.sent>=MIN_KIND_SENDS)s+=Math.max(-8,Math.min(8,Math.round((kd.lift-1)*8))); // how editors of this kind answered us
   const a=assets.get(p.asset_url);if(a&&a.sent>=MIN_PAGE_SENDS)s+=Math.max(-10,Math.min(10,((a.acquisition_lift??1)-1)*10)); // our page's track record, shrunk toward the pooled rate
   return Math.round(Math.max(0,Math.min(100,s)));
 }
