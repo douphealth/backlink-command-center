@@ -771,7 +771,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     Object.assign(gate,{hold:true,reason:'delivery_blocked',why:'delivery configuration or site pauses prevent sending'});
   }
   if(gate.hold)log(`paid discovery held: ${gate.why} (free sources still run)`);
-  await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,dfs:gate.hold?holdAcquisition(dfs):dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,deadGapCalls:cfg.deadGapCalls,
+  await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,...(env.SMALLWEB==='off'?{smallwebFeeds:0}:{}),dfs:gate.hold?holdAcquisition(dfs):dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,deadGapCalls:cfg.deadGapCalls,
     neighborPages:budgets.neighbour.budget,altSearch:gate.hold?null:brave,primarySearch:gate.hold?null:webclaw,crawl,
     pairPool:linkable,maxQueries:cfg.maxQueries??(state.tuning?.max_queries||TUNING.start),serpDepth:cfg.serpDepth,deadline:deadline-7*60e3,log}),
     privateWhy,{until:deadline-5.5*60e3});
