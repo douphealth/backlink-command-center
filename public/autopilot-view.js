@@ -2424,7 +2424,8 @@ export function bindAutopilot(reload){
     await act('connect',async()=>{
       for(const [f,v] of secrets)await control.setSecret(f.name,f.name==='GMAIL_APP_PASSWORD'?v.replace(/\s+/g,''):f.name==='WEBCLAW_API_KEY'?v.replace(/^bearer\s+/i,'').trim():v);
       if(alone)await control.setSecret('SENDER_POSTAL_ADDRESS',postal);
-      if(writeSettings){await control.setSecret(control.SETTINGS_SECRET,JSON.stringify(settings));savedSettings.set(settings);savedSettingsAt.set(new Date().toISOString())}
+      // SETTINGS_SAVED_AT: a value committed in autopilot-settings.json before this save gives way to it (run.mjs repoSettings).
+      if(writeSettings){await control.setSecret(control.SETTINGS_SECRET,JSON.stringify({...settings,SETTINGS_SAVED_AT:new Date().toISOString()}));savedSettings.set(settings);savedSettingsAt.set(new Date().toISOString())}
       ui.showConnect=false;
       if(stopped)return;
       try{await control.run();ui.settleUntil=Date.now()+600000}
