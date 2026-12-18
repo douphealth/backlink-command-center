@@ -220,3 +220,19 @@ test('a first email that suggested an off-topic page gets no follow-up (and cost
   const r2=await runOutreach(fits.args);
   assert.equal(fits.sent.length,1,'the follow-up goes out');assert.equal(r2.followups,1);
 });
+
+test('nothing on its own site fits, but another of our sites has a page on their exact subject: re-paired there and pitched',async()=>{
+  const plant={url:'https://plantastichaven.com/monstera-care/',site:'plantastichaven.com',title:'Monstera Care Guide',type:'guide',description:'Light, water and repotting for monstera.'};
+  const pick=(p,site)=>site.domain==='plantastichaven.com'?{asset:plant,match:'specific'}:null;
+  const f=sendFixture({prospects:{a:ready('a','blog.example',{competitor_link:{host:'rival.example',anchor:'rival'}})},pickAsset:pick});f.args.assets.push(plant);
+  const r=await runOutreach(f.args);const a=f.state.prospects.a;
+  assert.equal(f.sent.length,1);assert.equal(r.site_repaired,1);assert.equal(r.no_pitchable_page,undefined);
+  assert.equal(a.site,'plantastichaven.com');assert.equal(a.site_repaired_from,'gearuptofit.com');assert.equal(a.asset_url,plant.url);
+  assert.equal(a.competitor_link.asset_url,toolAsset.url,'the "instead of the rival" framing stays with the old page');
+  // Only an exact-subject page moves it; a paused site or a topic-only fit does not.
+  for(const [why,setup] of [['topic only',g=>{g.args.config.pickAsset=(p,site)=>site.domain==='plantastichaven.com'?{asset:plant,match:'topic'}:null}],
+    ['paused',g=>{g.state.paused_sites={'plantastichaven.com':iso()}}],['dead-link replacement',g=>{g.state.prospects.a.broken_link={url:'https://x.example/gone'}}]]){
+    const g=sendFixture({prospects:{a:ready('a','blog.example')},pickAsset:pick});g.args.assets.push(plant);setup(g);
+    const q=await runOutreach(g.args);assert.equal(g.sent.length,0,why);assert.equal(q.no_pitchable_page,1,why);assert.equal(g.state.prospects.a.site,'gearuptofit.com',why);assert.deepEqual(g.checked,[],why);
+  }
+});

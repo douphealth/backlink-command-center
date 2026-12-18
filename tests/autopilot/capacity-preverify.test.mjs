@@ -72,3 +72,14 @@ test('a screen never becomes a send proof, also on Saturday afternoon',async()=>
   for(const p of Object.values(r.state.prospects)){assert.equal(p.recipient_proof,undefined);assert.equal(p.prescreen.result,'valid');assert.equal(p.status,'ready')}
   assert.equal(r.stats.screened,2);assert.equal(r.stats.checked,0);
 });
+
+test('a prospect held for a cite-first citation gets no proof: it would expire before its pitch may go out',async()=>{
+  setSendPolicy({saturday:true});
+  const when='2026-11-25T08:00:00Z',t=Date.parse(when);
+  const state=queue();state.prospects.uk.cite_first={status:'proposed',hold_until:iso(t+5*864e5)};
+  let r=await run(when,{state});
+  assert.equal(r.asked.some(a=>a.endsWith('uk')),false,'no credit spent on the held prospect');assert.ok(r.asked.includes('us'));
+  // Once the hold ends (or the citation is closed) it is checked as usual.
+  state.prospects.uk.cite_first={status:'expired',expired_reason:'owner_inactive',hold_until:iso(t+5*864e5)};delete state.prospects.us.recipient_proof;
+  r=await run(when,{state});assert.ok(r.asked.includes('uk'));
+});

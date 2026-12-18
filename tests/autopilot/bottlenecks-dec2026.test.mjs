@@ -78,3 +78,10 @@ test('a whole cycle with hands-free sending paused for the postal address makes 
     assert.ok(summary.log.some(l=>/paid discovery held: hands-free sending is paused/.test(l)));
   }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test('a provider failure in the connections stage raises its own alert, not an empty "stage failed"',()=>{
+  const base={stages:{connections:{ok:false,result:{dataforseo:{ok:false,status:401}}}},funnel:{},outreach:{},spend:{},capabilities:{},sender:{}};
+  assert.equal(diagnose(base).some(x=>x.code==='stage_connections'),false);
+  base.stages.connections={ok:false,error:'boom'};
+  assert.match(diagnose(base).find(x=>x.code==='stage_connections').title||JSON.stringify(diagnose(base).find(x=>x.code==='stage_connections')),/boom/);
+});

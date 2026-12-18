@@ -860,7 +860,8 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
   if(sentSinceRecord(sentIndex,p,p.email)){p.no_followup=true;p.no_followup_reason='The Sent folder shows an email to them after the last one on record';extra.followups_sent_elsewhere++;continue}
   const w=nextSendWindow(p.domain,new Date(Math.max(nowMs,first+followupDays*DAY)));if(w&&w.getTime()-first<=fmax*DAY)fus.push({p,w:w.getTime()});
  }
- const fresh=all.filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=QUALIFY_VERSION&&!suppressed(state,p.email,p.domain)&&!ownerHold(state,p)&&!contactedWithin(state,p.domain,90)&&!emailedWithin(emailed,p.email))
+ // A prospect whose pitch waits for a cite-first citation gets no proof: it would expire before the pitch may go out.
+ const fresh=all.filter(p=>p.status==='ready'&&p.email&&!citationHold(p,nowMs)&&(p.qv||1)>=QUALIFY_VERSION&&!suppressed(state,p.email,p.domain)&&!ownerHold(state,p)&&!contactedWithin(state,p.domain,90)&&!emailedWithin(emailed,p.email))
   .filter(p=>{if(failing.has(bareSite(p.site))){extra.asset_site_failing=(extra.asset_site_failing||0)+1;return false}if(stuck.has(p)){extra.not_sendable=(extra.not_sendable||0)+1;return false}return true})
   .filter(p=>!mailer.requiresDocumentedPermission||permissionValid(p,{now:nowMs}))
   .filter(p=>{if(typeof eligible!=='function')return true;let ok=false;try{ok=!!eligible(p)}catch{ok=false}if(!ok)extra.not_sendable=(extra.not_sendable||0)+1;return ok})
@@ -1159,9 +1160,16 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   const r=pinned&&pinned!==p.asset_url&&assetByUrl.has(pinned)&&config.pickAsset({...p,asset_url:pinned},site)===undefined
    ?{asset:assetByUrl.get(pinned)}:config.pickAsset(p,site);
   picks.set(p,r);return r};
+ // A prospect none of whose own site's pages fits: the best page of another of our sites whose own subject is on the editor's page
+ // ('specific' only, never just the topic), on a site that is up, not paused and not held. Never a dead-link replacement or a
+ // mention (both belong to the page they name). null when none fits.
+ const crossSitePick=(p,from)=>{if(!config.pickAsset||p.kind==='mention'||p.broken_link)return null;let best=null;
+  for(const s of sites){if(s.domain===from.domain||failingSites.has(bare(s.domain))||ownerHold(state,{...p,site:s.domain}))continue;
+   const r=config.pickAsset({...p,asset_url:''},s);if(r?.match==='specific'&&!config.blockedAssets?.has(normUrlKey(r.asset.url))&&(perAsset.get(r.asset.url)||0)<PER_ASSET_DAILY){best={site:s,pick:r};break}}
+  return best};
  const stuckWhy=q=>{if(ownerHold(state,q))return 'owner_held';const s=siteBy.get(q.site);if(!s)return 'stale_asset';
   if(failingSites.has(bare(s.domain)))return 'asset_site_failing';if(config.blockedAssets?.has(normUrlKey(q.asset_url)))return 'asset_not_indexable';
-  if(emailedWithin(emailed,q.email))return 'address_already_emailed';if(pickFor(q,s)===null)return 'no_pitchable_page';return ''};
+  if(emailedWithin(emailed,q.email))return 'address_already_emailed';if(pickFor(q,s)===null&&!crossSitePick(q,s))return 'no_pitchable_page';return ''};
  // v8 AIP-6: the editor's page is read again just before a first pitch spends a verification credit and is written, when the
  // stage is given a fetch (config.fetchImpl): at most PAGE_READS pages of 12 s each a cycle, within the deadline, and only where
  // robots.txt allows for a deep-dive page (as at qualification). 'gone' (404/410, or a mention that no longer names us):
@@ -1213,7 +1221,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(paidPublishers.some(d=>publisherFamily(d,p.domain))){p.status='rejected';p.reason='Publisher asks for payment (learned from a reply)';p.rejected_at=NOW();noteRejection(state,p);bump('paid_publisher');continue}
   // One publisher per 90 days: the domain, its parent or any subdomain of it (blog.example.com and example.com are one).
   if(suppressed(state,p.email,p.domain)||contactedWithin(state,p.domain,90)){p.status='skipped_duplicate';stats.skipped++;continue}
-  const site=siteBy.get(p.site);if(!site){p.status='stale_asset';stats.skipped++;continue}
+  let site=siteBy.get(p.site);if(!site){p.status='stale_asset';stats.skipped++;continue}
   // Our site is failing right now: no pitch links an editor to it. It stays queued, before any verification credit.
   if(failingSites.has(bare(site.domain))){cycle.stuck.add(p);stats.asset_site_failing=(stats.asset_site_failing||0)+1;continue}
   if(config.blockedAssets?.has(normUrlKey(p.asset_url))){cycle.stuck.add(p);stats.asset_not_indexable=(stats.asset_not_indexable||0)+1;continue} // wait until the page is fixed
@@ -1230,7 +1238,13 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   // re-paired with the site's best pitchable page for that editor's topic before anything is written. The page does not depend
   // on the address, so it is chosen before any verification credit (v8 CV-3): nothing worth pitching costs no credit.
   // A dead link was matched to one of our pages: that page stays the replacement while it is still pitchable.
-  const pick=pickFor(p,site);
+  let pick=pickFor(p,site);
+  // Nothing on this site belongs on their page: another of our sites may have a page on exactly their subject. The editor and
+  // their address stay the same (any proof still holds); only our site and page change, before any credit (crossSitePick).
+  if(pick===null){const alt=crossSitePick(p,site);
+   if(alt){p.site_repaired_from=p.site;p.site=alt.site.domain;site=alt.site;pick=alt.pick;picks.set(p,pick);
+    if(p.competitor_link)p.competitor_link.asset_url??=p.asset_url; // its "instead of" framing belonged to the old page
+    stats.site_repaired=(stats.site_repaired||0)+1}}
   if(pick===null){cycle.stuck.add(p);stats.no_pitchable_page=(stats.no_pitchable_page||0)+1;continue}
   if(await freshPage(p,site).catch(()=>{cycle.stuck.add(p);bump('page_deferred');return 'later'})!=='ok')continue; // before any verification credit
   // Would their readers really use our page? Judged on the page just read, for the page we would pitch, before any credit.

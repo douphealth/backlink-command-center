@@ -883,7 +883,11 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     const braked=cfg.outreach.mode==='off'||env.OUTREACH_HOLD==='YES'||bounceBrake||permissionBrake;
     // Parity with the send loop (v8 CV-3): only prospects of a site of ours, paired with a page Google may index, on a site with a
     // page worth pitching this cycle, get a proof. And none while the send stage cannot run this cycle (CV-7): a proof lasts 24 h.
-    const eligible=p=>siteByDomain.has(p.site)&&!blockedAssets.has(normUrl(p.asset_url))&&(!crawl.length||(pitchBySite.get(p.site)||[]).length>0);
+    // A prospect no page of ours fits (pickAsset null on its site, and no other site with a page on its exact subject, as the send
+    // loop re-pairs it) gets no proof either: it would expire unused.
+    const pairable=p=>{if(!crawl.length||p.kind==='mention')return true;const s=siteByDomain.get(p.site);if(pickAsset(p,s)!==null)return true;
+      return !p.broken_link&&SITES.some(o=>o.domain!==p.site&&!failing.has(o.domain)&&pickAsset({...p,asset_url:''},o)?.match==='specific')};
+    const eligible=p=>siteByDomain.has(p.site)&&!blockedAssets.has(normUrl(p.asset_url))&&(!crawl.length||(pitchBySite.get(p.site)||[]).length>0)&&pairable(p);
     // The transport can refuse a cycle even after preliminary checks passed.
     const deliveryFailed=stages.outreach?.ok===false||stages.outreach?.result?.blocked_reason||stages.outreach?.result?.send_blocked;
     if(deliveryFailed&&['sending','drafts'].includes(readiness.effective)){
