@@ -449,7 +449,8 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   if(p?.paid_held)add('info','paid_discovery_held',`Paid prospect search is held: ${String(p.paid_held.why||'').slice(0,220)}.`,
     p.paid_held.reason==='delivery_blocked'?'Set the postal address under ⚙ Settings; paid search then resumes by itself.':'No action: it resumes by itself as the queue is emailed (PAID_DISCOVERY_BACKLOG_DAYS sets the threshold, 0 turns it off).');
   else if(spend.daily_cap_usd&&spend.today_usd>=spend.daily_cap_usd*0.95)add('info','spend_cap','Today\'s DataForSEO spend cap is reached; prospecting resumes tomorrow.','Raise DATAFORSEO_DAILY_USD only if you want faster prospecting.');
-  for(const [name,s] of Object.entries(stages))if(s?.ok===false&&!['prospects','preverify','rebuild'].includes(name))add('warn',`stage_${name}`,`The ${name.replace('_',' ')} stage failed: ${String(s.error||'').slice(0,120)}`,'It retries automatically next cycle.');
+  // connections: each provider it reports on raises its own alert (dataforseo_rejected, gmail_rejected...), so only a thrown error shows here.
+  for(const [name,s] of Object.entries(stages))if(s?.ok===false&&!['prospects','preverify','rebuild'].includes(name)&&!(name==='connections'&&!s.error))add('warn',`stage_${name}`,`The ${name.replace('_',' ')} stage failed: ${String(s.error||'').slice(0,120)}`,'It retries automatically next cycle.');
   if((funnel.ready||0)<20&&!out.some(x=>x.level==='action'))add('info','queue_low','Fewer than 20 pitch-ready prospects are queued.','Autopilot widens its searches automatically; no action needed.');
   const rank={action:0,warn:1,info:2};
   return out.sort((a,b)=>rank[a.level]-rank[b.level]);

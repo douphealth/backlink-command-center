@@ -2,7 +2,8 @@
 // and the email that opens with the verified citation and never offers anything in return.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const {planCitations,verifyCitations,citationHold,citeFirstCounts,citationTasks,CITE}=await import('../../scripts/autopilot/cite-first.mjs');
+const CF=await import('../../scripts/autopilot/cite-first.mjs');
+const {planCitations,verifyCitations,citationHold,citeFirstCounts,citationTasks,CITE}=CF;
 const {buildPageIndex}=await import('../../scripts/autopilot/our-pages.mjs');
 const {templatePitch,pitchProblem,OPT_OUT}=await import('../../scripts/autopilot/pitch.mjs');
 
@@ -18,9 +19,12 @@ const crawl=[{site:'runlab.example',pages:[page('runlab.example','/running-shoes
 const prospect=(id,o={})=>({id,site:'gearuptofit.com',domain:`${id}.example`,page_url:`https://${id}.example/running-shoes-for-beginners`,title:'Running shoes for new runners: a beginner guide',
   excerpt:body(6),email:`editor@${id}.example`,status:'ready',score:80,found_at:iso(NOW-2*DAY),history:[],asset_url:'https://gearuptofit.com/shoe-finder/',...o});
 const index=()=>buildPageIndex(crawl,SITES);
+// The owner places cite-first citations (one went live 5 days ago, its publisher already pitched): pitches wait for new ones.
+const placed=()=>prospect('placed',{status:'sent',history:[{type:'initial',at:iso(NOW-4*DAY)}],cite_first:{status:'live',site:'plantastichaven.com',page:'https://plantastichaven.com/monstera-care',
+  created_at:iso(NOW-8*DAY),live_at:iso(NOW-5*DAY)}});
 
 test('a ready publisher gets one citation from a related article on ANOTHER of our sites, and its pitch waits for it',()=>{
-  const state={prospects:{a:prospect('pubone')},suppression:{}};
+  const state={prospects:{a:prospect('pubone'),e:placed()},suppression:{}};
   const r=planCitations({state,index:index(),sites:SITES,now:new Date(NOW)});
   assert.equal(r.proposed,1);const c=state.prospects.a.cite_first;
   assert.equal(c.status,'proposed');assert.equal(c.site,'runlab.example','never the promoted site, never an unrelated one');
@@ -36,15 +40,15 @@ test('only uncontacted, unheld, plain editorial prospects; one citation per page
   const state={suppression:{'gone.example':{reason:'Opt-out'}},prospects:{
     m:prospect('ment',{kind:'mention'}),s:prospect('sent',{history:[{type:'initial',at:iso(NOW-DAY)}]}),x:prospect('xch',{exchange:{status:'offered'}}),
     f:prospect('fee',{fee_request:{amount:50}}),g:prospect('gone'),n:prospect('noemail',{email:''}),old:prospect('old',{found_at:iso(NOW-200*DAY)}),
-    c:prospect('cited',{cited_by_us:{our_url:'https://runlab.example/x'}}),p1:prospect('pone',{score:90}),p2:prospect('ptwo',{score:85})}};
+    c:prospect('cited',{cited_by_us:{our_url:'https://runlab.example/x'}}),p1:prospect('pone',{score:90}),p2:prospect('ptwo',{score:85}),e:placed()}};
   const r=planCitations({state,index:index(),sites:SITES,now:new Date(NOW)});
-  const got=Object.values(state.prospects).filter(p=>p.cite_first).map(p=>p.domain);
+  const got=Object.values(state.prospects).filter(p=>p.cite_first?.status==='proposed').map(p=>p.domain);
   assert.deepEqual(got,['pone.example'],'the strongest eligible one; the only related page of ours is then taken');
   assert.equal(r.no_page,1);
 });
 
 test('an open citation is withdrawn when the prospect moves on, and expires unplaced after the hold',()=>{
-  const state={suppression:{},prospects:{a:prospect('pubone'),b:prospect('pubtwo',{site:'gearuptofit.com'})}};
+  const state={suppression:{},prospects:{a:prospect('pubone'),b:prospect('pubtwo',{site:'gearuptofit.com'}),e:placed()}};
   state.prospects.a.cite_first={status:'proposed',site:'runlab.example',page:'https://runlab.example/a',created_at:iso(NOW-11*DAY),hold_until:iso(NOW-DAY)};
   state.prospects.b.cite_first={status:'proposed',site:'runlab.example',page:'https://runlab.example/b',created_at:iso(NOW-DAY),hold_until:iso(NOW+9*DAY)};
   state.prospects.b.status='owner_skipped';
@@ -55,7 +59,7 @@ test('an open citation is withdrawn when the prospect moves on, and expires unpl
 });
 
 test('verification reads our page: the exact article link makes it live and the pitch\'s citation; a removed link is taken back',async()=>{
-  const state={suppression:{},prospects:{a:prospect('pubone')}};
+  const state={suppression:{},prospects:{a:prospect('pubone'),e:placed()}};
   planCitations({state,index:index(),sites:SITES,now:new Date(NOW)});
   const p=state.prospects.a;let html='<main><p>No link yet.</p></main>';const asked=[];
   const fetchImpl=async url=>{asked.push(url);return new Response(`<html><body>${html}</body></html>`,{status:200,headers:{'content-type':'text/html'}})};
@@ -75,7 +79,7 @@ test('verification reads our page: the exact article link makes it live and the 
   v=await verifyCitations({state,fetchImpl,now:new Date(NOW+2*DAY+CITE.recheckDays*DAY)});
   assert.equal(v.removed,1);assert.equal(p.cite_first.status,'removed');assert.equal(p.cited_by_us,undefined);
   // A failed fetch changes nothing.
-  const s2={suppression:{},prospects:{a:prospect('pubone')}};planCitations({state:s2,index:index(),sites:SITES,now:new Date(NOW)});
+  const s2={suppression:{},prospects:{a:prospect('pubone'),e:placed()}};planCitations({state:s2,index:index(),sites:SITES,now:new Date(NOW)});
   v=await verifyCitations({state:s2,fetchImpl:async()=>new Response('',{status:503}),now:new Date(NOW+DAY)});
   assert.equal(v.fetch_failed,1);assert.equal(s2.prospects.a.cite_first.status,'proposed');
   assert.ok(asked.every(u=>u.startsWith('https://runlab.example/')),'only our own page is fetched');
@@ -124,4 +128,23 @@ test('dashboard: the owner sees what to cite where, escaped, with the HTML to pa
   assert.doesNotMatch(html,/<b>guide<\/b>/);assert.match(html,/No link is asked in return/);
   const q=view.decisionQueue({partnership_pilot:{cite_first:{open:2}}});
   assert.ok(q.some(x=>x.key==='cite_first'&&x.n===2&&/Add 2 citations in WordPress/.test(x.text)));
+});
+
+test('while the owner places no citations, no pitch waits: nothing is proposed and open holds are released at once',()=>{
+  const {ownerPlacesCitations}=CF;
+  const state={suppression:{},prospects:{a:prospect('pubone'),b:prospect('pubtwo')}};
+  state.prospects.b.cite_first={status:'proposed',site:'runlab.example',page:'https://runlab.example/b',created_at:iso(NOW-DAY),hold_until:iso(NOW+9*DAY)};
+  assert.equal(ownerPlacesCitations(state,NOW),false);
+  assert.ok(citationHold(state.prospects.b,NOW),'held before this cycle');
+  const r=planCitations({state,index:index(),sites:SITES,now:new Date(NOW)});
+  assert.deepEqual([r.proposed,r.expired,r.owner_inactive],[0,1,true]);
+  assert.equal(state.prospects.a.cite_first,undefined,'no new proposal');
+  assert.equal(state.prospects.b.cite_first.status,'expired');assert.equal(state.prospects.b.cite_first.expired_reason,'owner_inactive');
+  assert.ok(!citationHold(state.prospects.b,NOW),'its pitch goes out now');
+  // A citation the owner placed long ago no longer counts; a recent one does, and proposals resume.
+  const old=placed();old.cite_first.live_at=iso(NOW-(CITE.engagedDays+1)*DAY);
+  assert.equal(ownerPlacesCitations({prospects:{e:old}},NOW),false);
+  const s2={suppression:{},prospects:{a:prospect('pubone'),e:placed()}};
+  assert.equal(ownerPlacesCitations(s2,NOW),true);
+  assert.equal(planCitations({state:s2,index:index(),sites:SITES,now:new Date(NOW)}).proposed,1);
 });

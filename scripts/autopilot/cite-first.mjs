@@ -14,6 +14,11 @@
  * The ledger lives on the prospect (p.cite_first, in the vault). Public: counts only (citeFirstCounts).
  * Status: proposed (owner adds the link) -> live (verified on our page) | expired (not added in time; the pitch goes out
  * ordinarily) | withdrawn (the prospect moved on) | removed (the verified link disappeared before the pitch went out).
+ *
+ * Only while the owner places them (owner decision, Dec 2026: the engine runs end to end, the owner does no manual work): a
+ * pitch waits for a citation only while some cite-first citation went live in the last CITE.engagedDays. Otherwise no new
+ * citation is proposed and the open ones are released (expired, reason owner_inactive), so the strongest verified prospects
+ * are pitched at once instead of waiting 10 days for a WordPress edit nobody makes.
  */
 import {normUrl,rootDomain,fetchPage,links,DAY} from './util.mjs';
 import {contentHtml} from './broken.mjs';
@@ -21,7 +26,7 @@ import {pickOurPage} from './our-pages.mjs';
 import {ownerHold} from './owner-actions.mjs';
 import {isSuppressed} from './recipient-policy.mjs';
 
-export const CITE={maxOpen:6,perSiteMonth:3,holdDays:10,recheckDays:7,maxFetches:8,staleDays:120,lateDays:30};
+export const CITE={maxOpen:6,perSiteMonth:3,holdDays:10,recheckDays:7,maxFetches:8,staleDays:120,lateDays:30,engagedDays:60};
 const ms=t=>t instanceof Date?t.getTime():Number.isFinite(Number(t))?Number(t):Date.parse(t)||Date.now();
 const bare=u=>normUrl(u||'').replace(/^https?:\/\/(?:www\.)?/i,'').toLowerCase();
 const sameArticle=(u,v)=>!!bare(u)&&bare(u)===bare(v);
@@ -30,6 +35,11 @@ const contacted=p=>(p?.history||[]).some(h=>['initial','followup','form_submitte
 /** The pitch to this prospect waits: a citation of theirs is proposed to the owner and its hold has not run out. */
 export function citationHold(p,now=Date.now()){const c=p?.cite_first;return !!c&&c.status==='proposed'&&Date.parse(c.hold_until)>ms(now)}
 
+/** Whether the owner places cite-first citations: one went live (verified on our page) in the last CITE.engagedDays. */
+export function ownerPlacesCitations(state,now=Date.now()){
+  const since=ms(now)-CITE.engagedDays*DAY;
+  return Object.values(state?.prospects||{}).some(p=>{const c=p?.cite_first;return !!c&&!!c.live_at&&Date.parse(c.live_at)>=since});
+}
 /** Whether `p` may get a cite-first proposal now (no I/O): a ready, uncontacted, unheld editorial prospect with an inbox. */
 function eligible(state,p,{bySite,paused,now}){
   if(!p||p.status!=='ready'||!p.email||!p.page_url||p.cite_first||p.cited_by_us?.our_url)return false;
@@ -45,13 +55,14 @@ function eligible(state,p,{bySite,paused,now}){
 export function planCitations({state,index,sites=[],paused=[],failing=[],now=new Date(),max=CITE.maxOpen}){
   const t=ms(now),iso=new Date(t).toISOString(),stats={open:0,proposed:0,expired:0,withdrawn:0,considered:0,no_page:0};
   const all=Object.values(state?.prospects||{}).filter(Boolean),pausedSet=new Set([...(paused||[])].map(String)),bySite=new Map(sites.map(s=>[s.domain,s]));
-  const down=new Set([...(failing||[]),...pausedSet].map(rootDomain));
+  const down=new Set([...(failing||[]),...pausedSet].map(rootDomain)),engaged=ownerPlacesCitations(state,t);stats.owner_inactive=!engaged;
   for(const p of all){const c=p.cite_first;if(c?.status!=='proposed')continue;
+    if(!engaged){Object.assign(c,{status:'expired',expired_reason:'owner_inactive',closed_at:iso});stats.expired++;continue}
     const why=p.status!=='ready'?`prospect_${p.status}`:ownerHold(state,p)||(isSuppressed(state,p.email,p.domain)||state.suppression?.[p.domain]?'suppressed':'')||(pausedSet.has(p.site)?'site_paused':'')||(pausedSet.has(c.site)?'citing_site_paused':'');
     if(why){Object.assign(c,{status:'withdrawn',withdrawn_reason:why,closed_at:iso});stats.withdrawn++;continue}
     if(Date.parse(c.hold_until)<=t){Object.assign(c,{status:'expired',closed_at:iso});stats.expired++;continue}
     stats.open++}
-  if(!index?.sites?.size)return stats;
+  if(!engaged||!index?.sites?.size)return stats;
   // A page of ours carries one cite-first citation (proposed or live); a site takes a few new ones a month.
   const usedPages=new Set(),perSite=new Map();
   for(const p of all){const c=p.cite_first;if(!c)continue;

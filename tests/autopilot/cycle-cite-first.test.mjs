@@ -30,7 +30,9 @@ test('cycle 1 holds the pitch and asks for the citation; cycle 2 verifies it and
   const dir=await mkdtemp(join(tmpdir(),'lf-cite-')),paths={vault:join(dir,'vault.json'),summary:join(dir,'autopilot.json'),cache:join(dir,'crawl.json')};
   const st={v:1,created_at:iso(Date.now()-60*DAY),suppression:{},queries:{},ledger:[],contacted:{},domains:{},first_send_at:iso(Date.now()-40*DAY),prospects:{a:{id:'a',site:SITE,
     domain:'pubone.example',page_url:THEIRS,title:'Running shoes for new runners: a beginner guide',excerpt:'Choosing running shoes for road running, cushioning, stability and fit for new runners.',
-    email:'editor@pubone.example',email_source:THEIRS,status:'ready',qv:QUALIFY_VERSION,score:80,asset_url:ASSET,asset_title:'Guide',found_at:iso(Date.now()-2*DAY),history:[]}}};
+    email:'editor@pubone.example',email_source:THEIRS,status:'ready',qv:QUALIFY_VERSION,score:80,asset_url:ASSET,asset_title:'Guide',found_at:iso(Date.now()-2*DAY),history:[]},
+    // The owner places citations (one went live last week), so cite-first holds pitches for them (cite-first.mjs ownerPlacesCitations).
+    e:{id:'e',site:SITE,domain:'earlier.example',status:'rejected',reason:'closed',history:[],cite_first:{status:'live',page:'https://earlier.example/a',live_at:iso(Date.now()-5*DAY)}}}};
   await writeFile(paths.vault,JSON.stringify(await sealJson(JSON.stringify(st),KEY)));
   const sent=[];
   const mailer={requiresDocumentedPermission:false,check:async()=>({status:'connected'}),close:async()=>{},send:async m=>{sent.push(m);return {ok:true}},draft:async()=>{},
