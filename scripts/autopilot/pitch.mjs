@@ -162,23 +162,6 @@ export function withOptOut(body){
 }
 /** "https://www.Site.com/x" or "www.site.com" -> "site.com". */
 const bareHost=d=>String(d||'').trim().toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/^www\./,'').replace(/[/?#:].*$/,'');
-const samePage=(a,b)=>{const n=u=>String(u||'').trim().toLowerCase().replace(/^[a-z]+:\/\/(?:www\.)?/,'').replace(/[?#].*$/,'').replace(/\/+$/,'');return !!a&&n(a)===n(b)};
-/**
- * A 3-way offer the email may make, or null: it must name one of our OTHER sites (C) and its page title, and C is
- * never the promoted site A (nor the editor's own site). Callers check that C is one of SITES; this only refuses A.
- */
-export function usableOffer(ex,site,asset,p){
-  if(!ex||typeof ex!=='object')return null;
-  const c=bareHost(ex.partner_site),near=(x,y)=>!!x&&!!y&&(x===y||x.endsWith('.'+y)||y.endsWith('.'+x));
-  if(!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(c)||!String(ex.partner_title||'').trim())return null;
-  return [site?.domain,asset?.url,p?.domain].some(d=>near(c,bareHost(d)))?null:ex;
-}
-/** The offer the first email made, restated in the follow-up while it is still open. */
-const standingOffer=(p,site,asset)=>p?.kind!=='mention'&&p?.exchange?.status==='offered'?usableOffer(p.exchange,site,asset,p):null;
-const theirRef=(p,ex)=>{const t=short(ex.their_title||'',70);return !ex.their_url||samePage(ex.their_url,p.page_url)||!t?'your page':`your article "${t}"`};
-/** The one offer sentence: plain, peer to peer, and honest that C is ours. Their link comes first; ours follows once it is up. */
-export const exchangeLine=(p,ex)=>`In return, once your link is up, I'd link to ${theirRef(p,ex)} from "${short(ex.partner_title,70)}" on ${bareHost(ex.partner_site)}, a separate site I run.`;
-const variantOf=(base,ex)=>ex?{variant:'template:link_exchange',base_variant:base,exchange:ex}:{variant:base};
 /** A readable label for the competitor link the editor already chose ("Doctors of Running's review" or the host). */
 export function linkLabel(c){
   const a=String(c?.anchor||'').trim();
@@ -196,8 +179,8 @@ const altLink=(p,asset)=>{const c=p?.competitor_link;return !!c?.host&&(c.asset_
  * The editor already links to a competing resource from this page: point to that exact link and offer ours
  * as a second option for the same readers. Never claims ours is better and never criticises the other site.
  */
-export function alternativePitch(p,asset,{senderName,site,exchange}={}){
-  const c=p.competitor_link,name=greetFor(p),kind=KIND[asset.type]||'resource',title=short(asset.title,80),v=valueOf(asset,site),ex=usableOffer(exchange,site,asset,p);
+export function alternativePitch(p,asset,{senderName,site}={}){
+  const c=p.competitor_link,name=greetFor(p),kind=KIND[asset.type]||'resource',title=short(asset.title,80),v=valueOf(asset,site);
   // "Same topic" is claimed only when the competitor link and our page share specific subject words.
   const opener=c.match==='specific'?`so I thought you might want a second option on the same topic.`
     :`If you ever add another ${short(site.topic,40)} resource there, this one might be useful to the same readers.`;
@@ -205,21 +188,21 @@ export function alternativePitch(p,asset,{senderName,site,exchange}={}){
     body:[`Hi ${name||'there'},`,'',
       c.match==='specific'?`In "${short(p.title,90)}" you link to ${linkLabel(c)}, ${opener}`:`In "${short(p.title,90)}" you link to ${linkLabel(c)}. ${opener}`,'',
       `${short(asset.title,100)}: ${asset.url}`,'',v.text,'',
-      `Would you consider adding it next to the existing link, with "${title}" as the link text?${ex?' '+exchangeLine(p,ex):''}`,'',
-      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:alternative_to_linked_resource',ex),facts_used:v.facts,context:contextFor(p,asset)};
+      `Would you consider adding it next to the existing link, with "${title}" as the link text?`,'',
+      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',variant:'template:alternative_to_linked_resource',facts_used:v.facts,context:contextFor(p,asset)};
 }
 /**
  * The owner's list-inclusion ask: who we are, one direct ask to be added to their list (in the matched
  * section when known), at most one checkable proof point, nothing else.
  */
-export function listInclusionPitch(p,asset,{senderName,site,exchange}={}){
-  const name=greetFor(p),title=short(asset.title,80),proof=assetFacts(asset)[0],cited=citedLine(p,asset),ex=usableOffer(exchange,site,asset,p);
+export function listInclusionPitch(p,asset,{senderName,site}={}){
+  const name=greetFor(p),title=short(asset.title,80),proof=assetFacts(asset)[0],cited=citedLine(p,asset);
   return {subject:`A suggestion for "${short(listName(p),46)}"`,
     body:[`Hi ${name||'there'},`,'',
-      `${intro(site)} Would you consider adding ${title} to ${placeOf(p,true)}?${ex?' '+exchangeLine(p,ex):''}${proof?' '+sentence(proof):''}${cited?' '+cited:''}`,'',
+      `${intro(site)} Would you consider adding ${title} to ${placeOf(p,true)}?${proof?' '+sentence(proof):''}${cited?' '+cited:''}`,'',
       asset.url,'',
-      `If it fits, the entry could simply be "${title}" with a link to the page above.${ex?'':' Happy to send anything you need.'}`,'',
-      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:list_inclusion',ex),facts_used:proof?[proof]:[],context:contextFor(p,asset)};
+      `If it fits, the entry could simply be "${title}" with a link to the page above. Happy to send anything you need.`,'',
+      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',variant:'template:list_inclusion',facts_used:proof?[proof]:[],context:contextFor(p,asset)};
 }
 export function templatePitch(p,asset,o={}){
   const out=basePitch(p,asset,o),line=citedFirstLine(p,asset);if(!line)return out;
@@ -227,12 +210,11 @@ export function templatePitch(p,asset,o={}){
   const lines=out.body.split('\n');lines.splice(2,0,line,'');
   return {...out,subject:`Cited your "${short(p.title,56)}"`,body:lines.join('\n'),variant:'template:cited_first',base_variant:out.variant,context:'cited_by_us'};
 }
-function basePitch(p,asset,{senderName,site,exchange}={}){
-  const o={senderName,site,exchange};
+function basePitch(p,asset,{senderName,site}={}){
+  const o={senderName,site};
   if(p.broken_link)return brokenLinkPitch(p,asset,o);
   if(altLink(p,asset))return alternativePitch(p,asset,o);
   if(isListPage(p))return listInclusionPitch(p,asset,o);
-  if(usableOffer(exchange,site,asset,p))return exchangePitch(p,asset,o);
   const name=greetFor(p),kind=KIND[asset.type]||'resource',pick=parseInt(hashId(p.id),36)%3,title=short(asset.title,80),v=valueOf(asset,site),cited=citedLine(p,asset);
   const subject=[`Resource for your "${short(p.title,48)}" page`,`A ${kind} for your "${short(usableSection(p.fit_section)||p.title,40)}" readers`,`Suggestion for "${short(p.title,48)}"`][pick];
   // Who we are, one direct ask, the page, one proof point, and the exact edit proposed. No compliments, no filler.
@@ -243,35 +225,19 @@ function basePitch(p,asset,{senderName,site,exchange}={}){
     OPT_OUT,'',...signOff(senderName,site)].join('\n');
   return {subject,body,writer:'template',variant:'template:resource_suggestion',facts_used:v.facts,context:contextFor(p,asset)};
 }
-/**
- * The 3-way offer (cfg.exchange.mode 'abc'): the one direct ask, then one sentence offering a link to their article
- * from a related page on another of our sites (C, never the promoted site A), said to be a separate site we run. The
- * owner places that link; the engine records the promise only once this email is delivered. Never money, never "a swap".
- */
-export function exchangePitch(p,asset,{senderName,site,exchange}={}){
-  const ex=usableOffer(exchange,site,asset,p);if(!ex)return templatePitch(p,asset,{senderName,site});
-  const name=greetFor(p),kind=KIND[asset.type]||'resource',pick=parseInt(hashId(p.id),36)%3,title=short(asset.title,80),v=valueOf(asset,site);
-  const subject=[`Resource for your "${short(p.title,48)}" page`,`A ${kind} for your "${short(usableSection(p.fit_section)||p.title,40)}" readers`,`Suggestion for "${short(p.title,48)}"`][pick];
-  const body=[`Hi ${name||'there'},`,'',
-    `${intro(site)} Would you consider adding ${title} to ${placeOf(p)}? ${exchangeLine(p,ex)}`,'',
-    asset.url,'',v.text,'',
-    `The edit would be one link${usableSection(p.fit_section)?' in that section':''}, with "${title}" as the link text.`,'',
-    OPT_OUT,'',...signOff(senderName,site)].join('\n');
-  return {subject,body,writer:'template',...variantOf('template:resource_suggestion',ex),facts_used:v.facts,context:contextFor(p,asset)};
-}
 const DEAD={not_found:'returns a "page not found" error',gone:'returns a "page removed" error',domain_gone:'points to a domain that no longer exists'};
 const deadLink=b=>b.anchor&&b.anchor.length>=3?`the link to "${short(b.anchor,60)}" (${b.host})`:`the link to ${b.host}`;
 /** Where on their page: 'In the "<section>" section of "<title>"' when the heading the dead link sits under is known (AIP-8). */
 const deadSpot=(p,b)=>{const sec=usableSection(b.section);return sec?`In the "${short(sec,70)}" section of "${short(p.title,90)}"`:`In "${short(p.title,90)}"`};
 /** A real dead link on their page (re-checked before sending) and our page as a replacement. */
-export function brokenLinkPitch(p,asset,{senderName,site,exchange}={}){
-  const b=p.broken_link,name=greetFor(p),title=short(asset.title,80),v=valueOf(asset,site),ex=usableOffer(exchange,site,asset,p);
+export function brokenLinkPitch(p,asset,{senderName,site}={}){
+  const b=p.broken_link,name=greetFor(p),title=short(asset.title,80),v=valueOf(asset,site);
   return {subject:`Broken link on "${short(p.title,48)}"`,
     body:[`Hi ${name||'there'},`,'',
       `${deadSpot(p,b)}, ${deadLink(b)} ${DEAD[b.reason]||'no longer works'}.`,'',
       `If you'd like a replacement, our ${title} might work: ${asset.url}`,'',v.text,'',
-      `Would you consider pointing ${b.anchor&&b.anchor.length>=3?`"${short(b.anchor,60)}"`:'that link'} to the page above instead?${ex?' '+exchangeLine(p,ex):''}`,'',
-      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',...variantOf('template:broken_link_replacement',ex),facts_used:v.facts,context:contextFor(p,asset)};
+      `Would you consider pointing ${b.anchor&&b.anchor.length>=3?`"${short(b.anchor,60)}"`:'that link'} to the page above instead?`,'',
+      OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',variant:'template:broken_link_replacement',facts_used:v.facts,context:contextFor(p,asset)};
 }
 /** The editor already mentions us without a link: thank them, ask for the link. */
 export function mentionPitch(p,asset,{senderName,site}){
@@ -286,15 +252,14 @@ export function mentionPitch(p,asset,{senderName,site}){
  * The one follow-up, in the same thread: the owner's honest one-line nudge. It adds a fact only when the first
  * email did not contain it (or says a re-checked dead link is still dead), and never claims anything else is new.
  */
-export function followupPitch(p,asset,{senderName,site,subject,restate=true}={}){
-  const name=greetFor(p),b=p.broken_link,fact=b?null:unusedFact(p,asset),title=short(asset.title,80),ex=restate===false?null:standingOffer(p,site,asset);
-  // An offer the first email made is restated in one clause, so the follow-up alone still says what is offered and by whom.
+export function followupPitch(p,asset,{senderName,site,subject}={}){
+  const name=greetFor(p),b=p.broken_link,fact=b?null:unusedFact(p,asset),title=short(asset.title,80);
   const ask=p.kind==='mention'?`just checking whether you'd consider turning the mention of ${short(asset.title||site?.domain||'us',60)} in "${short(p.title,80)}" into a link.`
-    :`just checking whether you'd consider adding ${title} to ${placeOf(p,isListPage(p))}${ex?`, in return for a link to ${theirRef(p,ex)} from ${bareHost(ex.partner_site)} (a separate site I run)`:''}.`;
+    :`just checking whether you'd consider adding ${title} to ${placeOf(p,isListPage(p))}.`;
   const extra=b?sentence(`${deadLink(b)} on that page still ${DEAD[b.reason]||'does not work'}, so this could replace it`):fact?sentence(fact):'';
   return {subject:subject||reSubject(p.last_subject||short(asset.title)),
     body:[`Hi ${name||'there'}, ${ask}${extra?' '+extra:''} Happy to send anything you need.`,'',asset.url,'',OPT_OUT,'',...signOff(senderName,site)].join('\n'),
-    writer:'template',variant:`template:followup_${b?'broken_link':fact?'fact':'nudge'}`,facts_used:fact?[fact]:[],...(ex?{exchange:ex}:{})};
+    writer:'template',variant:`template:followup_${b?'broken_link':fact?'fact':'nudge'}`,facts_used:fact?[fact]:[]};
 }
 
 /**
@@ -383,7 +348,7 @@ export function actionsIdentity(env,audience){
 const SCHEMA={type:'object',properties:{subject:{type:'string'},body:{type:'string'}},required:['subject','body'],additionalProperties:false};
 const SYSTEM=`You write short, honest link-suggestion emails to independent website editors.
 Rules:
-- Plain text, no markdown, no emojis. Body: 60 to 120 words (with exchange: 60 to 100 words; a "followup": at most 70 words).
+- Plain text, no markdown, no emojis. Body: 60 to 120 words (a "followup": at most 70 words).
 - Name their page by its title, or by relevant_section when one is given, so it is obviously not a mass email. relevant_section_text is the part of their page where our resource would fit: use it to say where the link would go; never quote it at length.
 - Never open with "I hope this finds you well", "I came across your site" or "I was reading". No compliments about their article or site, no "hope you're well", no "happy to help", no labels such as "Details:".
 - Who we are in a few words (sender.website and topic), at most one proof point, one direct ask. Nothing else.
@@ -393,8 +358,7 @@ Rules:
 - Never call our page free, a tool, an app, research, expert-written, expert-reviewed, official or award-winning unless our_asset.facts says so. Never add a number, count, credential or endorsement that is not in the details.
 - Include our asset URL exactly once. Include no other URLs.
 - Never mention pricing, payment, money or a guest post. No pressure, no guilt.
-- Without exchange: never offer anything in return for the link (no return link, no "link exchange").
-- If exchange is given (we offer a return link): right after the one direct ask, add exactly one sentence offering, in return, to link to their article (by exchange.their_title, or "your page" when exchange.same_page is true) from the page exchange.partner_title on exchange.partner_site, and say plainly that exchange.partner_site is "a separate site I run". Write exchange.partner_site exactly as given and give no URL for it or for their article. Their link comes first; ours follows once theirs is up. Never offer a link from sender.website or from any other site, never offer or accept money, never say the return link is already in place, never promise traffic, authority, or a site-wide or permanent link, and never call it an exchange, a scheme or a swap. Plain and peer to peer.
+- Never offer anything in return for the link (no return link, no link from another site, no "link exchange").
 - End the ask with a concrete proposed edit: one link with our asset title as the link text, placed in relevant_section when one is given.
 - Greet only by editor_page.author's first name, exactly as given; without an author, "Hi there".
 - End the email, on its own line right before the sign-off, with exactly this sentence: ${OPT_OUT}
@@ -405,56 +369,44 @@ Rules:
 - If situation is "alternative_to_linked_resource": the editor's page already links to competitor_link (name it by its anchor text if it reads naturally, otherwise by its site name; never give its URL). Open with that specific link, then say in one sentence what our resource adds for the same readers, using only the provided facts. Offer it as an additional option next to the existing link. If competitor_link.same_subject is false, do not claim the two cover the same subject: present ours only as another resource the same readers may find useful. Never say ours is better and never criticise the other site.
 - If situation is "broken_link_replacement": open by telling the editor which link on their page is dead (use its anchor text and site name from broken_link, never its URL, and state the problem exactly as given in broken_link.problem). Then offer our page as a replacement. The helpful tip comes first; the ask is secondary.
 - If situation is "list_inclusion": their page is a list or roundup (list.name). Open with who we are, then ask directly: "Would you consider adding <our asset title> to <list.section, when given> your <list.name>?" Add at most one proof point, only from our_asset.facts. Do not describe or praise their list.
-- If situation is "followup": a one-time follow-up in the same thread to the email we already sent. Greet, then one sentence: "just checking whether you'd consider adding <our asset title> to <their page or list>" (for kind "unlinked_mention": whether they'd consider turning the mention into a link). If new_fact is given, add it as one short sentence; never repeat earlier facts and never write "I didn't mention", "just bumping" or "circling back". If broken_link is given, say that this link on their page still has the problem given. If exchange is given, restate our offer in one short clause in that sentence (a link to their article from exchange.partner_site, a separate site I run). Then "Happy to send anything you need.", our URL, the closing sentence and the sign-off. The subject is reply_subject exactly.`;
+- If situation is "followup": a one-time follow-up in the same thread to the email we already sent. Greet, then one sentence: "just checking whether you'd consider adding <our asset title> to <their page or list>" (for kind "unlinked_mention": whether they'd consider turning the mention into a link). If new_fact is given, add it as one short sentence; never repeat earlier facts and never write "I didn't mention", "just bumping" or "circling back". If broken_link is given, say that this link on their page still has the problem given. Then "Happy to send anything you need.", our URL, the closing sentence and the sign-off. The subject is reply_subject exactly.`;
 
-// Money is never offered, with or without a 3-way offer (a paid offer from a publisher goes to the owner, replies.mjs).
+// Money is never offered (a paid offer from a publisher goes to the owner, replies.mjs).
 const PAYMENT=/\b(?:paid (?:placements?|links?|posts?|guest posts?|mentions?)|sponsored (?:posts?|links?|placements?)|(?:i|we)(?:'d| would| will|'ll| can| could)(?: be)?(?: happy| glad)?(?: to)? (?:happily |gladly )?(?:pay|compensate|sponsor)\b|pay(?:ing)? (?:you|for (?:the|a|your|this) (?:link|placement|post|mention))\b|(?:offer|make|send) (?:you )?(?:a )?(?:payment|compensation)\b|(?:payment|compensation|a fee|our fee|a small fee) (?:for|in return for) (?:the|a|your|this) (?:link|placement|post|mention)\b)/i;
 // An offer of money in any wording: "I'm happy to pay a small fee", "I can offer a small payment", "we're willing to compensate you".
 const PAY_OFFER=/\b(?:i|we)(?:'d|'m|'re|'ll| would| will| can| could| am| are)?(?: be)?(?: (?:happy|glad|willing|able|open))?(?: to)? (?:gladly |happily |also )?(?:pay|compensate|sponsor|offer (?:you )?(?:a |some |any )?(?:small |modest |one-time |flat )?(?:fee|payment|compensation|sponsorship|budget))\b/i;
 // Money words, as replies.mjs PRICE reads them. One that our own page's title, description or topic uses ("transfer fees") is
 // allowed; an offer of money (PAYMENT, PAY_OFFER) never is.
 const MONEY_WORDS=/\b(?:pay|paid|paying|payments?|fees?|compensat\w*|sponsor\w*|invoices?)\b|[$€£]\s?\d|\b\d+(?:[.,]\d+)?\s?(?:usd|eur|gbp|dollars?|euros?|pounds?|bucks)\b/gi;
-// Naming it as a scheme is never allowed: the owner's offer is a plain "I'd link to your article from my other site".
+// A link swap or scheme is never named, let alone offered.
 const SWAP=/\b(?:link[- ]?exchanges?|exchange (?:of )?links|swap(?:ping)? links|link[- ]?swap(?:s|ping)?|(?:exchange|link) schemes?|link farms?|reciprocal links?|link partnerships?)\b/i;
-// Wording that offers something in return for the link: allowed only with a 3-way offer, and only in a sentence that names C.
+// Wording that offers something in return for the link: never allowed.
 const RETURN_OFFER=/\b(?:in return|in exchange|return the favou?r|reciprocat\w*|(?:i|we)(?:'d| would|'ll| will| can| could)(?:\s+(?:also|gladly|happily|then|certainly|definitely|be\s+(?:happy|glad)\s+to|(?:happy|glad|love|like)\s+to))*\s+(?:(?:add|place|put|give\s+you|include)\s+(?:a\s+|one\s+|another\s+)?link|link(?:ing)?)\s+(?:back\s+)?to\s+(?:you|your|their)\b)/i;
 // Other wordings of a return favour: a link to their page from somewhere, a link back, featuring or listing their article on our side.
 const RETURN_FAVOUR=[RETURN_OFFER,/\blink(?:s|ed|ing)?\s+(?:back\s+)?to\s+(?:you|your|their)\b[^.!?\n]{0,80}\bfrom\b/i,/\blink(?:s|ed|ing)?\s+back\s+(?:to\s+(?:you|your|their)\b|from\b)/i,
   /\b(?:feature|mention|promote|share|spotlight|list)\s+your\b/i,/\b(?:i|we)(?:'d| would|'ll| will| can| could)(?:\s+also)?\s+(?:add|include)\s+your\s+(?:[\w-]+\s+){0,3}?(?:to|on|in)\s+(?:my|our)\b/i];
 const returnFavour=s=>RETURN_FAVOUR.some(re=>re.test(s));
-// Without an offer: also any mention of another site of ours, which only an offer may name.
+// Any mention of another site of ours: a promise nobody records is never made.
 const OTHER_SITE=/\b(?:my|our) other (?:sites?|blogs?|websites?)\b|\b(?:separate|sister|second) (?:site|blog|website)\b/i;
-const CLAIMS_PLACED=/\balready (?:added|placed|linked|put|included|published|links?|live|up|in place)\b|\b(?:i|we)(?:'ve| have| had) (?:already )?(?:added|placed|put|included|published|linked)\b|\b(?:the|my|our) link (?:to your \w+ )?is (?:already |now )?(?:live|up|in place)\b|\bnow links? to your\b/i;
 // The same claim read anywhere in the body: "already" with a link word, or "I've added/placed ..." about a link or their page
 // ("We've published a guide" is not a claim about them).
 const CLAIMS_ANY=/\balready (?:added|placed|linked|put|included|published|links?|live|up|in place)\b|\b(?:i|we)(?:'ve| have| had) (?:just |now |already )*(?:linked\b|(?:added|placed|put|included|published)\b(?=[^.!?\n]{0,60}\b(?:links?|your (?:article|page|post|guide|piece|list|resource|site)|their (?:article|page|post|guide)|it there)\b))|\b(?:the|my|our) link (?:to your \w+ )?is (?:already |now )?(?:live|up|in place)\b|\bnow links? to your\b/i;
 // A site named in the text (common top-level domains, so "Node.js" is not a site).
 const SITE_NAME=/\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|co|uk|de|fr|es|it|nl|eu|info|blog|site|online|app|dev|me|us|ca|au|nz|in|ch|at|be|se|no|dk|fi|pl|cz|ie|pt|gr|shop|store|tech|xyz|ai|tv|example)\b/gi;
 const EMAIL_ADDR=/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
-const OVERPROMISE=/\b(?:guarantee\w*|permanent\w*|forever|site-?wide|homepage|footer|sidebar|do-?follow|traffic|visitors|authority|domain rating|page ?rank)\b/i,METRIC=/\b(?:DA|DR)\b/;
-// C is ours, and the email has to say so, in the sentence that names C: never presented as an independent site.
-const DISCLOSED=/\b(?:separate|other|second|sister) (?:site|blog|website) (?:that )?(?:i|we) (?:also )?(?:run|own|manage|publish|edit)\b|\b(?:i|we) also (?:run|own|manage|publish|edit)\b|\b(?:my|our) other (?:site|blog|website)\b/i;
-const INDEPENDENT=/\b(?:independent|unaffiliated|not (?:affiliated|connected|related) (?:to|with)|a friend'?s|(?:my|our|a) (?:friend|colleague|partner|client)'?s?\b|partner (?:sites?|blogs?|websites?)|third[- ]party|someone else'?s)\b/i;
 // Our own page citing their article (p.cited_by_us, from our crawl) is the one true "already links" sentence a pitch may carry.
 const CITED=/\balready links? to your (?:article|page|post|guide)\b/i;
-const DOMAIN=/\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}\b/gi;
-export const EXCHANGE_MAX_WORDS=120;
-const wordCount=s=>String(s||'').split(/\s+/).filter(Boolean).length;
 const sentencesOf=t=>String(t||'').replace(/https?:\/\/\S+/g,' ').split(/(?<=[.!?])\s+|\n+/).map(x=>x.trim()).filter(Boolean);
-const namesHost=(text,host)=>!!host&&new RegExp(`(?:^|[^a-z0-9.-])(?:www\\.)?${host.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}(?![a-z0-9-])`,'i').test(text);
-/** A sentence without the page titles it quotes, so a title that happens to say "traffic" or "already" is not read as a claim. */
-const withoutTitles=(s,ex,more=[])=>[ex.partner_title,ex.their_title,...more].filter(t=>String(t||'').trim().length>=4).sort((a,b)=>String(b).length-String(a).length)
+/** A text without the page titles it quotes, so a title that happens to say "fees" or "already" is not read as a claim. */
+const withoutTitles=(s,more=[])=>more.filter(t=>String(t||'').trim().length>=4).sort((a,b)=>String(b).length-String(a).length)
   .reduce((t,x)=>t.split(String(x).trim()).join(' '),s).replace(/"[^"\n]{0,160}"|“[^”\n]{0,160}”/g,' ');
 /**
  * Why a written pitch cannot be sent, or null when it can. The reason is logged, so a failing writer explains itself.
- * With `exchange` (the 3-way offer this email is meant to make) and `site` (the promoted site A), the body must make
- * that offer: name the partner site C in the offer sentence and say there that C is ours; every return favour it mentions
- * names C, and none names A or any other site; nothing anywhere in it claims a link is in place, promises traffic, a
- * permanent or site-wide link, or calls C independent. Without an offer, no return favour and no other site of ours is
- * mentioned at all. Money is never offered. `cited`: the prospect has our citation of their article on record (the one
+ * Nothing is ever offered in return for the link (link exchanges are retired): no return favour and no other site of ours is
+ * mentioned at all, and nothing claims a link is in place. Money is never offered. `cited`: the prospect has our citation of their article on record (the one
  * "already links to your article" sentence allowed).
  */
-export function pitchProblem(out,asset,{ownSubject=false,exchange=null,site=null,cited=false,titles:quoted=[]}={}){
+export function pitchProblem(out,asset,{ownSubject=false,site=null,cited=false,titles:quoted=[]}={}){
   if(!out||typeof out.subject!=='string'||typeof out.body!=='string')return 'no_subject_or_body';
   // ownSubject: a follow-up's subject is ours ("Re: <original>"), not the writer's, so its length is not the writer's fault.
   if(!ownSubject&&(out.subject.length<8||out.subject.length>90)||/[\r\n]/.test(out.subject))return 'subject_length';
@@ -468,55 +420,29 @@ export function pitchProblem(out,asset,{ownSubject=false,exchange=null,site=null
   if(PS_LINE.test(out.body))return 'ps_not_allowed';
   // The owner's copy rules: no stock openers or flattery, and never an offer of money or a link swap.
   if(/\b(?:I hope (?:this|you)|hope you(?:'re| are) (?:well|doing)|I came across|I was reading|I stumbled (?:up)?on|love your (?:blog|site|article|post|content)|great (?:article|post|content|blog))\b/i.test(`${out.subject}\n${out.body}`))return 'cliche';
-  const ex=usableOffer(exchange,site,asset);
   // Titles are quoted from pages, never written by the model: a title that says "Fees" or "Traffic" is not a claim.
   const titles=[asset.title,short(asset.title,80),short(asset.title,100),...quoted];
-  const bare=withoutTitles(`${out.subject}\n${out.body}`.replace(/https?:\/\/\S+/g,' '),ex||{},titles);
+  const bare=withoutTitles(`${out.subject}\n${out.body}`.replace(/https?:\/\/\S+/g,' '),titles);
   if(PAYMENT.test(`${out.subject}\n${out.body}`)||PAY_OFFER.test(bare))return 'payment_not_allowed';
   {const ours=`${asset.title||''} ${asset.description||''} ${site?.topic||''}`.toLowerCase();
     if((bare.match(MONEY_WORDS)||[]).some(w=>!/^[a-z]+$/i.test(w)||!new RegExp(`\\b${w.toLowerCase()}\\b`).test(ours)))return 'payment_not_allowed'}
   if(SWAP.test(`${out.subject}\n${out.body}`))return 'offer_not_allowed';
   // The one true "already links to your article" sentence (our citation, from our crawl) aside, nothing claims a link is in place.
-  const claims=t=>sentencesOf(withoutTitles(t,ex||{},titles)).filter(s=>!(cited&&CITED.test(s)&&!/\b(?:i|we)(?:'ve| have| had)\b/i.test(s))).join(' ');
-  if(!ex){
-    // Without an offer nothing is offered in return, and no other site of ours is named: a promise nobody records is never made.
-    if(sentencesOf(withoutTitles(out.body,{},titles)).some(s=>returnFavour(s)||OTHER_SITE.test(s)))return 'offer_not_allowed';
-    if(CLAIMS_ANY.test(claims(out.body)))return 'claims_placed';
-    return null;
-  }
-  const c=bareHost(ex.partner_site),own=[bareHost(site?.domain),bareHost(asset.url)].filter(Boolean);
-  if(!namesHost(out.body,c))return returnFavour(out.body)?'exchange_partner_missing':'exchange_offer_missing';
-  let disclosed=false;
-  for(const s of sentencesOf(out.body)){
-    const favour=returnFavour(s),offers=favour||namesHost(s,c)||/\blink\w*\b[^.!?]*\bfrom\b/i.test(s);
-    if(offers&&own.some(d=>namesHost(s,d)))return 'exchange_from_target_site';
-    if(favour&&!namesHost(s,c)&&/\bfrom (?:this|our|my|the same) (?:site|blog|website)\b/i.test(s))return 'exchange_from_target_site';
-    // Every return favour is the one offer, from C: never a second one from the page above, our tool or another site.
-    if(favour&&!namesHost(s,c))return 'exchange_extra_offer';
-    if(favour&&(withoutTitles(s,ex,titles).match(DOMAIN)||[]).map(bareHost).some(h=>h!==c&&!h.endsWith('.'+c)))return 'exchange_extra_offer';
-    if(namesHost(s,c)&&DISCLOSED.test(s))disclosed=true;
-    // The offer sentence itself is read strictly: no "I've added/put/published" about the return link at all.
-    if((favour||namesHost(s,c))&&CLAIMS_PLACED.test(withoutTitles(s,ex,titles)))return 'exchange_claims_placed';
-  }
-  // Claims, promises and independence are read in the whole body (titles and the true citation of their article aside).
-  const said=claims(out.body);
-  if(CLAIMS_ANY.test(said))return 'exchange_claims_placed';
-  if(OVERPROMISE.test(said)||METRIC.test(said))return 'exchange_overpromise';
-  if(!disclosed)return 'exchange_not_disclosed';
-  if(INDEPENDENT.test(said))return 'exchange_implies_independent';
-  if(wordCount(out.body.replace(OPT_OUT,''))>EXCHANGE_MAX_WORDS)return 'exchange_too_long';
+  const claims=t=>sentencesOf(withoutTitles(t,titles)).filter(s=>!(cited&&CITED.test(s)&&!/\b(?:i|we)(?:'ve| have| had)\b/i.test(s))).join(' ');
+  // Nothing is offered in return, and no other site of ours is named.
+  if(sentencesOf(withoutTitles(out.body,titles)).some(s=>returnFavour(s)||OTHER_SITE.test(s)))return 'offer_not_allowed';
+  if(CLAIMS_ANY.test(claims(out.body)))return 'claims_placed';
   return null;
 }
 /**
- * A model-written email names only sites someone checked: ours (A and our page's host), the publisher's own, C when the email
- * makes the 3-way offer, and the structured hosts the writer was given (`hosts`: a dead link's host, a competitor link's; never
+ * A model-written email names only sites someone checked: ours (A and our page's host), the publisher's own, and the structured hosts the writer was given (`hosts`: a dead link's host, a competitor link's; never
  * a domain that merely appears in their page text). Any other site ("a link from runnersworld-blog.net", "it has been cited by
  * ...") is a promise or a claim nobody can track.
  * Quoted page titles, URLs and addresses aside. Templates name only these by construction.
  */
-export function namedSitesProblem(out,asset,{exchange=null,site=null,publisher='',hosts=[],titles=[]}={}){
-  const ex=usableOffer(exchange,site,asset),allowed=[site?.domain,asset?.url,ex?.partner_site,publisher,...hosts].map(bareHost).filter(Boolean);
-  const text=withoutTitles(`${out?.subject||''}\n${out?.body||''}`.replace(/https?:\/\/\S+/g,' ').replace(EMAIL_ADDR,' '),ex||{},[asset?.title,...titles]);
+export function namedSitesProblem(out,asset,{site=null,publisher='',hosts=[],titles=[]}={}){
+  const allowed=[site?.domain,asset?.url,publisher,...hosts].map(bareHost).filter(Boolean);
+  const text=withoutTitles(`${out?.subject||''}\n${out?.body||''}`.replace(/https?:\/\/\S+/g,' ').replace(EMAIL_ADDR,' '),[asset?.title,...titles]);
   return (text.match(SITE_NAME)||[]).map(bareHost).some(h=>!allowed.some(d=>h===d||h.endsWith('.'+d)))?'unknown_site':null;
 }
 /** A follow-up must stay a short nudge and must not claim anything is new that the first email already said. */
@@ -537,7 +463,7 @@ const LINKISH=/^(?:[a-z]+:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/?#]\S*)?$/i;
 /** Verified text a draft may quote: their page's own words, the dead link's problem, our page's title and description, the offer's titles, the facts given. */
 export function claimSources(p,asset,facts){
   return [p?.title,p?.fit_section,p?.fit_excerpt,p?.excerpt,p?.list_page?.title,p?.list_page?.other_section,p?.competitor_link?.anchor,p?.competitor_link?.context,
-    p?.broken_link?.anchor,p?.broken_link?.section,...Object.values(DEAD),p?.mention?.sentence,p?.mention?.section,asset?.title,asset?.description,p?.exchange?.partner_title,p?.exchange?.their_title,...leaves(facts)]
+    p?.broken_link?.anchor,p?.broken_link?.section,...Object.values(DEAD),p?.mention?.sentence,p?.mention?.section,asset?.title,asset?.description,...leaves(facts)]
     .filter(s=>typeof s==='string'&&s.trim()).map(core).filter(Boolean);
 }
 const NUM_WORDS={two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,
@@ -606,10 +532,10 @@ export function claimProblem(out,{p={},asset={},facts={},situation=facts?.situat
   for(const s of [...new Set(sources)].filter(s=>s.length>=8).sort((a,b)=>b.length-a.length))bare=bare.split(s).join(' \u00a4 ');
   bare=bare.replace(SITE_NAME,' ');
   // What our page is, and how many of anything it has, is backed only by what we verified about ours: our_asset (title, kind,
-  // description, facts), our page's own title and description, the partner page of an offer. Their page, the competitor's
+  // description, facts), our page's own title and description. Their page, the competitor's
   // context, list names and the topic never vouch for us (copied word for word, their text is already out of `bare`).
   // A word in a phrase about their page ("your list of the best free apps") may be backed by anything we were given about it.
-  const ours=vocab([...leaves(facts?.our_asset||{}),asset?.title,asset?.description,facts?.exchange?.partner_title,facts?.new_fact]),theirs=vocab(leaves(facts));
+  const ours=vocab([...leaves(facts?.our_asset||{}),asset?.title,asset?.description,facts?.new_fact]),theirs=vocab(leaves(facts));
   const by=(t,i)=>aboutThem(t,i)?theirs:ours;
   // Numbers first, all of them (grounded() reads those of 2+ digits): an invented count is reported as one, whatever else the sentence claims.
   if(!grounded({subject:followup?'':out.subject||'',body:out.body},facts))return 'number_not_in_facts';
@@ -747,9 +673,6 @@ export function withAssetUrl(body,asset){
   return parts.join('\n\n');
 }
 
-/** The 3-way offer as the AI writer is told it: names and titles only (no URL goes into the email but ours). */
-const exchangeFacts=(p,ex)=>({exchange:{partner_site:bareHost(ex.partner_site),partner_title:String(ex.partner_title),their_title:ex.their_title||null,their_url:ex.their_url||null,
-  same_page:!ex.their_url||samePage(ex.their_url,p.page_url),relationship:'a separate site I run'}});
 /** Which first pitch a prospect gets: the same order as templatePitch. */
 const situationOf=(p,asset)=>p.kind==='mention'?'unlinked_mention':p.broken_link?'broken_link_replacement':altLink(p,asset)?'alternative_to_linked_resource':isListPage(p)?'list_inclusion':'resource_suggestion';
 /**
@@ -761,7 +684,7 @@ export function contextFor(p,asset){const s=situationOf(p,asset);
   if(s==='list_inclusion'?listSection(p):usableSection(p.fit_section))return s==='list_inclusion'?'list_section':'section';
   return p.cited_by_us?.our_url?'cited_by_us':'title_only'}
 /** What the AI writer is told for a first pitch: only crawl- and page-derived facts, and the situation it is in. */
-function pitchFacts(p,asset,site,{senderName,exchange=null}){
+function pitchFacts(p,asset,site,{senderName}){
   const situation=situationOf(p,asset);
   const cited=p.cited_by_us?.our_url?String(p.cited_by_us.our_url).replace(/^https?:\/\/(?:www\.)?/,'').replace(/\/+$/,''):null;
   // A stored section that is page furniture is not named, and the text under it is not "where the link would go".
@@ -779,18 +702,16 @@ function pitchFacts(p,asset,site,{senderName,exchange=null}){
     // The mention's own sentence and section, copied from their page (AIP-8): what a thank-you may quote, never a claim of ours.
     ...(situation==='unlinked_mention'&&p.mention?.sentence?{mention:{sentence:String(p.mention.sentence).slice(0,240),section:usableSection(p.mention.section)}}:{}),
     ...(cited&&situation!=='unlinked_mention'?{cited_by_us:{our_page:cited}}:{}),
-    ...(exchange&&situation!=='unlinked_mention'?exchangeFacts(p,exchange):{}),
     sender:{name:senderName,website:site.domain},topic:site.topic,situation};
 }
 /** What the AI writer is told for the follow-up: the original subject, and at most one fact the first email did not state. */
-function followupFacts(p,asset,site,{senderName,subject,exchange=null}){
+function followupFacts(p,asset,site,{senderName,subject}){
   const fact=p.broken_link?null:unusedFact(p,asset),list=isListPage(p);
   return {editor_page:{title:p.title,url:p.page_url,author:greetFor(p)||null,relevant_section:usableSection(p.fit_section)},
     ...(list?{list:{name:listName(p),section:listSection(p)}}:{}),
     our_asset:{title:asset.title,url:asset.url,facts:fact?[fact]:[]},new_fact:fact,
     ...(p.broken_link?{broken_link:{anchor:p.broken_link.anchor||null,site:p.broken_link.host,problem:`still ${DEAD[p.broken_link.reason]||'does not work'}`}}:{}),
     kind:p.kind==='mention'?'unlinked_mention':'suggestion',reply_subject:subject,
-    ...(exchange?exchangeFacts(p,exchange):{}),
     sender:{name:senderName,website:site?.domain||''},situation:'followup'};
 }
 
@@ -930,32 +851,28 @@ export class PitchWriter{
    * The email for one prospect: a first pitch, or with {situation:'followup', subject} the one same-thread follow-up.
    * `senderName` is the per-site name it is signed with. Every result says how it was written (variant) and
    * which of our facts it states (facts_used), so a follow-up never presents a stated fact as new.
-   * `exchange` (first pitches): the 3-way offer from exchange.mjs. The result carries `exchange` only when the email
-   * really makes that offer (AI or template), so the caller records the promise only then. A follow-up restates the
-   * offer its first email made (p.exchange, status 'offered'). Mentions never carry an offer.
+   * Nothing is ever offered in return for the link.
    */
-  async write(p,asset,site,{senderName=this.senderName,situation,subject,exchange=null,restate=true}={}){
+  async write(p,asset,site,{senderName=this.senderName,situation,subject}={}){
     const followup=situation==='followup';
-    // restate:false (runOutreach): the first email's offer is not repeated (its partner site is failing or no longer ours).
-    const ex=p.kind==='mention'?null:followup?(restate===false?null:standingOffer(p,site,asset)):usableOffer(exchange,site,asset,p);
-    const template=followup?followupPitch(p,asset,{senderName,site,subject,restate})
-      :p.kind==='mention'?mentionPitch(p,asset,{senderName,site}):templatePitch(p,asset,{senderName,site,exchange:ex});
+    const template=followup?followupPitch(p,asset,{senderName,site,subject})
+      :p.kind==='mention'?mentionPitch(p,asset,{senderName,site}):templatePitch(p,asset,{senderName,site});
     // Once every free writer is off for this cycle (quota, rejected key), later pitches still record why they are templates.
     if(!this.ai){const why=this.providers.find(x=>x.offWhy)?.offWhy;if(why)this.fail(why);return template}
     // A first pitch that opens with our verified citation keeps the template's exact wording (the claim is checked, not written).
     if(!followup&&citedFirst(p,asset))return template;
-    const facts=followup?followupFacts(p,asset,site,{senderName,subject:template.subject,exchange:ex}):pitchFacts(p,asset,site,{senderName,exchange:ex});
+    const facts=followup?followupFacts(p,asset,site,{senderName,subject:template.subject}):pitchFacts(p,asset,site,{senderName});
     const stated=facts.our_asset.facts||[];
     // A follow-up keeps "Re: <original subject>" whatever the model wrote, so it threads. The closing opt-out sentence is
     // put in when the model left it out (or reworded it), so every email still says how to stop all further email.
     const check=out=>{const o=out&&typeof out==='object'&&typeof out.body==='string'?{...out,body:withOptOut(followup?out.body:copyEdit(withGreeting(paragraphs(out.body),greetFor(p)),{titles:[p.title]})),...(followup?{subject:template.subject}:{})}:out;
       const titles=[p.title,p.fit_section,p.list_page?.title,p.list_page?.other_section];
-      return {o,why:pitchProblem(o,asset,{ownSubject:followup,exchange:ex,site,cited:!!p.cited_by_us?.our_url,titles})||(followup?followupProblem(o):shapeProblem(o)||pitchProseProblem(o,{titles,asset}))
+      return {o,why:pitchProblem(o,asset,{ownSubject:followup,site,cited:!!p.cited_by_us?.our_url,titles})||(followup?followupProblem(o):shapeProblem(o)||pitchProseProblem(o,{titles,asset}))
         // Only hosts we captured ourselves (a dead link's, a competitor link's) are named: never a domain from their page text.
-        ||namedSitesProblem(o,asset,{exchange:ex,site,publisher:p.domain||p.page_url,hosts:[facts.broken_link?.site,facts.competitor_link?.site,facts.cited_by_us?.our_page].filter(Boolean),titles})
+        ||namedSitesProblem(o,asset,{site,publisher:p.domain||p.page_url,hosts:[facts.broken_link?.site,facts.competitor_link?.site,facts.cited_by_us?.our_page].filter(Boolean),titles})
         ||claimProblem(o,{p,asset,facts,situation:facts.situation})||(grounded(o,facts)?null:'number_not_in_facts')}};
     const done=(o,writer)=>({subject:o.subject.trim(),body:o.body.trim(),writer,facts_used:factsIn(`${o.subject}\n${o.body}`,stated),...(followup?{}:{context:template.context}),
-      ...(ex&&!followup?{variant:'ai:link_exchange',base_variant:`ai:${facts.situation}`,exchange:ex}:{variant:`ai:${facts.situation}`,...(ex?{exchange:ex}:{})})});
+      variant:`ai:${facts.situation}`});
     if(!this.client){
       const r=await this.chat(facts);
       if(!r.out){this.fail(r.why,r.detail);return template}

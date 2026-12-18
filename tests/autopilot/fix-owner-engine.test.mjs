@@ -1,14 +1,14 @@
 // Owner actions on the engine side: the public input names nobody (keyed tokens instead of recomputable prospect ids), an
 // action replayed from an offline device never undoes a newer decision, "Never contact" covers the publisher's subdomains
-// and parent and empties its contact-form messages, a paused site is never promised as a 3-way partner nor spends paid
-// searches, owner-held inboxes never count as sendable, "I placed it" leaves a record of the check, and drafts mode reports
-// what it drafted. No network: fetch, the mailer and the clock are injected.
+// and parent and empties its contact-form messages, a paused site is never picked to cite a publisher (cite-first) nor spends
+// paid searches, owner-held inboxes never count as sendable, the retired "I placed it" action is refused, and drafts mode
+// reports what it drafted. No network: fetch, the mailer and the clock are injected.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {applyOwnerActions,ownerHold,ownerSkippedDomain,ownerActionToken,ownerInputDigest} from '../../scripts/autopilot/owner-actions.mjs';
 import {knownDomain} from '../../scripts/autopilot/prospect.mjs';
 import {deepdiveCandidates} from '../../scripts/autopilot/deepdive.mjs';
-import {buildPartnerIndex,pickPartner,trackExchanges} from '../../scripts/autopilot/exchange.mjs';
+import {buildPageIndex,pickOurPage} from '../../scripts/autopilot/our-pages.mjs';
 import {inSendWindow,diagnose} from '../../scripts/autopilot/health.mjs';
 import {outreachStatus,setSendPolicy} from '../../scripts/autopilot/outreach.mjs';
 import {planWake} from '../../scripts/autopilot/waker.mjs';
@@ -27,14 +27,16 @@ const at=t=>({now:()=>new Date(t)});
 
 test('prospect actions travel as keyed tokens: the public input cannot be matched to a page, the vault key maps it back',()=>{
   const page='https://runnersblog.example/best-shoe-tools/',id=hashId(`gearuptofit.com|${normUrl(page)}`);
-  const state={prospects:{[id]:{id,site:'gearuptofit.com',domain:'runnersblog.example',page_url:page,status:'won',exchange:{status:'their_link_live',owed_by:iso(NOW)}}}};
+  const state={prospects:{[id]:{id,site:'gearuptofit.com',domain:'runnersblog.example',page_url:page,status:'positive',needs_owner:true,condition:'paid',awaiting_us:true,last_reply_at:iso(NOW-36e5)}}};
   const t=ownerActionToken(KEY,id);
   assert.match(t,/^[0-9a-f]{16}$/);assert.notEqual(t,id);assert.notEqual(t,ownerActionToken('another-key-0123456789',id),'keyed');
   // An observer who hashes every backlink of ours finds the id, never the token.
   assert.notEqual(hashId(`gearuptofit.com|${normUrl(page)}`),t);
-  const input=JSON.stringify([{t,a:'link_placed'}]);
-  assert.deepEqual(applyOwnerActions(state,keyed(input),{sites:OURS,...at(NOW),key:KEY}),{applied:1,rejected:0,actions:{link_placed:1}});
-  assert.equal(state.prospects[id].exchange.verify_now,true);
+  const input=JSON.stringify([{t,a:'decided'}]);
+  assert.deepEqual(applyOwnerActions(structuredClone(state),keyed(input),{sites:OURS,...at(NOW),key:KEY}),{applied:1,rejected:0,actions:{decided:1}});
+  // "I placed it" (link_placed) belonged to the retired link exchanges: refused, nothing changes.
+  const placed=structuredClone(state),r=applyOwnerActions(placed,keyed(JSON.stringify([{t,a:'link_placed'}])),{sites:OURS,...at(NOW),key:KEY});
+  assert.equal(r.applied,0);assert.equal(r.rejected,1);assert.deepEqual(placed,state);
   assert.equal(applyOwnerActions(structuredClone(state),keyed(input),{sites:OURS,...at(NOW),key:'wrong-key-0123456789'}).rejected_by.unknown_id,1,'the wrong key maps to nobody');
   assert.equal(applyOwnerActions(structuredClone(state),keyed(JSON.stringify([{t:'zz',a:'skip'}])),{sites:OURS,key:KEY}).rejected_by.unknown_id,1);
   assert.equal(ownerInputDigest(input),ownerInputDigest(` ${input}\n`));assert.match(ownerInputDigest(input),/^[0-9a-f]{16}$/);
@@ -78,33 +80,18 @@ test('"Never contact" covers the publisher\'s subdomains and its parent, like an
   assert.equal(deepdiveCandidates(dd,[{domain:'gearuptofit.com'}],{now:NOW}).length,0);
 });
 
-test('a paused site is never promised as the 3-way partner, in a pitch, a form or a reply answer',()=>{
+test('a paused site is never picked to cite a publisher\'s page (cite-first)',()=>{
   const rec=(site,path,{title,text})=>({site,url:`https://${site}${path}`,final_url:`https://${site}${path}`,status:200,technical_status:'technically_eligible',canonical:`https://${site}${path}`,
     noindex:false,title,h1:title,words:900,h2:[],terms:topTerms(`${title} ${title} ${text}`,60),external_links:[]});
   const crawl=[{site:'study.example',pages:[rec('study.example','/spaced-repetition/',{title:'Spaced repetition: how to remember what you study',text:'spaced repetition review flashcards memory vocabulary apps anki'})]},
     {site:'lang.example',pages:[rec('lang.example','/flashcards-for-vocabulary/',{title:'How to make flashcards for vocabulary',text:'flashcards vocabulary language learners spaced repetition review apps anki memory words'})]}];
-  const SITES=[{domain:'study.example'},{domain:'lang.example'}],CFG={mode:'abc',perPartnerSiteMonth:6,perPartnerPage:2,fulfilDays:7};
+  const SITES=[{domain:'study.example'},{domain:'lang.example'}];
   const B={id:'b1',site:'study.example',domain:'langblog.example',page_url:'https://langblog.example/spaced-repetition-apps/',title:'The best spaced repetition apps for language learners',
     fit_section:'Flashcard apps compared',fit_excerpt:'Anki and other flashcard apps schedule reviews with spaced repetition so vocabulary sticks.',excerpt:'Spaced repetition apps like Anki show each flashcard just before you forget it.'};
-  const state={prospects:{b1:{...B}}},index=buildPartnerIndex(crawl,SITES);
-  assert.equal(pickPartner(B,{domain:'study.example'},{index,state,cfg:CFG,now:NOW})?.partner_site,'lang.example');
+  const state={prospects:{b1:{...B}}},index=buildPageIndex(crawl,SITES);
+  assert.equal(pickOurPage(B,{domain:'study.example'},{index,state})?.site,'lang.example');
   applyOwnerActions(state,keyed([{site:'lang.example',a:'pause_site'}]),{key:TKEY,sites:SITES,...at(NOW)});
-  assert.equal(pickPartner(B,{domain:'study.example'},{index,state,cfg:CFG,now:NOW}),null);
-  // A deal already made stands (the obligation exists); only new offers avoid the paused site.
-  const made={...B,exchange:{partner_site:'lang.example',partner_page:'https://lang.example/flashcards-for-vocabulary/',status:'accepted'}};
-  assert.equal(pickPartner(made,{domain:'study.example'},{index,state,cfg:CFG,now:NOW})?.partner_site,'lang.example');
-});
-
-test('"I placed it": the run records that it checked; a failed fetch keeps the check the owner asked for',async()=>{
-  const x=()=>({partner_site:'lang.example',partner_page:'https://lang.example/flashcards/',their_url:'https://pub.example/a',status:'their_link_live',owed_by:iso(NOW-DAY)});
-  const state={prospects:{p:{id:'p',site:'study.example',domain:'pub.example',status:'won',exchange:x()}}};
-  applyOwnerActions(state,keyed([{id:'p',a:'link_placed',at:iso(NOW-60e3)}]),{key:TKEY,sites:[{domain:'study.example'}],...at(NOW)});
-  assert.equal(state.prospects.p.exchange.owner_placed_at,iso(NOW-60e3));
-  await trackExchanges({state,cfg:{fulfilDays:7},now:new Date(NOW),fetchImpl:async()=>new Response('',{status:503})});
-  assert.equal(state.prospects.p.exchange.verify_now,true,'not read: asked again next cycle');assert.equal(state.prospects.p.exchange.verify_checked_at,undefined);
-  await trackExchanges({state,cfg:{fulfilDays:7},now:new Date(NOW+36e5),fetchImpl:async()=>new Response('<html><body><main><p>No link here.</p></main></body></html>',{headers:{'content-type':'text/html'}})});
-  const e=state.prospects.p.exchange;
-  assert.equal(e.status,'their_link_live');assert.equal(e.verify_now,undefined);assert.equal(e.verify_checked_at,iso(NOW+36e5),'checked after the owner said so, and not found');
+  assert.equal(pickOurPage(B,{domain:'study.example'},{index,state}),null);
 });
 
 test('inboxes the owner holds never count as sendable: send windows, next send time, stall watchdog and waker',()=>{

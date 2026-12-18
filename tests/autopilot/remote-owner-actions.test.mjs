@@ -58,18 +58,17 @@ test('form_sent: form_ready becomes form_submitted, the domain is contacted now,
   assert.deepEqual(bad,{applied:0,rejected:1,rejected_by:{not_applicable:1}});assert.equal(q.prospects.r1.status,'ready');assert.deepEqual(q.contacted,{});
 });
 
-test('form_skip: form_ready becomes form_skipped and the offer the unsent message carried lapses',()=>{
+test('form_skip: form_ready becomes form_skipped; a legacy exchange record is left as it is',()=>{
   const s=fresh(),r=apply(s,[{id:'f2',a:'form_skip'}]),p=s.prospects.f2;
   assert.equal(r.applied,1);assert.equal(p.status,'form_skipped');assert.equal(p.form_skipped_at,T);
-  assert.equal(p.exchange.status,'lapsed');assert.equal(p.exchange.lapse_reason,'form_skipped');
+  assert.equal(p.exchange.status,'offered');assert.equal(p.exchange.lapse_reason,undefined);
   assert.equal(apply(fresh(),[{id:'w1',a:'form_skip'}]).rejected,1,'only a prepared message');
 });
 
-test('link_placed flags a live or accepted exchange for a check this cycle; anything else is rejected',()=>{
-  const s=fresh(),r=apply(s,[{id:'x1',a:'link_placed'},{id:'x2',a:'link_placed'},{id:'x3',a:'link_placed'},{id:'r1',a:'link_placed'}]);
-  assert.equal(s.prospects.x1.exchange.verify_now,true);assert.equal(s.prospects.x2.exchange.verify_now,true);
-  assert.equal(s.prospects.x3.exchange.verify_now,undefined);assert.equal(s.prospects.r1.exchange,undefined);
-  assert.equal(r.applied,2);assert.equal(r.rejected,2);assert.deepEqual(r.rejected_by,{not_applicable:2});
+test('link_placed (retired with the link exchanges) is an action Autopilot no longer knows: rejected, nothing changes',()=>{
+  const s=fresh(),before=JSON.stringify(s),r=apply(s,[{id:'x1',a:'link_placed'},{id:'x2',a:'link_placed'}]);
+  assert.equal(r.applied,0);assert.equal(r.rejected,2);assert.deepEqual(r.rejected_by,{unknown_action:2});
+  assert.equal(JSON.stringify(s),before);
 });
 
 test('pause_site and resume_site: only our own sites; the last action per site decides',()=>{
@@ -115,12 +114,12 @@ test('validation: JSON array of at most 50 known actions on known prospects; not
 });
 
 test('idempotent: applying the same list twice changes nothing more',()=>{
-  const list=JSON.stringify([{id:'own',a:'decided'},{id:'r1',a:'skip'},{id:'f1',a:'form_sent'},{id:'f2',a:'form_skip'},{id:'x1',a:'link_placed'},
+  const list=JSON.stringify([{id:'own',a:'decided'},{id:'r1',a:'skip'},{id:'f1',a:'form_sent'},{id:'f2',a:'form_skip'},
     {site:'gearuptofit.com',a:'pause_site'},{site:'gearuptogrow.com',a:'resume_site'},{id:'f1',a:'form_skip'}]);
   const s=fresh(),r1=apply(s,list),once=JSON.stringify(s),r2=apply(s,list,T2);
   assert.equal(JSON.stringify(s),once);
-  assert.equal(r1.applied,7);assert.equal(r1.rejected,1,'form_skip after form_sent no longer applies');
-  assert.equal(r2.applied,7);assert.equal(r2.rejected,1);assert.equal(r2.unchanged,7);
+  assert.equal(r1.applied,6);assert.equal(r1.rejected,1,'form_skip after form_sent no longer applies');
+  assert.equal(r2.applied,6);assert.equal(r2.rejected,1);assert.equal(r2.unchanged,6);
   assert.equal(r1.unchanged,1,'resuming a site that was not paused changes nothing');
 });
 

@@ -105,33 +105,18 @@ test('no new message without a current reply scan and Sent check, or while a hol
   assert.match(named.prospects.a.form_message.body,/\nBest,\nSam Rivera\ngearuptofit\.com\nReply to: owner@gmail\.com$/);
 });
 
-test('a 3-way offer is written and recorded (via form) only when it is honest: C is another of our sites, never A',async()=>{
-  const offer={partner_site:'gearuptogrow.com',partner_page:'https://gearuptogrow.com/learning/spaced-repetition/',partner_title:'Spaced repetition guide',
-    their_url:'https://pub0.com/running-shoes/',their_title:'Running shoes for beginners',score:0.8};
-  const state=fresh({a:mk('a','pub0.com',{score:90}),b:mk('b','pub1.com',{score:80}),c:mk('c','pub2.com',{score:70}),d:mk('d','pub3.com',{score:60})});
-  const asked=[];
-  const exchangePartner=(p,site)=>{asked.push([p.id,site.domain]);
-    return p.id==='a'?offer:p.id==='b'?{...offer,partner_site:'gearuptofit.com',partner_page:'https://gearuptofit.com/x/',their_url:'https://pub1.com/running-shoes/'} // C would be A
-      :p.id==='c'?{...offer,partner_site:'notours.com',partner_page:'https://notours.com/p/',their_url:'https://pub2.com/running-shoes/'}:(()=>{throw Error('index not built')})()};
-  // v8 ACQ-EX-1: a form message offers an exchange only with proactive offers turned on (scope 'pitches').
-  const {stats,logs}=await run(state,{fetchImpl:web(),exchangePartner,config:{exchangeScope:'pitches'}});
-  assert.deepEqual(asked,[['a','gearuptofit.com'],['b','gearuptofit.com'],['c','gearuptofit.com'],['d','gearuptofit.com']]);
-  const a=state.prospects.a;
-  assert.deepEqual(a.exchange,{...offer,status:'offered',offered_at:iso(T0),via:'form'});
-  assert.equal(a.form_message.variant,'template:form_link_exchange');
-  assert.match(a.form_message.body,/If you add it, I'll link to your "Running shoes for beginners" from my related page "Spaced repetition guide" on gearuptogrow\.com, a separate site I run\./);
-  assert.doesNotMatch(a.form_message.body,/https:\/\/gearuptogrow/,'C is named, not linked: our page is the only URL');
-  for(const id of ['b','c','d']){const p=state.prospects[id];
-    assert.equal(p.status,'form_ready');assert.equal(p.exchange,undefined,id);assert.equal(p.form_message.variant,'template:form');assert.doesNotMatch(p.form_message.body,/separate site|in return/i)}
-  assert.equal(stats.exchange_offers,1);assert.equal(stats.offers_rejected,2);
+test('no form message offers anything in return (link exchanges retired, their code removed), whatever a caller passes',async()=>{
+  const state=fresh({a:mk('a','pub0.com',{score:90}),b:mk('b','pub1.com',{score:80})});
+  let called=0;
+  const {stats,logs}=await run(state,{fetchImpl:web(),exchangePartner:()=>{called++;return {partner_site:'gearuptogrow.com'}},config:{exchangeScope:'pitches',exchangeMode:'abc'}});
+  assert.equal(called,0,'no partner is ever asked for');
+  for(const id of ['a','b']){const p=state.prospects[id];
+    assert.equal(p.status,'form_ready');assert.equal(p.exchange,undefined,id);assert.equal(p.form_message.variant,'template:form');assert.doesNotMatch(p.form_message.body,/separate site|in return|exchange/i)}
+  assert.equal(stats.exchange_offers,undefined);assert.equal(stats.offers_rejected,undefined);
   assertCountsOnly(stats,logs);
-  // LINK_EXCHANGE=off: the partner is never asked.
-  const off=fresh({a:mk('a','pub0.com')});let called=0;
-  await run(off,{fetchImpl:web(),exchangePartner:()=>{called++;return offer},config:{exchangeMode:'off',exchangeScope:'pitches'}});
-  assert.equal(called,0);assert.equal(off.prospects.a.exchange,undefined);
 });
 
-test('a prepared message without a reply expires after 21 days: never prepared again, the publisher stays contacted, its offer lapses',async()=>{
+test('a prepared message without a reply expires after 21 days: never prepared again, the publisher stays contacted; a legacy offer record is left as it is',async()=>{
   const prepared=(id,domain,days,extra={})=>({...mk(id,domain),status:'form_ready',...extra,
     form_message:{subject:'s',body:'b',form_url:`https://${domain}/contact/`,at:iso(T0-days*DAY),variant:'template:form_link_exchange',writer:'template'},
     history:[{type:'form_prepared',at:iso(T0-days*DAY)}]});
@@ -143,9 +128,9 @@ test('a prepared message without a reply expires after 21 days: never prepared a
   const {stats,logs}=await run(state,{fetchImpl:web()});
   assert.equal(stats.expired,2);assert.equal(FORM_EXPIRE_DAYS,21);
   assert.equal(state.prospects.late.status,'form_expired');assert.equal(state.prospects.late.form_expired_at,iso(T0));
-  assert.equal(state.prospects.late.exchange.status,'lapsed');assert.equal(state.prospects.late.exchange.lapsed_at,iso(T0));
+  assert.equal(state.prospects.late.exchange.status,'offered');assert.equal(state.prospects.late.exchange.lapsed_at,undefined);
   assert.equal(state.prospects.young.status,'form_ready');assert.equal(state.prospects.answered.status,'form_ready','a reply stops the clock');
-  assert.equal(state.prospects.emailOffer.status,'form_expired');assert.equal(state.prospects.emailOffer.exchange.status,'offered','an email offer is not the form queue\'s to lapse');
+  assert.equal(state.prospects.emailOffer.status,'form_expired');assert.equal(state.prospects.emailOffer.exchange.status,'offered');
   assert.deepEqual(state.contacted,before,'expiry keeps every publisher contacted');
   assert.deepEqual(formQueue(state,new Date(T0)),{ready:2,prepared_today:0,expired:2});
   // Never prepared again, even with room in the day and long after the 90-day window.

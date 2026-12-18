@@ -4,7 +4,7 @@
  * pitched it, so one page linking to site A counts once and for A, whichever of our sites pitched it.
  *
  * An entry: {source_url, source_domain, target_url, site (our domain the link points to), anchor, rel, nofollow, sponsored, ugc,
- * placement (content|boilerplate), origin (outreach|won_elsewhere|existing|exchange), prospect_id, first_seen, last_seen,
+ * placement (content|boilerplate), origin (outreach|won_elsewhere|existing), prospect_id, first_seen, last_seen,
  * last_checked, checks, http_status, final_url (only when the page redirected elsewhere), canonical (only when it names another
  * page; canonical_matches says which), canonical_matches, noindex, page_nofollow, state (live|missing|lost|unverifiable),
  * missing_since, lost_at, lost_reason, recovered_at, etag, last_modified, next_check, fail_streak, changes (last 10 {at, field,
@@ -245,7 +245,7 @@ export function seedLedger(state,{ourDomains=[],now=Date.now()}={}){
     const lost=p.status==='lost'?[...(p.history||[])].reverse().find(h=>h?.type==='lost'):null;
     const rel=String(link.rel||'').toLowerCase()||'follow';
     L[key]={source_url:source,source_domain:hostOf(source),target_url:target,site,anchor:link.anchor||'',rel,...relFlags(rel),placement:null,
-      origin:ex?'existing':p.exchange&&['their_link_live','fulfilled'].includes(p.exchange.status)?'exchange':won.kind==='won_elsewhere'?'won_elsewhere':'outreach',
+      origin:ex?'existing':won.kind==='won_elsewhere'?'won_elsewhere':'outreach',
       prospect_id:p.id||id,first_seen:(won?won.found_at:null)||p.found_at||null,last_seen:(won?won.checked_at:null)||p.found_at||null,last_checked:null,checks:0,
       http_status:null,final_url:null,canonical:null,canonical_matches:null,noindex:null,page_nofollow:null,state:p.status==='lost'?'lost':'live',
       missing_since:null,lost_at:lost?.at||null,lost_reason:lost?.reason||null,recovered_at:null,etag:null,last_modified:null,next_check:null,fail_streak:0,changes:[],seeded:true};
@@ -360,7 +360,7 @@ export const brokenTargets=ledger=>Object.values(ledger||{}).filter(e=>e?.state=
   .map(e=>({source_url:e.source_url,target_url:liveTarget(e),site:e.site,target_status:e.target_status,target_final_url:e.target_final_url,target_issue:e.target_issue,target_checked_at:e.target_checked_at}));
 
 // ---------- counts (safe for the public summary) and retention ----------
-/** Counts only: no URL, anchor, publisher or origin (which links belong to an exchange is never published). */
+/** Counts only: no URL, anchor, publisher or origin. */
 export function ledgerCounts(ledger,{now=Date.now()}={}){
   const c={total:0,live:0,missing:0,lost:0,unverifiable:0,editorial:0,followed:0,recovered:0,verified_14d:0,broken_targets:0,redirected_targets:0,by_site:{}};
   for(const e of Object.values(ledger||{})){if(!e||typeof e!=='object')continue;c.total++;

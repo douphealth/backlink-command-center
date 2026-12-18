@@ -1,15 +1,8 @@
-// Review 4, dashboard: a return link whose page never loads is a task again (P4), the runway leaves out owner-held inboxes
-// (E2E4-4), the hero never promises sends while stopped and says when the last run failed (UX4-3, UX4-4), a rate limit or a
-// dropped connection never blames the token (UX4-2), a form message offering a paused partner site is held (S9), and only
+// Review 4, dashboard: the runway leaves out owner-held inboxes (E2E4-4), the hero never promises sends while stopped and says when the last run failed (UX4-3, UX4-4), a rate limit or a
+// dropped connection never blames the token (UX4-2), a form message for a paused site is held (S9), and only
 // ▶ Run switches a stopped Autopilot back on (UX4-1). No network: fetch is injected, the DOM is a stub.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ownerActionToken as _oat} from '../../scripts/autopilot/owner-actions.mjs';
-// Owner actions name a prospect only by a keyed token (R4R2-P-1): these tests write ids and key them here.
-const TKEY='test-owner-actions-key-0123456789';
-const keyed=list=>{let a=list;if(typeof a==='string'){try{a=JSON.parse(a)}catch{return list}}
-  if(!Array.isArray(a)||!a.some(x=>x&&typeof x==='object'&&typeof x.id==='string'))return list;
-  const out=a.map(x=>x&&typeof x==='object'&&typeof x.id==='string'?(({id,...r})=>({...r,t:_oat(TKEY,id)}))(x):x);return typeof list==='string'?JSON.stringify(out):out};
 
 const mem=new Map();
 globalThis.localStorage={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,String(v)),removeItem:k=>mem.delete(k)};
@@ -18,33 +11,12 @@ globalThis.history={replaceState(){}};
 globalThis.document={getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
 const view=await import('../../public/autopilot-view.js');
 const control=await import('../../public/github-control.js');
-const {applyOwnerActions}=await import('../../scripts/autopilot/owner-actions.mjs');
-const {trackExchanges}=await import('../../scripts/autopilot/exchange.mjs');
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const h={escapeHTML,n:x=>Number(x||0).toLocaleString('en-US'),external:(url,label)=>`<a href="${escapeHTML(url)}">${escapeHTML(label||url)}</a>`,niceTime:t=>t?String(t).slice(0,16):'Not recorded',
   statusTag:s=>`<span class="tag">${escapeHTML(s)}</span>`,panel:(title,sub,body)=>`<section class="panel"><h2>${escapeHTML(title)}</h2><p>${escapeHTML(sub)}</p>${body}</section>`,
   table:(hd,rows)=>`<table>${rows.join('')}</table>`,empty:(t='')=>`<div class="empty">${escapeHTML(t)}</div>`,intro:()=>''};
 const DAY=864e5,H=36e5,iso=t=>new Date(t).toISOString();
 const NOW=Date.parse('2026-11-30T21:30:00Z');
-
-test('P4: "I placed it" on a page that never answers 200 becomes a counted task that says the page could not be loaded',async()=>{
-  const T0=Date.now();
-  const p={id:'x1',site:'plantastichaven.com',domain:'xchpub.blog',status:'won',page_url:'https://xchpub.blog/resources/',email:'e@xchpub.blog',
-    exchange:{status:'their_link_live',partner_site:'gearuptogrow.com',partner_page:'https://gearuptogrow.com/learning/spaced-repetition/',their_url:'https://xchpub.blog/resources/',
-      offered_at:iso(T0-30*DAY),accepted_at:iso(T0-25*DAY),their_link_at:iso(T0-20*DAY),owed_by:iso(T0-6*DAY)},won:{target:'https://plantastichaven.com/x/'}};
-  const state={prospects:{x1:p}};
-  assert.equal(applyOwnerActions(state,keyed([{id:'x1',a:'link_placed',at:iso(T0-60e3)}]),{key:TKEY,sites:[{domain:'plantastichaven.com'},{domain:'gearuptogrow.com'}]}).applied,1);
-  // Before any check: "Checking", not counted.
-  let todo=view.todoItems({generated_at:iso(T0),attention:[]},{prospects:[p],pending:{},now:T0});
-  assert.equal(todo.items.find(x=>x.key==='link_placed:x1').queued?.checking,true);assert.equal(todo.count,0);
-  for(let c=0;c<6;c++)await trackExchanges({state,fetchImpl:async()=>new Response('',{status:503}),now:new Date(T0+c*6*H),cfg:{}});
-  assert.equal(p.exchange.verify_now,true,'the engine keeps the check first in line');
-  todo=view.todoItems({generated_at:iso(T0+36*H),attention:[]},{prospects:[p],pending:{},now:T0+36*H});
-  const it=todo.items.find(x=>x.key==='link_placed:x1');
-  assert.equal(it.queued,null);assert.equal(todo.count,1,'counted again');assert.match(it.note,/could not load that page/);
-  const html=view.todoPanel(todo,h,{vaultOpen:true,token:true,now:T0+36*H});
-  assert.match(html,/could not load that page/);assert.doesNotMatch(html,/Checking: Autopilot looks for your link/);
-});
 
 test('E2E4-4: the runway counts only inboxes that may be sent, and says how many the owner holds',()=>{
   const s={outreach:{ready:60,held_owner:48,sendable_now:12,cap_today:5},history:[]};
@@ -106,10 +78,10 @@ test('UX4-2: the whole page under a rate limit keeps the token task away and say
   control.token.set('');mem.clear();
 });
 
-test('S9: a prepared form message that offers a partner site paused since is held, not offered for pasting',()=>{
-  const form=(id,partner)=>({id,site:'gearuptogrow.com',domain:id+'.example',status:'form_ready',form_message:{body:'Hello',subject:'S',form_url:`https://${id}.example/contact`,at:iso(NOW-DAY)},
+test('S9: a prepared form message for a paused site is held, not offered for pasting; a legacy exchange record changes nothing',()=>{
+  const form=(id,site,partner)=>({id,site,domain:id+'.example',status:'form_ready',form_message:{body:'Hello',subject:'S',form_url:`https://${id}.example/contact`,at:iso(NOW-DAY)},
     ...(partner?{exchange:{status:'offered',via:'form',partner_site:partner,partner_page:`https://${partner}/p/`}}:{})});
-  const all=[form('a','efficientgptprompts.com'),form('b'),form('c','plantastichaven.com')];
+  const all=[form('a','efficientgptprompts.com'),form('b','gearuptogrow.com'),form('c','gearuptogrow.com','efficientgptprompts.com')];
   assert.deepEqual(view.formQueueView(all,{paused:['efficientgptprompts.com']}).map(p=>p.id).sort(),['b','c']);
   assert.equal(view.formsLeft(all,{},{paused:['efficientgptprompts.com']}),2);
   assert.equal(view.formQueueView(all).length,3);

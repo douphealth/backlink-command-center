@@ -59,6 +59,7 @@ test('guardPublicSummary drops unlisted keys and withholds leaking values in pla
 
 test('every key a cycle writes is on the allowlist, and the allowlist has no duplicates', () => {
   assert.equal(new Set(PUBLIC_SUMMARY_KEYS).size,PUBLIC_SUMMARY_KEYS.length);
-  for(const k of ['restoration','publisher_outcomes','exchange_diagnosis','partnership_pilot','send_readiness','owner_actions','public_guard'])
+  for(const k of ['restoration','publisher_outcomes','partnership_pilot','send_readiness','owner_actions','public_guard'])
     assert.ok(PUBLIC_SUMMARY_KEYS.includes(k),k);
+  for(const k of ['exchange_diagnosis','exchanges'])assert.ok(!PUBLIC_SUMMARY_KEYS.includes(k),k+': link exchanges are retired and removed');
 });

@@ -1,11 +1,11 @@
 // v8 W1-T1 review fixes: sitemap failures that must (and must not) keep a site's known URLs, a recovered site that is no
-// longer reported failing, sitemap slots spent on redirects, lastmod formats, stale indexation rows and the partner index
+// longer reported failing, sitemap slots spent on redirects, lastmod formats, stale indexation rows and the index of our pages
 // built from the cache. Mocked fetch and clock; no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {crawlPortfolio,discoverSite,mergeCrawlCache,lastmodMs,listedCache} from '../../scripts/autopilot/crawl.mjs';
 import {indexationReport} from '../../scripts/autopilot/indexation.mjs';
-import {failingSites,buildPartnerIndex} from '../../scripts/autopilot/exchange.mjs';
+import {failingSites,buildPageIndex} from '../../scripts/autopilot/our-pages.mjs';
 
 const DAY=864e5,T0=Date.parse('2026-12-01T00:00:00Z');
 const resp=(body,{status=200,type='text/html; charset=utf-8',headers={}}={})=>new Response(body,{status,headers:{'content-type':type,...headers}});
@@ -146,7 +146,7 @@ test('T1-SAFE-3: without a crawl this cycle, the cache offers only pages its sit
   for(let day=1;day<=20;day++){t.mock.timers.setTime(T0+day*DAY);cache=mergeCrawlCache(cache,await crawlPortfolio(S,{cache,fetchImpl:f,retryMs:0}),{now:Date.now()})}
   assert.ok(cache[`https://${d}/guide/removed-page-gamma-delta`],'the merged cache still holds the delisted record (30-day retention)');
   const urls=idx=>(idx.sites.get(d)||[]).map(e=>e.url);
-  assert.deepEqual(urls(buildPartnerIndex(listedCache(cache),S)),[`https://${d}/guide/keep-me-alpha-beta`]);
+  assert.deepEqual(urls(buildPageIndex(listedCache(cache),S)),[`https://${d}/guide/keep-me-alpha-beta`]);
   // A cache from before last_listed existed is used as it is (it was the previous cycle's crawl).
   const legacy={[`https://${d}/a`]:{site:d,url:`https://${d}/a`,status:200}};
   assert.deepEqual(Object.keys(listedCache(legacy)),[`https://${d}/a`]);

@@ -12,9 +12,7 @@ import {QUALIFY_VERSION} from '../../scripts/autopilot/prospect.mjs';
 import {SITES} from '../../functions/_lib/sites.js';
 
 const DAY=864e5,iso=(ms=Date.now())=>new Date(ms).toISOString(),older=(d=8)=>iso(Date.now()-d*DAY);
-const MID='<lf-fee1@owned.example>',C=SITES[1].domain;
-const OFFER={partner_site:C,partner_page:`https://${C}/plants-that-look-like-spider-plants/`,partner_title:'Plants That Look Like Spider Plants',
-  their_url:'https://pub.example/r/',their_title:'Houseplant resources',score:9};
+const MID='<lf-fee1@owned.example>';
 const ASSET={url:'https://owned.example/tool/',title:'Mouse Proofing Planner | Owned',description:'A free planner that shows which gaps to seal first, room by room.'};
 const pros=(extra={})=>({id:'a',site:'owned.example',domain:'pub.example',page_url:'https://pub.example/r/',title:'Houseplant resources',email:'ed@pub.example',author:'Jane Doe',status:'sent',qv:QUALIFY_VERSION,
   asset_url:ASSET.url,asset_title:'Mouse Proofing Planner',last_subject:'Resource for your page',
@@ -28,11 +26,10 @@ const idOf=raw=>raw.match(/^Message-ID:\s*(<[^>]+>)/mi)?.[1];
 function proof(q){const t=Date.now(),email=q.email;return {ok:true,email,evidence:{source:`https://${q.domain}/contact/`,email,rank:95,observed_at:iso(t)},
   verification:hunterVerdict({data:{email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},email,t)}}
 const transport=(auth=proof)=>{const m={drafts:[],sent:[],checks:0};m.draft=async r=>{m.drafts.push(r)};m.send=async x=>{m.sent.push({...x,at:iso()})};m.authorizeRecipient=async q=>{m.checks++;return auth(q)};return m};
-const CFG={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',sendWindow:false,exchange:{scope:'pitches',mode:'abc',replies:'send',perPartnerPage:2}};
+// REPLY_MODE=send: a fee request gets the owner's standing plain no (paid_decline) automatically; nothing is offered in return.
+const CFG={replyMode:'send',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',sendWindow:false};
 const current=(state,t=Date.now())=>Object.assign(state,{reply_health:{status:'ok',checked_at:iso(t)},sent_reconciled_at:iso(t)});
-const partner=(o=OFFER)=>async()=>o?{...o}:null;
-const answer=(state,m,{config={},exchangePartner=partner()}={})=>answerReplies({state:current(state),mailer:m,writer:null,assets:[ASSET],
-  config:{...CFG,...config,exchange:{...CFG.exchange,...config.exchange}},exchangePartner});
+const answer=(state,m,{config={}}={})=>answerReplies({state:current(state),mailer:m,writer:null,assets:[ASSET],config:{...CFG,...config}});
 const sentFolder=list=>({sentRecipients:async()=>Object.assign(list,{complete:true})});
 
 // ---------- R4R2-S1 ----------
@@ -249,10 +246,9 @@ test('R4R2-P-2: a provider error that quotes the request (401, 403, 400, 404, 42
   }
 });
 
-// ---------- R4X2: the owner's standing 3-way answers ----------
-const {buildPartnerIndex,pickPartner}=await import('../../scripts/autopilot/exchange.mjs');
-const answerAt=(state,m,later,{config={},exchangePartner=partner()}={})=>{state.reply_health={status:'ok',checked_at:iso(later)};state.sent_reconciled_at=iso(later);state.sent_reconciled_at=iso(later);
-  return answerReplies({state,mailer:m,writer:null,assets:[ASSET],config:{...CFG,...config,exchange:{...CFG.exchange,...config.exchange}},exchangePartner,now:()=>later})};
+// ---------- R4X2: the owner's standing answers ----------
+const answerAt=(state,m,later,{config={}}={})=>{state.reply_health={status:'ok',checked_at:iso(later)};state.sent_reconciled_at=iso(later);
+  return answerReplies({state,mailer:m,writer:null,assets:[ASSET],config:{...CFG,...config},now:()=>later})};
 test('R4X2-1: no standing answer steps into a conversation the owner answered in Gmail: a link-back request gets a draft',async()=>{
   const p=pros(),state=stateOf(p);
   await processReplies({state,imap:inbox(msg('Hi, interesting. What exactly is the tool about?'))});
@@ -260,9 +256,9 @@ test('R4X2-1: no standing answer steps into a conversation the owner answered in
   await reconcileSent({state,imap:sentFolder([{to:'ed@pub.example',at:p.history[0].at,message_id:MID},{to:'ed@pub.example',at,message_id:'<CAF123@mail.gmail.com>'}]),now:()=>Date.now()+31*60e3});
   assert.ok(p.owner_answered_at);
   await processReplies({state,imap:inbox(msg('Thanks for explaining. Would you link back to us in return?',{inReplyTo:'<CAF123@mail.gmail.com>',references:`${MID} <CAF123@mail.gmail.com>`}))});
-  const ex=partner();let picks=0;const m=transport();await answer(state,m,{exchangePartner:async(...a)=>{picks++;return ex(...a)}});
+  const m=transport();await answer(state,m);
   assert.equal(m.sent.length,0,'no automatic answer');assert.equal(m.drafts.length,1,'a questions-only draft for the owner');
-  assert.equal(p.history.at(-1).kind,'reciprocal');assert.equal(p.exchange,undefined);assert.equal(picks,0,'no partner picked for it');
+  assert.equal(p.history.at(-1).kind,'reciprocal');assert.equal(p.exchange,undefined,'nothing is offered');
 });
 test('R4X2-1: after the owner negotiated in Gmail, a plain yes gets a draft confirmation, never an automatic one',async()=>{
   const p=pros(),state=stateOf(p);
@@ -277,63 +273,22 @@ test('R4X2-1: after the owner negotiated in Gmail, a plain yes gets a draft conf
   const r=await answerAt(state,m,later);
   assert.equal(m.sent.length,1,'no automatic confirmation');assert.equal(p.reply_draft.reason,'owner_handles');assert.equal(r.drafted,1);
 });
-test('R4X2-2: a reused draft offer is not sent by itself while new offers are paused or its partner site is at its monthly cap',async()=>{
-  const crawl=[{site:C,pages:[{url:OFFER.partner_page,status:200,words:1400,canonical:OFFER.partner_page,title:OFFER.partner_title,h1:OFFER.partner_title,h2:['Houseplant care'],terms:['houseplant'],external_links:[],external_hosts:[]}]}];
-  const index=buildPartnerIndex(crawl,SITES);
-  const owed=i=>({id:'o'+i,site:'owned.example',domain:`pub${i}.example`,page_url:`https://pub${i}.example/x/`,email:`e@pub${i}.example`,status:'won',history:[],
-    exchange:{partner_site:SITES[2].domain,partner_page:`https://${SITES[2].domain}/p${i}/`,their_url:`https://pub${i}.example/x/`,status:'their_link_live',offered_at:older(40),their_link_at:older(20),owed_by:older(13)}});
-  const cOffer=i=>({id:'c'+i,site:'owned.example',domain:`cpub${i}.example`,page_url:`https://cpub${i}.example/x/`,email:`e@cpub${i}.example`,status:'sent',history:[],
-    exchange:{partner_site:C,partner_page:`https://${C}/other${i}/`,their_url:`https://cpub${i}.example/x/`,status:'offered',offered_at:older(5)}});
-  const withDraft=()=>pros({history:[{type:'initial',mode:'send',to:'ed@pub.example',at:older(45),message_id:MID,sender_name:'Alex',subject:'Resource for your page'},
-    {type:'reply',at:older(40),from:'ed@pub.example',sentiment:'neutral',condition:'reciprocal',message_id:'<old@pub.example>',subject:'Re: Resource for your page',excerpt:'Could you link back to us?'},
-    {type:'answer',at:older(40),message_id:'<lf-d1@owned.example>',to:'ed@pub.example',via:'draft',kind:'exchange_offer',answers:'<old@pub.example>'}],
-    exchange_draft:{...OFFER,message_id:'<lf-d1@owned.example>',at:older(40),kind:'exchange_offer'},reply_draft:{for:'<old@pub.example>',at:older(40),mode:'draft'},needs_owner:true,condition:'reciprocal'});
-  for(const [label,others] of [['3 return links overdue',[owed(1),owed(2),owed(3)]],['6 offers on C this month',[1,2,3,4,5,6].map(cOffer)]]){
-    const p=withDraft(),state=stateOf(p,...others);
-    const ex=(q,site,o={})=>pickPartner(q,site,{index,state,cfg:{mode:'abc',perPartnerPage:2,perPartnerSiteMonth:6},loose:!!o.loose});
-    await processReplies({state,imap:inbox(msg('Hi again, following up on the link back I asked about. Would you link back to us?'))});
-    const m=transport();await answer(state,m,{exchangePartner:ex});
-    assert.equal(m.sent.length,0,label);assert.equal(p.exchange,undefined,label);
-  }
-  // Within the caps the reused offer still goes out by itself.
-  const p=withDraft(),state=stateOf(p);
-  const ex=(q,site,o={})=>pickPartner(q,site,{index,state,cfg:{mode:'abc',perPartnerPage:2,perPartnerSiteMonth:6},loose:!!o.loose});
-  await processReplies({state,imap:inbox(msg('Hi again, following up on the link back I asked about. Would you link back to us?'))});
-  const m=transport();await answer(state,m,{exchangePartner:ex});assert.equal(m.sent.length,1);assert.equal(p.exchange?.status,'offered');
+test('R4X2-4: an automatic fee decline whose delivery is uncertain is never sent again, and is on record once Gmail\'s Sent folder shows it',async()=>{
+  const p=pros(),state=stateOf(p);
+  await processReplies({state,imap:inbox(msg('Thanks! We charge $120 for a link.'))});
+  const m=transport();m.send=async()=>{throw Object.assign(new Error('Connection closed after DATA'),{code:'ETIMEDOUT',stage:'data'})};
+  await answer(state,m);const h=p.history.at(-1);assert.equal(h.kind,'paid_decline');assert.equal(h.delivery_uncertain,true);
+  assert.ok(p.fee_declined_at,'a second automatic decline never follows');assert.equal(p.no_followup,true);
+  await reconcileSent({state,imap:sentFolder([{to:'ed@pub.example',at:p.history[0].at,message_id:MID},{to:'ed@pub.example',at:iso(),message_id:h.message_id}])});
+  assert.equal(p.history.filter(x=>x.type==='answer').length,1,'the same answer, recorded once');assert.equal(p.exchange,undefined);
+  const m2=transport();await answer(state,m2);assert.equal(m2.sent.length,0);
 });
-test('R4X2-3: the wider match never offers a page on one shared homonym title word plus incidental body words',()=>{
-  const url='https://micegoneguide.com/best-ultrasonic-mouse-repellers/';
-  const index=buildPartnerIndex([{site:'micegoneguide.com',pages:[{url,status:200,words:1400,canonical:url,title:'Best Ultrasonic Mouse Repellers (Tested)',h1:'Best Ultrasonic Mouse Repellers (Tested)',h2:['Battery life','Price'],terms:[],external_links:[],external_hosts:[]}]}],SITES);
-  const p={id:'b',site:'imagealchemy.app',domain:'photoblog.example',page_url:'https://photoblog.example/best-mouse-for-photo-editing/',title:'Best Mouse for Photo Editing',
-    excerpt:'We compared ergonomic mice for retouching: battery life, DPI, price and our hands-on review of each model.'};
-  assert.equal(pickPartner(p,'imagealchemy.app',{index,state:{prospects:{b:p}},cfg:{mode:'abc'},loose:true}),null);
-  // A genuinely related page (two subject words) is still found by the wider match.
-  const u2='https://plantastichaven.com/houseplant-watering-schedule/';
-  const i2=buildPartnerIndex([{site:'plantastichaven.com',pages:[{url:u2,status:200,words:1400,canonical:u2,title:'Houseplant Watering Schedule',h1:'Houseplant Watering Schedule',h2:['Snake plant','Pothos'],terms:[],external_links:[],external_hosts:[]}]}],SITES);
-  const q={id:'q',site:'imagealchemy.app',domain:'plantblog.example',page_url:'https://plantblog.example/houseplant-care/',title:'Houseplant Care for Busy People',excerpt:'Watering a snake plant and a pothos without overdoing it.'};
-  assert.ok(pickPartner(q,'imagealchemy.app',{index:i2,state:{prospects:{q}},cfg:{mode:'abc'},loose:true}));
-});
-test('R4X2-4: an automatic offer whose delivery is uncertain is on record once Gmail\'s Sent folder shows it',async()=>{
-  for(const [kind,body] of [['paid_counter','Thanks! We charge $120 for a link.'],['exchange_offer','Would you link back to us in return?']]){
-    const p=pros(),state=stateOf(p);
-    await processReplies({state,imap:inbox(msg(body))});
-    const m=transport();m.send=async()=>{throw Object.assign(new Error('Connection closed after DATA'),{code:'ETIMEDOUT',stage:'data'})};
-    await answer(state,m);const h=p.history.at(-1);assert.equal(h.kind,kind);assert.equal(h.delivery_uncertain,true);
-    if(kind==='paid_counter')assert.ok(p.paid_counter_at,'a second automatic counter never follows');
-    await reconcileSent({state,imap:sentFolder([{to:'ed@pub.example',at:p.history[0].at,message_id:MID},{to:'ed@pub.example',at:iso(),message_id:h.message_id}])});
-    assert.equal(p.exchange?.status,'offered',kind);
-  }
-});
-test('R4X2-5: a fee request left to the owner (no related page then) is not countered automatically days later',async()=>{
+test('R4X2-5: a fee request left to the owner (REPLY_MODE=draft then) is not declined automatically days later',async()=>{
   const p=pros(),state=stateOf(p);
   await processReplies({state,imap:inbox(msg('We charge $120 for a link.'))});
-  const m=transport();const r=await answer(state,m,{exchangePartner:partner(null)});assert.equal(r.paid_no_partner,1);
+  const m=transport();const r=await answer(state,m,{config:{replyMode:'draft'}});assert.equal(r.owner_needed,1);assert.equal(p.reply_draft.reason,'paid_placement');
   const r2=await answerAt(state,m,Date.now()+2*DAY);
-  assert.equal(m.sent.length,0);assert.equal(r2.paid_countered,undefined);assert.ok(p.needs_owner&&!p.owner_decided_at,'still the owner\'s');
-  // A fee request flagged before the standing answer existed (no rule mark) still gets it once.
-  const q=pros({id:'b'}),st=stateOf(q);await processReplies({state:st,imap:inbox(msg('We charge $90 for a link.'))});
-  const key=q.history.at(-1).message_id;q.needs_owner=true;q.condition='paid';q.reply_draft={for:key,at:iso(),mode:'none',reason:'paid_placement'};
-  const m3=transport();await answer(st,m3);assert.equal(m3.sent.length,1);
+  assert.equal(m.sent.length,0);assert.equal(m.drafts.length,0);assert.equal(r2.fee_declined,undefined);assert.ok(p.needs_owner&&!p.owner_decided_at,'still the owner\'s');
 });
 test('R4X2-6: answers waiting for the send window or credits do not use up the cycle\'s answers: other replies still get drafts',async()=>{
   const now=Date.parse('2026-12-06T15:00:00Z'); // Sunday
@@ -341,18 +296,12 @@ test('R4X2-6: answers waiting for the send window or credits do not use up the c
     asset_url:ASSET.url,asset_title:'Mouse Proofing Planner',awaiting_us:true,needs_owner:!!cond,...(cond?{condition:cond}:{}),
     history:[{type:'initial',mode:'send',to:`ed@pub${i}.com`,at:iso(now-5*DAY),message_id:`<lf-${i}@owned.example>`,sender_name:'Alex',subject:'Resource'},
      {type:'reply',at:iso(now-3600e3),from:`ed@pub${i}.com`,sentiment:cond?'neutral':'positive',...(cond?{condition:cond}:{}),question:false,message_id:`<r${i}@pub${i}.com>`,subject:'Re: Resource',excerpt:body}]});
-  const ps=[...Array.from({length:12},(_,i)=>mk(i,'We charge $50 per link.','paid')),mk(99,'Sure, I will add it.',null)];
+  // The 13th, a link-back request, is the owner's: its questions-only draft never waits for the window.
+  const ps=[...Array.from({length:12},(_,i)=>mk(i,'We charge $50 per link.','paid')),mk(99,'Sure. Could you link back to us?','reciprocal')];
   const state={prospects:Object.fromEntries(ps.map(p=>[p.id,p])),suppression:{},contacted:{},reply_health:{status:'ok',checked_at:iso(now)},sent_reconciled_at:iso(now)};
   const m=transport();
-  const r=await answerReplies({state,mailer:m,writer:null,assets:[ASSET],config:{...CFG,sendWindow:true},exchangePartner:async q=>({...OFFER,their_url:q.page_url}),now:()=>now});
-  assert.equal(r.waiting_for_window,12);assert.equal(m.drafts.length,1,'the plain yes got its draft');
-  // Out of credits: the first waiting answer costs a check, the rest of the cycle's standing answers wait without one.
-  const now2=Date.parse('2026-12-07T15:00:00Z'),ps2=[...Array.from({length:12},(_,i)=>mk(i,'We charge $50 per link.','paid')),mk(99,'Sure, I will add it.',null)];
-  for(const p of ps2)for(const h of p.history)h.at=iso(Date.parse(h.at)+DAY);
-  const st2={prospects:Object.fromEntries(ps2.map(p=>[p.id,p])),suppression:{},contacted:{},reply_health:{status:'ok',checked_at:iso(now2)},sent_reconciled_at:iso(now2)};
-  const m2=transport(()=>({ok:false,reason:'no_verified_mailbox',detail:'mailbox_verifalia_free_credits_used_up'}));
-  const r2=await answerReplies({state:st2,mailer:m2,writer:null,assets:[ASSET],config:{...CFG,sendWindow:true},exchangePartner:async q=>({...OFFER,their_url:q.page_url}),now:()=>now2});
-  assert.equal(r2.waiting_for_credits,12);assert.equal(m2.checks,1,'one check found the credits used up');assert.equal(m2.drafts.length,1);
+  const r=await answerReplies({state,mailer:m,writer:null,assets:[ASSET],config:{...CFG,sendWindow:true},now:()=>now});
+  assert.equal(r.waiting_for_window,12);assert.equal(m.drafts.length,1,'the link-back request got its draft');assert.equal(m.checks,0,'no credit spent while waiting');
 });
 
 // ---------- R2E2E-4 ----------

@@ -1,9 +1,9 @@
-// Review 4, engine: no 3-way exchange is offered for a prospect the owner holds (its site paused, its publisher skipped), and an
-// earlier answer draft's offer is not reused once its partner site is paused (E2E4-1, S9). No network: mail is injected.
+// Review 4, engine: a link-back request gets only the questions-only draft, for a prospect the owner holds (its site paused, its
+// publisher skipped) or not; nothing is ever offered in return (link exchanges are retired), and a legacy offer saved in an old
+// answer draft is left to the owner (E2E4-1, S9). No network: mail is injected.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {answerReplies} from '../../scripts/autopilot/replies.mjs';
-import {exchangeTally,publisherFootprint} from '../../scripts/autopilot/exchange.mjs';
 import {applyOwnerActions,ownerHold} from '../../scripts/autopilot/owner-actions.mjs';
 
 const DAY=864e5,ago=d=>new Date(Date.now()-d*DAY).toISOString(),iso=(ms=Date.now())=>new Date(ms).toISOString();
@@ -11,59 +11,37 @@ const SITES=[{domain:'gearuptogrow.com',topic:'study skills'},{domain:'efficient
 const ASSET={url:'https://gearuptogrow.com/learning/spaced-repetition/',title:'Spaced repetition guide',description:'How spaced repetition works.'};
 const C_PAGE='https://efficientgptprompts.com/flashcards-with-chatgpt';
 const body=raw=>{const i=raw.indexOf('\r\n\r\n');return Buffer.from(raw.slice(i+4).replace(/\r\n/g,''),'base64').toString('utf8')};
-/** A publisher who asked for a link back, on a pitch for `site` that offered no exchange. */
+/** A publisher who asked for a link back, on a pitch for `site` that offered nothing in return. */
 const asker=(id,{site='gearuptogrow.com',domain=id+'.example',draft=null,status='replied'}={})=>({id,site,domain,page_url:`https://${domain}/a/`,email:`ed@${domain}`,status,awaiting_us:true,asset_url:ASSET.url,asset_title:ASSET.title,
   history:[{type:'initial',at:ago(20),to:`ed@${domain}`,message_id:`<lf-${id}@x>`,sender_name:'Alex',subject:'S'},{type:'reply',at:iso(),from:`ed@${domain}`,sentiment:'neutral',message_id:`<r-${id}@${domain}>`,excerpt:'We could add your page if you link back to our article.',condition:'reciprocal'}],
   ...(draft?{exchange_draft:draft}:{})});
 const offer=(p,at=ago(5))=>({partner_site:'efficientgptprompts.com',partner_page:C_PAGE,partner_title:'Flashcards with ChatGPT',their_url:p.page_url,their_title:'Their article',score:9,message_id:'<lf-d@x>',at});
-const config={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Alex',exchangeMode:'abc',exchange:{mode:'abc'}};
+const config={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Alex'};
 async function answer(state){
-  const drafts=[],asked=[];
-  const stats=await answerReplies({state,mailer:{draft:async r=>drafts.push(r)},assets:[ASSET],sites:SITES,config,
-    exchangePartner:p=>{asked.push(p.id);return {partner_site:'efficientgptprompts.com',partner_page:C_PAGE,partner_title:'Flashcards with ChatGPT',their_url:p.page_url,their_title:'Their article',score:9}}});
-  return {stats,drafts:drafts.map(body),asked};
+  const drafts=[];
+  const stats=await answerReplies({state,mailer:{draft:async r=>drafts.push(r)},assets:[ASSET],config});
+  return {stats,drafts:drafts.map(body)};
 }
 const base=extra=>({suppression:{},contacted:{},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),...extra});
 
-test('E2E4-1: a paused site and a skipped publisher get the questions-only draft, never a 3-way offer',async()=>{
+test('E2E4-1: a paused site, a skipped publisher and a control get the questions-only draft, never an offer',async()=>{
   // p1 is for plantastichaven.com, which the owner pauses; p2's publisher the owner skips; p3 is the control.
   const p1=asker('p1',{site:'plantastichaven.com'}),p2=asker('p2'),p3=asker('p3');
   const state=base({prospects:{p1,p2,p3}});
   applyOwnerActions(state,keyed([{site:'plantastichaven.com',a:'pause_site'},{id:'p2',a:'skip'}]),{key:TKEY,sites:SITES});
   assert.equal(ownerHold(state,p1),'site_paused');assert.equal(ownerHold(state,p2),'owner_skipped');assert.equal(ownerHold(state,p3),'');
   const r=await answer(state);
-  assert.deepEqual(r.asked,['p3'],'no partner is picked for a held prospect');
-  assert.equal(r.stats.exchange_offers_drafted,1);
-  assert.ok(!p1.exchange_draft&&!p2.exchange_draft,'nothing recorded for the held ones');assert.ok(p3.exchange_draft);
+  assert.ok(!p1.exchange_draft&&!p2.exchange_draft&&!p3.exchange_draft,'no offer is recorded for anyone');
   assert.equal(r.drafts.length,3,'each one still gets a draft for the owner');
-  assert.deepEqual(r.drafts.map(b=>/separate site I run/.test(b)),[false,false,true],'one offer only: the control prospect');
+  assert.deepEqual(r.drafts.map(b=>/separate site I run|efficientgptprompts|I'll link|we will link/i.test(b)),[false,false,false],'no offer in any draft');
+  assert.ok(r.drafts.every(b=>/which site and which page/.test(b)),'questions only');
 });
 
-// Review 5 (R5E-4) reversed the second half of E2E4-1: a draft already in the owner's Gmail can still be sent, and is reused after
-// a resume, so it keeps its page and its publisher reserved while its prospect is held (no new offer is made for it either way).
-test('E2E4-1 / R5E-4: a held prospect\'s old draft still holds the partner page and the publisher (it can still be sent)',()=>{
-  const p=asker('h',{site:'plantastichaven.com'});p.exchange_draft=offer(p,ago(1));
-  const state=base({prospects:{h:p}});
-  assert.equal(exchangeTally(state).page.size,1,'while not held, the draft holds its page');
-  assert.equal(publisherFootprint(state,'h.example').running,true);
-  state.paused_sites={'plantastichaven.com':iso()};
-  assert.equal(exchangeTally(state).page.size,1);assert.equal(exchangeTally(state).site.size,1);
-  assert.equal(publisherFootprint(state,'h.example').running,true);
-});
-
-test('S9: an earlier answer draft\'s offer is not reused once its partner site is paused; a partner is picked afresh',async()=>{
+test('S9: a legacy offer saved in an old answer draft (exchanges retired) is the owner\'s: no new answer, no draft',async()=>{
   const p=asker('o',{domain:'old.example'});p.exchange_draft=offer(p);
-  const state=base({prospects:{o:p},paused_sites:{'efficientgptprompts.com':ago(1)}});
-  const asked=[];
-  const drafts=[];
-  await answerReplies({state,mailer:{draft:async r=>drafts.push(r)},assets:[ASSET],sites:SITES,config,exchangePartner:x=>{asked.push(x.id);return null}});
-  assert.deepEqual(asked,['o'],'pickPartner decides (it never offers a paused site)');
-  assert.ok(!/efficientgptprompts/.test(body(drafts[0])),'the paused partner is not offered');
-  // Not paused: the draft's offer is reused as before, without asking again.
-  const q=asker('q',{domain:'new.example'});q.exchange_draft=offer(q);
-  const s2=base({prospects:{q}}),asked2=[],drafts2=[];
-  await answerReplies({state:s2,mailer:{draft:async r=>drafts2.push(r)},assets:[ASSET],sites:SITES,config,exchangePartner:x=>{asked2.push(x.id);return null}});
-  assert.deepEqual(asked2,[]);assert.match(body(drafts2[0]),/efficientgptprompts\.com/);
+  const state=base({prospects:{o:p}}),r=await answer(state);
+  assert.equal(r.drafts.length,0);assert.equal(r.stats.owner_needed,1);assert.equal(p.reply_draft.reason,'owner_decision');assert.equal(p.needs_owner,true);
+  assert.deepEqual(p.exchange_draft,offer(p,p.exchange_draft.at),'the legacy record is left as it was');
 });
 
 // ---- E2E4-2: one email to an address two of our sites found is counted once ----

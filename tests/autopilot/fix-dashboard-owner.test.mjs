@@ -92,20 +92,17 @@ test('the whole page while stopped: GitHub says disabled_manually, the to-do exp
   control.token.set('');mem.clear();
 });
 
-test('"I placed it": a check after the tap that found nothing says so and offers the button again; a pending check is shown as checking',()=>{
-  const x=o=>({status:'their_link_live',partner_site:'plantastichaven.com',partner_page:'https://plantastichaven.com/p/',partner_title:'Purple plants',their_url:'https://late.example/a/',owed_by:iso(NOW-2*86400e3),...o});
-  const p=o=>({id:'late',site:SITE,domain:'late.example',status:'won',history:[],exchange:x(o)});
-  const checked=view.todoItems({},{prospects:[p({owner_placed_at:iso(NOW-3*H),verify_checked_at:iso(NOW-H),return_checked_at:iso(NOW-H)})],now:NOW}).items[0];
-  assert.match(checked.note,/^Checked 1 h ago: your link to their article was not found on that page yet/);assert.equal(checked.queued,null);
-  assert.deepEqual(checked.actions.map(a=>a.a||a.type),['copyopen','link_placed']);
-  const html=view.todoPanel({items:[checked],count:1},h,{now:NOW,vaultOpen:true});assert.match(html,/<p class="td-detail td-checked">Checked 1 h ago/);
-  // The tap reached the vault (verify_now) but no check ran yet: "checking", out of the count.
-  const waiting=view.todoItems({},{prospects:[p({owner_placed_at:iso(NOW-10*M),verify_now:true})],now:NOW});
-  assert.equal(waiting.items[0].queued.checking,true);assert.equal(waiting.count,0);
-  assert.match(view.todoPanel(waiting,h,{now:NOW,vaultOpen:true}),/Checking: Autopilot looks for your link on that page in its next run/);
-  // A mark is dropped once a check ran after it, found or not.
-  assert.equal(view.actionShown({id:'late',a:'link_placed'},{byId:new Map([['late',p({verify_checked_at:iso(NOW-H)})]]),since:iso(NOW-2*H)}),true);
-  assert.equal(view.actionShown({id:'late',a:'link_placed'},{byId:new Map([['late',p({verify_checked_at:iso(NOW-3*H)})]]),since:iso(NOW-2*H)}),false);
+test('a legacy exchange record (link exchanges retired, their code removed) puts no return-link task on the to-do list',()=>{
+  const p={id:'late',site:SITE,domain:'late.example',status:'won',history:[],exchange:{status:'their_link_live',partner_site:'plantastichaven.com',partner_page:'https://plantastichaven.com/p/',their_url:'https://late.example/a/',owed_by:iso(NOW-2*86400e3),verify_now:true}};
+  const t=view.todoItems({},{prospects:[p],now:NOW});
+  assert.ok(!t.items.some(x=>/link_placed|return link/i.test(x.key+' '+(x.title||''))));
+  assert.equal(view.actionShown({id:'late',a:'link_placed'},{byId:new Map([['late',p]])}),true,'an old "I placed it" mark is dropped');
+  // Kept on a device before the update, it is never sent (it would fail the whole list), with the vault locked or open.
+  const marks={'link_placed:late':{x:{id:'late',a:'link_placed'},at:iso(NOW-H)},'decided:b':{x:{id:'b',a:'decided'},at:iso(NOW-M)}};
+  assert.deepEqual(view.unsentMarks(marks).map(m=>m.x.a),['decided']);
+  assert.deepEqual(view.carryMarks(marks).map(m=>m.x.a),['decided']);
+  assert.deepEqual(Object.keys(view.prunePending(marks,{now:NOW})),['decided:b'],'pruned even before the vault opens');
+  assert.throws(()=>control.ownerActionList([{id:'late',a:'link_placed'}]),/not one Autopilot knows/);
 });
 
 test('hero: drafts mode counts drafts; the sub-line names the next task',()=>{

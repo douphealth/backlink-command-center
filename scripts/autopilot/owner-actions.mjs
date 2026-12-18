@@ -1,7 +1,7 @@
 /**
  * Owner actions: remote control from the dashboard. The dashboard starts autopilot.yml with the workflow_dispatch input
  * `owner_actions`, a JSON array of at most MAX_OWNER_ACTIONS items:
- *   {t:<prospect token>, a:'decided'|'skip'|'form_sent'|'form_skip'|'link_placed', at?, seen?}  or  {site:<one of our domains>, a:'pause_site'|'resume_site', at?}
+ *   {t:<prospect token>, a:'decided'|'skip'|'form_sent'|'form_skip', at?, seen?}  or  {site:<one of our domains>, a:'pause_site'|'resume_site', at?}
  * run.mjs applies them right after the vault opens, before any stage. The input is public (visible in the Actions UI and the
  * run log). A prospect id is NOT opaque (an unsalted hash of our site and the publisher's page URL, so anyone can confirm a
  * guessed page), so the dashboard sends a token instead: HMAC-SHA256(LINKFORGE_DATA_KEY, 'linkforge-owner-action|'+id), the
@@ -18,8 +18,7 @@
  *                one person can publish the same address on two blogs. It suppresses nothing: that is what opt-outs do.
  *  - form_sent   the owner pasted a prepared contact-form message: form_ready -> form_submitted, the domain counts as
  *                contacted from now, and the page is checked for a link like after an emailed pitch.
- *  - form_skip   form_ready -> form_skipped (the message was never sent, so a 3-way offer it carried lapses).
- *  - link_placed the owner placed the return link of a 3-way exchange: the exchanges stage checks that page first.
+ *  - form_skip   form_ready -> form_skipped (the message was never sent).
  *  - partner_approve / partner_reject  (keyed on a partnership proposal id, partnership.mjs) the owner's decision on a
  *                draft-only proposal: 'proposed' -> 'approved' (the owner sends it by hand from Gmail; the Sent-folder check then
  *                marks it sent) or -> 'rejected' (never proposed again for that publisher). Nothing is sent by this.
@@ -48,7 +47,7 @@ import {DAY} from './util.mjs';
 import {contactScope,setContactPermission} from './contact-permission.mjs';
 
 export const MAX_OWNER_ACTIONS=50;
-export const PROSPECT_ACTIONS=new Set(['decided','skip','form_sent','form_skip','link_placed','permit_contact','revoke_contact']);
+export const PROSPECT_ACTIONS=new Set(['decided','skip','form_sent','form_skip','permit_contact','revoke_contact']);
 const PERMISSION_ACTIONS=new Set(['permit_contact','revoke_contact']);
 export const SITE_ACTIONS=new Set(['pause_site','resume_site']);
 /** Decisions on records other than prospects: each names its own ledger, keyed with the same token scheme. */
@@ -229,7 +228,7 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
       if(p.status!=='form_ready'){reject('not_applicable');return}
       p.status='form_submitted';(p.history??=[]).push({type:'form_submitted',at});
       if(p.domain)(state.contacted??={})[p.domain]=at;
-      // Checked for a link like a sent pitch (outreach.mjs checkLinks); a 3-way offer it carried stays 'offered'.
+      // Checked for a link like a sent pitch (outreach.mjs checkLinks).
       p.next_link_check=new Date(Date.parse(at)+5*DAY).toISOString();
       return ok(a,true);
     }
@@ -237,15 +236,9 @@ export function applyOwnerActions(state,list,{sites=SITES,now=()=>new Date(),key
       if(p.status==='form_skipped')return ok(a,false);
       if(p.status!=='form_ready'){reject('not_applicable');return}
       p.status='form_skipped';p.form_skipped_at=at;
-      // The message was never sent, so the offer in it was never made: it no longer holds the partner page.
-      if(p.exchange?.status==='offered'&&p.exchange.via==='form'){p.exchange.status='lapsed';p.exchange.lapsed_at=at;p.exchange.lapse_reason='form_skipped'}
       return ok(a,true);
     }
-    // link_placed: the return link of an accepted (or live) 3-way exchange is in place: check its page first this cycle.
-    // owner_placed_at stays, so the dashboard can tell "checked after you said so, not found" from "not checked yet".
-    if(!['their_link_live','accepted'].includes(p.exchange?.status)){reject('not_applicable');return}
-    if(p.exchange.verify_now===true)return ok(a,false);
-    p.exchange.verify_now=true;p.exchange.owner_placed_at=tapped(x);return ok(a,true);
+    reject('not_applicable');
   });
   return done();
 }

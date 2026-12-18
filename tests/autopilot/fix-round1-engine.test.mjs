@@ -1,11 +1,9 @@
 // Fix round 1 (engine): answers to publisher replies and the recipient, privacy and log rules around them.
-//  - R4X-1  the no-fee 3-way counter goes only to the first fee request of a conversation the owner has not handled
-//  - R4X-2  a reply that rules out swaps (curly apostrophes and the usual wordings) never gets the swap offer
-//  - R4X-5  a counter-offer draft the owner sent settles the fee flag, so a plain yes to it is confirmed
+//  - R4X-1  the automatic plain no to a fee goes only to the first fee request of a conversation the owner has not handled
 //  - R4X-6  an old reply is never answered automatically (a draft instead)
 //  - R4R1-E2E-1  an automatic answer sent by a cycle that was never published is found in Sent: never sent twice
 //  - R4R1-E2E-2  automatic answers keep the recipient's business hours (never on Sunday or at night), spaced like pitches
-//  - R4R1-E2E-3  a fee request waiting for its automatic answer is not an owner decision
+//  - R4R1-E2E-3  a fee request whose automatic answer waits for the send window is not an owner decision
 //  - R4R1-S2  free-webmail and third-party addresses are never a recipient, also on a "useful contacts" directory
 //  - R4R1-S3  an unmatched reply from webmail with our exact subject stops the follow-up of the prospect it names
 //  - R4P-1  the link-gap stage logs counts only, and never mines a publisher we pitched, queued or suppressed
@@ -14,7 +12,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {processReplies,reconcileSent,runOutreach} from '../../scripts/autopilot/outreach.mjs';
-import {answerReplies,rulesOutSwaps,ownerDecisionPending} from '../../scripts/autopilot/replies.mjs';
+import {answerReplies,ownerDecisionPending} from '../../scripts/autopilot/replies.mjs';
 import {applyOwnerActions} from '../../scripts/autopilot/owner-actions.mjs';
 import {hunterVerdict,extractEditorialCandidates,pageKind} from '../../scripts/autopilot/recipient-policy.mjs';
 import {replySignals,diagnose} from '../../scripts/autopilot/health.mjs';
@@ -31,9 +29,7 @@ const keyed=list=>{let a=list;if(typeof a==='string'){try{a=JSON.parse(a)}catch{
 
 
 const DAY=864e5,iso=(ms=Date.now())=>new Date(ms).toISOString(),older=(d=8)=>iso(Date.now()-d*DAY);
-const MID='<lf-fee1@owned.example>',C=SITES[1].domain;
-const OFFER={partner_site:C,partner_page:`https://${C}/plants-that-look-like-spider-plants/`,partner_title:'Plants That Look Like Spider Plants',
-  their_url:'https://pub.example/r/',their_title:'Houseplant resources',score:9};
+const MID='<lf-fee1@owned.example>';
 const ASSET={url:'https://owned.example/tool/',title:'Mouse Proofing Planner | Owned',description:'A free planner that shows which gaps to seal first, room by room.'};
 const pros=(extra={})=>({id:'a',site:'owned.example',domain:'pub.example',page_url:'https://pub.example/r/',title:'Houseplant resources',email:'ed@pub.example',author:'Jane Doe',status:'sent',qv:99,
   asset_url:ASSET.url,asset_title:'Mouse Proofing Planner',last_subject:'Resource for your page',
@@ -49,21 +45,20 @@ function proof(q){const t=Date.now(),email=q.email;return {ok:true,email,evidenc
   verification:hunterVerdict({data:{email,status:'valid',regexp:true,gibberish:false,disposable:false,mx_records:true,smtp_server:true,smtp_check:true,accept_all:false,block:false}},email,t)}}
 const transport=(auth=proof)=>{const m={drafts:[],sent:[],checks:0};m.draft=async r=>{m.drafts.push(r)};m.send=async x=>{m.sent.push(x)};m.authorizeRecipient=async q=>{m.checks++;return auth(q)};return m};
 // sendWindow:false: these tests are about other gates (the send-window gate has its own tests below).
-const CFG={replyMode:'draft',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',sendWindow:false,exchange:{scope:'pitches',mode:'abc',replies:'send',perPartnerPage:2}};
+// REPLY_MODE=send: a first fee request gets the owner's standing plain no (paid_decline) automatically.
+const CFG={replyMode:'send',mode:'send',fromAddress:'me@owned.example',senderName:'Sam',sendWindow:false};
 const current=(state,t=Date.now())=>Object.assign(state,{reply_health:{status:'ok',checked_at:iso(t)},sent_reconciled_at:iso(t)});
-const partner=(o=OFFER)=>async()=>o?{...o}:null;
-const theirs=async p=>({...OFFER,their_url:p.page_url}); // the offer for whichever publisher is answered
-const answer=(state,m,{config={},exchangePartner=partner(),now}={})=>answerReplies({state:current(state,now?now():Date.now()),mailer:m,writer:null,assets:[ASSET],
-  config:{...CFG,...config,exchange:{...CFG.exchange,...config.exchange}},exchangePartner,...(now?{now}:{})});
+const answer=(state,m,{config={},now}={})=>answerReplies({state:current(state,now?now():Date.now()),mailer:m,writer:null,assets:[ASSET],
+  config:{...CFG,...config},...(now?{now}:{})});
 const sentFolder=list=>({sentRecipients:async()=>Object.assign(list,{complete:true})});
 
 // ---------- R4X-1 ----------
-test('R4X-1: no automatic counter once the owner handled the fee request in Gmail, or after an earlier fee request',async()=>{
-  for(const [first,label] of [['We charge $80 for a link.','no related page in the first cycle'],['Our fee is $80; we do not do swaps.','their first reply ruled out swaps']]){
+test('R4X-1: no automatic decline once the owner handled the fee request in Gmail, or after an earlier fee request',async()=>{
+  for(const [first,label] of [['We charge $80 for a link.','left to the owner in the first cycle (REPLY_MODE=draft then)'],['Our fee is $80; we do not do swaps.','a second wording']]){
     const p=pros(),state=stateOf(p);
     await processReplies({state,imap:inbox(msg(first,{date:new Date(Date.now()-2*3600e3).toUTCString()}))});
     await reconcileSent({state,imap:sentFolder([])});
-    const m1=transport();await answer(state,m1,{exchangePartner:partner(null)});
+    const m1=transport();await answer(state,m1,{config:{replyMode:'draft'}});
     assert.equal(m1.sent.length,0,label);
     // The owner answers by hand in Gmail (no id of ours): settled, and the conversation is theirs.
     const owner=[{to:'ed@pub.example',at:iso(Date.now()-3600e3),message_id:'<CAF123@mail.gmail.com>'}];
@@ -72,13 +67,13 @@ test('R4X-1: no automatic counter once the owner handled the fee request in Gmai
     await processReplies({state,imap:inbox(msg('Here is the PayPal invoice for the $80 as agreed.'))});
     await reconcileSent({state,imap:sentFolder(owner)});
     const m=transport(),r=await answer(state,m);
-    assert.equal(m.sent.length,0,`${label}: no automatic counter inside a negotiation the owner handles`);
-    assert.equal(m.drafts.length,0,label);assert.ok(!p.paid_counter_at,label);assert.notEqual(p.owner_decision,'fee_declined_exchange_offered',label);
+    assert.equal(m.sent.length,0,`${label}: no automatic decline inside a negotiation the owner handles`);
+    assert.equal(m.drafts.length,0,label);assert.ok(!p.fee_declined_at,label);
     assert.equal(p.reply_draft.reason,'paid_placement',label);assert.equal(r.owner_needed,1,label);
   }
 });
 
-test('R4X-1: the owner answered before the first cycle: the publisher\'s next payment message gets no counter',async()=>{
+test('R4X-1: the owner answered before the first cycle: the publisher\'s next payment message gets no automatic decline',async()=>{
   const p=pros(),state=stateOf(p),owner=[{to:'ed@pub.example',at:iso(Date.now()-2*3600e3),message_id:'<CAF9@mail.gmail.com>'}];
   await processReplies({state,imap:inbox(msg('We charge $80 for a link.',{date:new Date(Date.now()-3*3600e3).toUTCString()}))});
   await reconcileSent({state,imap:sentFolder(owner)});
@@ -92,7 +87,7 @@ test('R4X-1: the owner answered before the first cycle: the publisher\'s next pa
 test('R4X-1: "Mark handled" on the dashboard is remembered when a later fee message re-opens the flag',async()=>{
   const p=pros(),state=stateOf(p);
   await processReplies({state,imap:inbox(msg('We charge $80 for a link.',{date:new Date(Date.now()-3*3600e3).toUTCString()}))});
-  const m0=transport();await answer(state,m0,{exchangePartner:partner(null)});assert.equal(m0.sent.length,0);
+  const m0=transport();await answer(state,m0,{config:{replyMode:'draft'}});assert.equal(m0.sent.length,0);
   const r=applyOwnerActions(state,keyed([{a:'decided',id:'a',at:iso()}]),{key:TKEY,now:()=>new Date(Date.now()+60e3)});
   assert.equal(r.applied,1,JSON.stringify(r));assert.ok(p.owner_settled_at,'kept apart from owner_decided_at');
   await processReplies({state,imap:inbox(msg('Following up: our fee for the link is $80.'))});
@@ -100,65 +95,15 @@ test('R4X-1: "Mark handled" on the dashboard is remembered when a later fee mess
   const m=transport();await answer(state,m);assert.equal(m.sent.length+m.drafts.length,0);assert.equal(p.reply_draft.reason,'paid_placement');
 });
 
-test('R4X-1: the first fee request still gets the counter, also one flagged before the rule existed',async()=>{
+test('R4X-1: the first fee request still gets the automatic decline, which offers nothing in return and closes the conversation',async()=>{
   const p=pros(),state=stateOf(p);
   await processReplies({state,imap:inbox(msg('Thanks! We charge $120 for a do-follow link. Payment via PayPal.'))});
-  const m=transport();await answer(state,m);assert.equal(m.sent.length,1);assert.equal(p.history.at(-1).kind,'paid_counter');
-  const q=pros({needs_owner:true,condition:'paid',awaiting_us:true}),s2=stateOf(q);
-  q.history.push({type:'reply',at:older(2),from:'ed@pub.example',sentiment:'neutral',condition:'paid',message_id:'<old1@pub.example>',subject:'Re: Resource for your page',excerpt:'We charge 150 USD per link.'});
-  q.reply_draft={for:'<old1@pub.example>',at:older(2),mode:'none',reason:'paid_placement'};
-  const m2=transport();await answer(s2,m2);assert.equal(m2.sent.length,1,'the reply being answered is the first fee request');
-});
-
-// ---------- R4X-2 ----------
-test('R4X-2: a reply that rules out swaps, in any of the usual wordings, never gets the swap offer',async()=>{
-  const held=['Our fee is $80; we don’t do swaps.','Our fee is $80, we won’t do reciprocal links.','We only do paid placements, not link exchanges. It is $100 per post.',
-    'Link exchanges aren\'t something we do; our rate is $80 per link.','Sorry, we are not open to swaps. Our fee for a link is $90.','Paid links only ($75), we stopped doing exchanges a while ago.',
-    'Swaps are not something we do. The fee is $60.','Our fee is $80; we don\'t do swaps.','We do not offer link exchanges. Price: $70.'];
-  for(const body of held){
-    assert.equal(rulesOutSwaps(body),true,body);
-    const p=pros(),state=stateOf(p);await processReplies({state,imap:inbox(msg(body))});
-    const m=transport(),r=await answer(state,m);
-    assert.equal(m.sent.length+m.drafts.length,0,body);assert.ok(!p.exchange&&!p.paid_counter_at,body);
-    if(p.awaiting_us){assert.equal(p.reply_draft.reason,'paid_placement',body);assert.equal(r.owner_needed,1,body)}
-  }
-  for(const body of ['We charge $120 for a do-follow link. Payment via PayPal.','Our price is $90 per link, happy to discuss.'])assert.equal(rulesOutSwaps(body),false,body);
-});
-
-test('R4X-2: an earlier reply in the conversation that ruled out swaps still counts',async()=>{
-  const p=pros(),state=stateOf(p);state.migrations={reply_status_v2:older(30),reply_class_v4:older(30)};
-  p.history.push({type:'reply',at:older(1),from:'ed@pub.example',sentiment:'positive',message_id:'<s1@pub.example>',subject:'Re: Resource for your page',excerpt:'Thanks, it looks useful. Just so you know, we don’t do link swaps.'});
-  p.reply_draft={for:'<s1@pub.example>',at:older(1),mode:'draft'};
-  await processReplies({state,imap:inbox(msg('Our fee for a link is $80.'))});
-  const m=transport();await answer(state,m);assert.equal(m.sent.length+m.drafts.length,0);assert.equal(p.reply_draft.reason,'paid_placement');
-});
-
-// ---------- R4X-5 ----------
-test('R4X-5: the owner sent the counter-offer draft and the publisher said yes before the next cycle: the yes is confirmed',async()=>{
-  for(const [label,config] of [['EXCHANGE_REPLIES=draft',{exchange:{replies:'draft'}}],['send-gated draft',{mode:'draft'}]]){
-    const p=pros(),state=stateOf(p);
-    await processReplies({state,imap:inbox(msg('Thanks! We charge $120 for a link. Payment via PayPal.',{date:new Date(Date.now()-3*3600e3).toUTCString()}))});
-    const m=transport();await answer(state,m,{config});const d=p.history.at(-1);
-    assert.equal(d.kind,'paid_counter',label);assert.equal(d.via,'draft',label);
-    await processReplies({state,imap:inbox(msg('Sure, deal.',{inReplyTo:d.message_id,references:`${MID} ${d.message_id}`,date:new Date(Date.now()-3600e3).toUTCString()}))});
-    assert.equal(p.exchange?.status,'accepted',label);
-    assert.ok(p.owner_decided_at,`${label}: sending the counter-offer settled the fee request`);assert.equal(p.owner_decision,'fee_declined_exchange_offered',label);
-    await reconcileSent({state,imap:sentFolder([{to:'ed@pub.example',at:iso(Date.now()-2*3600e3),message_id:d.message_id}])});
-    const m2=transport(),r=await answer(state,m2,{config});
-    assert.equal(r.owner_needed,0,label);assert.equal(m2.sent.length+m2.drafts.length,1,`${label}: ${JSON.stringify(r)}`);assert.equal(p.history.at(-1).kind,'exchange',label);
-    assert.ok(!ownerDecisionPending(p),label);
-  }
-});
-
-test('R4X-5: a second fee request after the counter-offer draft is not settled by sending the draft',async()=>{
-  const p=pros(),state=stateOf(p);
-  await processReplies({state,imap:inbox(msg('We charge $120 for a link.',{date:new Date(Date.now()-5*3600e3).toUTCString()}))});
-  const m=transport();await answer(state,m,{config:{exchange:{replies:'draft'}}});const d=p.history.at(-1);
-  await new Promise(r=>setTimeout(r,5));
-  // The owner sends the draft; their next message, written after it, asks for the fee again.
-  await processReplies({state,imap:inbox(msg('Any news? The fee is still $120.',{date:new Date(Date.now()-3600e3).toUTCString()}))});
-  await reconcileSent({state,imap:sentFolder([{to:'ed@pub.example',at:iso(Date.now()-2*3600e3),message_id:d.message_id}])});
-  assert.equal(p.exchange?.status,'offered');assert.ok(p.needs_owner&&!p.owner_decided_at,'the newer fee request still waits for the owner');
+  const m=transport();await answer(state,m);assert.equal(m.sent.length,1);assert.equal(p.history.at(-1).kind,'paid_decline');
+  assert.ok(p.fee_declined_at);assert.equal(p.no_followup,true);assert.equal(p.exchange,undefined);
+  assert.doesNotMatch(decode(m.sent[0].raw),/in return|link (?:back )?to your|separate site I run|swap|exchange/i);
+  // A second fee request in the same conversation is the owner's.
+  await processReplies({state,imap:inbox(msg('We could do $90 instead.'))});
+  const m2=transport();await answer(state,m2);assert.equal(m2.sent.length+m2.drafts.length,0);assert.equal(p.reply_draft.reason,'paid_placement');
 });
 
 // ---------- R4X-6 ----------
@@ -166,7 +111,6 @@ test('R4X-6: a reply weeks old is never answered automatically: a draft for the 
   for(const days of [85,40,15]){
     const p=pros({needs_owner:true,condition:'paid',awaiting_us:true,history:[{type:'initial',mode:'send',to:'ed@pub.example',at:older(days+35),message_id:MID,sender_name:'Alex',subject:'Resource for your page'}]}),state=stateOf(p);
     p.history.push({type:'reply',at:older(days),written_at:older(days),from:'ed@pub.example',sentiment:'neutral',condition:'paid',message_id:`<old${days}@pub.example>`,subject:'Re: Resource for your page',excerpt:'We charge 150 USD per link.'});
-    p.reply_draft={for:`<old${days}@pub.example>`,at:older(days),mode:'none',reason:'paid_placement'};
     const m=transport();await answer(state,m);
     assert.equal(m.sent.length,0,`${days} days`);assert.equal(m.drafts.length,1,`${days} days`);assert.equal(p.reply_draft.reason,'stale_reply',`${days} days`);
     assert.equal(m.checks,0,'no verification credit for it');
@@ -186,7 +130,7 @@ test('R4R1-E2E-1: an automatic answer from a cycle that was never published is r
   const index=new Map();
   const rs=await reconcileSent({state:st,index,imap:sentFolder([{to:'ed@pub.example',at:older(3),message_id:MID},{to:'ed@pub.example',at:iso(),message_id:id}])});
   assert.equal(q.awaiting_us,false,'our own answer closes the conversation');assert.ok(!q.owner_answered_at,'it is not the owner\'s answer');
-  assert.ok(q.paid_counter_at,'a fee request answered by us counts as countered');assert.equal(rs.answers_restored,1);
+  assert.ok(q.paid_counter_at,'a fee request answered by us counts as answered: no second automatic answer');assert.equal(rs.answers_restored,1);
   const h=q.history.find(x=>x.type==='answer');assert.equal(h.via,'send');assert.equal(h.reconciled,true);assert.equal(h.message_id,id);
   const m2=transport();await answer(st,m2,{config:{sentIndex:index}});assert.equal(m2.sent.length,0);assert.equal(m2.drafts.length,0);
 });
@@ -206,14 +150,14 @@ test('R4R1-E2E-2: automatic answers wait for the recipient\'s business hours (ne
   for(const [domain,when] of [['pub.co.uk','2026-11-29T10:00:00Z'],['pub.com','2026-12-02T02:00:00Z'],['pub.com','2026-11-28T20:00:00Z']]){
     const T=Date.parse(when),p=pros({domain,email:`ed@${domain}`,page_url:`https://${domain}/r/`,history:[{type:'initial',mode:'send',to:`ed@${domain}`,at:iso(T-3*DAY),message_id:MID,sender_name:'Alex',subject:'Resource for your page'}]}),state=stateOf(p);
     replyAt(p,T-3600e3);p.history.at(-1).from=`ed@${domain}`;
-    const m=transport(),r=await answer(state,m,{config:{sendWindow:true},now:()=>T,exchangePartner:theirs});
+    const m=transport(),r=await answer(state,m,{config:{sendWindow:true},now:()=>T});
     assert.equal(m.sent.length,0,`${domain} at ${when}`);assert.equal(m.drafts.length,0,'waits: no draft');assert.equal(m.checks,0,'no credit spent outside the window');
     assert.equal(r.waiting_for_window,1);assert.equal(p.awaiting_us,true);assert.ok(!ownerDecisionPending(p,T),'not an owner decision while it waits');
   }
   // Monday 15:00 UTC: inside the US window, the answer goes out.
   const T=Date.parse('2026-11-30T15:00:00Z'),p=pros({domain:'pub.com',email:'ed@pub.com',page_url:'https://pub.com/r/',history:[{type:'initial',mode:'send',to:'ed@pub.com',at:iso(T-3*DAY),message_id:MID,sender_name:'Alex',subject:'Resource for your page'}]}),state=stateOf(p);
   replyAt(p,T-3600e3);p.history.at(-1).from='ed@pub.com';
-  const m=transport();await answer(state,m,{config:{sendWindow:true},now:()=>T,exchangePartner:theirs});assert.equal(m.sent.length,1);
+  const m=transport();await answer(state,m,{config:{sendWindow:true},now:()=>T});assert.equal(m.sent.length,1);
 });
 
 test('R4R1-E2E-2: production config keeps the gate on, and consecutive automatic answers are spaced',async()=>{
@@ -222,24 +166,26 @@ test('R4R1-E2E-2: production config keeps the gate on, and consecutive automatic
   const ps=[0,1].map(i=>pros({id:`p${i}`,domain:`pub${i}.example`,email:`ed@pub${i}.example`,page_url:`https://pub${i}.example/r/`,history:[{type:'initial',mode:'send',to:`ed@pub${i}.example`,at:older(3),message_id:`<lf-g${i}@owned.example>`,sender_name:'Alex',subject:'Resource'}]}));
   const state=stateOf(...ps);for(const p of ps){replyAt(p,Date.now()-3600e3);p.history.at(-1).from=p.email}
   const gaps=[];const m=transport();
-  await answerReplies({state:current(state),mailer:m,writer:null,assets:[ASSET],config:{...CFG,gapMs:()=>{gaps.push(1);return 1}},exchangePartner:theirs});
+  await answerReplies({state:current(state),mailer:m,writer:null,assets:[ASSET],config:{...CFG,gapMs:()=>{gaps.push(1);return 1}}});
   assert.equal(m.sent.length,2);assert.equal(gaps.length,1,'one gap between two automatic answers');
 });
 
 // ---------- R4R1-E2E-3 ----------
-test('R4R1-E2E-3: a fee request waiting for tomorrow\'s credits raises no owner decision; after the wait it does',async()=>{
-  const p=pros(),state=stateOf(p);
-  await processReplies({state,imap:inbox(msg('Thanks! We charge $120 for a link. Payment via PayPal.'))});
-  const m=transport(()=>({ok:false,reason:'mailbox_verifalia_free_credits_used_up'})),r=await answer(state,m);
-  assert.equal(r.waiting_for_credits,1);assert.equal(m.sent.length+m.drafts.length,0);
-  assert.equal(funnel(state).needs_owner,0);assert.deepEqual(replySignals(state).owner_conditions,{});assert.equal(replySignals(state).replies_unanswered,0);
-  assert.equal(replySignals(state).answers_due,1);
-  const codes=diagnose({funnel:funnel(state),signals:replySignals(state)}).map(x=>x.code);
+test('R4R1-E2E-3: a fee request whose automatic answer waits for the send window raises no owner decision; after the wait it does',async()=>{
+  // The next Sunday 10:00 UTC (a UK publisher: closed), so the wait is still running by the real clock funnel() reads.
+  const sun=new Date(Date.now()+DAY);sun.setUTCHours(10,0,0,0);while(sun.getUTCDay()!==0)sun.setUTCDate(sun.getUTCDate()+1);const T=sun.getTime();
+  const p=pros({domain:'pub.co.uk',email:'ed@pub.co.uk',page_url:'https://pub.co.uk/r/',history:[{type:'initial',mode:'send',to:'ed@pub.co.uk',at:iso(T-3*DAY),message_id:MID,sender_name:'Alex',subject:'Resource for your page'}]}),state=stateOf(p);
+  replyAt(p,T-3600e3);p.history.at(-1).from='ed@pub.co.uk';
+  const m=transport(),r=await answer(state,m,{config:{sendWindow:true},now:()=>T});
+  assert.equal(r.waiting_for_window,1);assert.equal(m.sent.length+m.drafts.length,0);
+  assert.equal(funnel(state).needs_owner,0);const sig=replySignals(state,new Date(T));assert.deepEqual(sig.owner_conditions,{});assert.equal(sig.replies_unanswered,0);
+  assert.equal(sig.answers_due,1);
+  const codes=diagnose({funnel:funnel(state),signals:sig}).map(x=>x.code);
   assert.ok(!codes.includes('owner_decision_pending'),codes.join());assert.ok(!codes.includes('replies_waiting'),codes.join());
   // A week later the answer is no longer due: the reply is the owner's again.
-  assert.equal(ownerDecisionPending(p,Date.now()+8*DAY),true);
-  // Credits are back: the answer goes out and nothing is due any more.
-  const m2=transport();await answer(state,m2);assert.equal(m2.sent.length,1);assert.equal(p.answer_due,undefined);
+  assert.equal(ownerDecisionPending(p,T+8*DAY),true);
+  // Monday morning: the answer goes out and nothing is due any more.
+  const m2=transport();await answer(state,m2,{config:{sendWindow:true},now:()=>T+DAY});assert.equal(m2.sent.length,1);assert.equal(p.answer_due,undefined);
 });
 
 // ---------- R4R1-S3 ----------

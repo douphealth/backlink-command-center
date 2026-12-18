@@ -10,7 +10,7 @@
  * other owner qualify it. Compensated links are allowed when qualified (rel="sponsored", or "nofollow"). So, here:
  *  - no offer is ever conditional on a link back, and no draft mentions one: proposals rest on the publisher's own benefit
  *    (a dead citation fixed, an existing mention made clickable, a free tool or original data for their readers);
- *  - third-site (ABC) routing stays retired (exchange.mjs); legacy obligations stay visible in the exchange ledger only;
+ *  - link exchanges, third-site (ABC) routing included, are retired and their code removed; a prospect with a legacy offer gets no proposal;
  *  - anything with consideration (a fee, a placement in return) is never planned; if one is recorded it must carry
  *    rel="sponsored" (or nofollow) and is never counted as an earned link (qualifyLink);
  *  - every proposal states its evidence, taken only from what the crawl and qualification stored (no invented facts).
@@ -74,10 +74,9 @@ export const pilotArm=domain=>Number.parseInt(hashId('pilot|'+String(domain||'')
  * How a link must be qualified and whether it counts as earned. Consideration (money, goods, services, a placement) requires a
  * qualified rel and is never earned ranking equity; a link conditional on another is refused outright.
  */
-export function qualifyLink({compensated=false,conditional=false,exchange=false}={}){
+export function qualifyLink({compensated=false,conditional=false}={}){
   if(conditional)return {allowed:false,reason:'a link conditional on another link is a link scheme'};
   if(compensated)return {allowed:true,required_rel:['sponsored','nofollow'],disclosure_required:true,earned:false};
-  if(exchange)return {allowed:true,required_rel:null,disclosure_required:false,earned:false}; // legacy ABC: tracked, never counted as earned
   return {allowed:true,required_rel:null,disclosure_required:false,earned:true};
 }
 

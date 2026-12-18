@@ -237,11 +237,11 @@ const SOFT_NO=[NOT_A_FIT,
  // A standalone "no" in their own words: "Thanks, but no." / "but no thanks" (not "no problem", not "No?").
  /(?:^|[,;:.!\u2013\u2014-][ \t]*|\bbut[ \t]+)no\b(?:[ \t,]+(?:thanks|thank you|thx))?[ \t]*(?:[.!,;:\u2013\u2014-]|$)/im];
 // A refusal of the deal itself: "No deal.", "No swap, sorry." An opt-out on its own; with a yes ("happy to add it, no swap
-// needed") the yes stands and only the exchange is off (exchangeIntent).
+// needed") the yes stands.
 const NO_TO_DEAL=/\bno\s+(?:deal|(?:link\s+)?(?:swaps?|exchanges?))\b/i;
 // An explicit refusal to link ("we have never linked to commercial sites", "we don't add links"). Not one that names a time ("until", "yet").
 const DECLINE=/\b(?:we|i)(?:'ve|'d|'m|'re| have| do| did| will| would| are| am)?\s*(?:never|don't|do not|doesn't|does not|won't|will not|wouldn't|would not|can't|cannot|can not|couldn't|could not|no longer|not able to|unable to|not)\s+(?:(?:usually|normally|generally|ever|currently|really|typically|accept|do)\s+)?(?:link|add|include|accept (?:links?|external|outside|unsolicited|guest|link|submissions|resources?|suggestions?)|feature|publish|place|take (?:links?|requests|submissions))\w*\b(?![^.!?\n]{0,40}\b(?:until|yet|right now|at the moment|this week|today|tomorrow|before|soon)\b)/i;
-// Includes the words of a yes to a 3-way link exchange ("deal", "happy to swap", "works for me"); the swap itself is a condition.
+// Includes words of a yes to a swap ("deal", "happy to swap", "works for me"): the swap itself is a condition (CONDITIONS), the owner's.
 const POSITIVE=/\b(?:added|i've added|i have added|updated the (?:page|post|article)|included (?:it|your)|linked|great resource|happy to (?:add|include|swap|exchange|do (?:that|this|it|the (?:swap|exchange)))|sounds (?:good|fair|great)|will add|(?:i|we)'ll (?:add|include|link)|(?:i|we)(?:'d| would) (?:add|include|link) (?:it|it in|that|this|you|your)|(?:i|we) can (?:do|add|include) (?:that|it|this)|can do that|go ahead|(?:it's|that's|it is|that is) a deal|works for (?:me|us)|let's do (?:it|this|that)|count (?:me|us) in)\b/gi;
 const YES_OPENING=/^(?:(?:hi|hello|hey|dear)\b[^\n,!]{0,40}[,!]?\s*)?(?:yes|yep|yeah|sure|absolutely|of course|definitely|deal|agreed)\b(?![\s,]*not\b)/i;
 // A yes that a negation in the same clause turns around: "we have never linked", "I haven't added it".
@@ -289,86 +289,6 @@ function affirmative(text){
 export function replyCondition(msg){return replyConditions(msg)[0]||null}
 /** Every condition the reply raises, strongest first by list order (a fee, then a link back, then a guest post). */
 export function replyConditions(msg){const t=replyText(msg).replace(/[\u2018\u2019]/g,"'");return CONDITIONS.filter(([,re])=>re.test(t)).map(([k])=>k)}
-// Where the link back to them would come from, in their words. Read per sentence, so their own link ("I'll add it on our
-// resources page") is never taken for ours: the link back named ("link back", "return link", "link to us", "a link from your
-// shoe guide", "you link") with a place right after it ("from", "on", "via", "has to come from"), or, in a sentence about a
-// link, swap or exchange, a preference ("prefer", "rather", "the same site", "from your running site", "comes from"; "instead"
-// only next to the link back). Unless they name the site we offered (C), any of it is a counter: the owner decides (fail closed).
-const LINK_BACK=String.raw`\b(?:link(?:s|ed|ing)?\s+back|return\s+link|back-?links?|link(?:s|ing)?\s+(?:back\s+)?to\s+(?:us|me|my|our|mine|ours)\b|link(?:s|ing)?\s+(?:back\s+)?from\s+(?:you|your)\b|you(?:'d|'ll|\s+would|\s+will|\s+can|\s+could)?\s+(?:also\s+)?link\b)`;
-const NOT_OURS=String.raw`(?!(?:other|separate|second|sister|side|end|part)\b)`;
-const RETURN_PLACE=new RegExp(LINK_BACK+String.raw`[^.!?\n]{0,60}?\b(?:from|on|via|placed|hosted|go(?:es)?\s+on|sits?\s+on|(?:be|is)\s+on|come\s+from)\b|\blink(?:s|ing)?\s+(?:back\s+)?from\s+your\s+`+NOT_OURS,'i');
-const RETURN_PREFER=new RegExp(String.raw`\b(?:prefer\w*|rather|comes?\s+from|same\s+(?:site|website|domain|blog|page)|(?:from|on|via)\s+your\s+`+NOT_OURS+String.raw`(?:[\w'-]+\s+){0,3}?(?:site|website|blog|domain|homepage|page|guide|tool|finder|one|article|post)|only\s+(?:do\s+)?(?:swaps?|exchanges?|links?)\s+(?:with|from))\b`,'i');
-const LINKISH=/\b(?:link\w*|backlinks?|swap\w*|exchange\w*|in return|reciprocal\w*)\b/i;
-const sentencesIn=t=>String(t||'').split(/(?<=[.!?])\s+|\n+/);
-/** Their reply says where the link back to them should come from (see above). */
-export const returnWhere=text=>sentencesIn(String(text||'').replace(/[\u2018\u2019]/g,"'")).some(s=>RETURN_PLACE.test(s)||LINKISH.test(s)&&RETURN_PREFER.test(s)||new RegExp(LINK_BACK,'i').test(s)&&/\binstead\b/i.test(s));
-// Words that put a condition on the link back ("but", "prefer", "only", "must", "as long as"): an automatic confirmation is
-// never sent for such a reply unless it names the site we offered.
-const RETURN_IF=/\b(?:but|only|must|has\s+to|have\s+to|had\s+to|as\s+long\s+as|provided|on\s+condition|prefer\w*|rather|instead|unless|not\s+the|not\s+from|not\s+on)\b/i;
-// They will link but want nothing back: the exchange is off, the yes stands.
-const NO_EXCHANGE=/\b(?:no (?:link )?(?:exchanges?|swaps?)|no deal|no need (?:for|to) (?:a |the |any )?(?:link back|return link|link exchange|swap|exchange|return the favou?r)|(?:don't|do not|doesn't|does not) need (?:a |the |any )?(?:link back|return link|link in return|swap|exchange)|without (?:a |the |any )?(?:link back|return link|swap|exchange)|not interested in (?:a |the |any )?(?:link )?(?:exchanges?|swaps?))\b/i;
-const DIRECT=/\b(?:same (?:site|website|domain|blog|page)|direct(?:ly)?|(?:the|that) (?:page|tool|guide|article) you (?:sent|mentioned|shared|suggested)|(?:the\s+)?(?:site|page|domain|one)\s+(?:i|we)(?:'m|'re| am| are)?\s+(?:linking|link)\s+to|your\s+(?!(?:other|separate|second|sister|partner)\b)(?:[\w-]+\s+){0,2}?(?:site|website|blog|domain|homepage))\b/i;
-const DOMAINS=/\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|co|uk|de|fr|es|it|nl|eu|info|blog|site|online|app|dev|me|us|ca|au|nz|in|ch|at|be|se|no|dk|fi|pl|cz|ie|pt|gr|shop|store|tech|xyz|example)\b/gi;
-const bareHost=s=>String(s||'').toLowerCase().replace(/^https?:\/\//,'').split(/[\/?#:]/)[0].replace(/^www\./,'');
-const stemOf=d=>{const s=bareHost(d).split('.')[0]||'';return s.length>=5?s:''};
-const under=(h,d)=>!!d&&(h===d||h.endsWith('.'+d));
-// A site's name however they write it: "gearuptofit.com", "gearuptofit", "Gear Up To Fit", "GearUpToFit", "gear-up-to-fit".
-const squash=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-const BROAD=new Set('about best free guide page site tool tools with your from this that their them they what when where which your blog post article review list'.split(' '));
-/** Does their text name this site (domain, name or name written in words), or, for C, the title of the page we offered? */
-function namesSite(text,d,title=''){
- const low=String(text).toLowerCase(),stem=stemOf(d),t=String(title||'').trim().toLowerCase();
- return !!d&&(low.includes(d)||!!stem&&(new RegExp(`\\b${stem}\\b`,'i').test(low)||squash(low).includes(stem)))||t.length>=8&&low.includes(t);
-}
-/**
- * How a reply answers our 3-way exchange offer (`offer`: p.exchange, `site`: the site they were pitched, A; `domain`:
- * their own domain; `assetTitle`: the title of our page on A). 'owner': a fee or a guest post was raised (the owner decides).
- * 'counter': they want the link back from A itself (by domain, name or "Gear Up To Fit"), "the same site", "directly",
- * "your site", our page they were sent, or another site than the one offered; or they say where the link back should come
- * from without naming the site we offered (the owner decides; any doubt lands here, fail closed). 'decline': they want
- * nothing back ("no exchange needed"); the exchange is off, their yes stands. 'question': they ask or talk about the link
- * back without a yes (a neutral reply never accepts). 'accept': a positive reply, including the link back we already offered
- * ("sure, if you link back", "deal", "happy to swap"). null: nothing about the exchange (a plain "thanks, I'll look").
- * `sentiment`/`question` are classifyReply/isQuestion for the same message.
- */
-export function exchangeIntent(msg,{offer={},site='',domain='',sentiment='neutral',question=false,assetTitle=''}={}){
- const conds=replyConditions(msg);
- if(conds.includes('paid')||conds.includes('guest_post'))return 'owner';
- const text=ownText(msg),low=text.toLowerCase();
- const A=bareHost(site),C=bareHost(offer.partner_site),B=bareHost(domain);
- // "Your other site" / "the separate site" is how our offer described C: they name what we offered.
- const partner=namesSite(text,C,offer.partner_title)||/\b(?:your|the|that)\s+(?:other|separate|second|sister)\s+(?:site|website|blog)\b/i.test(text);
- if(NO_EXCHANGE.test(text))return 'decline';
- const where=returnWhere(text),returnTalk=conds.includes('reciprocal')||where;
- // Another domain in their words that is neither theirs, nor the one we offered, nor A (A is judged on its own below).
- const others=[...new Set((low.match(DOMAINS)||[]).map(bareHost))].filter(h=>!under(h,B)&&!under(B,h)&&!under(h,C)&&!under(h,A));
- // A link to them "from A" / "on A" is a request for a link from A, even when the site we offered is named too.
- const stemA=stemOf(A),fromA=!!A&&[...text.matchAll(/\b(?:from|on|via)\s+(?:the\s+)?(?:https?:\/\/)?(?:www\.)?([^.!?\n]{0,40})/gi)].some(m=>{const w=squash(m[1]);return w.startsWith(squash(A))||!!stemA&&w.startsWith(stemA)});
- // Words of our page's title on A ("shoe", "finder") said about the link back read like A itself.
- const aWords=String(assetTitle||'').toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>=4&&!BROAD.has(w));
- const aboutA=namesSite(text,A)||DIRECT.test(text)||where&&aWords.some(w=>new RegExp(`\\b${w}`,'i').test(low));
- if(returnTalk&&(fromA||others.length||!partner&&aboutA))return 'counter';
- // Where the link back comes from, without the site we offered: a counter, unless it is only a question about it.
- if(where&&!partner)return question&&!RETURN_IF.test(text)?'question':'counter';
- if(sentiment==='positive')return 'accept';
- // A neutral reply never accepts an open offer; about a deal already agreed, mentioning the link back is just the deal.
- if(conds.includes('reciprocal')&&offer.status&&offer.status!=='offered')return 'accept';
- return returnTalk?'question':null;
-}
-/**
- * May a confirmation of the 3-way exchange go out automatically for this reply? Only when it names the site we offered, or
- * is a plain yes that says nothing about where the link back comes from and attaches no "but", "prefer", "only", "must",
- * "has to" or "as long as"; and never when it adds terms of its own (dofollow, a placement, a deadline, who goes first).
- * Everything else is a draft for the owner.
- */
-// Terms beyond the deal we offered, even next to C's name: a link attribute, a placement, a deadline, who goes first.
-const EXTRA_TERMS=/\b(?:do-?follow|no-?follow|follow(?:ed)? links?|permanent\w*|forever|home ?page|sidebar|footer|site-?wide|anchor|within|deadline|asap|urgent\w*|by (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|tonight|the end)|this week|next week|first)\b/i;
-export function exchangeAutoOk(text,offer={}){
- const t=String(text||'').replace(/[‘’]/g,"'");
- if(EXTRA_TERMS.test(t))return false;
- if(namesSite(t,bareHost(offer.partner_site),offer.partner_title))return true;
- return !returnWhere(t)&&!RETURN_IF.test(t);
-}
 const QUESTION_OPENER=/(?:^|[.!?:\n]\s*)(?:(?:hi|hello|hey|dear)\b[^\n,!]{0,40}[,!]\s*)?(?:(?:could|can|would|will|do|does|did|is|are|have|has)\s+(?:you|we|i|there|your|the)\b|(?:what|which|how|where|when|why|who)(?:'s|\s+(?:is|are|was|were|do|does|did|would|should|can|could|kind|type|much|many|long|about|exactly)\b))/i;
 /** The reply asks us something (a "?" in their own text, or a question opener). It never changes the sentiment. */
 export function isQuestion(msg){

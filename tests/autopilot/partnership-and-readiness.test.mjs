@@ -61,7 +61,6 @@ test('qualifyLink: a conditional link is refused; a compensated one needs sponso
   assert.equal(qualifyLink({conditional:true,compensated:true}).allowed,false,'paying does not make a conditional link acceptable');
   const paid=qualifyLink({compensated:true});
   assert.deepEqual(paid.required_rel,['sponsored','nofollow']);assert.equal(paid.disclosure_required,true);assert.equal(paid.earned,false);
-  assert.equal(qualifyLink({exchange:true}).earned,false);
   assert.equal(qualifyLink({}).earned,true);
 });
 

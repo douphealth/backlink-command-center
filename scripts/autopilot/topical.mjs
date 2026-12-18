@@ -1,6 +1,6 @@
 /**
  * Topical fit between one of our pages and an editor's page: the one test behind "which page do we pitch" (assets.mjs
- * bestPitchAsset, pitchFits) and "which partner page do we offer in return" (exchange.mjs relevance).
+ * bestPitchAsset, pitchFits) and "which page of ours could cite their article" (our-pages.mjs relevance, cite-first).
  *
  * By 2026-12-04 Autopilot had sent 209 pitches for 0 links, and the Sent folder showed why: "Creatine for Runners" suggested for
  * an article on breathing, an affiliate-niche guide for a page on data enrichment, and return links offered from a houseplant

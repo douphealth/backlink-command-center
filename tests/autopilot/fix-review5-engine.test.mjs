@@ -1,9 +1,8 @@
 // Review 5, engine. No network: mail, IMAP and the web are injected.
-//  R5E-1  an automatic answer never promises a return link from a partner site C the owner paused (or one failing now).
+//  R5E-1  a yes to a legacy 3-way offer (exchanges retired) is never answered automatically: it is the owner's.
 //  R5E-2  each Sent-folder message is restored on one prospect only (a lost state, a draft the owner sent).
 //  R5E-5  a Sent message with its own id of ours that is on record nowhere is restored, even within 15 minutes of a sibling's.
 //  R5E-3  "Mark handled" is compared with when a reply reached the dashboard (or what the dashboard showed), not when it was read.
-//  R5E-4  a held prospect's answer draft that can still be sent keeps its partner page and its publisher reserved.
 //  R5E-7  the deep-dive's own sitemap fetches honour robots.txt on every redirect.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +14,6 @@ import {hunterVerdict} from '../../scripts/autopilot/recipient-policy.mjs';
 import * as ownerActions from '../../scripts/autopilot/owner-actions.mjs';
 const {applyOwnerActions,ownerHold}=ownerActions,markRepliesShown=(...a)=>ownerActions.markRepliesShown(...a);
 import {reconcileSent,runOutreach,sentToday} from '../../scripts/autopilot/outreach.mjs';
-import {buildPartnerIndex,pickPartner,exchangeTally,publisherFootprint} from '../../scripts/autopilot/exchange.mjs';
 import {topTerms} from '../../scripts/autopilot/util.mjs';
 import {deepDive} from '../../scripts/autopilot/deepdive.mjs';
 import {runAutopilot} from '../../scripts/autopilot/run.mjs';
@@ -35,7 +33,7 @@ const todayAgo=ms=>Math.max(Date.now()-ms,Date.parse(iso().slice(0,10)+'T00:00:0
 const body=raw=>{const i=raw.indexOf('\r\n\r\n');return Buffer.from(raw.slice(i+4).replace(/\r\n/g,''),'base64').toString('utf8')};
 
 // ---- R5E-1 ----
-test('R5E-1: REPLY_MODE=send never answers by itself with a return link from a paused partner site C; the answer waits as a draft',async()=>{
+test('R5E-1: REPLY_MODE=send never answers a yes to a legacy 3-way offer, whether its partner site C is active, paused or failing',async()=>{
   const A=SITES[2].domain,C=SITES[4].domain;
   const run=async({pauseC=false,failing=[]}={})=>{
     const offer={partner_site:C,partner_page:`https://${C}/some-guide/`,partner_title:'Some Guide',their_url:'https://blogger.example/post/',their_title:'Their post',score:0.7};
@@ -52,13 +50,12 @@ test('R5E-1: REPLY_MODE=send never answers by itself with a return link from a p
     const stats=await answerReplies({state,mailer:mail,writer:null,assets:[asset],sites:SITES,config:{replyMode:'send',mode:'send',fromAddress:'me@me.example',senderName:'Pat',sendWindow:false,failingSites:failing,exchangeScope:'pitches'}});
     return {stats,p,sent:mail.sent.map(x=>body(x.raw)),drafts:mail.drafts.map(body)};
   };
-  const active=await run();
-  assert.equal(active.stats.sent,1,'control: C active, the plain yes is confirmed automatically');assert.match(active.sent[0],new RegExp(`on ${C.replace('.','\\.')}, a separate site I run`));
-  const paused=await run({pauseC:true});
-  assert.equal(paused.stats.sent,0,'no automatic email promises a link from a paused site');
-  assert.equal(paused.stats.drafted,1);assert.equal(paused.p.reply_draft.reason,'partner_paused');assert.equal(paused.p.reply_draft.mode,'draft');
-  const failing=await run({failing:[C]});
-  assert.equal(failing.stats.sent,0,'nor from a site failing right now');assert.equal(failing.p.reply_draft.reason,'partner_failing');
+  for(const [label,o] of [['C active',{}],['C paused',{pauseC:true}],['C failing',{failing:[C]}]]){
+    const r=await run(o);
+    assert.equal(r.stats.sent+r.stats.drafted,0,`${label}: no answer, sent or drafted`);assert.equal(r.stats.owner_needed,1,label);
+    assert.equal(r.p.reply_draft.reason,'owner_decision',label);assert.equal(r.p.reply_draft.mode,'none',label);assert.equal(r.p.needs_owner,true,label);
+    assert.equal(r.p.exchange.status,'accepted',`${label}: the legacy record is left as it was`);
+  }
 });
 
 // ---- R5E-2 / R5E-5 ----
@@ -164,35 +161,6 @@ test('R5E-3: the dashboard says which published data it showed (seen): a reply p
   const s2={prospects:{x:{history:[{type:'reply',at:'2026-11-29T08:00:00Z'},{type:'reply',at:'2026-11-30T11:58:00Z'}]}}};
   markRepliesShown(s2,'2026-11-30T12:00:00.000Z',{since:'2026-11-30T11:55:00Z'});
   assert.deepEqual(s2.prospects.x.history.map(h=>h.shown_at),[undefined,'2026-11-30T12:00:00.000Z']);
-});
-
-// ---- R5E-4 ----
-test('R5E-4: an answer draft that can still be sent keeps its partner page and its publisher while its site is paused',async()=>{
-  const CFG={mode:'abc',perPartnerSiteMonth:6,perPartnerPage:2,fulfilDays:7};
-  const rec=(site,path,{title,h1=title,words=900,h2=[],text=''}={})=>({site,url:`https://${site}${path}`,final_url:`https://${site}${path}`,status:200,technical_status:'technically_eligible',canonical:`https://${site}${path}`,noindex:false,title,h1,words,h2,terms:topTerms(`${title} ${h1} ${h1} ${h2.join(' ')} ${text}`,60),external_links:[]});
-  const crawl=[{site:'lang.example',pages:[rec('lang.example','/flashcards-for-vocabulary/',{title:'How to make flashcards for vocabulary',h2:['Choosing words','Spaced review','Apps vs paper'],text:'flashcards vocabulary language learners spaced repetition review apps anki memory words'})]},
-    {site:'study.example',pages:[]},{site:'stains.example',pages:[]},{site:'other.example',pages:[]}];
-  const sites=[{domain:'study.example',topic:'study'},{domain:'lang.example',topic:'lang'},{domain:'stains.example',topic:'stains'},{domain:'other.example',topic:'other'}];
-  const idx=buildPartnerIndex(crawl,sites);
-  const B=(id,site,domain)=>({id,site,domain,page_url:`https://${domain}/spaced-repetition-apps/`,email:`ed@${domain}`,title:'The best spaced repetition apps for language learners',fit_section:'Flashcard apps compared',
-    fit_excerpt:'Anki and other flashcard apps schedule reviews with spaced repetition so vocabulary sticks.',excerpt:'Spaced repetition apps like Anki show each flashcard just before you forget it.',asset_url:`https://${site}/guide/`,asset_title:'Guide',status:'ready',history:[]});
-  const PAGE='https://lang.example/flashcards-for-vocabulary';
-  const p=B('p','study.example','langblog.example');p.status='replied';
-  p.exchange_draft={partner_site:'lang.example',partner_page:PAGE,partner_title:'How to make flashcards for vocabulary',their_url:p.page_url,their_title:p.title,score:9,message_id:'<lf-d1@x>',at:ago(2)};
-  const q1=B('q1','stains.example','pub1.example'),q2=B('q2','stains.example','pub2.example'),same=B('same','other.example','langblog.example');same.page_url='https://langblog.example/other-article/';
-  const state={prospects:{p,q1,q2,same},suppression:{},contacted:{}};
-  applyOwnerActions(state,keyed([{site:'study.example',a:'pause_site'}]),{key:TKEY,sites});
-  assert.equal(ownerHold(state,p),'site_paused');
-  assert.equal(exchangeTally(state).page.get(PAGE),1,'the held draft still holds its page');
-  assert.equal(publisherFootprint(state,'langblog.example',{except:same}).running,true,'and its publisher');
-  const pick=x=>pickPartner(x,x.site,{index:idx,state,cfg:CFG,now:new Date()});
-  const o1=pick(q1);assert.ok(o1,'one slot is left on the page');q1.exchange={...o1,status:'offered',offered_at:iso(),via:'email'};q1.status='sent';
-  assert.equal(pick(q2),null,'the page cap (2) counts the held draft');
-  assert.equal(pick(same),null,'no second exchange for the same publisher through another site');
-  // The owner sends the old draft from Gmail: the page is at its cap, not over it.
-  const r=await reconcileSent({state,imap:imapOf([{to:p.email,at:iso(),message_id:'<lf-d1@x>'}])});
-  assert.equal(r.exchange_offers_sent,1);assert.equal(p.exchange.status,'offered');assert.equal(p.exchange.over_cap,undefined);
-  assert.equal(exchangeTally(state).page.get(PAGE),2);
 });
 
 // ---- R5E-7 ----

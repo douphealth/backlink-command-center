@@ -60,8 +60,8 @@ export const sitemapProblem=e=>e.reason==='not_xml'?`answered with a page instea
 const mostCommon=list=>{const c=new Map();for(const x of list)c.set(x,(c.get(x)||0)+1);return [...c].sort((a,b)=>b[1]-a[1])[0]?.[0]};
 /**
  * Problems that come and go (a 5xx, no answer, a bot block) count only from answers of the last 24 hours (CC-2): the crawl
- * rotates through each sitemap and returns cached records too, and a site is never reported failing (or kept out of 3-way
- * exchanges, exchange.mjs failingSites) on what it answered days ago. A record with no fetched_at is from this cycle.
+ * rotates through each sitemap and returns cached records too, and a site is never reported failing (or kept out of messages
+ * and citations, our-pages.mjs failingSites) on what it answered days ago. A record with no fetched_at is from this cycle.
  */
 export const TRANSIENT=['server_error','unreachable','bot_blocked'];
 const FRESH_MS=864e5;

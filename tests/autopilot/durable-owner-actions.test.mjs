@@ -277,16 +277,16 @@ test('DOA-1: a slot never makes a stopped workflow run, nor forces a cycle on a 
 });
 
 // ---- run.mjs / owner-actions.mjs: once per slot content, before any stage ----
-test('DOA-1: applyOwnerInputs applies each slot once (a "link_placed" re-applied would queue another check), the dispatch first',()=>{
+test('DOA-1: applyOwnerInputs applies each slot once (a "skip" re-applied would undo a later change), the dispatch first',()=>{
   const now=()=>new Date('2026-12-01T12:00:00Z'),key='k-unit';
-  const state={prospects:{x1:{id:'x1',domain:'pub.example',status:'won',exchange:{status:'accepted'}}}};
-  const slot=JSON.stringify([{t:ownerActionToken(key,'x1'),a:'link_placed',at:'2026-12-01T11:00:00Z'}]),d=ownerInputDigest(slot);
+  const state={prospects:{x1:{id:'x1',site:SITE,domain:'pub.example',page_url:'https://pub.example/a/',status:'ready'}}};
+  const slot=JSON.stringify([{t:ownerActionToken(key,'x1'),a:'skip',at:'2026-12-01T11:00:00Z'}]),d=ownerInputDigest(slot);
   const r1=owner.applyOwnerInputs(state,{slots:['',slot,'',''],key,now});
-  assert.equal(state.prospects.x1.exchange.verify_now,true);
+  assert.equal(state.prospects.x1.status,'owner_skipped');
   assert.deepEqual(r1.lists.map(x=>[x.input,x.src,x.applied,x.rejected]),[[d,'pending',1,0]]);assert.equal(r1.already,0);
-  state.prospects.x1.exchange.verify_now=false; // the exchanges stage checked the page
+  state.prospects.x1.status='ready'; // changed since (e.g. the owner un-skipped it)
   const r2=owner.applyOwnerInputs(state,{slots:['',slot,'',''],key,now:()=>new Date('2026-12-01T18:00:00Z')});
-  assert.equal(state.prospects.x1.exchange.verify_now,false,'not queued again');assert.deepEqual(r2.lists,[]);assert.equal(r2.already,1);
+  assert.equal(state.prospects.x1.status,'ready','not applied again');assert.deepEqual(r2.lists,[]);assert.equal(r2.already,1);
   assert.equal(state.owner_inputs[d].at,'2026-12-01T12:00:00.000Z');assert.equal(state.owner_inputs[d].seen,'2026-12-01T18:00:00.000Z');
   // A dispatch and a slot with the same list in one cycle: applied once. Two devices with the same list: once.
   const pause=JSON.stringify([{site:SITE,a:'pause_site',at:'2026-12-01T11:30:00Z'}]),s2={prospects:{}};

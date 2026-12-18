@@ -1,51 +1,40 @@
 // Review fixes for the pitch guard (pitchProblem, the last check before an AI-written pitch or follow-up goes out by itself):
-// claims, extra return offers, independence and money are read in the whole body; without an offer no return favour at all;
+// claims and money are read in the whole body, and no return favour of any kind is ever offered (link exchanges are retired);
 // and the old P.S. never survives (F1, F6 of the coverage review).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pitchProblem,namedSitesProblem,exchangeLine,OPT_OUT,withOptOut,PitchWriter,aiProviders,templatePitch} from '../../scripts/autopilot/pitch.mjs';
+import {pitchProblem,namedSitesProblem,OPT_OUT,withOptOut,PitchWriter,aiProviders,templatePitch} from '../../scripts/autopilot/pitch.mjs';
 import {runOutreach} from '../../scripts/autopilot/outreach.mjs';
 import {hunterVerdict} from '../../scripts/autopilot/recipient-policy.mjs';
 
 const site={domain:'gearuptofit.com',topic:'running shoes'};
 const asset={url:'https://gearuptofit.com/shoe-finder/',title:'Running Shoe Finder',type:'interactive_tool',description:'Answer six questions and get matched to running shoes by gait and terrain.'};
-const ex={partner_site:'plantastichaven.com',partner_page:'https://plantastichaven.com/plant-tools/',partner_title:'Best Houseplant Tools',
-  their_url:'https://pub.example/resources/',their_title:'Resources for New Runners',score:9};
 const p={id:'a',domain:'pub.example',page_url:'https://pub.example/resources/',title:'Resources for New Runners'};
 const head=`Hi Jane,\n\nI'm writing from gearuptofit.com, a site about running shoes. Would you consider adding Running Shoe Finder to your "Choosing shoes" section in "Resources for New Runners"?`;
 const tail=`\n\nhttps://gearuptofit.com/shoe-finder/\n\nAnswer six questions and get matched to running shoes by gait and terrain.\n\nThe edit would be one link, with "Running Shoe Finder" as the link text.\n\n${OPT_OUT}\n\nBest,\nAlex\ngearuptofit.com`;
 const SUBJECT='Suggestion for "Resources for New Runners"';
-const withOffer=extra=>({subject:SUBJECT,body:withOptOut(`${head} ${exchangeLine(p,ex)} ${extra}${tail}`)});
 const noOffer=extra=>({subject:SUBJECT,body:withOptOut(`${head} ${extra}${tail}`)});
-const chk=out=>pitchProblem(out,asset,{exchange:ex,site});
+const chk=out=>pitchProblem(out,asset,{site});
 
-test('F1a: a claim that a link is already in place is refused anywhere in the body, not only next to C',()=>{
-  assert.equal(chk(withOffer('')),null,'the plain offer passes');
+test('F1a: a claim that a link is already in place is refused anywhere in the body',()=>{
+  assert.equal(chk(noOffer('')),null,'the plain ask passes');
   for(const s of ["I've already added a link to your article there.",'It already links to your article.','Our link to your article is already live.'])
-    assert.equal(chk(withOffer(s)),'exchange_claims_placed',s);
+    assert.equal(chk(noOffer(s)),'claims_placed',s);
   // Our own page really citing their article (p.cited_by_us, from our crawl) is the one allowed "already links" sentence.
-  assert.equal(pitchProblem(withOffer('Our page gearuptofit.com/guide already links to your article.'),asset,{exchange:ex,site,cited:true}),null);
-  assert.notEqual(pitchProblem(withOffer("I've already linked to your article from gearuptofit.com/guide."),asset,{exchange:ex,site,cited:true}),null,'a claim of our own is still refused');
+  assert.equal(pitchProblem(noOffer('Our page gearuptofit.com/guide already links to your article.'),asset,{site,cited:true}),null);
+  assert.notEqual(pitchProblem(noOffer("I've already linked to your article from gearuptofit.com/guide."),asset,{site,cited:true}),null,'a claim of our own is still refused');
 });
 
-test('F1b: every return favour is the one offer from C; one from the page above, our tool or a site we do not run is refused',()=>{
+test('F1b: every return favour is refused: from the page above, our tool, a site we do not run or another site of ours',()=>{
   for(const s of ["I'd also link to your article from the page above.",'We could also link to your article from our shoe finder tool.',
     'I could also add a link to your article from runnersworld-blog.net.',"I'd be happy to feature your article in our newsletter too.",'Happy to link back to you from our blog as well.'])
-    assert.ok(['exchange_extra_offer','exchange_from_target_site'].includes(chk(withOffer(s))),`${s}: ${chk(withOffer(s))}`);
-  assert.equal(chk({subject:SUBJECT,body:withOptOut(`${head} In return, once your link is up, I'd link to your page from "Best Houseplant Tools" on plantastichaven.com, a separate site I run, and from runnersworld-blog.net.${tail}`)}),'exchange_extra_offer','a second site in the offer sentence');
-});
-
-test('F1c: C is disclosed in the sentence that names it, and never called independent or a partner\'s site',()=>{
-  const indie={subject:SUBJECT,body:withOptOut(`${head} In return, once your link is up, I'd link to your article "Resources for New Runners" from "Best Houseplant Tools" on plantastichaven.com, an independent partner site. We also run a small newsletter.${tail}`)};
-  assert.equal(chk(indie),'exchange_not_disclosed','"we also run" elsewhere is not a disclosure of C');
-  const both={subject:SUBJECT,body:withOptOut(`${head} In return, once your link is up, I'd link to your page from "Best Houseplant Tools" on plantastichaven.com, a separate site I run. It is an independent site with its own editors.${tail}`)};
-  assert.equal(chk(both),'exchange_implies_independent');
-  assert.equal(chk(withOffer('A friend\'s site could link too.')),'exchange_implies_independent');
+    assert.equal(chk(noOffer(s)),'offer_not_allowed',s);
+  assert.equal(chk({subject:SUBJECT,body:withOptOut(`${head} In return, once your link is up, I'd link to your page from "Best Houseplant Tools" on plantastichaven.com, a separate site I run, and from runnersworld-blog.net.${tail}`)}),'offer_not_allowed','the old 3-way offer sentence');
 });
 
 test('F1d: money in any wording is refused; a money word our own page uses is not an offer',()=>{
   for(const s of ["I'm happy to pay a small fee for your time.",'I can offer a small payment too.','We are willing to compensate you.','There is $20 in it for you.'])
-    assert.equal(chk(withOffer(s)),'payment_not_allowed',s);
+    assert.equal(chk(noOffer(s)),'payment_not_allowed',s);
   for(const s of ['We can also cover any fee.','Is there a fee?'])assert.equal(pitchProblem(noOffer(s),asset,{site}),'payment_not_allowed',`no offer: ${s}`);
   // Our page compares transfer fees: its description says so, and the pitch may too (it offers nothing).
   const fees={...asset,description:'Compare the transfer fees of six providers before you book.'};
@@ -53,7 +42,7 @@ test('F1d: money in any wording is refused; a money word our own page uses is no
   assert.equal(pitchProblem({subject:SUBJECT,body:withOptOut(`${head} I'd pay the fee myself.\n\nhttps://gearuptofit.com/shoe-finder/\n\nIt compares the transfer fees of six providers before you book.\n\n${OPT_OUT}\n\nBest,\nAlex\ngearuptofit.com`)},fees,{site}),'payment_not_allowed','an offer of money is never allowed');
 });
 
-test('F1e: without an exchange (LINK_EXCHANGE=off, or no partner page) no return favour and no other site of ours is mentioned',()=>{
+test('F1e: no return favour and no other site of ours is ever mentioned',()=>{
   for(const s of ["I'd be glad to feature your article on plantastichaven.com, a separate site I run.",'Happy to link back to you from my other site too.',
     'I can also add your article to our resources page.',"I'll gladly link to your guide from plantastichaven.com.","In return, I'd link to your page from plantastichaven.com, a separate site I run."])
     assert.equal(pitchProblem(noOffer(s),asset,{site}),'offer_not_allowed',s);
@@ -72,15 +61,15 @@ const decode=raw=>Buffer.from(raw.split('\r\n\r\n')[1].replace(/\r\n/g,''),'base
 
 test('F1 end to end: an AI pitch with an unsafe extra sentence is replaced by the template before it is sent',async()=>{
   for(const extra of ["I've already added a link to your article there.","I'd also link to your article from the page above.","I'm happy to pay a small fee for your time."]){
-    const body=`${head.replace('Hi Jane,\n\n','')} ${exchangeLine(p,ex)} ${extra}\n\n${asset.url}\n\nThe edit would be one link, with "Running Shoe Finder" as the link text.\n\nBest,\nAlex\ngearuptofit.com`;
+    const body=`${head.replace('Hi Jane,\n\n','')} ${extra}\n\n${asset.url}\n\nThe edit would be one link, with "Running Shoe Finder" as the link text.\n\nBest,\nAlex\ngearuptofit.com`;
     const pr={...p,site:'gearuptofit.com',asset_url:asset.url,email:'editor@pub.example',email_source:'https://pub.example/contact/',qv:2,status:'ready',history:[]};
     const sent=[],state={prospects:{a:pr},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
     const r=await runOutreach({state,assets:[asset],sites:[site,{domain:'plantastichaven.com'}],writer:writerWith(`Subject: A shoe finder for your page\n\n${body}`),
       mailer:{authorizeRecipient:async q=>proof(q),send:async m=>sent.push(m),draft:async()=>{}},
-      config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,exchange:{scope:'pitches',mode:'abc'},exchangePartner:()=>ex}});
+      config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false}});
     assert.equal(r.sent,1);const text=decode(sent[0].raw);
-    assert.equal(pr.history[0].writer,'template',extra);assert.equal(pr.history[0].variant,'template:link_exchange');
-    assert.ok(!text.includes(extra),extra);assert.match(text,/a separate site I run/);assert.equal(pr.exchange.status,'offered');
+    assert.equal(pr.history[0].writer,'template',extra);assert.match(pr.history[0].variant,/^template:/);
+    assert.ok(!text.includes(extra),extra);assert.doesNotMatch(text,/a separate site I run|in return/i);assert.equal(pr.exchange,undefined);
   }
 });
 
@@ -96,14 +85,14 @@ test('coverage F6: the old P.S. never goes out: withOptOut drops it, and pitchPr
   assert.doesNotMatch(templatePitch(p,asset,{senderName:'Alex',site}).body,/P\.S\./);
 });
 
-test('F1: a model-written email names no site nobody checked; ours, theirs, C and the sites in its facts are fine',()=>{
-  const chk=(extra,o={})=>namedSitesProblem(withOffer(extra),asset,{exchange:ex,site,publisher:'pub.example',...o});
-  assert.equal(chk(''),null,'A, the asset host and C');
+test('F1: a model-written email names no site nobody checked; ours, theirs and the sites in its facts are fine',()=>{
+  const chk=(extra,o={})=>namedSitesProblem(noOffer(extra),asset,{site,publisher:'pub.example',...o});
+  assert.equal(chk(''),null,'A and the asset host');
   assert.equal(chk('Your readers on pub.example may like it.'),null,'the publisher\'s own site');
   for(const s of ['Your article could also appear on runnersworld-blog.net.','It is used by readers of bigrunning.co.uk.','We also run trailtips.io.'])assert.equal(chk(s),'unknown_site',s);
   assert.equal(chk('The dead link pointed to oldshoes.example.',{hosts:['oldshoes.example']}),null,'a host given in the facts (a dead link, a competitor link)');
   assert.equal(chk('Built with Node.js, it runs in any browser.'),null,'not a site');
-  assert.equal(namedSitesProblem(noOffer('A link from plantastichaven.com is possible.'),asset,{site,publisher:'pub.example'}),'unknown_site','C without an offer is not a site this email may name');
+  assert.equal(namedSitesProblem(noOffer('A link from plantastichaven.com is possible.'),asset,{site,publisher:'pub.example'}),'unknown_site','another site of ours is not a site this email may name');
   // Addresses and our URL are not names of other sites.
   assert.equal(chk('Reply to alex@gmail.com any time.'),null);
 });
@@ -113,17 +102,15 @@ test('F1: without an offer a pitch still never claims a link is in place; "we\'v
     assert.equal(pitchProblem(noOffer(s),asset,{site}),'claims_placed',s);
   assert.equal(pitchProblem(noOffer('Our page already links to your article.'),asset,{site,cited:true}),null,'our citation of their article, on record');
   for(const s of ["We've published a free step-by-step guide for it.","I've put together six questions that match runners to shoes."])assert.equal(pitchProblem(noOffer(s),asset,{site}),null,s);
-  // With an offer the sentence that makes it is still read strictly.
-  assert.equal(chk(withOffer('')),null);
 });
 
 test('F1 end to end: an AI pitch naming a site nobody checked is replaced by the template',async()=>{
-  const body=`${head.replace('Hi Jane,\n\n','')} ${exchangeLine(p,ex)} Your article could also appear on runnersworld-blog.net.\n\n${asset.url}\n\nThe edit would be one link, with "Running Shoe Finder" as the link text.\n\nBest,\nAlex\ngearuptofit.com`;
+  const body=`${head.replace('Hi Jane,\n\n','')} Your article could also appear on runnersworld-blog.net.\n\n${asset.url}\n\nThe edit would be one link, with "Running Shoe Finder" as the link text.\n\nBest,\nAlex\ngearuptofit.com`;
   const pr={...p,site:'gearuptofit.com',asset_url:asset.url,email:'editor@pub.example',email_source:'https://pub.example/contact/',qv:2,status:'ready',history:[]};
   const sent=[],state={prospects:{a:pr},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
   const writer=writerWith(`Subject: A shoe finder for your page\n\n${body}`);
   const r=await runOutreach({state,assets:[asset],sites:[site,{domain:'plantastichaven.com'}],writer,
     mailer:{authorizeRecipient:async q=>proof(q),send:async m=>sent.push(m),draft:async()=>{}},
-    config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,exchange:{scope:'pitches',mode:'abc'},exchangePartner:()=>ex}});
+    config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false}});
   assert.equal(r.sent,1);assert.equal(pr.history[0].writer,'template');assert.doesNotMatch(decode(sent[0].raw),/runnersworld/);assert.equal(writer.reasons.unknown_site,1);
 });

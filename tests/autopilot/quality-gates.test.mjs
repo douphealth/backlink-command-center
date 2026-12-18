@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {coreWords,pageSubject,topicalFit,coverNeed} from '../../scripts/autopilot/topical.mjs';
 import {bestPitchAsset,pitchFit,pairingHolds,pitchable} from '../../scripts/autopilot/assets.mjs';
-import {buildPartnerIndex,pickPartner} from '../../scripts/autopilot/exchange.mjs';
+import {buildPageIndex,pickOurPage} from '../../scripts/autopilot/our-pages.mjs';
 import {greetName,plainDescription,linkLabel,alternativePitch,templatePitch,shapeProblem,paragraphs,withGreeting,PitchWriter,OPT_OUT} from '../../scripts/autopilot/pitch.mjs';
 import {placementSeller,siteKind,rejectionKind,QUALIFY_VERSION} from '../../scripts/autopilot/prospect.mjs';
 import {runOutreach} from '../../scripts/autopilot/outreach.mjs';
@@ -63,7 +63,7 @@ test('re-pairing picks the page that fits, or nothing: no email is better than a
   assert.equal(pairingHolds(shoes,creatine,list,fit),false,'not any page of the site');
 });
 
-/* ---------- 3-way exchange: the partner page must be able to cite their article ---------- */
+/* ---------- our page that cites their article (cite-first, our-pages.mjs) must be about their article ---------- */
 const page=(url,title,o={})=>({site:new URL(url).hostname,url,final_url:url,canonical:url,status:200,technical_status:'technically_eligible',title,h1:title,words:1200,h2:[],terms:[],external_links:[],external_hosts:[],...o});
 const CRAWL=Object.fromEntries([
   page('https://stopthat.shop/fix/linkedin-selective-push-android','Reduce LinkedIn push alerts but keep important messages (Android)',{h2:['Open notification settings','Keep important messages'],terms:['linkedin','notifications','android','alerts','important','messages','settings','reduce']}),
@@ -72,25 +72,23 @@ const CRAWL=Object.fromEntries([
   page('https://tenderatlas.shop/cpv/research-development-uk','Research and development services and related consultancy services tenders in United Kingdom',{terms:['research','development','services','tenders','security','skills','guide']}),
   page('https://checkthetag.shop/symbols/wool/','Wool care symbols: how to read a sweater\'s laundry tag',{h2:['Hand wash and dry flat','Stains on wool'],terms:['wool','sweater','symbols','laundry','tag','wash','stains','care']}),
 ].map(p=>[p.url,p]));
-const index=buildPartnerIndex(CRAWL,SITES),pick=(p,site,loose)=>pickPartner({id:'x',domain:new URL(p.page_url).hostname,...p},site,{index,state:{prospects:{}},cfg:{mode:'abc'},loose});
+const index=buildPageIndex(CRAWL,SITES),pick=(p,site)=>pickOurPage({id:'x',domain:new URL(p.page_url).hostname,...p},site,{index,state:{prospects:{}}});
 
-test('no return link is offered from a page that is not about their article (strict or wider match)',()=>{
-  // The four offers sent on 2026-12-04, each from another of our sites: none of those pages could cite the editor's article.
+test('no page of ours is picked to cite their article unless it is about their article',()=>{
+  // The four return-link offers sent on 2026-12-04 (exchanges since retired), each from another of our sites: none of those pages could cite the editor's article.
   const openclaw={page_url:'https://devnotes.example/openclaw/',title:'OpenClaw skills: a security guide for developers',excerpt:'A guide to the security of OpenClaw skills, with research and development notes for services teams.'};
-  for(const loose of [false,true]){
-    assert.equal(pick(enrichment,aff,loose),null,'a cats-and-mice page for an article on data enrichment');
-    assert.equal(pick(community,fit,loose),null,'a houseplant page for a running blog');
-    assert.equal(pick(openclaw,SITES.find(s=>s.domain==='openclaw-skillshub.com'),loose),null,'a tenders page for an OpenClaw guide');
-  }
-  // A wool care-symbols page on our laundry-symbols site can cite an article on getting wine out of a wool sweater: offered.
+  assert.equal(pick(enrichment,aff),null,'a cats-and-mice page for an article on data enrichment');
+  assert.equal(pick(community,fit),null,'a houseplant page for a running blog');
+  assert.equal(pick(openclaw,SITES.find(s=>s.domain==='openclaw-skillshub.com')),null,'a tenders page for an OpenClaw guide');
+  // A wool care-symbols page on our laundry-symbols site can cite an article on getting wine out of a wool sweater: picked.
   const wine={page_url:'https://homeblog.example/red-wine-stain-wool-sweater/',title:'How to get a red wine stain out of a wool sweater',
     excerpt:'Blot, do not rub. Check the care symbols on the laundry tag before you wash wool: most sweaters want a cold hand wash.'};
-  const o=pick(wine,SITES.find(s=>s.domain==='stainsolver.shop'),false);
-  assert.equal(o?.partner_site,'checkthetag.shop');assert.match(o.partner_title,/Wool care symbols/);
+  const o=pick(wine,SITES.find(s=>s.domain==='stainsolver.shop'));
+  assert.equal(o?.site,'checkthetag.shop');assert.match(o.title,/Wool care symbols/);assert.equal(o.their_url,wine.page_url);
   // The other direction matters too: their subject has to be on our page, not just our words in their long article.
   const long={page_url:'https://cityguide.example/things-to-do-in-january/',title:'Things to do in January: a city guide',excerpt:'Visit a houseplant appreciation day fair, join the community and care for your garden.'};
   assert.ok(index.sites.get('plantastichaven.com')?.length);
-  assert.equal(pick(long,fit,true),null,'our page\'s words appear in a city guide; the guide\'s subject is nowhere on our page');
+  assert.equal(pick(long,fit),null,'our page\'s words appear in a city guide; the guide\'s subject is nowhere on our page');
 });
 
 /* ---------- copy ---------- */
@@ -178,7 +176,7 @@ function sendFixture({prospects,pageHtml,pickAsset}){
   const sent=[],checked=[],state={prospects,reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
   const args={state,assets:[toolAsset],sites:[{domain:'gearuptofit.com',topic:'running shoes'},{domain:'plantastichaven.com',topic:'houseplant care'}],writer:new PitchWriter({senderName:'Alex'}),log:()=>{},
     mailer:{authorizeRecipient:async q=>{checked.push(q.domain);return proof(q)},send:async m=>sent.push(m),draft:async()=>{}},
-    config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,exchange:{mode:'off'},...(pickAsset?{pickAsset}:{}),
+    config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@gmail.com',senderName:'Alex',gapMs:()=>0,sendWindow:false,...(pickAsset?{pickAsset}:{}),
       ...(pageHtml?{fetchImpl:async()=>new Response(pageHtml,{status:200,headers:{'content-type':'text/html'}})}:{})}};
   return {sent,checked,state,args};
 }
@@ -208,8 +206,7 @@ test('a publisher that answered one site with a price is not pitched for another
   assert.equal(g.sent.length,0);assert.deepEqual(g.checked,[]);assert.equal(r2.no_pitchable_page,1);assert.equal(g.state.prospects.a.status,'ready','kept: a fitting page may be published later');
 });
 
-/* ---------- emails already sent: no second email about an off-topic first one, no repeat of an unrelated offer ---------- */
-import {offerStillRelated} from '../../scripts/autopilot/exchange.mjs';
+/* ---------- emails already sent: no second email about an off-topic first one ---------- */
 const sentBefore=(o={})=>({status:'sent',history:[{type:'initial',at:iso(Date.now()-8*DAY),to:'editor@blog.example',mode:'send',message_id:'<lf-1@gmail.com>',subject:'Resource for your page',sender_name:'Alex'}],...o});
 
 test('a first email that suggested an off-topic page gets no follow-up (and costs no credit); a fitting one is followed up',async()=>{
@@ -222,15 +219,4 @@ test('a first email that suggested an off-topic page gets no follow-up (and cost
   fits.args.assets=[breathing];
   const r2=await runOutreach(fits.args);
   assert.equal(fits.sent.length,1,'the follow-up goes out');assert.equal(r2.followups,1);
-});
-
-test('an offer made from an unrelated page is kept on record but no longer judged related; one from a related page is',()=>{
-  const offer=(site,url,title)=>({partner_site:site,partner_page:url,partner_title:title,status:'offered',offered_at:iso(Date.now()-8*DAY),via:'email'});
-  const bad={id:'x',domain:'bigrunner.example',...community,exchange:offer('plantastichaven.com','https://plantastichaven.com/house-plant-appreciation-day/','Houseplant Appreciation Day: January 10 Ideas & Care Checklist')};
-  assert.equal(offerStillRelated(bad,index),false);
-  const wine={id:'y',domain:'homeblog.example',page_url:'https://homeblog.example/red-wine-stain-wool-sweater/',title:'How to get a red wine stain out of a wool sweater',
-    excerpt:'Blot, do not rub. Check the care symbols on the laundry tag before you wash wool.',exchange:offer('checkthetag.shop','https://checkthetag.shop/symbols/wool/','Wool care symbols')};
-  assert.equal(offerStillRelated(wine,index),true);
-  assert.equal(offerStillRelated({...bad,exchange:offer('plantastichaven.com','https://plantastichaven.com/not-crawled/','x')},index),true,'a page the index does not hold is not judged');
-  assert.equal(offerStillRelated({id:'z'},index),true);
 });

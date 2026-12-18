@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {answerReplies,answerProblem,exchangeProblem,tidyAnswer,answerSubject,answerKind,decodeWords,templateAnswer} from '../../scripts/autopilot/replies.mjs';
+import {answerReplies,answerProblem,tidyAnswer,answerSubject,answerKind,decodeWords,templateAnswer} from '../../scripts/autopilot/replies.mjs';
 import {PitchWriter} from '../../scripts/autopilot/pitch.mjs';
 import {hunterVerdict} from '../../scripts/autopilot/recipient-policy.mjs';
+import {processReplies,LEGACY_EXCHANGE_OPEN} from '../../scripts/autopilot/outreach.mjs';
 
 const iso=()=>new Date().toISOString(),older=new Date(Date.now()-8*86400000).toISOString();
 const decode=raw=>{const i=raw.indexOf('\r\n\r\n'),head=raw.slice(0,i);return {head,body:Buffer.from(raw.slice(i+4).replace(/\r\n/g,''),'base64').toString('utf8').replace(/\r\n/g,'\n'),h:k=>(head.match(new RegExp('^'+k+': (.*)$','im'))||[])[1]||''}};
@@ -56,7 +57,7 @@ test('paid placement gets no draft, only the owner flag, also for a later plaine
   await go(state,m);assert.equal(m.drafts.length,0,'an undecided fee still blocks answers');
 });
 
-test('a link-exchange offer gets a draft that only asks which site, page and anchor; a guest-post offer asks for guidelines',async()=>{
+test('a link-back request gets a draft that only asks which site, page and anchor; a guest-post offer asks for guidelines',async()=>{
   const p=conv({condition:'reciprocal',excerpt:'Yes, if you link back to us.'},{needs_owner:true,condition:'reciprocal'}),m=transport();
   const r=await go(stateOf(p),m,{replyMode:'send'});
   assert.equal(r.drafted,1);assert.equal(r.owner_needed,1);assert.equal(m.sent.length,0,'conditional replies are never sent automatically');assert.equal(p.reply_draft.reason,'needs_owner');
@@ -165,6 +166,12 @@ test('kinds, subjects and encoded words',()=>{
   assert.equal(answerKind({needs_owner:true,condition:'reciprocal',owner_decided_at:iso()},{sentiment:'neutral'}),'neutral');
   assert.equal(answerKind({},{sentiment:'positive',condition:'something_new'}),'owner');
   assert.equal(answerKind({},{sentiment:'negative'}),null);
+  // Link exchanges are retired: a reply on a legacy open 3-way offer (or one saved in an old answer draft) is the owner's.
+  for(const status of ['offered','accepted','their_link_live'])assert.equal(answerKind({exchange:{status}},{sentiment:'positive'}),'owner',status);
+  for(const status of ['fulfilled','declined','lapsed'])assert.equal(answerKind({exchange:{status}},{sentiment:'positive'}),'positive',status);
+  assert.equal(answerKind({exchange_draft:{at:iso()}},{sentiment:'positive'}),'owner');
+  assert.equal(answerKind({},{sentiment:'positive',legacy_exchange:true}),'owner');
+  assert.equal(answerKind({exchange:{status:'offered'}},{sentiment:'negative'}),null,'an opt-out is still an opt-out');
   assert.equal(answerSubject('RE: Re: Fwd: Your list'),'Re: Your list');
   assert.equal(answerSubject('=?UTF-8?B?UmU6IETDvHNzZWxkb3Jm?='),'Re: Düsseldorf');
   assert.equal(answerSubject('','Mouse Proofing Planner'),'Re: Mouse Proofing Planner');
@@ -241,13 +248,27 @@ test('answers greet by greetName: an organisation byline gets "Hi there", "Dr. J
   assert.equal(await greet('Jane Doe'),'Hi Jane,');
 });
 
-test('an AI exchange confirmation gets the same claim checks after its own',()=>{
-  const offer={partner_site:'plantastichaven.com',partner_page:'https://plantastichaven.com/tools/',partner_title:'Houseplant Tools',their_url:'https://pub.example/r/',their_title:'Pest Control Basics'};
-  const facts={our_page:{title:'Mouse Proofing Planner',url:ASSET.url,description:'A planner that shows which gaps to seal first.'},suggested_anchor:'Mouse Proofing Planner',their_reply:'Yes, deal.'};
-  const o={url:ASSET.url,offer,site:'owned.example',facts};
-  const good=`Thanks, that works. To confirm: you add a link from your article (${offer.their_url}) to ${ASSET.url} with "Mouse Proofing Planner" as the link text, and I'll add the link to your article from "${offer.partner_title}" (${offer.partner_page}) on plantastichaven.com, a separate site I run, as soon as yours is live.`;
-  assert.equal(exchangeProblem(good,o),null);
-  assert.equal(exchangeProblem(good+' The planner is free and reviewed by experts.',o),'unsupported_claim');
-  assert.equal(exchangeProblem(good.replace('"Houseplant Tools"','"Award-Winning Houseplant Tools"'),o),'unverified_quote');
-  assert.equal(exchangeProblem(good+' It covers seven rooms.',o),'number_not_in_facts');
+test('a yes to a legacy 3-way offer (exchanges retired) raises the owner flag and is never answered, drafted or sent',async()=>{
+  assert.deepEqual([...LEGACY_EXCHANGE_OPEN].sort(),['accepted','offered','their_link_live']);
+  const legacy={partner_site:'plantastichaven.com',partner_page:'https://plantastichaven.com/tools/',their_url:'https://pub.example/r/',status:'offered',offered_at:older,via:'email'};
+  const p={...conv(),status:'sent',awaiting_us:false,exchange:{...legacy}};p.history=p.history.slice(0,1);
+  const state=stateOf(p);
+  const imap={recentHeaders:async()=>Object.assign([{uid:'1',messageId:'<their-9@pub.example>',from:'ed@pub.example',subject:'Re: Resource for your page',date:new Date().toUTCString(),
+    inReplyTo:'<lf-1@owned.example>',references:'<lf-1@owned.example>',autoSubmitted:'',body:'Sure, happy to add it. Deal!'}],{complete:true,cursor:{mailbox:'x',uidvalidity:'1',uid:1}})};
+  const r=await processReplies({state,imap});
+  assert.equal(r.replies,1);assert.equal(r.legacy_exchange_replies,1);
+  const h=p.history.at(-1);assert.equal(h.type,'reply');assert.equal(h.legacy_exchange,true);assert.equal(h.condition,'reciprocal');
+  assert.equal(p.needs_owner,true);assert.equal(p.condition,'reciprocal');assert.equal(p.awaiting_us,true);
+  assert.deepEqual(p.exchange,legacy,'the legacy record is left as it was');
+  for(const replyMode of ['send','draft']){
+    const st=JSON.parse(JSON.stringify(state)),m=transport(),a=await go(st,m,{replyMode});
+    const q=Object.values(st.prospects)[0];
+    assert.equal(m.sent.length+m.drafts.length,0,replyMode);assert.equal(m.checks,0,`${replyMode}: no verification credit`);
+    assert.equal(a.owner_needed,1,replyMode);assert.equal(q.reply_draft.reason,'owner_decision',replyMode);assert.equal(q.needs_owner,true);
+  }
+  // An opt-out on a legacy offer is still an opt-out: suppressed, no flag.
+  const o={...conv(),id:'o',status:'sent',awaiting_us:false,exchange:{...legacy}};o.history=o.history.slice(0,1);const so=stateOf(o);
+  await processReplies({state:so,imap:{recentHeaders:async()=>Object.assign([{uid:'2',messageId:'<their-10@pub.example>',from:'ed@pub.example',subject:'Re: x',date:new Date().toUTCString(),
+    inReplyTo:'<lf-1@owned.example>',references:'<lf-1@owned.example>',autoSubmitted:'',body:'Please remove us from your list.'}],{complete:true,cursor:{mailbox:'x',uidvalidity:'1',uid:2}})}});
+  assert.equal(o.status,'declined');assert.ok(so.suppression['pub.example']);assert.notEqual(o.history.at(-1).legacy_exchange,true);
 });
