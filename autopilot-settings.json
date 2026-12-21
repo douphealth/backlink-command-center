@@ -4,6 +4,7 @@
   "settings": {
     "OUTREACH_DAILY_LIMIT": "20",
     "OUTREACH_CATCH_ALL": "published",
-    "OUTREACH_CATCH_ALL_DAILY": "3"
+    "OUTREACH_CATCH_ALL_DAILY": "3",
+    "OUTREACH_CATCH_ALL_RAMP": "1"
   }
 }

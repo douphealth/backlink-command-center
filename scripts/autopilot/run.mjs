@@ -88,10 +88,10 @@ export function useRepoSettingsFile(env=process.env){
   if(!env.LINKFORGE_REPO_SETTINGS&&existsSync(f))env.LINKFORGE_REPO_SETTINGS=readFileSync(f,'utf8');
   return env;
 }
-export const REPO_SETTINGS=['OUTREACH_DAILY_LIMIT','FORM_QUEUE_DAILY','FORM_QUEUE_BACKLOG','OUTREACH_CATCH_ALL','OUTREACH_CATCH_ALL_DAILY'];
+export const REPO_SETTINGS=['OUTREACH_DAILY_LIMIT','FORM_QUEUE_DAILY','FORM_QUEUE_BACKLOG','OUTREACH_CATCH_ALL','OUTREACH_CATCH_ALL_DAILY','OUTREACH_CATCH_ALL_RAMP'];
 // Each key's accepted values. OUTREACH_CATCH_ALL is the one word-valued key: only the catch-all opt-in's own two words
 // (recipient-policy.mjs setCatchAllPolicy), which never widens any other recipient rule and closes by itself after a bounce.
-const REPO_VALUE={OUTREACH_CATCH_ALL:/^(?:published|off)$/,OUTREACH_CATCH_ALL_DAILY:/^(?:[1-9]|10)$/};
+const REPO_VALUE={OUTREACH_CATCH_ALL_RAMP:/^[01]$/,OUTREACH_CATCH_ALL:/^(?:published|off)$/,OUTREACH_CATCH_ALL_DAILY:/^(?:[1-9]|10)$/};
 export function repoSettings(env,dashboard={}){
   let f=null;try{f=JSON.parse(env.LINKFORGE_REPO_SETTINGS||'null')}catch{return {}}
   const setAt=Date.parse(f?.set_at||''),saved=Date.parse(dashboard?.SETTINGS_SAVED_AT||'');
@@ -579,7 +579,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const P={...PATHS,...paths}; // summary, vault and crawl-cache files (tests run whole cycles against a temporary folder)
   const rawEnv=env; // before the dashboard settings are merged in: the configured outreach mode under OUTREACH_HOLD (senderSummary)
   env=verifierDefaults(withDashboardSettings(env)); // the recipient verifier reads its opt-in and budget from here
-  setCatchAllPolicy(env); // OUTREACH_CATCH_ALL / _DAILY (recipient-policy.mjs, ⚙ Settings or variable): off unless the owner opted in
+  setCatchAllPolicy(env,{ramp:env.OUTREACH_CATCH_ALL_RAMP==='1'&&env.OUTREACH_CATCH_ALL_DAILY==='3'}); // OUTREACH_CATCH_ALL / _DAILY (recipient-policy.mjs, ⚙ Settings or variable): off unless the owner opted in
   (await import('./outreach.mjs')).setSendPolicy({saturday:cfg.outreach.saturday}); // Saturday-morning send windows follow the owner's setting, for every stage
   // Logs are published in the public summary: never let an address through, nor a saved search key (a provider error that
   // echoed it, for instance). Keys under 8 characters are not real keys and would mask ordinary words.
@@ -873,7 +873,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // Contact-form-only publishers: messages for the owner to paste by hand (never submitted), counted as contacted (forms.mjs).
     await stage('forms',vaultOk,()=>import('./forms.mjs').then(m=>m.prepareForms({state,writer,sites:SITES,assets:ranked,fetchImpl,log,deadline:deadline-3.5*60e3,config:{...cfg.outreach,daily:cfg.forms.daily,backlog:cfg.forms.backlog,pickAsset,blockedAssets,failingSites:failing,hold:!gmailOk?'gmail_not_connected':cfg.outreach.mode==='off'?'outreach_off':env.OUTREACH_HOLD==='YES'?'outreach_hold':sentUnknown?'sent_check_failed':state.rebuild_required?'mailbox_rebuild_pending':''}})),privateWhy,{until:deadline-3*60e3});
     await stage('outreach',vaultOk&&gmailOk&&cfg.outreach.mode!=='off'&&!noVerifier&&!postalMissing&&!!cfg.outreach.senderName&&!sentUnknown&&!unsettled.size&&!state.rebuild_required&&!bounceBrake&&!permissionBrake,()=>runOutreach({state,assets:ranked,sites:SITES,writer,mailer,config:{...cfg.outreach,blockedAssets,pickAsset,sentIndex,demand,failingSites:failing,fetchImpl},deadline:deadline-2*60e3,log}),mailWhy||rebuildHold(state,stages.rebuild)||(sentUnknown?'Sent-folder check did not complete (failed or skipped), so nothing is sent this cycle (prevents duplicate emails)':bounceBrake?'bounce rate above the deliverability limit: sending pauses until it falls':permissionBrake?'documented recipient permission required':'SENDER_NAME not set'));
-    if(stages.outreach?.ok)stages.outreach.writer={claude:writer.used,free_ai:writer.usedAi,template_fallbacks:writer.fallbacks,...(writer.aiModel?{ai_provider:writer.aiProvider,ai_model:writer.aiModel}:{}),...(Object.keys(writer.reasons||{}).length?{fallback_reasons:writer.reasons}:{})};
+    if(stages.outreach?.ok)stages.outreach.writer={claude:writer.used,free_ai:writer.usedAi,template_fallbacks:writer.fallbacks,repair_attempts:writer.repairs||0,repaired:writer.repaired||0,...(writer.aiModel?{ai_provider:writer.aiProvider,ai_model:writer.aiModel}:{}),...(Object.keys(writer.reasons||{}).length?{fallback_reasons:writer.reasons}:{})};
     aiWriter=writer.ai;
     if(stages.outreach?.ok&&(writer.used+writer.usedAi+writer.fallbacks)>0){const why=Object.entries(writer.reasons||{}).map(([k,n])=>`${k} x${n}`).join(', ');
       log(`pitch writer: ${writer.used+writer.usedAi} written by AI${writer.aiModel?` (${writer.aiProvider}: ${writer.aiModel})`:''}, ${writer.fallbacks} from the template${why?` (${why})`:''}`)}
@@ -902,7 +902,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // Permanent setup holds must not spend even expiring screen credits.
     const setupHold=postalMissing||deliverySetupBlocked||allPaused||!!deliveryFailed;
     await stage('preverify',vaultOk&&!braked&&!noVerifier&&typeof mailer?.authorizeRecipient==='function'&&!state.rebuild_required,
-      ()=>preverify({state,mailer,max:cfg.preverifyMax,followups:cfg.outreach.mode==='send',followupDays:cfg.outreach.followupDays,maxFollowupDays:cfg.outreach.followupMaxDays,drafts:cfg.outreach.mode==='draft',sentIndex,
+      ()=>preverify({state,mailer,preflight:{sites:SITES,assets:ranked,fetchImpl,pickAsset,writer},max:cfg.preverifyMax,followups:cfg.outreach.mode==='send',followupDays:cfg.outreach.followupDays,maxFollowupDays:cfg.outreach.followupMaxDays,drafts:cfg.outreach.mode==='draft',sentIndex,
         eligible,sendBlocked,creditHold:setupHold,failingSites:failing,
         cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit,deadline:deadline-90e3,log}),
       !vaultOk?privateWhy:noVerifier?'mailbox verifier not configured':braked?(bounceBrake&&cfg.outreach.mode!=='off'&&env.OUTREACH_HOLD!=='YES'?'bounce rate above the deliverability limit, so no inbox is verified':'outreach is off, so no inbox is verified'):!mailer?.authorizeRecipient?'no Gmail transport':rebuildHold(state,stages.rebuild),{until:deadline-30e3});

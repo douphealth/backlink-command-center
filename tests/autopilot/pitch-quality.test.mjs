@@ -215,6 +215,10 @@ test('every template fallback records why, so a failing writer explains itself',
   assert.equal((await thinker.write(prospect,asset,site)).writer,'groq','a reasoning block before the answer is dropped');
   const liar=mk(async()=>completion(`Subject: A shoe finder for your new-runner resources\n\n${goodBody.replace('free and without sign-up','trusted by 25,000 runners')}`));
   await liar.write(prospect,asset,site);assert.deepEqual(liar.reasons,{number_not_in_facts:1});
+  let attempts=0;
+  const fixed=mk(async()=>completion(`Subject: A shoe finder for your new-runner resources\n\n${attempts++?goodBody:goodBody.replace('free and without sign-up','trusted by 25,000 runners')}`));
+  assert.equal((await fixed.write(prospect,asset,site)).writer,'groq');
+  assert.equal(attempts,2);assert.equal(fixed.repaired,1);assert.equal(liar.repairs,1);
   const gone=mk(async()=>completion('{"error":{"code":"unknown_model"}}',404),[]);
   await gone.write(prospect,asset,site);await gone.write(prospect,asset,site);
   assert.deepEqual(gone.reasons,{no_usable_model:2});assert.match(logs.join('\n'),/Groq: no usable model found \(HTTP 404 for llama-3\.1-8b-instant/);

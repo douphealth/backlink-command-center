@@ -16,7 +16,7 @@ test('the committed file sets the daily pitch limit to 20, over the secret and t
   assert.equal(loadConfig({LINKFORGE_REPO_SETTINGS:FILE,OUTREACH_DAILY_LIMIT:'12',LINKFORGE_SETTINGS:dash({OUTREACH_DAILY_LIMIT:'12'})},[]).outreach.dailyLimit,20,
     'a secret saved before the dashboard stamped its saves has no time: the file wins');
   const s=senderSummary(loadConfig({LINKFORGE_REPO_SETTINGS:FILE},[]));
-  assert.equal(s.outreach_daily_limit,20);assert.deepEqual(s.from_repo,['OUTREACH_DAILY_LIMIT','OUTREACH_CATCH_ALL','OUTREACH_CATCH_ALL_DAILY']);
+  assert.equal(s.outreach_daily_limit,20);assert.deepEqual(s.from_repo,['OUTREACH_DAILY_LIMIT','OUTREACH_CATCH_ALL','OUTREACH_CATCH_ALL_DAILY','OUTREACH_CATCH_ALL_RAMP']);
   assert.equal(senderSummary(loadConfig({},[])).from_repo,undefined);
 });
 
@@ -28,7 +28,7 @@ test('a dashboard save after set_at wins; one before it does not',()=>{
 });
 
 test('only whole numbers for the listed keys: never the mode (the OUTREACH_HOLD brake keeps winning), identity or credentials',()=>{
-  assert.deepEqual(REPO_SETTINGS,['OUTREACH_DAILY_LIMIT','FORM_QUEUE_DAILY','FORM_QUEUE_BACKLOG','OUTREACH_CATCH_ALL','OUTREACH_CATCH_ALL_DAILY']);
+  assert.deepEqual(REPO_SETTINGS,['OUTREACH_DAILY_LIMIT','FORM_QUEUE_DAILY','FORM_QUEUE_BACKLOG','OUTREACH_CATCH_ALL','OUTREACH_CATCH_ALL_DAILY','OUTREACH_CATCH_ALL_RAMP']);
   const f=file({OUTREACH_MODE:'send',SENDER_NAME:'X',GMAIL_APP_PASSWORD:'secret',OUTREACH_DAILY_LIMIT:'20; rm',FORM_QUEUE_DAILY:'7',FORM_QUEUE_BACKLOG:-3});
   assert.deepEqual(repoSettings({LINKFORGE_REPO_SETTINGS:f}),{FORM_QUEUE_DAILY:'7'});
   const held=withDashboardSettings({LINKFORGE_REPO_SETTINGS:f,LINKFORGE_SETTINGS:dash({OUTREACH_MODE:'off'})});

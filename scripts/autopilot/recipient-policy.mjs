@@ -193,7 +193,9 @@ export function isSuppressed(state,email,domain){
  * turning it off stops these sends at once. Default off: catch-all never passes, as before.
  */
 let CATCH_ALL={mode:'off',daily:0};
-export function setCatchAllPolicy(env=process.env){
+let rampEnabled=false;
+export function setCatchAllPolicy(env=process.env,{ramp=false}={}){
+  rampEnabled=ramp;
   const n=Math.floor(Number(env?.OUTREACH_CATCH_ALL_DAILY));
   CATCH_ALL=env?.OUTREACH_CATCH_ALL==='published'?{mode:'published',daily:Number.isFinite(n)&&n>=1?Math.min(10,n):3}:{mode:'off',daily:0};
   return {...CATCH_ALL};
@@ -209,12 +211,26 @@ export function catchAllOpen(state,now=Date.now()){
   const pol=CATCH_ALL,day=new Date(now).toISOString().slice(0,10),used=Number(state?.catch_all_issued?.[day])||0,base={daily:pol.daily,used};
   if(pol.mode!=='published')return {open:false,reason:'off',left:0,...base};
   if(Date.parse(state?.catch_all_paused_until||'')>now)return {open:false,reason:'paused',left:0,...base};
+  let oldest=0;
+  const weeks=Array.from({length:4},()=>new Set());
   for(const p of Object.values(state?.prospects||{})){
     const h=p?.history||[],sends=h.filter(x=>x?.proof==='catch_all_published');if(!sends.length)continue;
+    if(rampEnabled)for(const send of sends){
+      const age=now-Date.parse(send.at);
+      if(send.mode==='send'&&send.type==='initial'&&age>=DAY&&age<29*DAY&&(send.to||p.email)){
+        oldest=Math.max(oldest,age);
+        weeks[Math.floor((age-DAY)/(7*DAY))].add(normalizeEmail(send.to||p.email));
+      }
+    }
     const bounced=h.some(x=>x?.type==='bounce'&&now-Date.parse(x.at)<CATCH_ALL_BOUNCE_DAYS*DAY&&sends.some(s=>Date.parse(s.at)<=Date.parse(x.at)&&(!x.to||normalizeEmail(x.to)===normalizeEmail(s.to))));
     if(bounced){state.catch_all_paused_until=new Date(now+CATCH_ALL_PAUSE_DAYS*DAY).toISOString();return {open:false,reason:'bounced',left:0,...base}}
   }
-  return {open:true,reason:null,left:Math.max(0,pol.daily-used),...base};
+  // Require ten distinct recipients per completed week and a day for delayed bounces.
+  if(rampEnabled)for(const [i,week] of weeks.entries()){
+    if(week.size<10||oldest<(i+1)*7*DAY)break;
+    base.daily=Math.min(10,base.daily+2);
+  }
+  return {open:true,reason:null,left:Math.max(0,base.daily-used),...base};
 }
 /** The proof for a published address on a catch-all server (see setCatchAllPolicy). */
 export function catchAllProof(email,{mxClass=null,now=Date.now()}={}){

@@ -432,7 +432,7 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
   const p=stages.prospects;
   // Guard against a silent provider format change: in Nov 2026 every Google result arrived as a google.com
   // redirect link and 100% were dropped as "platforms" for two weeks while queries were still paid for.
-  const pr=p?.result||{},plat=pr.filtered?.platform_or_giant||0;
+  const pr=p?.result||{},plat=(pr.serp_filtered??pr.filtered)?.platform_or_giant||0;
   if(pr.serp_results>=30&&plat>=pr.serp_results*0.9)add('action','serp_format',`${plat} of ${pr.serp_results} search results were discarded as platforms, which means the search provider's result format has probably changed.`,
     pr.webclaw_queries>0?'Prospecting from searches is effectively stopped. Check one raw Webclaw or DataForSEO search response for the url/domain fields and update scripts/autopilot/search.mjs or serp-unwrap.mjs.'
       :'Prospecting from searches is effectively stopped. Check one raw DataForSEO SERP response for the url/domain fields and update scripts/autopilot/serp-unwrap.mjs.');

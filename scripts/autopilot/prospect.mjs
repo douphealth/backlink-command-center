@@ -705,7 +705,8 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   // sites the owner paused from the dashboard: a paused site sends nothing, so its prospects would only wait (HN and the
   // deep-dive skip them too).
   const live=sites.filter(s=>!Object.hasOwn(state.paused_sites||{},s.domain));
-  const mentions=mentionJobs(live,state).map(m=>({query:m.query,footprint:'mention',kind:'mention',
+  const mentions=mentionJobs(live,state,{everyDays:7})
+    .sort((a,b)=>ageDays(state.mentions_at[b.site.domain])-ageDays(state.mentions_at[a.site.domain])).map(m=>({query:m.query,footprint:'mention',kind:'mention',
     asset:{site:m.site.domain,url:`https://${m.site.domain}/`,title:m.brand,type:'brand'}}));
   const jobs=[...mentions,...pickQueries(assets,sites,state,{perAsset})];
   // A query Webclaw refused twice is never sent to it again: DataForSEO or Brave run it when they can (notPrimary).
@@ -713,7 +714,7 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   // with_email: new prospects whose address passes the send gate's rules (ready to verify), not merely any address found.
   // paid_queries / paid_new_domains: the DataForSEO searches that returned a result and the new sites they admitted, the only
   // evidence the paid-search breaker reads (recordDiscovery); Webclaw's and Brave's are counted apart.
-  const stats={queries:0,paid_queries:0,paid_new_domains:0,mention_queries:0,serp_results:0,candidates:0,qualified:0,mentions:0,already_linked:0,rejected:0,with_email:0,held_address:0,contact_form:0,broken_links:0,
+  const stats={queries:0,paid_queries:0,paid_new_domains:0,mention_queries:0,serp_results:0,serp_filtered:{},candidates:0,qualified:0,mentions:0,already_linked:0,rejected:0,with_email:0,held_address:0,contact_form:0,broken_links:0,
     rejections_expired:expired,...(backfilled?{rejections_backfilled:backfilled}:{})};
   // Per source (counts only, published): candidates, qualified and with_email. with_email above stays the total.
   const row=()=>({candidates:0,qualified:0,with_email:0});
@@ -880,7 +881,10 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
     if(job.kind==='mention'){state.mentions_at[site.domain]=NOW();stats.mention_queries++}
     const asset={site:job.asset.site,url:job.asset.url,title:job.asset.title,h1:job.asset.h1,type:job.asset.type,terms:(job.asset.terms||[]).slice(0,30)};
     const before=fresh.length;state.fp_novelty??={};
-    const drop=dropBy;
+    const drop=k=>{
+      dropBy(k);
+      stats.serp_filtered[k]=(stats.serp_filtered[k]||0)+1;
+    };
     const hosts=state.serp_hosts[site.domain]??={};
     for(const r of results){
       const domain=rootDomain(r.domain||hostOf(r.url));
@@ -1094,15 +1098,18 @@ export async function requalify({state,dfs,fetchImpl=fetch,deadline=Infinity,log
  */
 export async function enrichBrokenLinks({state,assets,sites,fetchImpl=fetch,resolveHost,max=25,deadline=Infinity,log=()=>{}}){
   const assetBy=new Map(assets.map(a=>[a.url,a])),siteBy=new Map(sites.map(s=>[s.domain,s])),ourDomains=sites.map(s=>s.domain);
-  const due=Object.values(state.prospects||{}).filter(p=>['ready','contact_form'].includes(p.status)&&p.kind!=='mention'&&!(p.history||[]).some(h=>h.type==='initial')&&ageDays(p.broken_checked_at)>30)
+  const due=Object.values(state.prospects||{}).filter(p=>['ready','contact_form'].includes(p.status)&&p.kind!=='mention'&&!(p.history||[]).some(h=>h.type==='initial')&&ageDays(p.broken_checked_at)>(p.status==='ready'&&!p.broken_link?7:30)&&!(ageDays(p.broken_retry_at)<1))
     .sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,max);
   const stats={checked:0,found:0};
   await pool(due,4,async p=>{
     if(Date.now()>deadline)return;
     const site=siteBy.get(p.site),asset=assetBy.get(p.asset_url)||{url:p.asset_url,title:p.asset_title||''};
     const res=await fetchPage(p.page_url,{fetchImpl,timeout:12000,maxBytes:500000});
-    stats.checked++;p.broken_checked_at=NOW();
-    if(res.status!==200||!res.body)return;
+    stats.checked++;
+    if(res.status!==200||!res.body||Date.now()>deadline){
+      p.broken_retry_at=NOW();stats.deferred=(stats.deferred||0)+1;return;
+    }
+    delete p.broken_retry_at;p.broken_checked_at=NOW();
     p.broken_link=await findBrokenLink(res.body,p.page_url,{terms:assetTerms(asset,site),ourDomains,fetchImpl,resolveHost,deadline}).catch(()=>null);
     if(p.broken_link)stats.found++;
   });

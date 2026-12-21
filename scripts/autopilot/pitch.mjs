@@ -183,15 +183,15 @@ const altLink=(p,asset)=>{const c=p?.competitor_link;return !!c?.host&&(c.asset_
  * as a second option for the same readers. Never claims ours is better and never criticises the other site.
  */
 export function alternativePitch(p,asset,{senderName,site}={}){
-  const c=p.competitor_link,name=greetFor(p),kind=KIND[asset.type]||'resource',title=short(asset.title,80),v=valueOf(asset,site);
+  const c=p.competitor_link,name=greetFor(p),v=valueOf(asset,site);
   // "Same topic" is claimed only when the competitor link and our page share specific subject words.
-  const opener=c.match==='specific'?`so I thought you might want a second option on the same topic.`
+  const opener=c.match==='specific'?`and I thought this might help readers explore the same topic further.`
     :`If you ever add another ${short(site.topic,40)} resource there, this one might be useful to the same readers.`;
   return {subject:`A second resource for "${short(p.title,44)}"`,
     body:[`Hi ${name||'there'},`,'',
       c.match==='specific'?`In "${short(p.title,90)}" you link to ${linkLabel(c)}, ${opener}`:`In "${short(p.title,90)}" you link to ${linkLabel(c)}. ${opener}`,'',
       `${short(asset.title,100)}: ${asset.url}`,'',v.text,'',
-      `Would you consider adding it next to the existing link, with "${title}" as the link text?`,'',
+      `Would this be useful alongside the existing link?`,'',
       OPT_OUT,'',...signOff(senderName,site)].join('\n'),writer:'template',variant:'template:alternative_to_linked_resource',facts_used:v.facts,context:contextFor(p,asset)};
 }
 /**
@@ -740,11 +740,11 @@ export class PitchWriter{
    * One chat completion from the first free writer that can answer. Returns {out:{subject,body},provider,model} or {why, detail} (never throws).
    * With `req` ({system,user,maxTokens}) the caller's own prompt is sent and the plain answer comes back as {text,provider,model}.
    */
-  async chat(facts,req=null){
+  async chat(facts,req=null,repair=null){
     let first=null;
     for(const p of this.providers){
       if(p.off)continue;
-      const r=await this.ask(p,facts,req);
+      const r=await this.ask(p,facts,req,repair);
       if(r.out||r.text)return r;
       first??=r;
     }
@@ -795,12 +795,12 @@ export class PitchWriter{
     const ids=await read(p.base+'/models',headers);
     return ids.length||!p.nativeList?ids:read(p.nativeList.url,{[p.nativeList.keyHeader]:p.key});
   }
-  async ask(p,facts,req=null){
+  async ask(p,facts,req=null,repair){
     const key=p.getKey?await p.getKey(this.fetch):p.key;
     if(!key){p.off=true;p.offWhy='not_permitted';this.log(`${p.label}: no identity token from GitHub Actions (the workflow needs "id-token: write"); it is not used for the rest of this cycle`);return {why:'not_permitted'}}
     const headers={Authorization:'Bearer '+key,'Content-Type':'application/json'};
     // Plain "Subject:" format: small models keep to it far more reliably than to JSON with line breaks inside strings.
-    const system=req?req.system:SYSTEM+'\nAnswer in exactly this format, with nothing before or after it:\nSubject: <the subject line>\n\n<the email body>';
+    const system=req?req.system:SYSTEM+(repair?'\nRewrite from scratch. '+repair:'')+'\nAnswer in exactly this format, with nothing before or after it:\nSubject: <the subject line>\n\n<the email body>';
     const user=req?req.user:'Write the email from these facts (JSON):\n'+JSON.stringify(facts);
     // max_tokens leaves room for models that reason before answering; the body length is validated afterwards.
     const body=model=>JSON.stringify({model,temperature:req?0.3:0.5,max_tokens:req?.maxTokens||2000,messages:[{role:'system',content:system},{role:'user',content:user}]});
@@ -877,9 +877,24 @@ export class PitchWriter{
     const done=(o,writer)=>({subject:o.subject.trim(),body:o.body.trim(),writer,facts_used:factsIn(`${o.subject}\n${o.body}`,stated),...(followup?{}:{context:template.context}),
       variant:`ai:${facts.situation}`});
     if(!this.client){
-      const r=await this.chat(facts);
+      let r=await this.chat(facts);
       if(!r.out){this.fail(r.why,r.detail);return template}
-      const {o,why}=check(tidyPitch(r.out,asset));
+      let {o,why}=check(tidyPitch(r.out,asset));
+      const repair={
+        broken_sentence:'Use short, complete sentences with normal punctuation.',
+        placeholder_or_markup:'Use plain text only. Omit placeholders and formatting.',
+        claims_placed:'Ask a question. Never imply that a placement already exists.',
+        unquoted_heading:'Omit all section headings.',
+        number_not_in_facts:'Omit all numerical claims.'
+      }[why];
+      if(repair&&!followup&&(this.repairs||0)<5){
+        this.repairs=(this.repairs||0)+1;
+        const retry=await this.chat(facts,null,repair).catch(()=>null);
+        if(retry?.out){
+          r=retry;({o,why}=check(tidyPitch(r.out,asset)));
+          if(!why)this.repaired=(this.repaired||0)+1;
+        }
+      }
       if(why){this.fail(why,`${r.provider} ${r.model}`);return template}
       this.usedAi++;this.aiProvider=r.provider;this.aiModel=r.model;return done(o,r.provider);
     }

@@ -114,7 +114,7 @@ test('competitor link gap: content links to a rival become warm prospects; sideb
   const pitch=templatePitch(p,asset,{senderName:'Alex',site});
   assert.deepEqual(pitch,alternativePitch(p,asset,{senderName:'Alex',site}));
   assert.match(pitch.body,/you link to "watering schedule guide" \(plantcaretoday\.com\)/);
-  assert.equal(p.competitor_link.match,'specific');assert.match(pitch.body,/second option on the same topic/);
+  assert.equal(p.competitor_link.match,'specific');assert.match(pitch.body,/explore the same topic further/);assert.match(pitch.body,/alongside the existing link/);
   const loose=alternativePitch({...p,competitor_link:{...p.competitor_link,match:'topic'}},asset,{senderName:'Alex',site});
   assert.doesNotMatch(loose.body,/same topic/,'a topic-only match never claims the pages cover the same subject');
   assert.deepEqual(pitch.body.match(/https?:\/\/\S+/g),[asset.url]);

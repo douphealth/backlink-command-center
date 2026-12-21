@@ -288,7 +288,7 @@ export class WebclawSearch{
     if(data.scrape===true){this.charge(WEBCLAW_CREDITS_PER_SEARCH*data.results.length);this.stop('bad_response','result pages were fetched although scrape:false was sent; stopped for this cycle')}
     const seen=new Set(),out=[];
     // `url` (the REST reference) or `link` (the open-source client's field name).
-    data.results.forEach((r,i)=>{const url=webclawResultUrl(r?.url??r?.link);if(!url||seen.has(url))return;seen.add(url);
+    data.results.forEach((r,i)=>{const url=webclawResultUrl(r?.url)||webclawResultUrl(r?.link);if(!url||seen.has(url))return;seen.add(url);
       out.push({url,domain:hostOf(url),title:String(r.title??'').slice(0,300),description:String(r.snippet??r.description??'').slice(0,500),rank:Number.isInteger(r.position)&&r.position>0?r.position:i+1})});
     // Results with none usable (all Google wrappers, or a field renamed) mean a changed answer, not an empty search: retried next
     // cycle like DataForSEO.serp's same case, so no query is marked done for nothing.

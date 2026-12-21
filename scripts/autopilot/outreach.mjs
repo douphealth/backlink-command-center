@@ -828,7 +828,54 @@ export function reviveCatchAll(state,nowMs=Date.now()){
   p.status='ready';delete p.contact_quality;delete p.reason;p.catch_all_revived_at=NOW();n++}
  return n;
 }
-export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,maxFollowupDays,cap=Infinity,drafts=false,sentIndex=null,eligible=null,sendBlocked=false,creditHold=false,failingSites=null,log=()=>{}}){
+function pageReader({state,pageFetch,ourDomains,deadline,cycle,bump,pageBodies}){
+ let pageReads=0;
+ return async(p,site)=>{
+  if(!pageFetch)return 'ok';
+  if(pageReads>=PAGE_READS||Date.now()>deadline)return 'later';
+  pageReads++;bump('page_reads');
+  let allow=null;if(p.kind==='deepdive')allow=await deepdiveAllow(state,p.domain,{fetchImpl:pageFetch}).catch(()=>()=>false);
+  const res=await fetchPage(p.page_url,{fetchImpl:pageFetch,timeout:Math.max(1000,Math.min(12000,deadline-Date.now())),maxBytes:800000,allow}).catch(()=>({status:0,error:'network'}));
+  if(res.status===404||res.status===410){p.status='rejected';p.reason='Page gone before sending';p.rejected_at=NOW();bump('page_gone');return 'gone'}
+  if(res.status>=500||res.status===429||res.status===0&&!['robots_disallowed','unsafe_url'].includes(res.error)){cycle.stuck.add(p);bump('page_deferred');return 'later'}
+  if(res.status!==200||!res.body){bump('page_unread');return 'ok'}
+  // It now ends on another site (a sold or parked domain): the page we would name is gone.
+  if(res.url&&hostOf(p.page_url)&&![hostOf(p.page_url),p.domain].some(d=>d&&publisherFamily(hostOf(res.url),d))){p.status='rejected';p.reason='Page now redirects to another site';p.rejected_at=NOW();bump('page_gone');return 'gone'}
+  const check=classifyCheck(res,{ourDomains});
+  if(check.status==='ok'&&check.links.length){const at=NOW(),l=check.links.find(x=>sameSite(hostOf(x.url),p.site))||check.links[0];
+   p.status='already_linked';p.reason='Already links to us (seen before sending)';
+   p.existing_link={url:l.url,anchor:l.anchor,rel:l.rel,rel_flags:relFlags(l.rel),placement:l.placement,first_seen_at:at,last_seen_at:at,checked_at:at};
+   try{const had=state.backlinks,L=had&&typeof had==='object'&&!Array.isArray(had)?had:{};observePage(L,p.page_url,check,{origin:'existing',prospect_id:p.id||null});if(!had&&Object.keys(L).length)state.backlinks=L}catch{}
+   bump('now_linking');return 'linked'}
+  if(check.status!=='ok'){bump('page_unread');return 'ok'}
+  // A prospect queued before publishers were screened for selling placements, or a site that started since: the page read here
+  // is checked like a new one (prospect.mjs placementSeller, siteKind), before any credit. Never a mention (they already name us).
+  // A publisher or agency that asked us for a fee (fee-askers.mjs) is held back here too: its address or the page may name the agency.
+  if(p.kind!=='mention'){const sells=placementSeller(res.body,p.page_url)||feeAskerReason(state,{domain:p.domain||hostOf(p.page_url),email:p.email,html:res.body})||(siteKind(res.body)==='software_vendor'?'Software vendor (competing product)':null);
+   if(sells){p.status='rejected';p.reason=sells;p.rejected_at=NOW();noteRejection(state,p);bump('seller_or_vendor');return 'gone'}}
+  pageBodies.set(p,res.body);
+  if(check.truncated)return 'ok'; // the rest of the page was not read: nothing is concluded from what is missing
+  // The brand names qualification read the mention with (W2S-2): the site's brand and the crawled ones in state.brand_names.
+  if(p.kind==='mention'&&!mentionsUs(res.body,site,{names:namesFor(site,state)})){p.status='rejected';p.reason='Brand no longer mentioned';p.rejected_at=NOW();bump('mention_gone');return 'gone'}
+  const norm=h=>String(h||'').replace(/\s+/g,' ').trim().toLowerCase();
+  if(usableSection(p.fit_section)&&!blocks(contentHtml(res.body),{names:['h2','h3'],pair:false}).some(b=>norm(stripTags(b.inner))===norm(p.fit_section))){
+   p.fit_section_dropped={section:p.fit_section,at:NOW()};delete p.fit_section;delete p.fit_excerpt;bump('section_dropped')}
+  return 'ok';
+ };
+}
+
+// Defer weak classes after at least fifteen unsuccessful checks. Allow one probe per class
+// per UTC day so a previously unsuccessful provider can recover.
+export function deferMx(state,p,now){
+ const k=p.mx_class,v=state.verify_stats?.[k];
+ if(!(v?.n>=15&&v.valid===0))return false;
+ const day=new Date(now).toISOString().slice(0,10);
+ const probes=state.mx_probe_days??={};
+ if(probes[k]===day)return true;
+ probes[k]=day;return false;
+}
+
+export async function preverify({state,mailer,preflight=null,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,maxFollowupDays,cap=Infinity,drafts=false,sentIndex=null,eligible=null,sendBlocked=false,creditHold=false,failingSites=null,log=()=>{}}){
  const stats={checked:0,verified:0,held:0},extra={followups_checked:0,followups_verified:0,followups_retired:0,followups_expired:0,followups_sent_elsewhere:0,reserved_for_followups:0,capacity_full:0,catch_all_retired:0,screened:0,prescreen_valid:0,prescreen_retired:0,owner_held:0};
  const fuRetiredBy={},heldBy={};
  if(typeof mailer?.authorizeRecipient!=='function')return stats;
@@ -907,11 +954,33 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  const full=()=>n>=max||zero>=2*max;
  // Screens with free credits that would otherwise expire: "invalid", catch-all and a repeated unknown retire the inbox, "valid"
  // only raises its rank (p.prescreen). A screen is never a send proof; follow-ups are never screened.
+ const bodies=new WeakMap(),bump=k=>{extra[k]=(extra[k]||0)+1};
+ const readPage=preflight&&pageReader({state,pageFetch:preflight.fetchImpl,ourDomains:preflight.sites.map(s=>s.domain),
+   deadline:deadline-150e3,cycle:{stuck},bump,pageBodies:bodies});
+ const worthCredit=async p=>{
+   if(readPage){
+     const site=preflight.sites.find(s=>s.domain===p.site);
+     if(!site||await readPage(p,site).catch(()=>'later')!=='ok'||!bodies.has(p)){bump('page_hold');return false}
+     if(p.kind!=='mention'){
+       const pick=preflight.pickAsset(p,site);
+       if(pick===null){bump('pair_hold');return false}
+       const asset=pick?.asset||preflight.assets.find(a=>a.url===p.asset_url)||{url:p.asset_url,title:p.asset_title||''};
+       const fit=await checkRelevance(p,{html:bodies.get(p),site,asset,writer:preflight.writer}).catch(()=>'later');
+       if(fit!=='ok'){
+         if(fit==='off_topic'&&asset.url===p.asset_url){
+           p.status='rejected';p.reason='Off-topic before verification';p.rejected_at=NOW();noteRejection(state,p);
+         }
+         bump('fit_hold');return false
+       }
+     }
+   }
+   return deadline-Date.now()>=150e3&&!deferMx(state,p,nowMs);
+ };
  const screenable=()=>fresh.filter(x=>!visited.has(x.p)&&!proofUntil(x.p)&&!waiting(x.p)&&!(nowMs-Date.parse(x.p.prescreen?.at||'')<7*DAY));
  const runScreens=async list=>{for(const x of list){
    if(full()||deadline-Date.now()<150e3){cut=true;break}
    const before=await credits(true);if(before-reserved<=0){stats.out_of_credits=true;break}
-   visited.add(x.p);let r;try{r=await mailer.prescreenRecipient(x.p,{state,deadline})}catch{r=null}
+   visited.add(x.p);if(!await worthCredit(x.p))continue;let r;try{r=await mailer.prescreenRecipient(x.p,{state,deadline})}catch{r=null}
    count(before,await credits(true));
    if(!r||r.ok)continue; // a screen never authorises anything
    if(NO_CREDITS.test(`${r.reason||''} ${r.detail||''}`)){stats.out_of_credits=true;break}
@@ -948,7 +1017,9 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
    if(!x.followup&&!free&&before-reserved<=0){outOfCredits=true;stats.out_of_credits=true;if(!hasFreeSlots())break;continue} // the rest is kept for follow-ups due later today
    // A single slow mail server can take ~2 minutes to verify: never start one without that much time left.
    if(deadline-Date.now()<150e3){cut=true;break}
-   visited.add(x.p);stats.checked++;if(x.followup)extra.followups_checked++;
+   visited.add(x.p);
+   if(!x.followup&&!free&&!await worthCredit(x.p))continue;
+   stats.checked++;if(x.followup)extra.followups_checked++;
    let proof;try{proof=await mailer.authorizeRecipient(x.p,{state,followup:!!x.followup,deadline})}catch{proof={ok:false,reason:'verification_error'}}
    // Out of credits for today: stop credit-requiring checks, leave untouched, but keep issuing any remaining free proofs.
    if(!proof?.ok&&NO_CREDITS.test(`${proof?.reason||''} ${proof?.detail||''}`)){stats.checked--;if(x.followup)extra.followups_checked--;outOfCredits=true;stats.out_of_credits=true;if(!hasFreeSlots()&&!x.followup)break;continue}
@@ -1027,6 +1098,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  const prepare=async(p,followup)=>{
   if(!requiresProof)return true;
   if(noCredits&&!freeProof(p,followup))return false;
+  if(!followup&&!freeProof(p,false)&&deferMx(state,p,Date.now())){stats.mx_deferred=(stats.mx_deferred||0)+1;return false}
   if(Date.now()>deadline||++checked>24)return false;
   if(suppressed(state,p.email,p.domain))return false;
   let proof;try{proof=await verify(p,{state,followup,deadline})}catch{proof={ok:false,reason:'verification_error'}}
@@ -1199,41 +1271,10 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  // monitored by checkLinks and never pitched. 'later' (no answer, timeout, 5xx, 429, or this cycle's reads used up): stays ready,
  // no credit, no email. 'ok': a matched section heading no longer among the article's own headings is dropped from the record
  // (fit_section_dropped keeps it), so no email names it; a page we cannot read (403, a challenge, robots) changes nothing.
- const pageFetch=typeof config.fetchImpl==='function'?config.fetchImpl:null,ourDomains=sites.map(s=>s.domain);let pageReads=0;
+ const pageFetch=typeof config.fetchImpl==='function'?config.fetchImpl:null,ourDomains=sites.map(s=>s.domain);
  const pageBodies=new WeakMap(); // this cycle's fresh read of each page, for the relevance check
  const bump=k=>{stats[k]=(stats[k]||0)+1};
- const freshPage=async(p,site)=>{
-  if(!pageFetch)return 'ok';
-  if(pageReads>=PAGE_READS||Date.now()>deadline)return 'later';
-  pageReads++;bump('page_reads');
-  let allow=null;if(p.kind==='deepdive')allow=await deepdiveAllow(state,p.domain,{fetchImpl:pageFetch}).catch(()=>()=>false);
-  const res=await fetchPage(p.page_url,{fetchImpl:pageFetch,timeout:Math.max(1000,Math.min(12000,deadline-Date.now())),maxBytes:800000,allow}).catch(()=>({status:0,error:'network'}));
-  if(res.status===404||res.status===410){p.status='rejected';p.reason='Page gone before sending';p.rejected_at=NOW();bump('page_gone');return 'gone'}
-  if(res.status>=500||res.status===429||res.status===0&&!['robots_disallowed','unsafe_url'].includes(res.error)){cycle.stuck.add(p);bump('page_deferred');return 'later'}
-  if(res.status!==200||!res.body){bump('page_unread');return 'ok'}
-  // It now ends on another site (a sold or parked domain): the page we would name is gone.
-  if(res.url&&hostOf(p.page_url)&&![hostOf(p.page_url),p.domain].some(d=>d&&publisherFamily(hostOf(res.url),d))){p.status='rejected';p.reason='Page now redirects to another site';p.rejected_at=NOW();bump('page_gone');return 'gone'}
-  const check=classifyCheck(res,{ourDomains});
-  if(check.status==='ok'&&check.links.length){const at=NOW(),l=check.links.find(x=>sameSite(hostOf(x.url),p.site))||check.links[0];
-   p.status='already_linked';p.reason='Already links to us (seen before sending)';
-   p.existing_link={url:l.url,anchor:l.anchor,rel:l.rel,rel_flags:relFlags(l.rel),placement:l.placement,first_seen_at:at,last_seen_at:at,checked_at:at};
-   try{const had=state.backlinks,L=had&&typeof had==='object'&&!Array.isArray(had)?had:{};observePage(L,p.page_url,check,{origin:'existing',prospect_id:p.id||null});if(!had&&Object.keys(L).length)state.backlinks=L}catch{}
-   bump('now_linking');return 'linked'}
-  if(check.status!=='ok'){bump('page_unread');return 'ok'}
-  // A prospect queued before publishers were screened for selling placements, or a site that started since: the page read here
-  // is checked like a new one (prospect.mjs placementSeller, siteKind), before any credit. Never a mention (they already name us).
-  // A publisher or agency that asked us for a fee (fee-askers.mjs) is held back here too: its address or the page may name the agency.
-  if(p.kind!=='mention'){const sells=placementSeller(res.body,p.page_url)||feeAskerReason(state,{domain:p.domain||hostOf(p.page_url),email:p.email,html:res.body})||(siteKind(res.body)==='software_vendor'?'Software vendor (competing product)':null);
-   if(sells){p.status='rejected';p.reason=sells;p.rejected_at=NOW();noteRejection(state,p);bump('seller_or_vendor');return 'gone'}}
-  pageBodies.set(p,res.body);
-  if(check.truncated)return 'ok'; // the rest of the page was not read: nothing is concluded from what is missing
-  // The brand names qualification read the mention with (W2S-2): the site's brand and the crawled ones in state.brand_names.
-  if(p.kind==='mention'&&!mentionsUs(res.body,site,{names:namesFor(site,state)})){p.status='rejected';p.reason='Brand no longer mentioned';p.rejected_at=NOW();bump('mention_gone');return 'gone'}
-  const norm=h=>String(h||'').replace(/\s+/g,' ').trim().toLowerCase();
-  if(usableSection(p.fit_section)&&!blocks(contentHtml(res.body),{names:['h2','h3'],pair:false}).some(b=>norm(stripTags(b.inner))===norm(p.fit_section))){
-   p.fit_section_dropped={section:p.fit_section,at:NOW()};delete p.fit_section;delete p.fit_excerpt;bump('section_dropped')}
-  return 'ok';
- };
+ const freshPage=pageReader({state,pageFetch,ourDomains,deadline,cycle,bump,pageBodies});
  const paidPublishers=[...new Set(Object.values(state.prospects||{}).filter(q=>q.condition==='paid'&&q.domain).map(q=>q.domain))];
  for(const p of ready){
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
