@@ -92,3 +92,58 @@ test('on: a pitch goes out on a catch-all proof, counts toward the daily cap, an
     config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@owned.example',senderName:'Owner',gapMs:()=>0}});
   assert.equal(sent2.length,0,'option off: the same proof sends nothing');
 });
+
+test('a pre-verified catch-all proof is reused at send time without double-counting or hitting the daily cap',async t=>{
+  on(t); // daily cap = 2
+  const t0=Date.now(),day=new Date(t0).toISOString().slice(0,10);
+  const mk=d=>({domain:d,page_url:`https://${d}/resources/`,email_source:`https://${d}/contact/`,email:`editor@${d}`,history:[]});
+  const p1=mk('one.example'),p2=mk('two.example');
+  const state={catch_all_domains:{'one.example':new Date(t0).toISOString(),'two.example':new Date(t0).toISOString()},suppression:{},contacted:{}};
+  const makeV=()=>new RecipientVerifier({state,env,now:()=>t0,fetchImpl:async()=>json(404,{}),
+    fetchPage:async u=>({status:200,url:u,body:`<h1>Editorial inquiries</h1><a href="mailto:editor@${new URL(u).hostname}">Contact our editor</a>`}),
+    resolveMx:async()=>[{priority:10,exchange:'mx.example'}]});
+  // Cycle 1 (preverify): issues both daily catch-all proofs, filling the daily cap (2/2).
+  const v1=makeV();
+  const r1=await v1.verify(p1);assert.equal(r1.ok,true);assert.equal(applyProof(state,p1,r1),true);
+  const r2=await v1.verify(p2);assert.equal(r2.ok,true);assert.equal(applyProof(state,p2,r2),true);
+  assert.equal(state.catch_all_issued[day],2);
+  // Cycle 2 (runOutreach): re-authorizes both pre-verified prospects for SMTP without double-counting or hitting cap.
+  const v2=makeV();
+  const s1=await v2.verify(p1);assert.equal(s1.ok,true,'first pre-verified catch-all proof still authorizes at cap');
+  const s2=await v2.verify(p2);assert.equal(s2.ok,true,'second pre-verified catch-all proof still authorizes at cap');
+  assert.equal(state.catch_all_issued[day],2,'daily count was not incremented twice');
+  // A third brand-new catch-all publisher is still stopped by the cap.
+  const s3=await v2.verify(mk('three.example'));
+  assert.equal(s3.ok,false);
+  // A bounce pauses reuse immediately too.
+  state.catch_all_paused_until=new Date(t0+DAY).toISOString();
+  const s4=await makeV().verify(p1);assert.equal(s4.ok,false,'bounce pause stops reuse at once');
+});
+
+test('when Verifalia has 0 credits left, preverify and runOutreach still authorize and send free known catch-all publishers (and revive them immediately)',async t=>{
+  on(t); // daily cap = 2
+  const iso=()=>new Date().toISOString();
+  const normal={id:'n',domain:'norm.example',site:'owned.example',page_url:'https://norm.example/r/',asset_url:'https://owned.example/tool',email:'editor@norm.example',qv:2,score:90,status:'ready',history:[]};
+  const retiredCa={id:'c',domain:'ca.example',site:'owned.example',page_url:'https://ca.example/r/',asset_url:'https://owned.example/tool',email:'editor@ca.example',email_source:'https://ca.example/contact/',qv:2,score:50,status:'contact_unverifiable',contact_quality:{status:'held',detail:'mailbox_accept_all'},history:[]};
+  // 1) preverify with 0 credits skips normal inbox but still authorizes the known catch-all publisher.
+  const st1={prospects:{n:{...normal},c:{...retiredCa}},catch_all_domains:{'ca.example':iso()},suppression:{},contacted:{}};
+  const asked=[];
+  const mailer1={
+    verifierCredits:async()=>0,
+    authorizeRecipient:async p=>{asked.push(p.id);return p.id==='c'?{ok:true,email:p.email,evidence:{source:p.email_source,email:p.email,rank:95,observed_at:iso()},verification:catchAllProof(p.email)}:{ok:false,reason:'no_verified_mailbox',detail:'mailbox_verifalia_free_credits_used_up'}}
+  };
+  const pr=await preverify({state:st1,mailer:mailer1,max:5,now:()=>new Date('2026-11-25T12:00:00Z')});
+  assert.equal(pr.catch_all_revived,1);assert.deepEqual(asked,['c'],'known catch-all authorized at 0 credits; normal inbox skipped');
+  assert.equal(pr.verified,1);assert.equal(pr.out_of_credits,true);
+  // 2) runOutreach revives retired catch-all immediately and still sends it after a normal inbox hits NO_CREDITS.
+  const st2={prospects:{n:{...normal},c:{...retiredCa}},catch_all_domains:{'ca.example':iso()},reply_health:{status:'ok',checked_at:iso()},sent_reconciled_at:iso(),suppression:{},contacted:{}};
+  const sent=[];
+  const or=await runOutreach({state:st2,assets:[{url:'https://owned.example/tool',title:'Tool'}],sites:[{domain:'owned.example',topic:'tools'}],
+    mailer:{authorizeRecipient:async p=>p.id==='c'?{ok:true,email:p.email,evidence:{source:p.email_source,email:p.email,rank:95,observed_at:iso()},verification:catchAllProof(p.email)}:{ok:false,reason:'no_verified_mailbox',detail:'mailbox_verifalia_free_credits_used_up'},
+      send:async m=>sent.push(m.to),draft:async()=>{}},
+    writer:{write:async()=>({subject:'Resource suggestion',body:'A useful resource'})},
+    config:{mode:'send',dailyLimit:12,followupDays:6,fromAddress:'owner@owned.example',senderName:'Owner',gapMs:()=>0}});
+  assert.equal(or.catch_all_revived,1,'revived inside runOutreach on the first cycle');
+  assert.equal(or.out_of_credits,true);assert.equal(or.sent,1,'free catch-all pitch still went out after NO_CREDITS');
+  assert.deepEqual(sent,['editor@ca.example']);
+});

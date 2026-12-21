@@ -293,6 +293,12 @@ export const LEDGER_KEYS=['checks','credits','valid','invalid','catch_all','unkn
 const V8_KEYS=new Set(['proofs_unused','catch_all_skipped','server_skipped']);
 const ledgerEntry=(date,keys=LEDGER_KEYS.filter(k=>!V8_KEYS.has(k)))=>({date,...Object.fromEntries(keys.map(k=>[k,0]))});
 const CATCH_ALL_DAYS=90;
+/** Whether `email`'s domain is a known catch-all server (within CATCH_ALL_DAYS), so authorizing it costs no verification credit. */
+export function knownCatchAll(state,email,now=Date.now()){
+  const d=normalizeEmail(String(email||'').toLowerCase()).split('@')[1]||'';
+  const t=d&&state?.catch_all_domains?.[d];
+  return !!t&&now-Date.parse(t)<CATCH_ALL_DAYS*DAY;
+}
 /**
  * Refresh state.verify_ledger (30 days kept; emails_sent recomputed from send history, so it is always the truth) and return
  * the last 14 days plus credits per email over the last 7 (Verifalia credits / emails sent; null when nothing was sent).
@@ -307,8 +313,8 @@ export function verifyLedger(state,{now=Date.now(),keep=30,publish=14}={}){
   for(const p of Object.values(state.prospects||{})){
     const v=p?.recipient_proof?.verification,exp=Date.parse(v?.expires_at||'');if(!p?.recipient_proof||!(exp<now))continue;
     const to=String(v?.email||p.email||'').toLowerCase(),at=Date.parse(v?.checked_at||'')||0;
-    // A delivery-history proof bought no credit, so it is never an unused credit.
-    if(v?.provider!=='delivery_history'&&!(p.history||[]).some(h=>real(h)&&String(h.to||p.email||'').toLowerCase()===to&&Date.parse(h.at||'')>=at)){const d=day(exp);unused[d]=(unused[d]||0)+1}
+    // Delivery-history and catch-all proofs bought no credit, so they are never counted as unused credits.
+    if(!['delivery_history','catch_all_published'].includes(v?.provider)&&!(p.history||[]).some(h=>real(h)&&String(h.to||p.email||'').toLowerCase()===to&&Date.parse(h.at||'')>=at)){const d=day(exp);unused[d]=(unused[d]||0)+1}
     delete p.recipient_proof;
   }
   // Catch-all answers are trusted for 90 days (verify() skips the domain): older ones are forgotten.
@@ -405,11 +411,13 @@ export class RecipientVerifier{
   get hunterLimit(){return Math.min(50,Math.max(0,Math.floor(Number(this.env.HUNTER_DAILY_LIMIT)||0)))}
   get cost(){return VERIFALIA_COST[Object.hasOwn(VERIFALIA_COST,this.env.VERIFALIA_QUALITY)?this.env.VERIFALIA_QUALITY:'Standard']}
   get allowDach(){return this.env.OUTREACH_DACH==='YES'}
-  /** 'ok' when a catch-all proof may be issued for this published address now, 'cap' when only today's limit stops it, else null. */
+  /** 'reuse' when p already holds a usable catch-all proof for c.email (never double-counted), 'ok' when a new one may be issued, 'cap' when today's limit stops it, else null. */
   catchAllFor(c,p){
     const d=String(c?.email||'').split('@')[1]||'';
     if(!d||!samePublisher('https://'+d+'/',p.domain)||!samePublisher(c.source,p.domain))return null; // their own address, found on their own site
     this.catchAll??=catchAllOpen(this.state,this.now());if(!this.catchAll.open)return null;
+    const prev=p?.recipient_proof?.verification;
+    if(prev?.provider==='catch_all_published'&&usableVerification(prev,c.email,this.now()))return 'reuse';
     return this.catchAll.left>0?'ok':'cap';
   }
   issueCatchAll(c,mx){
@@ -615,7 +623,7 @@ export class RecipientVerifier{
       // A catch-all mail server accepts every address, so no provider can prove this inbox: don't spend a credit.
       const seenCatchAll=this.state.catch_all_domains?.[d];if(seenCatchAll&&this.now()-Date.parse(seenCatchAll)<CATCH_ALL_DAYS*DAY){
         // With OUTREACH_CATCH_ALL=published: this published address may go out on a catch-all proof (no credit, only the free MX check).
-        const ca=!prescreen&&this.catchAllFor(c,p);if(ca){if(ca==='cap'){out('catch_all_daily_cap');continue}const mx=await this.mx(d);if(!mx.ok){out('mx_'+mx.reason);continue}return this.issueCatchAll(c,mx)}
+        const ca=!prescreen&&this.catchAllFor(c,p);if(ca){if(ca==='cap'){out('catch_all_daily_cap');continue}const mx=await this.mx(d);if(!mx.ok){out('mx_'+mx.reason);continue}return ca==='reuse'?{ok:true,email:c.email,evidence:c,verification:p.recipient_proof.verification}:this.issueCatchAll(c,mx)}
         this.tally({catch_all_skipped:1});out('catch_all_domain');continue}
       // This cycle the server already timed out or was unavailable: another address there would get the same answer. It waits as
       // long as the inbox whose server did not answer, so the prospect cools instead of costing a credit next cycle (v8 CV-2).
@@ -624,7 +632,7 @@ export class RecipientVerifier{
       const v=await this.mailbox(c.email,{mxClass:mx.class,screen:prescreen});
       if(prescreen&&v.status==='valid'&&!v.reason)return {ok:false,reason:'screen_only',screened:'valid',email:c.email,outcomes:[...outcomes,'mailbox_valid']};
       if(!prescreen&&usableVerification(v,c.email,this.now()))return {ok:true,email:c.email,evidence:c,verification:v};
-      if(v.catch_all){const ca=!prescreen&&this.catchAllFor(c,p);if(ca){if(ca==='cap'){out('catch_all_daily_cap');continue}return this.issueCatchAll(c,mx)}}
+      if(v.catch_all){const ca=!prescreen&&this.catchAllFor(c,p);if(ca){if(ca==='cap'){out('catch_all_daily_cap');continue}return ca==='reuse'?{ok:true,email:c.email,evidence:c,verification:p.recipient_proof.verification}:this.issueCatchAll(c,mx)}}
       if(v.reason==='recently_inconclusive'){out('mailbox_recently_inconclusive',v.retry_after||null);continue}
       // A fresh "unknown" from this inbox itself. The second one (the stored answer keeps them at least 3 days apart), server-level
       // or mailbox-level, means this inbox will not be verified: it retires the prospect instead of costing a credit every 3-24 days.
