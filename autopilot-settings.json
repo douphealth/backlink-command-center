@@ -1,7 +1,9 @@
 {
-  "set_at": "2026-12-18T09:00:00Z",
+  "set_at": "2026-12-21T15:00:00Z",
   "note": "Owner settings committed to the repository. Each applies over the LINKFORGE_SETTINGS secret and repository variables until a dashboard save made after set_at. Only the keys in REPO_SETTINGS (scripts/autopilot/run.mjs) are read.",
   "settings": {
-    "OUTREACH_DAILY_LIMIT": "20"
+    "OUTREACH_DAILY_LIMIT": "20",
+    "OUTREACH_CATCH_ALL": "published",
+    "OUTREACH_CATCH_ALL_DAILY": "3"
   }
 }
