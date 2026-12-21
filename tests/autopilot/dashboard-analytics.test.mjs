@@ -71,6 +71,9 @@ test('the whole page: the production summary of 2026-12-03 renders with the not-
   const prod=JSON.parse(readFileSync(new URL('../../public/data/autopilot.json',import.meta.url),'utf8'));
   // The live summary binds its own vault (capabilities.vault_sha256); this test serves a synthetic vault, so the binding is dropped.
   if(prod.capabilities)delete prod.capabilities.vault_sha256;
+  // The live summary changes every cycle (Search Console and GA4 were connected on 2026-12-21): the base case pins the
+  // not-connected state it checks.
+  prod.analytics=null;prod.capabilities={...prod.capabilities,gsc:false,search_console:{key:false,connected:false,error:null},ga4:{key:false,connected:false,sites_tracking:0,sites_with_property:0,error:null}};
   const KEY='dashboard-analytics-test-key-123';
   const synthetic={...prod,analytics,capabilities:{...prod.capabilities,search_console:{key:true,connected:true,properties:18,sites_without_access:['cabinvolt.shop'],error:null}}};
   const files={'/data/autopilot.json':prod,'/data/vault.json':await sealJson(JSON.stringify({prospects:{},ga4:{by_site:{'gearuptofit.com':{tracking:true,revenue:'observed',revenue_28d:777.25,to:'2026-12-02'}}}}),KEY)};
