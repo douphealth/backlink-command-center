@@ -19,6 +19,7 @@ import {smallwebCandidates,smallwebSettle,SMALLWEB_LIMITS} from './smallweb.mjs'
 import {feeAskerReason} from './fee-askers.mjs';
 import {ownerSkippedDomain} from './owner-actions.mjs';
 import {verifiedOutcomes} from './verified-outcomes.mjs';
+import {replyOutcome} from './reply-outcome.mjs';
 
 export const BLOCKED=/(^|\.)(reddit|quora|youtube|youtu|facebook|instagram|pinterest|tiktok|twitter|x|linkedin|threads|tumblr|amazon|ebay|walmart|etsy|target|bestbuy|aliexpress|temu|wikipedia|wikihow|wiktionary|medium|substack|github|stackexchange|stackoverflow|apple|google|bing|yahoo|msn|microsoft|play\.google|apps\.apple|yelp|tripadvisor|trustpilot|glassdoor|indeed|craigslist|scribd|slideshare|issuu|archive|imdb|britannica|dictionary|merriam-webster|cambridge|fandom|discord|telegram|whatsapp|twitch|vimeo|dailymotion|soundcloud|spotify|goodreads|zillow|webmd|healthline|mayoclinic|clevelandclinic|nytimes|washingtonpost|theguardian|bbc|cnn|forbes|businessinsider|wsj|usatoday|nbcnews|cbsnews|foxnews|reuters|apnews|bloomberg)\.[a-z.]+$/i;
 // Government sites essentially never add outreach links; skip them before spending a fetch.
@@ -94,19 +95,19 @@ export function footprintOf(query,site){
  */
 export function footprintYield(state,sites){
   const bySite=new Map(sites.map(s=>[s.domain,s])),y={};
-  const row=fp=>y[fp]??={queries:0,ready:0,contacted:0,replied:0,positive:0,won:0};
+  const row=fp=>y[fp]??={queries:0,ready:0,contacted:0,replied:0,engaged:0,fee_requests:0,positive:0,won:0};
   for(const key of Object.keys(state.queries||{})){const [site,...q]=key.split('|');row(footprintOf(q.join('|'),bySite.get(site))).queries++}
   // Downstream outcomes per unique publisher (Dec 2026 audit): readiness alone says a footprint finds sendable addresses, not that
-  // anyone answers or links. Each contacted domain counts once, in its best outcome.
-  const seen=new Map(),RANKS={contacted:1,replied:2,positive:3,won:4};
+  // anyone answers or links. Each contacted domain counts once, in its best outcome (reply-outcome.mjs: a fee request is never a yes).
+  const seen=new Map(),RANKS={contacted:1,replied:2,fee:3,engaged:4,positive:5,won:6};
   for(const p of Object.values(state.prospects||{})){const fp=p.footprint||footprintOf(p.query||'',bySite.get(p.site));
     if(p.email&&['ready','sent','followed_up','replied','positive','won'].includes(p.status))row(fp).ready++;
-    const r=p.status==='won'?'won':p.status==='positive'?'positive':['replied','declined'].includes(p.status)?'replied':CONTACTED_ANY.has(p.status)?'contacted':null;
+    const r=CONTACTED_ANY.has(p.status)?({won:'won',yes:'positive',open:'engaged',fee:'fee',declined:'replied'})[replyOutcome(p).kind]||'contacted':null;
     if(!r||!p.domain)continue;const k=fp+'|'+String(p.domain).toLowerCase();if((RANKS[seen.get(k)]||0)<RANKS[r])seen.set(k,r)}
-  for(const [k,r] of seen){const v=row(k.slice(0,k.lastIndexOf('|')));v.contacted++;if(RANKS[r]>=2)v.replied++;if(RANKS[r]>=3)v.positive++;if(r==='won')v.won++}
-  // Outcome per contacted publisher (reply 1, positive +2, link +4), shrunk toward the pooled value with OUTCOME_PRIOR pseudo-contacts;
+  for(const [k,r] of seen){const v=row(k.slice(0,k.lastIndexOf('|')));v.contacted++;if(RANKS[r]>=2)v.replied++;if(r==='fee')v.fee_requests++;if(RANKS[r]>=4)v.engaged++;if(RANKS[r]>=5)v.positive++;if(r==='won')v.won++}
+  // Outcome per contacted publisher (open answer 1, yes +2, link +4; a fee request or a refusal earns nothing), shrunk toward the pooled value with OUTCOME_PRIOR pseudo-contacts;
   // lift stays 1 below OUTCOME_MIN contacted publishers and is held within 0.5-2x, so a handful of replies cannot swing the search plan.
-  const all=Object.values(y),score=v=>v.replied+2*v.positive+4*v.won,tc=all.reduce((n,v)=>n+v.contacted,0),pooled=tc?all.reduce((n,v)=>n+score(v),0)/tc:0;
+  const all=Object.values(y),score=v=>v.engaged+2*v.positive+4*v.won,tc=all.reduce((n,v)=>n+v.contacted,0),pooled=tc?all.reduce((n,v)=>n+score(v),0)/tc:0;
   for(const v of all){v.rate=(v.ready+1)/(v.queries+3);
     const shrunk=(score(v)+pooled*OUTCOME_PRIOR)/(v.contacted+OUTCOME_PRIOR);
     v.lift=v.contacted>=OUTCOME_MIN&&pooled>0?Math.max(0.5,Math.min(2,shrunk/pooled)):1}
@@ -596,6 +597,21 @@ export function pairAsset(link,assets,site){
 /** Days until a rejected publisher may be evaluated again, by kind. Publisher-level rejections never expire. */
 export const REJECTION_TTL_DAYS={page:30,transient:14};
 /** {kind:'page'|'transient'|'publisher', code} for a rejection reason (codes only, no prospect data). */
+/**
+ * A page that names itself an old edition ("Great Health Resolutions to Live By in 2018", "Best Running Apps (2021)"): its editor
+ * moved on, so a suggestion to add a link to it reads as mass mail. Only the title or main heading counts, only when it names an
+ * edition (in/for/updated <year>, a year in brackets or after a colon, "the <year> guide", not "Excel 2019 Guide"), only from OLD_EDITION_YEARS back, and
+ * never when it also names a newer year. Returns the reason, or null.
+ */
+export const OLD_EDITION_YEARS=3;
+const EDITION=/(?:\b(?:in|for|from|updated?|edition)\s+(?:early\s+|late\s+|mid[- ])?|[([]\s*|[:|\u2013\u2014-]\s+)(20[0-2]\d)(?=\s*(?:$|[)\].,:;!?|\u2013\u2014-]|edition|update))|(?:^|,\s+|\b(?:the|our|your)\s+)(20[0-2]\d)\s+(?:edition|guide|round-?up|review|trends?|update|list|buyer'?s guide)\b/gi;
+export function oldEdition(title,h1='',now=new Date()){
+  const y=now.getUTCFullYear();let named=0;
+  for(const t of [title,h1].map(x=>String(x||'').replace(/&#8211;|&ndash;/g,'-').trim())){
+    if([...t.matchAll(/\b(20\d\d)\b/g)].some(m=>Number(m[1])>y-OLD_EDITION_YEARS&&Number(m[1])<=y+1))return null;
+    for(const m of t.matchAll(EDITION))named=Math.max(named,Number(m[1]||m[2]))}
+  return named&&named<=y-OLD_EDITION_YEARS?`Old edition of a page (its title says ${named})`:null;
+}
 export function rejectionKind(reason){
   const r=String(reason||'');
   const http=r.match(/^HTTP (\S+)/);
@@ -607,7 +623,7 @@ export function rejectionKind(reason){
   for(const [re,code] of [[/Software vendor/i,'vendor'],[/Local service business/i,'local_business'],[/not in English/i,'language'],[/site-info page/i,'site_info'],
     [/University site/i,'academic'],[/Very large brand|Almost no search traffic/i,'traffic'],[/Sells placements|asks for payment/i,'sells_placements'],[/submission process/i,'directory']])if(re.test(r))return {kind:'publisher',code};
   for(const [re,code] of [[/compromised/i,'compromised'],[/own products/i,'own_products_list'],[/Store\/product page/i,'store_page'],[/Brand not actually mentioned/i,'not_mentioned'],
-    [/Thin page/i,'thin'],[/Rarely links out/i,'rare_links'],[/Weak topical match/i,'weak_match'],[/Low fit score/i,'low_fit']])if(re.test(r))return {kind:'page',code};
+    [/Thin page/i,'thin'],[/Rarely links out/i,'rare_links'],[/Weak topical match/i,'weak_match'],[/Low fit score/i,'low_fit'],[/Old edition/i,'old_edition']])if(re.test(r))return {kind:'page',code};
   return {kind:'page',code:'other'};
 }
 export function noteRejection(state,p,at=NOW()){(state.domain_rejections??={})[`${p.site}|${p.domain}`]={at,...rejectionKind(p.reason)}}
@@ -1009,6 +1025,8 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
       if(siteInfoPage(rec.page_url,rec.title))return {...rec,status:'rejected',reason:'Automated site-info page, not an editorial mention'};
       rec.score=Math.max(rec.score,70)}
     else if(!q.qualified)return {...rec,status:'rejected',reason:q.reasons.join('; ')||'Low fit score'};
+    // A page titled for a year long gone is no longer edited (a mention of us is still worth a word).
+    if(!mention){const old=oldEdition(q.title,q.h1);if(old)return {...rec,qv:QUALIFY_VERSION,status:'rejected',reason:old}}
     // A publisher that sells placements answers a link suggestion with a price: never pitched (placementSeller). A product
     // company's blog is caught here too, before any contact lookup, when the page's own navigation shows it.
     if(!mention){const sells=placementSeller(res.body,rec.page_url)||feeAskerReason(state,{domain:c.domain,html:res.body});if(sells)return {...rec,qv:QUALIFY_VERSION,status:'rejected',reason:sells};

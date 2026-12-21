@@ -1049,7 +1049,7 @@ export function briefPanel(s,h,{now=Date.now()}={}){
     const rr=po.reply_rate||{},pct=x=>`${Math.round(1000*Number(x||0))/10}%`,L=po.links||{};
     const rate=num(rr.rate)!=null&&toInt(rr.n)?`reply rate ${pct(rr.rate)} (95% interval ${pct(rr.low)}–${pct(rr.high)}, n=${n(toInt(rr.n))})`:'no matured publishers yet';
     row('outcomes','Outcomes',toInt(L.earned_editorial_domains)?'good':'warn',
-      e(`${n(toInt(po.publishers_contacted))} publishers contacted, ${n(toInt(po.matured))} matured (${n(toInt(po.mature_days)||21)}+ days): ${rate}; ${n(toInt(po.positive))} positive, ${n(toInt(po.won))} won. Earned editorial domains: ${n(toInt(L.earned_editorial_domains))}; links that predate outreach: ${n(toInt(L.existing_domains))}.`)+(po.exploratory?' <small>Small sample: read as direction, not proof.</small>':''));
+      e(`${n(toInt(po.publishers_contacted))} publishers contacted, ${n(toInt(po.matured))} matured (${n(toInt(po.mature_days)||21)}+ days): ${rate}; ${n(toInt(po.positive))} positive, ${po.fee_requests==null?'':`${n(toInt(po.fee_requests))} asked for money, `}${n(toInt(po.won))} won. Earned editorial domains: ${n(toInt(L.earned_editorial_domains))}; links that predate outreach: ${n(toInt(L.existing_domains))}.`)+(po.exploratory?' <small>Small sample: read as direction, not proof.</small>':''));
   }
   // 5. Freshness and reliability of this very summary.
   const at=Date.parse(s?.generated_at||''),age=Number.isFinite(at)?(now-at)/36e5:null,st=s?.stages&&typeof s.stages==='object'?Object.entries(s.stages):[];
@@ -1078,7 +1078,7 @@ export function progressPanel(s,h,{now=Date.now()}={}){
   const sends=barChart(series.map(r=>({date:r.date,value:r.sent,parts:r.first!=null&&r.sent!=null?[r.first,r.follow]:null})),{e,id:'pg-sent',title:'Emails sent per day',unit:'emails',cap:capNow,stack:split?['First pitches','Follow-ups']:null,empty:'Sends per day appear after the next cycle.'});
   const inflow=barChart(series.map(r=>({date:r.date,value:r.newEmail})),{e,id:'pg-new',title:'New prospects with a usable address',unit:'prospects',empty:'Counted per day from the next cycle on.'});
   const f=s?.funnel||{},rate=f.contacted?Math.round(1000*(f.replied||0)/f.contacted)/10:0;
-  const all=`<p class="pg-all"><b>All time:</b> ${n(f.contacted)} publishers contacted · ${n(f.replied)} replies${f.contacted?` (${rate}%)`:''} · ${n(f.positive)} positive · ${n(f.won)} links won${f.existing_links?` · ${n(f.existing_links)} already linking`:''}</p>`;
+  const all=`<p class="pg-all"><b>All time:</b> ${n(f.contacted)} publishers contacted · ${n(f.replied)} replies${f.contacted?` (${rate}%)`:''} · ${n(f.positive)} positive${f.fee_requests?` · ${n(f.fee_requests)} asked for money`:''} · ${n(f.won)} links won${f.existing_links?` · ${n(f.existing_links)} already linking`:''}</p>`;
   return panel('This week',`The last 7 days against the 7 before (${shortDate(w.from)} – ${shortDate(w.to)})`,`<div class="panel-pad pg-body">${tiles}<div class="pg-charts">${sends}${inflow}</div>${all}</div>`);
 }
 export function pipelinePanel(s,h,{now=Date.now()}={}){
@@ -1592,6 +1592,8 @@ export const ALERT_FIX={
   owner_decision_pending:()=>[{type:'link',href:GMAIL_INBOX,label:'Open Gmail'}],replies_waiting:()=>[{type:'link',href:GMAIL_INBOX,label:'Open Gmail'}],
   // Replies to our outreach that match no prospect (CONV-7): nothing answers them, so the owner finds them in Gmail.
   replies_unmatched:()=>[{type:'link',href:GMAIL_INBOX,label:'Open Gmail'}],
+  // An answer drafted before their "no" was understood: only the owner deletes from the mailbox.
+  draft_after_no:()=>[{type:'link',href:GMAIL_DRAFTS,label:'Open Gmail Drafts'}],
   dataforseo_funds:()=>[{type:'link',href:DFS_BILLING,label:'DataForSEO billing'}],dataforseo_low:()=>[{type:'link',href:DFS_BILLING,label:'DataForSEO billing'}]};
 /** The actions that fix an alert: [{type:'ap'|'link'|'tab',...}], empty for a note. `ctx`: {s, runUrl, keyOpens}. */
 export function alertActions(a,ctx={}){

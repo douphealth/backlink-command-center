@@ -166,7 +166,7 @@ export function replySignals(state,now=new Date()){
   const there=d=>t-Date.parse(d.verified_at||'')<2*36e5||t-Date.parse(d.at||'')<2*36e5;
   const drafted=waiting.filter(p=>p.reply_draft?.at&&p.reply_draft.mode==='draft'&&there(p.reply_draft)&&!(Date.parse(p.reply_draft.at)<Date.parse(p.last_reply_at||'')));
   return {owner_conditions,owner_oldest_days:since.length?Math.max(0,Math.floor((now.getTime()-Math.min(...since))/DAY)):null,
-    replies_unanswered:waiting.length,replies_drafted:drafted.length,answers_due:due.length};
+    replies_unanswered:waiting.length,replies_drafted:drafted.length,answers_due:due.length,stale_drafts:ps.filter(p=>p.stale_draft_at).length};
 }
 
 // ---- Self-diagnosis ----
@@ -374,6 +374,10 @@ export function diagnose({stages={},capabilities={},outreach={},funnel={},spend=
     add('warn','replies_waiting',`${plural(waiting,'publisher reply is','publisher replies are')} waiting for an answer; ${why}${drafted&&drafted<waiting?` (${drafted} already drafted)`:''}.`,
       `Answer in the same Gmail thread${drafted?' (the drafts are in Gmail Drafts: edit and send them)':''}, or see the dashboard\'s Prospects tab. A reply is the only step between a pitch and a link.`);
   }
+  // A draft written before a publisher's "no" was understood is still in Gmail Drafts: sending it would answer an opt-out.
+  const stale=Number(signals.stale_drafts)||0;
+  if(stale)add('warn','draft_after_no',`${plural(stale,'answer draft','answer drafts')} in Gmail Drafts ${stale===1?'is':'are'} addressed to a publisher who said no.`,
+    'Delete it, do not send it: the publisher asked for no more email. Autopilot never deletes anything from your mailbox and will not send it itself.');
   // Journalist requests matched this cycle (journo.mjs): an action, so the owner is emailed (GitHub issue) within the cycle; an
   // answer in the first hours is what gets quoted. Counts and our own domains only.
   const jr=stages.journo_requests?.result;

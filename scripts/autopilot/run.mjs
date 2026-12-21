@@ -44,6 +44,7 @@ import {paidDiscoveryGate,holdAcquisition,backlogDays} from './discovery-gate.mj
 import {processReplies,reconcileSent,runOutreach,preverify,screenQueue,checkLinks,linkCheckSoon,gmailTransport,dailyCap,outreachStatus,backlinkOf} from './outreach.mjs';
 import {seedLedger,recheckLedger,targetHealth,ledgerCounts,pruneLedger,reconcileCanonicals,checkCanonicals,consolidated,TARGET_FAILURES as TARGET_FAILURE_SET} from './backlinks.mjs';
 import {assetStats,learningSummary} from './learn.mjs';
+import {replyOutcome} from './reply-outcome.mjs';
 import {answerReplies,ownerDecisionPending,answerDue,verifyDrafts} from './replies.mjs';
 import {sealJson,open,vaultFormat,vaultText} from './vault.mjs';
 import {permissionCounts,stampPermissionScopes} from './contact-permission.mjs';
@@ -477,13 +478,13 @@ export function vaultSealer(state,key,{version=2,reuse=null}={}){
 
 export function funnel(state){
   const ps=Object.values(state.prospects||{}),by=s=>ps.filter(p=>s.includes(p.status)).length;
-  const contacted=ps.filter(p=>(p.history||[]).some(h=>h.type==='initial')).length;
+  const contacted=ps.filter(p=>(p.history||[]).some(h=>h.type==='initial')).length,outcomes=ps.map(replyOutcome); // a fee request is not a yes
   // Cumulative: keys whose rejection expired (prospect.mjs expireRejections) were still evaluated once.
   return {prospects_evaluated:Object.keys(state.domains||{}).length+(Number(state.evaluated_expired)||0),qualified:ps.filter(p=>!['rejected','already_linked'].includes(p.status)).length,
     ready:by(['ready']),broken_link_ready:ps.filter(p=>p.status==='ready'&&p.broken_link).length,contact_form_only:by(['contact_form']),
     // Of those, the ones whose form can still be used: not a cached failed form check (no form, a sales form, a do-not-pitch notice).
     contact_form_usable:ps.filter(p=>p.status==='contact_form'&&!formUnusable(p)).length,form_fallback_usable:ps.filter(p=>p.status!=='contact_form'&&formCandidate(p)&&!formUnusable(p)).length,no_contact:by(['no_contact']),contacted,
-    replied:ps.filter(p=>p.replied_at).length,positive:by(['positive']),won:by(['won']),existing_links:by(['already_linked']),
+    replied:ps.filter(p=>p.replied_at).length,positive:outcomes.filter(o=>o.kind==='yes').length,fee_requests:outcomes.filter(o=>o.fee).length,won:by(['won']),existing_links:by(['already_linked']),
     declined:by(['declined']),bounced:by(['bounced']),
     // Counts only (public): replies that wait for the owner's decision, and replies nobody has answered yet.
     // A reply whose automatic answer only waits for the send window or tomorrow's credits is not the owner's (R4R1-E2E-3).
@@ -868,7 +869,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // The drafts we wrote are checked against Gmail Drafts first: only drafts that are really there are reported as drafted, and a
     // draft that vanished unsent is handled again (replies.mjs verifyDrafts). An unreadable Drafts folder verifies nothing.
     if(vaultOk&&gmailOk){let drafts=null;try{if(typeof mailer?.imap?.draftHeaders==='function')drafts=await mailer.imap.draftHeaders()}catch(e){log(`reply answers: Gmail Drafts could not be read (${String(e?.message||e).slice(0,80)}); no draft is reported as present`)}
-      const v=verifyDrafts(state,{drafts,sentIndex,now:Date.now()});if(v.checked)log(`reply answers: ${v.present} drafts verified in Gmail Drafts, ${v.gone} gone unsent (answered again), ${v.sent_by_owner} sent by you, ${v.unverified} not verifiable`)}
+      const v=verifyDrafts(state,{drafts,sentIndex,now:Date.now()});if(v.checked)log(`reply answers: ${v.present} drafts verified in Gmail Drafts, ${v.gone} gone unsent (answered again), ${v.sent_by_owner} sent by you, ${v.unverified} not verifiable`);if(v.stale)log(`reply answers: ${v.stale} drafts in Gmail Drafts are for a publisher who said no (do not send)`)}
     await stage('reply_drafts',vaultOk&&gmailOk&&cfg.outreach.replyMode!=='off'&&typeof mailer?.draft==='function',()=>answerReplies({state,writer,mailer,config:{...cfg.outreach,replyMode:unsettled.size?'draft':cfg.outreach.replyMode,outboundBlock:readiness.blockers[0]?.code||(unsettled.size?'stage_unsettled':null),failingSites:failing,sentIndex},assets:ranked,deadline:deadline-4*60e3,log}),!vaultOk?privateWhy:!mailer?'Gmail app password not set':!gmailOk?connections.gmail.error:cfg.outreach.replyMode==='off'?'REPLY_MODE=off':'transport cannot save drafts',{until:deadline-3.5*60e3});
     // Journalist requests (#journorequest, journo.mjs): matches become Gmail drafts for the owner to answer; nothing is sent.
     await stage('journo_requests',vaultOk&&gmailOk&&env.JOURNO_REQUESTS!=='off'&&typeof mailer?.draft==='function',()=>Promise.all([import('./journo.mjs'),import('./mail.mjs')]).then(([m,mail])=>m.runJournoRequests({state,sites:SITES,ranked,mailer,buildMessage:mail.buildMessage,from:cfg.outreach.fromAddress,fromName:cfg.outreach.senderName,fetchImpl,log})),
