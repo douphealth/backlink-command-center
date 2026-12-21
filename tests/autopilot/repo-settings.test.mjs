@@ -16,7 +16,7 @@ test('the committed file sets the daily pitch limit to 20, over the secret and t
   assert.equal(loadConfig({LINKFORGE_REPO_SETTINGS:FILE,OUTREACH_DAILY_LIMIT:'12',LINKFORGE_SETTINGS:dash({OUTREACH_DAILY_LIMIT:'12'})},[]).outreach.dailyLimit,20,
     'a secret saved before the dashboard stamped its saves has no time: the file wins');
   const s=senderSummary(loadConfig({LINKFORGE_REPO_SETTINGS:FILE},[]));
-  assert.equal(s.outreach_daily_limit,20);assert.deepEqual(s.from_repo,['OUTREACH_DAILY_LIMIT']);
+  assert.equal(s.outreach_daily_limit,20);assert.deepEqual(s.from_repo,['OUTREACH_DAILY_LIMIT','OUTREACH_CATCH_ALL','OUTREACH_CATCH_ALL_DAILY']);
   assert.equal(senderSummary(loadConfig({},[])).from_repo,undefined);
 });
 
@@ -28,7 +28,7 @@ test('a dashboard save after set_at wins; one before it does not',()=>{
 });
 
 test('only whole numbers for the listed keys: never the mode (the OUTREACH_HOLD brake keeps winning), identity or credentials',()=>{
-  assert.deepEqual(REPO_SETTINGS,['OUTREACH_DAILY_LIMIT','FORM_QUEUE_DAILY','FORM_QUEUE_BACKLOG']);
+  assert.deepEqual(REPO_SETTINGS,['OUTREACH_DAILY_LIMIT','FORM_QUEUE_DAILY','FORM_QUEUE_BACKLOG','OUTREACH_CATCH_ALL','OUTREACH_CATCH_ALL_DAILY']);
   const f=file({OUTREACH_MODE:'send',SENDER_NAME:'X',GMAIL_APP_PASSWORD:'secret',OUTREACH_DAILY_LIMIT:'20; rm',FORM_QUEUE_DAILY:'7',FORM_QUEUE_BACKLOG:-3});
   assert.deepEqual(repoSettings({LINKFORGE_REPO_SETTINGS:f}),{FORM_QUEUE_DAILY:'7'});
   const held=withDashboardSettings({LINKFORGE_REPO_SETTINGS:f,LINKFORGE_SETTINGS:dash({OUTREACH_MODE:'off'})});
@@ -48,4 +48,16 @@ test('the workflow\'s cycle step and the CLI read the committed file; a value al
   assert.equal(useRepoSettingsFile({}).LINKFORGE_REPO_SETTINGS,FILE);
   assert.equal(useRepoSettingsFile({LINKFORGE_REPO_SETTINGS:'x'}).LINKFORGE_REPO_SETTINGS,'x');
   assert.equal(loadConfig(useRepoSettingsFile({}),[]).outreach.dailyLimit,20);
+});
+
+test('the committed file opens the catch-all opt-in at 3 a day; only its own two words and 1-10 are accepted',async()=>{
+  const {setCatchAllPolicy}=await import('../../scripts/autopilot/recipient-policy.mjs');
+  assert.deepEqual(setCatchAllPolicy(withDashboardSettings({LINKFORGE_REPO_SETTINGS:FILE})),{mode:'published',daily:3});
+  assert.deepEqual(setCatchAllPolicy(withDashboardSettings({})),{mode:'off',daily:0},'without the file it stays off');
+  assert.deepEqual(repoSettings({LINKFORGE_REPO_SETTINGS:file({OUTREACH_CATCH_ALL:'yes',OUTREACH_CATCH_ALL_DAILY:'11'})}),{});
+  assert.deepEqual(repoSettings({LINKFORGE_REPO_SETTINGS:file({OUTREACH_CATCH_ALL:'off',OUTREACH_CATCH_ALL_DAILY:'10',OUTREACH_DAILY_LIMIT:'published'})}),
+    {OUTREACH_CATCH_ALL:'off',OUTREACH_CATCH_ALL_DAILY:'10'});
+  const later=withDashboardSettings({LINKFORGE_REPO_SETTINGS:FILE,LINKFORGE_SETTINGS:dash({OUTREACH_CATCH_ALL:'off',SETTINGS_SAVED_AT:'2027-01-01T00:00:00Z'})});
+  assert.equal(later.OUTREACH_CATCH_ALL,'off','a later dashboard save turns it off again');
+  setCatchAllPolicy({});
 });

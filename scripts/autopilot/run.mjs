@@ -76,7 +76,8 @@ export function withDashboardSettings(env){
 }
 /**
  * Settings committed to the repository (autopilot-settings.json at its root; the CLI passes its text as LINKFORGE_REPO_SETTINGS),
- * so a limit can be changed by a reviewed commit when nobody can write the secret. Only REPO_SETTINGS keys, numbers only:
+ * so a limit can be changed by a reviewed commit when nobody can write the secret. Only REPO_SETTINGS keys, numbers only (the
+ * catch-all opt-in takes only `published` or `off`, its daily limit 1-10):
  * never the outreach mode (the OUTREACH_HOLD brake keeps winning), the sender's identity or a credential. A file value wins over
  * the LINKFORGE_SETTINGS secret and the repository variable until the dashboard saves settings after its set_at (the dashboard
  * stamps SETTINGS_SAVED_AT on every save; a secret saved before that stamp existed has none, so the file wins).
@@ -87,12 +88,15 @@ export function useRepoSettingsFile(env=process.env){
   if(!env.LINKFORGE_REPO_SETTINGS&&existsSync(f))env.LINKFORGE_REPO_SETTINGS=readFileSync(f,'utf8');
   return env;
 }
-export const REPO_SETTINGS=['OUTREACH_DAILY_LIMIT','FORM_QUEUE_DAILY','FORM_QUEUE_BACKLOG'];
+export const REPO_SETTINGS=['OUTREACH_DAILY_LIMIT','FORM_QUEUE_DAILY','FORM_QUEUE_BACKLOG','OUTREACH_CATCH_ALL','OUTREACH_CATCH_ALL_DAILY'];
+// Each key's accepted values. OUTREACH_CATCH_ALL is the one word-valued key: only the catch-all opt-in's own two words
+// (recipient-policy.mjs setCatchAllPolicy), which never widens any other recipient rule and closes by itself after a bounce.
+const REPO_VALUE={OUTREACH_CATCH_ALL:/^(?:published|off)$/,OUTREACH_CATCH_ALL_DAILY:/^(?:[1-9]|10)$/};
 export function repoSettings(env,dashboard={}){
   let f=null;try{f=JSON.parse(env.LINKFORGE_REPO_SETTINGS||'null')}catch{return {}}
   const setAt=Date.parse(f?.set_at||''),saved=Date.parse(dashboard?.SETTINGS_SAVED_AT||'');
   if(!f||typeof f.settings!=='object'||!Number.isFinite(setAt)||Number.isFinite(saved)&&saved>setAt)return {};
-  return Object.fromEntries(REPO_SETTINGS.map(k=>[k,String(f.settings?.[k]??'').trim()]).filter(([,v])=>/^\d{1,3}$/.test(v)));
+  return Object.fromEntries(REPO_SETTINGS.map(k=>[k,String(f.settings?.[k]??'').trim()]).filter(([k,v])=>(REPO_VALUE[k]||/^\d{1,3}$/).test(v)));
 }
 /**
  * Saving a Verifalia login is the opt-in: in free-credits-only mode verification cannot cost money, so it starts at 25
