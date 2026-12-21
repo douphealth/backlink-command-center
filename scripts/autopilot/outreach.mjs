@@ -8,7 +8,7 @@ import {QUALIFY_VERSION,mentionsUs,namesFor,placementSeller,siteKind,noteRejecti
 import {feeAskerReason} from './fee-askers.mjs';
 import {pitchFit} from './assets.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
-import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate,recheckPassRate,deliveredProof,catchAllOpen} from './recipient-policy.mjs';
+import {RecipientVerifier,isSuppressed,usableVerification,samePublisher,normalizeEmail,verifyPassRate,recheckPassRate,deliveredProof,catchAllOpen,knownCatchAll} from './recipient-policy.mjs';
 import {checkDead,contentHtml} from './broken.mjs';
 import {blocks} from './html-blocks.mjs';
 import {deepdiveAllow} from './deepdive.mjs';
@@ -816,6 +816,18 @@ const utcDay=ms=>new Date(ms).toISOString().slice(0,10);
  * Follow-ups past FOLLOWUP_MAX_DAYS (`maxFollowupDays`) leave the queue without a credit, and a follow-up whose check gives
  * an answer no wait can change is retired here, by the send loop's rule (retireFollowup).
  */
+/**
+ * OUTREACH_CATCH_ALL=published: return publishers retired only because their server is catch-all to the ready queue,
+ * unless anything ever went to them (an email, an answer or a contact-form message) or they are held.
+ */
+export function reviveCatchAll(state,nowMs=Date.now()){
+ if(!catchAllOpen(state,nowMs).open)return 0;
+ let n=0;
+ for(const p of Object.values(state.prospects||{}))if(p.status==='contact_unverifiable'&&CATCH_ALL_HOLD.test(p.contact_quality?.detail||'')&&p.email&&p.page_url&&
+   !(p.history||[]).some(h=>['initial','followup','answer','form_prepared','form_submitted'].includes(h?.type))&&!suppressed(state,p.email,p.domain)&&!contactedWithin(state,p.domain,90)&&!ownerHold(state,p)){
+  p.status='ready';delete p.contact_quality;delete p.reason;p.catch_all_revived_at=NOW();n++}
+ return n;
+}
 export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new Date(),deadline=Infinity,followups=true,followupDays=6,maxFollowupDays,cap=Infinity,drafts=false,sentIndex=null,eligible=null,sendBlocked=false,creditHold=false,failingSites=null,log=()=>{}}){
  const stats={checked:0,verified:0,held:0},extra={followups_checked:0,followups_verified:0,followups_retired:0,followups_expired:0,followups_sent_elsewhere:0,reserved_for_followups:0,capacity_full:0,catch_all_retired:0,screened:0,prescreen_valid:0,prescreen_retired:0,owner_held:0};
  const fuRetiredBy={},heldBy={};
@@ -823,12 +835,8 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
  syncOwnerSkippedEmails(state); // no credit for an address of a skipped publisher, as it is now
  const t=now(),nowMs=t.getTime(),horizon=withinHours*36e5,today=utcDay(nowMs),all=Object.values(state.prospects||{});
  // Catch-all servers accept every address, so no check can ever pass there: such holds leave the queue at once.
- // OUTREACH_CATCH_ALL=published (recipient-policy.mjs catchAllOpen): publishers retired only because their server is catch-all come
- // back to the ready queue, unless anything ever went to them (an email, an answer or a contact-form message) or they are held.
  const caOpen=catchAllOpen(state,nowMs).open;
- if(caOpen)for(const p of all)if(p.status==='contact_unverifiable'&&CATCH_ALL_HOLD.test(p.contact_quality?.detail||'')&&p.email&&p.page_url&&
-   !(p.history||[]).some(h=>['initial','followup','answer','form_prepared','form_submitted'].includes(h?.type))&&!suppressed(state,p.email,p.domain)&&!contactedWithin(state,p.domain,90)&&!ownerHold(state,p)){
-   p.status='ready';delete p.contact_quality;delete p.reason;p.catch_all_revived_at=NOW();extra.catch_all_revived=(extra.catch_all_revived||0)+1}
+ const revived=reviveCatchAll(state,nowMs);if(revived)extra.catch_all_revived=(extra.catch_all_revived||0)+revived;
  if(!caOpen)for(const p of all)if(p.status==='ready'&&p.contact_quality?.status==='held'&&CATCH_ALL_HOLD.test(p.contact_quality.detail||'')){
   p.status='contact_unverifiable';p.reason=`No verifiable editorial inbox (${p.contact_quality.detail})`;extra.catch_all_retired++}
  // Setup blocks still allow local queue maintenance. No credit query,
@@ -924,19 +932,26 @@ export async function preverify({state,mailer,max=5,withinHours=20,now=()=>new D
   // One proof per publisher (v8 CV-1): only one of its ready prospects can be emailed within 90 days, so none is checked while
   // another already holds a usable proof or got one earlier in this pass. A sibling whose check fails leaves the next its turn.
   const covered=fresh.filter(x=>proofUntil(x.p)).map(x=>x.p.domain);
+  // Known catch-all domains (when OUTREACH_CATCH_ALL=published still has daily slots) and delivered-proof follow-ups cost 0 credits:
+  // an empty Verifalia balance skips credit-requiring inboxes instead of starving those free proofs.
+  let outOfCredits=false;
+  const freeCheck=x=>x.followup?!!deliveredProof(x.p,{state,now:nowMs}):(caOpen&&catchAllOpen(state,nowMs).left>0&&knownCatchAll(state,x.p.email,nowMs));
+  const hasFreeSlots=()=>caOpen&&catchAllOpen(state,nowMs).left>0;
   for(const x of queue){
    if(full()){cut=true;break}
    if(!x.followup&&covered.some(d=>publisherFamily(d,x.p.domain))){extra.same_publisher=(extra.same_publisher||0)+1;continue}
    const w=slot(x);if(!w){extra.capacity_full++;continue} // the sends it could go out with are already covered
    if(!x.followup&&aLeft(utcDay(w),x.p.asset_url)<=0){extra.asset_full=(extra.asset_full||0)+1;continue} // its page already has its first emails for that day
+   const free=freeCheck(x);
+   if(outOfCredits&&!free){if(!hasFreeSlots()&&!x.followup)break;continue}
    const before=await credits(false); // the cached balance: no network request after the first
-   if(!x.followup&&before-reserved<=0){stats.out_of_credits=true;break} // the rest is kept for follow-ups due later today
+   if(!x.followup&&!free&&before-reserved<=0){outOfCredits=true;stats.out_of_credits=true;if(!hasFreeSlots())break;continue} // the rest is kept for follow-ups due later today
    // A single slow mail server can take ~2 minutes to verify: never start one without that much time left.
    if(deadline-Date.now()<150e3){cut=true;break}
    visited.add(x.p);stats.checked++;if(x.followup)extra.followups_checked++;
    let proof;try{proof=await mailer.authorizeRecipient(x.p,{state,followup:!!x.followup,deadline})}catch{proof={ok:false,reason:'verification_error'}}
-   // Out of credits for today: stop, and leave the remaining inboxes untouched instead of marking each one "held".
-   if(!proof?.ok&&NO_CREDITS.test(`${proof?.reason||''} ${proof?.detail||''}`)){stats.checked--;if(x.followup)extra.followups_checked--;stats.out_of_credits=true;break}
+   // Out of credits for today: stop credit-requiring checks, leave untouched, but keep issuing any remaining free proofs.
+   if(!proof?.ok&&NO_CREDITS.test(`${proof?.reason||''} ${proof?.detail||''}`)){stats.checked--;if(x.followup)extra.followups_checked--;outOfCredits=true;stats.out_of_credits=true;if(!hasFreeSlots()&&!x.followup)break;continue}
    count(before,await credits(false));
    if(applyProof(state,x.p,proof,{followup:!!x.followup})){stats.verified++;if(x.followup)extra.followups_verified++;take(utcDay(w));if(!x.followup){aTake(utcDay(w),x.p.asset_url);covered.push(x.p.domain)}}
    else{stats.held++;const k=String(x.p.contact_quality?.detail||x.p.contact_quality?.reason||'unrecorded').replace(/[^a-z0-9:_-]/gi,'_').slice(0,60);heldBy[k]=(heldBy[k]||0)+1;
@@ -1003,14 +1018,19 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   stats.blocked_reason='sent_check_not_current_and_complete';log('outreach blocked: complete Sent-folder check required');return stats;
  }
  const assetByUrl=new Map(assets.map(a=>[a.url,a])),siteBy=new Map(sites.map(s=>[s.domain,s]));
+ if(requiresProof){const revived=reviveCatchAll(state,config.now?.()?.getTime?.()??Date.now());if(revived)stats.catch_all_revived=revived}
  const outOfHours=p=>config.mode==='send'&&config.sendWindow&&!sendWindowOpen(p.domain,config.now?.()||new Date());
- let budget=Math.max(0,cap-(config.mode==='send'?sentToday(state):draftedToday(state))),checked=0;
+ let budget=Math.max(0,cap-(config.mode==='send'?sentToday(state):draftedToday(state))),checked=0,noCredits=false;
+ const freeProof=(p,followup)=>usableVerification(p.recipient_proof?.verification,p.email)
+  ||(followup&&!!deliveredProof(p,{state}))
+  ||(!followup&&catchAllOpen(state).left>0&&knownCatchAll(state,p.email));
  const prepare=async(p,followup)=>{
   if(!requiresProof)return true;
+  if(noCredits&&!freeProof(p,followup))return false;
   if(Date.now()>deadline||++checked>24)return false;
   if(suppressed(state,p.email,p.domain))return false;
   let proof;try{proof=await verify(p,{state,followup,deadline})}catch{proof={ok:false,reason:'verification_error'}}
-  if(!proof?.ok&&NO_CREDITS.test(`${proof?.reason||''} ${proof?.detail||''}`)){checked=24;stats.out_of_credits=true;return false} // nothing more can be verified today
+  if(!proof?.ok&&NO_CREDITS.test(`${proof?.reason||''} ${proof?.detail||''}`)){noCredits=true;stats.out_of_credits=true;return false} // no more paid checks today; already-verified, delivered follow-ups and free catch-all proofs still run
   if(!applyProof(state,p,proof,{followup})){stats.verification_held++;return false}
   return true;
  };
@@ -1087,6 +1107,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(p.kind!=='mention'&&!p.broken_link&&siteBy.get(p.site)?.topic&&p.title&&(p.excerpt||p.fit_excerpt)&&(assetByUrl.get(p.asset_url)?.title||p.asset_title)&&!pitchFit(p,assetByUrl.get(p.asset_url)||{title:p.asset_title},siteBy.get(p.site))){
    p.no_followup=true;p.no_followup_reason='The first email suggested a page that does not match theirs';stats.followups_off_topic=(stats.followups_off_topic||0)+1;continue}
   if(outOfHours(p)){stats.deferred++;continue}
+  if(requiresProof&&noCredits&&!freeProof(p,true))continue;
   // The first pitch's cooldown: a publisher-side hold under 3 days old, or a stored inconclusive answer that cannot change yet,
   // gets no re-check (the same pages and mailbox give the same answer, or only the cached one, and a check slot is lost).
   if(requiresProof&&(heldByPublisher(p)||coolingDown(p))&&!usableVerification(p.recipient_proof?.verification,p.email)){stats.followup_cooling=(stats.followup_cooling||0)+1;continue}
@@ -1120,6 +1141,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   if(mailer.requiresDocumentedPermission&&!permissionValid(p))continue;
   if(sentSinceRecord(config.sentIndex,p,p.email)){p.no_reminder=true;continue}
   if(outOfHours(p)){stats.deferred++;continue}
+  if(requiresProof&&noCredits&&!freeProof(p,true))continue;
   const res=await fetchPage(p.page_url,{fetchImpl:config.fetchImpl,timeout:12000,maxBytes:800000}).catch(()=>null),check=res?classifyCheck(res,{ourDomains:sites.map(s=>s.domain)}):{status:'error'};
   if(check.status!=='ok'){tick('reminder_page_unread');continue}
   if((check.links||[]).some(l=>sameSite(hostOf(l.url),p.site))){p.next_link_check=NOW();tick('reminder_link_found');continue}
@@ -1216,6 +1238,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
  for(const p of ready){
   if(stop||budget<=0||Date.now()>deadline||checked>=24)break;
   if((perAsset.get(p.asset_url)||0)>=PER_ASSET_DAILY)continue;if(outOfHours(p)){stats.deferred++;continue}
+  if(requiresProof&&noCredits&&!freeProof(p,false))continue; // skip credit-requiring inboxes without burning page reads, while still sending verified & free catch-all ones
   if(ownerHold(state,p)){stats.owner_held=(stats.owner_held||0)+1;continue} // before any verification credit
   // A publisher that answered one of our sites with a price is never pitched for another (we do not pay): learned once, kept.
   if(paidPublishers.some(d=>publisherFamily(d,p.domain))){p.status='rejected';p.reason='Publisher asks for payment (learned from a reply)';p.rejected_at=NOW();noteRejection(state,p);bump('paid_publisher');continue}
