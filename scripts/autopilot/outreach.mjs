@@ -3,8 +3,8 @@ import {createHash} from 'node:crypto';
 import {buildMessage,newMessageId,lfKind,smtpSend,Imap,classifyReply,replyCondition,replyText,isQuestion,optOutSubject,lfIds,baseSubject,decodeWords} from './mail.mjs';
 import {readSent,publisherDomain} from './rebuild.mjs';
 import {followupPitch,placementReminder,reSubject,usableSection,isListPage} from './pitch.mjs';
-import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent,stripTags} from './util.mjs';
-import {QUALIFY_VERSION,mentionsUs,namesFor,placementSeller,siteKind,noteRejection} from './prospect.mjs';
+import {fetchPage,links,hostOf,rootDomain,sameSite,ageDays,NOW,sleep,DAY,pool,wasContacted,contactedWithin,contactedKeys,jsonLd,metaContent,stripTags,tagText} from './util.mjs';
+import {QUALIFY_VERSION,mentionsUs,namesFor,placementSeller,siteKind,oldEdition,noteRejection} from './prospect.mjs';
 import {feeAskerReason} from './fee-askers.mjs';
 import {pitchFit} from './assets.mjs';
 import {assetStats,linkLikelihood} from './learn.mjs';
@@ -18,6 +18,7 @@ import {normUrl as normUrlKey} from './util.mjs';
 import {formQueue} from './forms.mjs';
 import {ownerHold,syncOwnerSkippedEmails} from './owner-actions.mjs';
 import {citationHold} from './cite-first.mjs';
+import {replyOutcome} from './reply-outcome.mjs';
 import {checkRelevance} from './relevance.mjs';
 import {permissionValid,contactScope,contactPermissionMode} from './contact-permission.mjs';
 export const PER_ASSET_DAILY=2;
@@ -122,7 +123,7 @@ export function contextOf(p){
 /**
  * Results per writer, per message variant and per send week (counts only, keys are code names or ISO weeks). Every
  * real send counts once; a publisher's first reply is credited to the message it answered (reply.in_reply_to), else to
- * that publisher's first pitch; positive = any positive reply (or status positive/won) from a publisher who replied.
+ * that publisher's first pitch; positive = a yes with no condition attached, or a won link (reply-outcome.mjs).
  * Sends recorded before variants existed are 'unrecorded', and their follow-ups were always the fixed template.
  * exposure_days = days since that writer, variant or week first went out, so a young variant's wide interval reads as
  * "too early", not "worse". Rates are per message sent.
@@ -144,7 +145,7 @@ export function sendStats(state,now=Date.now()){
     const c=row('context',ctx(h));c.sent++;if(h.at&&(!c.first_at||h.at<c.first_at))c.first_at=h.at}}
   const replies=(p.history||[]).filter(h=>h.type==='reply');if(!replies.length&&!p.replied_at)continue;
   const first=replies[0],initial=sends.find(h=>h.type==='initial'),answered=(first?.in_reply_to&&sends.find(h=>h.message_id===first.in_reply_to))||initial||sends[0];
-  const k=keyOf(answered),positive=replies.some(h=>h.sentiment==='positive')||['positive','won'].includes(p.status);
+  const k=keyOf(answered),positive=['yes','won'].includes(replyOutcome(p).kind);
   for(const dim of DIMS){const r=row(dim,k[dim]);r.replied++;if(positive)r.positive++}
   if(initial){const r=row('situation',sit(initial));r.replied++;if(positive)r.positive++;const c=row('context',ctx(initial));c.replied++;if(positive)c.positive++}
  }
@@ -516,7 +517,7 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
    // week gets no follow-up either (R7E-1).
    if(negative){stats.negative++;applyOptOut(state,p,from);suppressFamily(state,[fromDomain,p.domain],{byDomain,me,reason:'Opt-out'})}
    else{
-    if(kind==='positive'){stats.positive++;if(!SETTLED.has(p.status))p.status='positive';if(p.status!=='declined')p.next_link_check=NOW()}
+    if(kind==='positive'){if(!condition)stats.positive++;if(!SETTLED.has(p.status))p.status='positive';if(p.status!=='declined')p.next_link_check=NOW()}
     else if(!SETTLED.has(p.status))p.status='replied';
     if(question)stats.questions=(stats.questions||0)+1;
     // A suppressed or declined conversation is never answered again, so it never waits for us either.
@@ -881,7 +882,10 @@ function pageReader({state,pageFetch,ourDomains,deadline,cycle,bump,pageBodies})
   // is checked like a new one (prospect.mjs placementSeller, siteKind), before any credit. Never a mention (they already name us).
   // A publisher or agency that asked us for a fee (fee-askers.mjs) is held back here too: its address or the page may name the agency.
   if(p.kind!=='mention'){const sells=placementSeller(res.body,p.page_url)||feeAskerReason(state,{domain:p.domain||hostOf(p.page_url),email:p.email,html:res.body})||(siteKind(res.body)==='software_vendor'?'Software vendor (competing product)':null);
-   if(sells){p.status='rejected';p.reason=sells;p.rejected_at=NOW();noteRejection(state,p);bump('seller_or_vendor');return 'gone'}}
+   if(sells){p.status='rejected';p.reason=sells;p.rejected_at=NOW();noteRejection(state,p);bump('seller_or_vendor');return 'gone'}
+   // Queued before old editions were screened, or still waiting when its year went by.
+   const old=oldEdition(tagText(res.body,'title')[0]||p.title,tagText(res.body,'h1')[0]);
+   if(old){p.status='rejected';p.reason=old;p.rejected_at=NOW();noteRejection(state,p);bump('old_edition');return 'gone'}}
   pageBodies.set(p,res.body);
   if(check.truncated)return 'ok'; // the rest of the page was not read: nothing is concluded from what is missing
   // The brand names qualification read the mention with (W2S-2): the site's brand and the crawled ones in state.brand_names.
@@ -1369,7 +1373,7 @@ export async function runOutreach({state,assets,sites,writer,mailer,config,deadl
   }catch(e){if(failed(p,e,'initial')){stop=true;break}}
  }
  // What the quality gates kept back this cycle (counts only): why a ready prospect got no email.
- {const g=[[stats.no_pitchable_page,'held: no page of ours matches theirs'],[stats.seller_or_vendor,'rejected: the publisher sells placements or is a product company'],[stats.off_topic,'rejected: their readers would not use our page (relevance check)'],
+ {const g=[[stats.no_pitchable_page,'held: no page of ours matches theirs'],[stats.seller_or_vendor,'rejected: the publisher sells placements or is a product company'],[stats.old_edition,'rejected: the page is an old edition (its title names a year long gone)'],[stats.off_topic,'rejected: their readers would not use our page (relevance check)'],
    [stats.paid_publisher,'rejected: the publisher asked another of our sites for payment'],[stats.followups_off_topic,'follow-ups dropped: the first email was off-topic']].filter(x=>x[0]).map(x=>`${x[0]} ${x[1]}`);
   if(g.length)log(`quality gates: ${g.join('; ')}`)}
  log(`outreach: ${stats.sent} sent, ${stats.followups} follow-ups, ${stats.placement_reminders?`${stats.placement_reminders} placement reminders, `:''}${stats.drafted} drafts, ${stats.verification_held} held for verification${stats.followups_retired?`, ${stats.followups_retired} follow-ups retired (address no longer verifiable)`:''}${stats.send_blocked?`; sending stopped (${stats.send_blocked})`:''}`);return stats;

@@ -8,6 +8,7 @@
 import {rankEmail} from './util.mjs';
 import {footprintYield} from './prospect.mjs';
 import {verifiedOutcomes} from './verified-outcomes.mjs';
+import {replyOutcome,engagedOutcome} from './reply-outcome.mjs';
 
 const CONTACTED=new Set(['sent','followed_up','replied','positive','won','lost','declined','bounced']);
 /**
@@ -20,33 +21,33 @@ export const PRIOR_STRENGTH=30;
 /** Page-level adjustments apply only from this many pitches on; below it every page counts as average (lift 1). */
 export const MIN_PAGE_SENDS=10;
 /**
- * Replies/links per page we promote. `rate` is the outcome score per pitch (reply 1, positive +2, link +4), shrunk toward
+ * Replies/links per page we promote. `rate` is the outcome score per pitch (an open answer 1, an unconditional yes +2, link +4;
+ * a request for money or a refusal earns nothing, see reply-outcome.mjs), shrunk toward
  * the pooled score per pitch with PRIOR_STRENGTH pseudo-pitches; `lift` is rate / pooled (1 = average), and stays 1 below
  * MIN_PAGE_SENDS pitches or while nothing has been earned anywhere. The map also carries `pooled`.
  */
 /** Pitches of one kind before its own answer rate moves the queue. */
 export const MIN_KIND_SENDS=15;
+const NONE={sent:0,replied:0,engaged:0,fee_requests:0,positive:0,won:0};
+const tally=(r,p)=>{const {kind,fee}=replyOutcome(p);r.sent++;if(p.replied_at)r.replied++;if(engagedOutcome(kind))r.engaged++;if(fee)r.fee_requests++;if(kind==='yes')r.positive++;if(kind==='won')r.won++};
 export function assetStats(state){
   const m=new Map();
   for(const p of Object.values(state.prospects||{})){
     if(!(p.history||[]).some(h=>h.type==='initial')&&!CONTACTED.has(p.status))continue;
-    const r=m.get(p.asset_url)||{sent:0,replied:0,positive:0,won:0};
-    r.sent++;if(p.replied_at)r.replied++;if(p.status==='positive')r.positive++;if(p.status==='won')r.won++;
-    m.set(p.asset_url,r);
+    const r=m.get(p.asset_url)||{...NONE};tally(r,p);m.set(p.asset_url,r);
   }
-  const score=r=>r.replied+2*r.positive+4*r.won;let sent=0,earned=0;
+  const score=r=>r.engaged+2*r.positive+4*r.won;let sent=0,earned=0;
   for(const r of m.values()){sent+=r.sent;earned+=score(r)}
   const pooled=sent?earned/sent:0;
   for(const r of m.values()){r.rate=(score(r)+PRIOR_STRENGTH*pooled)/(r.sent+PRIOR_STRENGTH);r.lift=r.sent>=MIN_PAGE_SENDS&&pooled>0?r.rate/pooled:1}
   m.pooled=pooled;
   // The same evidence by kind of prospect (link gap, resource page, neighbour...): how its pitches were answered, shrunk toward the
-  // pooled rate, so a source whose editors answer (by 2026-12: link-gap pages, 4 replies and 2 yeses from 18) moves up the queue
-  // and one whose editors never do moves down. Only after MIN_KIND_SENDS pitches of that kind.
+  // pooled rate, so a source whose editors answer moves up the queue and one whose editors never do moves down. A source whose
+  // answers are requests for money earns nothing by them. Only after MIN_KIND_SENDS pitches of that kind.
   const kinds=new Map();
   for(const p of Object.values(state.prospects||{})){
     if(!(p.history||[]).some(h=>h.type==='initial')&&!CONTACTED.has(p.status))continue;
-    const k=p.kind||'search',r=kinds.get(k)||{sent:0,replied:0,positive:0,won:0};
-    r.sent++;if(p.replied_at)r.replied++;if(p.status==='positive')r.positive++;if(p.status==='won')r.won++;kinds.set(k,r);
+    const k=p.kind||'search',r=kinds.get(k)||{...NONE};tally(r,p);kinds.set(k,r);
   }
   for(const r of kinds.values()){r.rate=(score(r)+PRIOR_STRENGTH*pooled)/(r.sent+PRIOR_STRENGTH);r.lift=r.sent>=MIN_KIND_SENDS&&pooled>0?r.rate/pooled:1}
   m.kinds=kinds;
@@ -89,7 +90,7 @@ export function linkLikelihood(p,{assets=new Map()}={}){
 export function learningSummary(state,sites){
   const y=footprintYield(state,sites);
   const footprints=Object.entries(y).filter(([,v])=>v.queries>0).map(([fp,v])=>({footprint:fp,queries:v.queries,ready:v.ready,rate:Number(v.rate.toFixed(3)),
-    contacted:v.contacted,replied:v.replied,positive:v.positive,won:v.won,lift:Number(v.lift.toFixed(2)),verified_matured:v.verified_matured||0,verified_earned:v.verified_earned||0,acquisition_lift:v.acquisition_lift||1}))
+    contacted:v.contacted,replied:v.replied,fee_requests:v.fee_requests,positive:v.positive,won:v.won,lift:Number(v.lift.toFixed(2)),verified_matured:v.verified_matured||0,verified_earned:v.verified_earned||0,acquisition_lift:v.acquisition_lift||1}))
     .sort((a,b)=>b.rate-a.rate);
   const stats=assetStats(state);
   const assets=[...stats].map(([url,v])=>({url,...v,rate:Number(v.rate.toFixed(3)),lift:Number(v.lift.toFixed(2))})).sort((a,b)=>b.rate-a.rate);

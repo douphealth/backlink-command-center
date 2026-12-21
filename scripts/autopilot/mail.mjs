@@ -234,6 +234,9 @@ const SOFT_NO=[NOT_A_FIT,
  /(?<!\bif\s+(?:it'?s|it\s+is|this\s+is|that'?s)\s+)\b(?:not|isn'?t|aren'?t)\s+(?:really\s+|very\s+|that\s+|quite\s+)?(?:relevant|suitable|right\s+for\s+(?:us|me|our))\b(?!\s+for\s+you\b)/i,
  /\bnot\s+(?:really\s+)?for\s+me\b|\bno\s+interest\b/i,
  /(?<!\b(?:if|when|so)\s+(?:you|i)\s+)\b(?:(?:please|pls)\s+)?(?:do\s+not|don'?t|dont)\s+(?:need\s+to\s+)?follow[- ]?up\b|\bno\s+need\s+(?:for\s+(?:a\s+)?|to\s+)follow[- ]?up\b|\bno\s+follow[- ]?ups?\b/i,
+ // "I looked at your site and found it's not good enough": a verdict on us, never on something of theirs ("our old source is not
+ // good enough") nor in a condition.
+ /(?<!\b(?:our|if|unless|whether)\b[^.!?\n]{0,60})\b(?:not|isn'?t|aren'?t)\s+(?:really\s+|quite\s+)?good\s+enough\b/i,
  // Polite idiomatic refusals: "I'm good thanks.", "We're all set, thanks.", "Hard pass.", "I have to decline."
  // Not "I'm good with that" / "I'm good to add it" / "We'll pass it along to our editor".
  /\b(?:i(?:'m| am)|we(?:'re| are))\s+(?:all\s+)?(?:good|set)\b(?:[ \t,]*(?:thanks|thank you|thx|for now|here))?(?=[ \t]*(?:[.!,;:\u2013\u2014-]|$|\n))/im,

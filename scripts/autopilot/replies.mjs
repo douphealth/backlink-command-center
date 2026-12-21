@@ -177,11 +177,18 @@ const fresh=(t,nowMs,max=25*60e3)=>{const age=nowMs-Date.parse(t||'');return Num
  * A draft found (by its Message-ID, the reply it answers or its recipient) is verified now: only verified drafts are reported as
  * "in Gmail Drafts". A draft gone while nothing was sent to them since (deleted, or never reached Gmail) is handled again, once per
  * reply: with REPLY_MODE=send it may then go out by itself under every gate; otherwise it is drafted again. A draft the owner sent
- * (the Sent folder shows mail to them after it) closes the wait. Returns counts: {checked, present, gone, sent_by_owner, unverified}.
+ * (the Sent folder shows mail to them after it) closes the wait. A draft written before their "no" was understood is counted in
+ * `stale` (p.stale_draft_at, health.mjs draft_after_no): it must not be sent, and only the owner deletes from the mailbox.
+ * Returns counts: {checked, present, gone, sent_by_owner, unverified, stale}.
  */
 export function verifyDrafts(state,{drafts=null,sentIndex=null,now=Date.now()}={}){
-  const out={checked:0,present:0,gone:0,sent_by_owner:0,unverified:0},at=iso(+now);
+  const out={checked:0,present:0,gone:0,sent_by_owner:0,unverified:0,stale:0},at=iso(+now);
+  const inDrafts=Array.isArray(drafts)?new Set(drafts.map(x=>x.messageId).filter(Boolean)):null;
   for(const p of Object.values(state?.prospects||{})){
+    if(inDrafts&&p){
+      const no=p.status==='declined'||isSuppressed(state,p.email,p.domain);
+      if(no&&(p.history||[]).some(h=>h?.type==='answer'&&h.via==='draft'&&h.message_id&&inDrafts.has(String(h.message_id).toLowerCase()))){p.stale_draft_at=at;out.stale++}
+      else if(!no||drafts.complete)delete p.stale_draft_at}
     const d=p?.reply_draft,key=latestReplyKey(p);if(!p?.awaiting_us||d?.mode!=='draft'||!key||d.for!==key)continue;out.checked++;
     if(!Array.isArray(drafts)){delete d.verified_at;out.unverified++;continue}
     const ans=[...(p.history||[])].reverse().find(h=>h?.type==='answer'&&h.via==='draft'&&h.answers===key),reply=[...(p.history||[])].reverse().find(h=>h?.type==='reply');
