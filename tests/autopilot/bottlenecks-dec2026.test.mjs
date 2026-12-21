@@ -85,3 +85,22 @@ test('a provider failure in the connections stage raises its own alert, not an e
   base.stages.connections={ok:false,error:'boom'};
   assert.match(diagnose(base).find(x=>x.code==='stage_connections').title||JSON.stringify(diagnose(base).find(x=>x.code==='stage_connections')),/boom/);
 });
+
+test('paidDiscoveryGate counts catch-all backlog at its daily cap and excludes failing/deindexed sites so link-gap is not starved',async()=>{
+  const {outreachStatus}=await import('../../scripts/autopilot/outreach.mjs');
+  // 287 sendable: 222 catch-all (capped at 3/day => 21 usable in 7d) + 30 on deindexed sites + 35 normal => 56 effective < 140.
+  const open=paidDiscoveryGate({mode:'send',sendable:287,catchAllSendable:222,catchAllCap:3,siteHeldSendable:30,cap:20});
+  assert.equal(open.hold,false);assert.equal(open.effective_backlog,56);
+  // Once normal + usable catch-all reaches 7*20=140, backpressure engages.
+  const held=paidDiscoveryGate({mode:'send',sendable:347,catchAllSendable:222,catchAllCap:3,siteHeldSendable:0,cap:20});
+  assert.equal(held.hold,true);assert.equal(held.reason,'backlog_full');assert.equal(held.effective_backlog,146);
+  // outreachStatus reports catch_all_sendable and site_held_sendable while preserving sendable_now + holds === ready.
+  const state={prospects:{
+    n:{id:'n',site:'live.example',domain:'a.example',email:'ed@a.example',status:'ready',qv:99},
+    c:{id:'c',site:'live.example',domain:'b.example',email:'ed@b.example',status:'ready',qv:99,catch_all_revived_at:'2026-12-21T00:00:00Z'},
+    h:{id:'h',site:'deindexed.example',domain:'c.example',email:'ed@c.example',status:'ready',qv:99},
+  },suppression:{},contacted:{}};
+  const st=outreachStatus(state,{limit:20,mode:'send',qualifyVersion:99,failing:new Set(['deindexed.example'])});
+  assert.equal(st.sendable_now,3);assert.equal(st.normal_sendable,1);assert.equal(st.catch_all_sendable,1);assert.equal(st.site_held_sendable,1);
+  assert.equal(st.sendable_now+st.retry_later+st.held_permanent+st.held_owner,st.ready);
+});

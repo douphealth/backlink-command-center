@@ -689,7 +689,7 @@ export function citedCandidates(state,sites,crawl,{pitchList=()=>[]}={}){
  * Run discovery for the chosen assets. Mutates `state.prospects` / `state.domains`.
  * Returns counters for the run report.
  */
-export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,deadGapCalls=0,pairPool=null,neighborPages=12,hnQueries=8,smallwebFeeds=SMALLWEB_LIMITS.feeds,altSearch=null,primarySearch=null,crawl=null,citedPerSite=6,citedReopen=3,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,deadline=Infinity,log=()=>{}}){
+export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,resolveHost,perAsset=2,maxNewPerRun=60,maxQueries=24,serpDepth=50,linkGapCalls=1,deadGapCalls=0,pairPool=null,neighborPages=12,hnQueries=8,smallwebFeeds=SMALLWEB_LIMITS.feeds,altSearch=null,primarySearch=null,crawl=null,citedPerSite=6,citedReopen=3,deepdivePublishers=DEEPDIVE.publishers,deepdiveFetches=DEEPDIVE.fetches,heldSites=[],deadline=Infinity,log=()=>{}}){
   state.prospects??={};state.domains??={};state.queries??={};
   // Page-level and transient rejections expire, so a recovered server or an improved page can be evaluated again.
   const backfilled=backfillRejections(state),expired=expireRejections(state);
@@ -704,7 +704,8 @@ export async function discoverProspects({assets,sites,state,dfs,fetchImpl=fetch,
   // Brand-mention searches go first: editors who already mention us convert best. Paid lookups (mentions, link gap) skip the
   // sites the owner paused from the dashboard: a paused site sends nothing, so its prospects would only wait (HN and the
   // deep-dive skip them too).
-  const live=sites.filter(s=>!Object.hasOwn(state.paused_sites||{},s.domain));
+  const heldSet=new Set((heldSites||[]).map(d=>String(d||'').toLowerCase()).filter(Boolean));
+  const live=sites.filter(s=>!Object.hasOwn(state.paused_sites||{},s.domain)&&!heldSet.has(s.domain));
   const mentions=mentionJobs(live,state,{everyDays:7})
     .sort((a,b)=>ageDays(state.mentions_at[b.site.domain])-ageDays(state.mentions_at[a.site.domain])).map(m=>({query:m.query,footprint:'mention',kind:'mention',
     asset:{site:m.site.domain,url:`https://${m.site.domain}/`,title:m.brand,type:'brand'}}));

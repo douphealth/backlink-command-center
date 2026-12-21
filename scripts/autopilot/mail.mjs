@@ -219,7 +219,7 @@ export function parseFetch(raw){
 // saying 'reply "no"'), so "no thanks", "not interested", "not for us", "we'll pass", a reply that starts with no / nope /
 // stop / unsubscribe / pass (greeting and signature aside: "No\n\nSent from my iPhone") or one that says it is not a fit is an
 // opt-out.
-const NEGATIVE=/\b(?:unsubscribe|remove (?:me|us|my (?:e-?mail|address)|our (?:e-?mail|address|site|blog)|this (?:e-?mail|address))|take (?:me|us|my (?:e-?mail|address)|our (?:e-?mail|address)) off|opt (?:me|us) out|opt[- ]?out (?:of|from) (?:your|these|this|further|future|all)\b|(?:please|want to|like to|wish to) opt[- ]?out|stop (?:e-?mailing|contacting|messaging|writing|sending)|(?:do not|don't|dont|never) (?:e-?mail|contact|message|write to|send (?:me|us|any|further|more|another|these|this|them|e-?mails?))|no (?:more|further) (?:e-?mails|messages)|not interested|no,? thanks\b|no,? thank you|please stop|spam|not for us|(?:we|i)(?:'ll| will) pass|pass on this)\b/i;
+const NEGATIVE=/\b(?:unsubscribe|remove (?:me|us|my (?:e-?mail|address)|our (?:e-?mail|address|site|blog)|this (?:e-?mail|address))|take (?:me|us|my (?:e-?mail|address)|our (?:e-?mail|address)) off|opt (?:me|us) out|opt[- ]?out (?:of|from) (?:your|these|this|further|future|all)\b|(?:please|want to|like to|wish to) opt[- ]?out|stop (?:e-?mailing|contacting|messaging|writing|sending)|(?:do not|don't|dont|never) (?:e-?mail|contact|message|write to|send (?:me|us|any|further|more|another|these|this|them|e-?mails?))|no (?:more|further) (?:e-?mails|messages)|not interested|no,? thanks\b|no,? thank you|please stop|spam|not for us|(?:we|i)(?:'ll| will) pass(?!\s+(?:it|this|that|your|the|along|on\s+to|to\b))|pass on this)\b/i;
 // A first line that is only a refusal: "No", "Nope, thanks", "Pass." Softer ones ("No need, thanks.", "Not now", "Not right
 // now, thanks.") are read like "not a fit" below: an opt-out unless the same reply also says yes.
 const LEAD_NO=/^(?:no|nope|nah|stop|unsubscribe|pass)\b(?:[\s,]*(?:thanks|thank you|thx)\b)?\s*(?:[.!,;:\u2013\u2014-]|$)/i;
@@ -234,13 +234,17 @@ const SOFT_NO=[NOT_A_FIT,
  /(?<!\bif\s+(?:it'?s|it\s+is|this\s+is|that'?s)\s+)\b(?:not|isn'?t|aren'?t)\s+(?:really\s+|very\s+|that\s+|quite\s+)?(?:relevant|suitable|right\s+for\s+(?:us|me|our))\b(?!\s+for\s+you\b)/i,
  /\bnot\s+(?:really\s+)?for\s+me\b|\bno\s+interest\b/i,
  /(?<!\b(?:if|when|so)\s+(?:you|i)\s+)\b(?:(?:please|pls)\s+)?(?:do\s+not|don'?t|dont)\s+(?:need\s+to\s+)?follow[- ]?up\b|\bno\s+need\s+(?:for\s+(?:a\s+)?|to\s+)follow[- ]?up\b|\bno\s+follow[- ]?ups?\b/i,
+ // Polite idiomatic refusals: "I'm good thanks.", "We're all set, thanks.", "Hard pass.", "I have to decline."
+ // Not "I'm good with that" / "I'm good to add it" / "We'll pass it along to our editor".
+ /\b(?:i(?:'m| am)|we(?:'re| are))\s+(?:all\s+)?(?:good|set)\b(?:[ \t,]*(?:thanks|thank you|thx|for now|here))?(?=[ \t]*(?:[.!,;:\u2013\u2014-]|$|\n))/im,
+ /\b(?:hard\s+pass|no\s+can\s+do|(?:we|i)(?:'ll|'d| will| would)?\s+(?:have\s+to\s+|must\s+)?decline\b|(?:we|i)(?:'ll|'d| will| would)?\s+have\s+to\s+pass\b(?!\s+(?:it|this|that|your|along|on\s+to|to\b))|(?:we|i)\s+(?:are|am|'re|'m)\s+(?:going\s+to|gonna)\s+pass\b(?!\s+(?:it|this|that|your|along|on\s+to|to\b)))/i,
  // A standalone "no" in their own words: "Thanks, but no." / "but no thanks" (not "no problem", not "No?").
  /(?:^|[,;:.!\u2013\u2014-][ \t]*|\bbut[ \t]+)no\b(?:[ \t,]+(?:thanks|thank you|thx))?[ \t]*(?:[.!,;:\u2013\u2014-]|$)/im];
 // A refusal of the deal itself: "No deal.", "No swap, sorry." An opt-out on its own; with a yes ("happy to add it, no swap
 // needed") the yes stands.
 const NO_TO_DEAL=/\bno\s+(?:deal|(?:link\s+)?(?:swaps?|exchanges?))\b/i;
-// An explicit refusal to link ("we have never linked to commercial sites", "we don't add links"). Not one that names a time ("until", "yet").
-const DECLINE=/\b(?:we|i)(?:'ve|'d|'m|'re| have| do| did| will| would| are| am)?\s*(?:never|don't|do not|doesn't|does not|won't|will not|wouldn't|would not|can't|cannot|can not|couldn't|could not|no longer|not able to|unable to|not)\s+(?:(?:usually|normally|generally|ever|currently|really|typically|accept|do)\s+)?(?:link|add|include|accept (?:links?|external|outside|unsolicited|guest|link|submissions|resources?|suggestions?)|feature|publish|place|take (?:links?|requests|submissions))\w*\b(?![^.!?\n]{0,40}\b(?:until|yet|right now|at the moment|this week|today|tomorrow|before|soon)\b)/i;
+// An explicit refusal to link ("we have never linked to commercial sites", "we don't add links", "we won't be adding links"). Not one that names a time ("until", "yet").
+const DECLINE=/\b(?:we|i)(?:'ve|'d|'m|'re| have| do| did| will| would| are| am)?\s*(?:never|don't|do not|doesn't|does not|won't|will not|wouldn't|would not|can't|cannot|can not|couldn't|could not|no longer|not able to|unable to|not)\s+(?:(?:usually|normally|generally|ever|currently|really|typically|accept|do|want(?:ing)?\s+to|going\s+to|looking\s+to|be|able\s+to)\s+)?(?:link|add|include|accept (?:links?|external|outside|unsolicited|guest|link|submissions|resources?|suggestions?)|feature|publish|place|promot\w*|take (?:links?|requests|submissions))\w*\b(?![^.!?\n]{0,40}\b(?:until|yet|right now|at the moment|this week|today|tomorrow|before|soon)\b)/i;
 // Includes words of a yes to a swap ("deal", "happy to swap", "works for me"): the swap itself is a condition (CONDITIONS), the owner's.
 const POSITIVE=/\b(?:added|i've added|i have added|updated the (?:page|post|article)|included (?:it|your)|linked|great resource|happy to (?:add|include|swap|exchange|do (?:that|this|it|the (?:swap|exchange)))|sounds (?:good|fair|great)|will add|(?:i|we)'ll (?:add|include|link)|(?:i|we)(?:'d| would) (?:add|include|link) (?:it|it in|that|this|you|your)|(?:i|we) can (?:do|add|include) (?:that|it|this)|can do that|go ahead|(?:it's|that's|it is|that is) a deal|works for (?:me|us)|let's do (?:it|this|that)|count (?:me|us) in)\b/gi;
 const YES_OPENING=/^(?:(?:hi|hello|hey|dear)\b[^\n,!]{0,40}[,!]?\s*)?(?:yes|yep|yeah|sure|absolutely|of course|definitely|deal|agreed)\b(?![\s,]*not\b)/i;
@@ -298,13 +302,13 @@ export function isQuestion(msg){
 // Machine answers that carry no Auto-Submitted header: a contact form's acknowledgement mailed to the address the owner typed
 // in (wordpress@, noreply@, forms@...), "Thank you for contacting us / we have received your message". Not the publisher's
 // answer: they never take a contact-form match, so the editor's real reply later is still recorded.
-const ROBOT_SENDER=/^(?:no-?reply|do-?not-?reply|donotreply|wordpress|wp-?forms?|forms?|form-?submissions?|notifications?|notify|mailer|automated|auto-?(?:confirm\w*|responder)|contact-?form\w*)(?:[+._-][^@]*)?@/i;
-const ACK_SUBJECT=/\b(?:thank(?:s| you) for (?:contacting|reaching out|getting in touch|your (?:message|submission|enquiry|inquiry|email|request))|(?:we(?:'ve| have)?|i(?:'ve| have)?) received your (?:message|submission|enquiry|inquiry|request|email)|we got your (?:message|email)|(?:submission|message|enquiry|inquiry) (?:received|confirmation)|auto(?:matic)?[- ]?(?:response|confirmation))\b/i;
+const ROBOT_SENDER=/^(?:no-?reply|do-?not-?reply|donotreply|wordpress|wp-?forms?|forms?|form-?submissions?|notifications?|notify|mailer|automated|auto-?(?:confirm\w*|responder)|contact-?form\w*)(?:[+._-][^@]*)?@|[+._-](?:no-?reply|do-?not-?reply|donotreply)@/i;
+const ACK_SUBJECT=/\b(?:thank(?:s| you) for (?:contacting|reaching out|getting in touch|your (?:message|submission|enquiry|inquiry|email|request))|(?:we(?:'ve| have)?|i(?:'ve| have)?) received your (?:message|submission|enquiry|inquiry|request|email)|we got your (?:message|email)|(?:submission|message|enquiry|inquiry|request|ticket|case) (?:received|confirmation|created|opened|logged)|auto(?:mat(?:ic|ed))?[- ]?(?:response|reply|confirmation|message))\b/i;
 const ACK_BODY=/\b(?:thank(?:s| you) for (?:contacting|reaching out|getting in touch|your (?:message|submission|enquiry|inquiry))|(?:we(?:'ve| have)?|i(?:'ve| have)?) received your (?:message|submission|enquiry|inquiry|request))\b[\s\S]{0,240}?\b(?:get back to you|respond|reply to you|be in touch|contact you|answer)\b/i;
 export function classifyReply(msg){
  if(/mailer-daemon|postmaster|mail delivery subsystem/i.test(msg.from)||/delivery status notification|undeliverable|failure notice|returned mail/i.test(msg.subject))return 'bounce';
  if(optOutSubject(msg.subject))return 'negative';
- if(/auto-replied|auto-generated/i.test(msg.autoSubmitted)||/out of (the )?office|automatic reply|auto(matic)?[- ]?reply/i.test(msg.subject))return 'auto';
+ if(/auto-replied|auto-generated/i.test(msg.autoSubmitted)||/out of (the )?office|auto(?:mat(?:ic|ed))?[- ]?(?:reply|response|message)/i.test(msg.subject))return 'auto';
  const text=replyText(msg).replace(/[\u2018\u2019]/g,"'"),lead=leadOf(ownText(msg)),optOut=NEGATIVE.test(text)||LEAD_NO.test(lead);
  const soft=SOFT_NO.some(re=>re.test(text))||LEAD_SOFT_NO.test(lead);
  // A no-reply or form-system sender is a machine, unless its text says no (a help desk relaying a person's opt-out): an

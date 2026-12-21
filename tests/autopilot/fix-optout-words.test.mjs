@@ -95,3 +95,51 @@ test('a relayed "not a fit" from a help-desk address is an opt-out too; a form a
   assert.equal(classifyReply({from:'notifications@helpdesk.example',subject:'Re: Resource',body:'Not a fit for us, thanks.'}),'negative');
   assert.equal(classifyReply({from:'wordpress@pub.example',subject:'Your message',body:`Thanks, we got your message:\n\nWould you consider adding Shoe Finder? ${OPT_OUT}`}),'auto');
 });
+
+test('idiomatic polite refusals and automated/helpdesk receipts are classified accurately without false positives',()=>{
+  for(const b of [
+    "I'm good thanks.",
+    "I'm good, thank you.",
+    "We're all set, thanks.",
+    "Hard pass.",
+    "No can do.",
+    "I have to decline.",
+    "We'll have to pass on this.",
+    "We won't be adding any external links.",
+    "Why would I promote it on my website?\n\nI'm good thanks.\n\nJane",
+  ])assert.equal(c(b),'negative',b);
+  // Safe positives & neutral forwards must not be treated as refusals.
+  assert.equal(c("I'm good with that, happy to add it."),'positive');
+  assert.equal(c("I'm good, thanks! I've added it to our page."),'neutral');
+  assert.equal(c("We'll pass it along to our editor."),'neutral');
+  // Automated responses and helpdesk receipts.
+  assert.equal(classifyReply({from:'supportercare@pub.example',subject:'**This is an automated response** Re: Resource',body:'Thank you for contacting our team.'}),'auto');
+  assert.equal(classifyReply({from:'info@pub.example',subject:'[Request received] Suggestion for your guide',body:'##- Please type your reply above this line -## Support staff received ticket #123.'}),'auto');
+  assert.equal(classifyReply({from:'info+noreply@pub.example',subject:'Re: Resource',body:'Hello, we read every inquiry we receive.'}),'auto');
+  // A real human replying in a [Request received] thread still gets classified as a human reply.
+  assert.equal(classifyReply({from:'info@pub.example',subject:'[Request received] Suggestion for your guide',body:'Thanks! Happy to add it to the guide.'}),'positive');
+});
+
+test('reply_class_v5 re-reads stored replies in a vault that already ran v4, suppressing refusals, withdrawing drafts and closing auto-receipts',async()=>{
+  const pRefuse=conv({id:'r1',domain:'refuse.example',email:'ed@refuse.example',status:'replied',awaiting_us:true,
+    reply_draft:{for:'<m1@refuse.example>',at:older(1),mode:'draft'}});
+  pRefuse.history.push({type:'reply',at:older(1),from:'ed@refuse.example',sentiment:'neutral',question:true,message_id:'<m1@refuse.example>',
+    subject:'Re: Resource',excerpt:"You want to promote it on my website?\n\nI'm good thanks."});
+  const pAuto=conv({id:'r2',domain:'auto.example',email:'info@auto.example',status:'replied',awaiting_us:true,
+    reply_draft:{for:'<m2@auto.example>',at:older(1),mode:'draft'}});
+  pAuto.history.push({type:'reply',at:older(1),from:'info@auto.example',sentiment:'neutral',question:false,message_id:'<m2@auto.example>',
+    subject:'[Request received] Resource',excerpt:'Support staff received your ticket.'});
+  const state={prospects:{r1:pRefuse,r2:pAuto},suppression:{},contacted:{},migrations:{reply_status_v2:older(30),reply_class_v4:older(10)}},logs=[];
+  await processReplies({state,imap:inbox(),log:x=>logs.push(x)});
+  assert.equal(pRefuse.status,'declined');
+  assert.equal(pRefuse.awaiting_us,false);
+  assert.equal(pRefuse.reply_draft.mode,'none');
+  assert.equal(pRefuse.reply_draft.reason,'opted_out');
+  assert.ok(isSuppressed(state,'ed@refuse.example','refuse.example'));
+  assert.equal(pAuto.awaiting_us,false);
+  assert.equal(pAuto.history.at(-1).sentiment,'auto');
+  assert.equal(pAuto.reply_draft.mode,'none');
+  assert.equal(pAuto.reply_draft.reason,'automatic_reply');
+  assert.ok(state.migrations.reply_class_v5);
+  assert.ok(logs.some(l=>/1 earlier replies re-read as opt-outs.*1 as automatic receipts/.test(l)));
+});

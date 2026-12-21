@@ -747,8 +747,11 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
     // The stored pairing stays only while that page still belongs on the editor's page (topical.mjs): a queued prospect paired on a
     // shared word or two is re-paired with a page that fits, or held (null: no email is better than an off-topic one).
     const cur=list.find(a=>a.url===p.asset_url);if(cur&&pairingHolds(p,cur,list,site))return undefined;return bestPitchAsset(p,list,site)};
-  // Paid searches are never spent on a site the owner paused from the dashboard (it sends nothing).
-  const chosen=chooseAssets(linkable.filter(a=>!paused?.includes(a.site)),state,{perSite:cfg.assetsPerSite,sites:SITES});
+  const indexation=crawl.length?indexationReport(crawl):previous.indexation||null;
+  // Our sites in an outage or held by index guard this cycle: no paid discovery, first pitch, follow-up, form message or proof targets one.
+  const failing=new Set([...failingSites(indexation),...indexHold.keys()]);
+  // Paid searches and link-gap discovery are never spent on paused or failing/deindexed sites (they send nothing).
+  const chosen=chooseAssets(linkable.filter(a=>!paused?.includes(a.site)&&!failing.has(a.site)),state,{perSite:cfg.assetsPerSite,sites:SITES});
   // Only sites that were actually crawled this cycle: an unreachable site is a crawl problem, not a content problem.
   const crawledSites=new Set(crawl.filter(s=>s.pages.some(p=>p.status===200)).map(s=>s.site));
   noPitchSites=SITES.filter(s=>crawledSites.has(s.domain)&&!(pitchBySite.get(s.domain)||[]).length).map(s=>s.domain);
@@ -759,7 +762,6 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   Object.assign(stages.rank.result,{demand_basis:demandBasisCounts(ranked),revenue_paths:revenuePaths.length,
     page_signals:crawl.length?pageSignals(crawl):(previous.stages?.rank?.result?.page_signals||[])});
   log(`pitch policy: ${linkable.length} of ${ranked.length} ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)${noPitchSites.length?`; no such page yet on ${noPitchSites.join(', ')}`:''}`);
-  const indexation=crawl.length?indexationReport(crawl):previous.indexation||null;
   if(indexation){log(`indexation: ${indexation.blocking??indexation.sites.reduce((n,x)=>n+x.critical,0)} sitemap URLs cannot be indexed, ${indexation.review??0} need a look, ${indexation.thin??0} are thin (${indexation.total_issues} in all)`);
     for(const s of indexation.sites)if(s.alert)log(`indexation: ${s.site}: ${s.alert}`)}
   // ---- 4. Prospects ----
@@ -782,10 +784,13 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   const allPaused=!!paused?.length&&SITES.every(s=>paused.includes(s.domain));
   const deliverySetupBlocked=cfg.outreach.mode==='send'&&(!mailer||connections.gmail.status==='rejected'||!cfg.outreach.senderName||
     (typeof mailer.authorizeRecipient==='function'&&!verifierReady(cfg))||allPaused);
+  const queueNow=vaultOk?outreachStatus(state,{limit:cfg.outreach.dailyLimit,mode:cfg.outreach.mode,qualifyVersion:QUALIFY_VERSION,failing}):null;
+  const caGate=vaultOk?catchAllOpen(state):{open:false,daily:0};
   const gate=vaultOk?paidDiscoveryGate({mode:cfg.outreach.mode,postalMissing:postalAddressMissing(cfg),days:backlogDays(env),
     deliveryBlocked:env.OUTREACH_HOLD==='YES'||(cfg.outreach.mode==='send'&&
       (deliverability(state).brake||cfg.outreach.dailyLimit===0||(permissionSnapshot?.approved===0&&permissionSnapshot.held>0))),
-    sendable:outreachStatus(state,{limit:cfg.outreach.dailyLimit,mode:cfg.outreach.mode,qualifyVersion:QUALIFY_VERSION}).sendable_now,
+    sendable:queueNow.sendable_now,catchAllSendable:queueNow.catch_all_sendable,catchAllCap:caGate.open?caGate.daily:0,
+    siteHeldSendable:queueNow.site_held_sendable,
     cap:cfg.outreach.mode==='send'?dailyCap(state,cfg.outreach.dailyLimit):cfg.outreach.dailyLimit}):{hold:false};
   if(vaultOk&&deliverySetupBlocked&&!postalAddressMissing(cfg)){
     Object.assign(gate,{hold:true,reason:'delivery_blocked',why:'delivery configuration or site pauses prevent sending'});
@@ -793,7 +798,7 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   if(gate.hold)log(`paid discovery held: ${gate.why} (free sources still run)`);
   await stage('prospects',vaultOk,()=>discoverProspects({assets:chosen,sites:SITES,state,...(env.SMALLWEB==='off'?{smallwebFeeds:0}:{}),dfs:gate.hold?holdAcquisition(dfs):dfs,fetchImpl,perAsset:cfg.queriesPerAsset,maxNewPerRun:cfg.maxNewProspects,linkGapCalls:cfg.linkGapCalls,deadGapCalls:cfg.deadGapCalls,
     neighborPages:budgets.neighbour.budget,altSearch:gate.hold?null:brave,primarySearch:gate.hold?null:webclaw,crawl,
-    pairPool:linkable,maxQueries:cfg.maxQueries??(state.tuning?.max_queries||TUNING.start),serpDepth:cfg.serpDepth,deadline:deadline-7*60e3,log}),
+    pairPool:linkable,heldSites:[...failing],maxQueries:cfg.maxQueries??(state.tuning?.max_queries||TUNING.start),serpDepth:cfg.serpDepth,deadline:deadline-7*60e3,log}),
     privateWhy,{until:deadline-5.5*60e3});
   // Published with the stage: why paid search and link gap did not run (the free sources still did).
   if(stages.prospects&&stages.prospects.ok!==null&&!dfs.enabled)stages.prospects.paid_skipped=dfs.authError||'DataForSEO credentials not set';
@@ -809,8 +814,6 @@ export async function runAutopilot({env=process.env,argv=process.argv,fetchImpl=
   if(vaultOk){const n=linkRestoredSends(state);if(n)log(`rebuild: ${n} prospects matched to emails sent before the vault was replaced (marked contacted, or suppressed after an opt-out)`)}
   // ---- 4b. Our pages that could cite a publisher's article (this cycle's crawl, else the cache): cite-first (our-pages.mjs) ----
   const pageIndex=buildPageIndex(crawl.length?crawl:listedCache(cache),SITES,{failing:failingSites(indexation)});
-  // Our sites in an outage this cycle (our-pages.mjs failingSites): no first pitch, follow-up, form message or proof links to one.
-  const failing=new Set([...failingSites(indexation),...indexHold.keys()]);
   // Give first (cite-first.mjs, owner decision Dec 2026): before a publisher is pitched, an article of ours on ANOTHER of our sites
   // that covers the same subject cites their page (the owner adds it in WordPress); the pitch waits until the citation is
   // verified live, then opens with it. Unconditional: no return favour is ever asked or offered. Free (our own pages only).

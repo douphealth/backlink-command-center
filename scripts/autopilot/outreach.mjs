@@ -190,7 +190,7 @@ const expireFollowup=p=>{p.no_followup=true;p.no_followup_reason='followup_windo
  * links to us, as freshPage's "already linked" reads any placement, so they are never followed up (not a won link, though). */
 const LINKS_US='Already links to us (outside the article), so no follow-up';
 const linksUs=p=>{if(p?.link_check?.placement!=='boilerplate')return false;if(!p.no_followup){p.no_followup=true;p.no_followup_reason=LINKS_US}return true};
-export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date()}){
+export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date(),failing=null}){
  const ready=Object.values(state.prospects||{}).filter(p=>p.status==='ready'&&p.email&&(p.qv||1)>=qualifyVersion);
  const cap=mode==='send'?dailyCap(state,limit):limit,sent=sentToday(state);
  const from=sent>=cap?new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1)):now;
@@ -214,14 +214,24 @@ export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date()})
  // The ready queue split by what can happen next (counts only): sendable now (verified, or free to be verified this cycle),
  // waiting for a publisher-side re-check or a cached answer to expire, or held for good (catch-all, invalid, no MX,
  // suppressed, or the publisher was emailed in the last 90 days), or held by the owner (a paused site, a skipped publisher).
- const split={sendable_now:0,retry_later:0,held_permanent:0,held_owner:0};let toVerify=0;
+ const split={sendable_now:0,retry_later:0,held_permanent:0,held_owner:0};let toVerify=0,catchAllSendable=0,siteHeldSendable=0;
+ const failingSet=failing?new Set([...failing].map(bareSite).filter(Boolean)):null;
+ const nowMs=now.getTime();
  for(const p of ready){
   const q=p.contact_quality,d=q?.status==='held'?q.detail||q.reason||'':'';
   if(suppressed(state,p.email,p.domain)||contactedWithin(state,p.domain,90)||PERMANENT_HOLD.test(d))split.held_permanent++;
   else if(ownerHold(state,p))split.held_owner++;
-  else if(isVerified(p))split.sendable_now++;
-  else if(d&&(coolingDown(p,now.getTime())||publisherHold(d)&&ageDays(q.checked_at)<3))split.retry_later++;
-  else{split.sendable_now++;toVerify++}
+  else if(isVerified(p)){
+   split.sendable_now++;
+   if(failingSet?.has(bareSite(p.site)))siteHeldSendable++;
+   else if(p.recipient_proof?.verification?.provider==='catch_all_published'||knownCatchAll(state,p.email,nowMs)||p.catch_all_revived_at)catchAllSendable++;
+  }
+  else if(d&&(coolingDown(p,nowMs)||publisherHold(d)&&ageDays(q.checked_at)<3))split.retry_later++;
+  else{
+   split.sendable_now++;toVerify++;
+   if(failingSet?.has(bareSite(p.site)))siteHeldSendable++;
+   else if(knownCatchAll(state,p.email,nowMs)||p.catch_all_revived_at)catchAllSendable++;
+  }
  }
  // Prospects the free screening retired, by the exact reason (counts only), so parser gaps show up as numbers.
  const retired={};for(const p of Object.values(state.prospects||{}))if(p.status==='contact_unverifiable'){const k=String(p.contact_quality?.detail||'unrecorded').replace(/[^a-z0-9:_-]/gi,'_').slice(0,60);retired[k]=(retired[k]||0)+1}
@@ -232,7 +242,7 @@ export function outreachStatus(state,{limit,mode,qualifyVersion,now=new Date()})
  return {mode,ready:ready.length,verified_ready:verified.length,pending_verification:ready.length-verified.length,holds,
   form_queue:formQueue(state,now), // contact-form messages for the owner (counts only): ready to paste, prepared today, expired
   unmatched_replies:unmatchedReplyCounts(state,now.getTime()), // answers to our outreach that match no prospect (counts only)
-  ...split,to_verify:toVerify,retired_by_reason:retired,followups_retired_by_detail:fuRetired,...sendStats(state,now.getTime()),
+  ...split,to_verify:toVerify,catch_all_sendable:catchAllSendable,site_held_sendable:siteHeldSendable,normal_sendable:Math.max(0,split.sendable_now-catchAllSendable-siteHeldSendable),retired_by_reason:retired,followups_retired_by_detail:fuRetired,...sendStats(state,now.getTime()),
   sent_today:sent,drafted_today:draftedToday(state),cap_today:cap,next_send_at:mode==='off'?null:next?.toISOString()||null,
   sending_now:mode==='send'&&sent<cap&&verified.some(p=>!ownerHold(state,p)&&!pageFull(p)&&sendWindowOpen(p.domain,now)),reply_health:state.reply_health?.status||'unverified'};
 }
@@ -337,19 +347,38 @@ export async function processReplies({state,imap,self='',log=()=>{}}){
   if(restored||waiting)log(`repair: ${restored} positive replies restored after being overwritten, ${waiting} replies marked as waiting for an answer`);
  }
  // One-time repair: replies stored under the narrower rules are read again with the current ones. "No" with a signature,
- // "please remove us", "we have never linked" and fee or swap wording the old patterns missed (v3, 2026-11-27), and the answers
- // the closing sentence invites ("isn't a fit", "please don't follow up", "thanks, but no", "no deal": v4, 2026-11-28) become
- // what they are: an opt-out suppresses the publisher.
- if(!state.migrations.reply_class_v4){
-  let optOuts=0,flagged=0;
-  for(const p of Object.values(state.prospects||{}))for(const h of (p.history||[]).filter(h=>h.type==='reply'&&h.sentiment!=='negative')){
-   const msg={from:h.from,subject:h.subject||'',body:h.excerpt||''},k=classifyReply(msg);
-   if(k==='negative'){h.sentiment='negative';h.reread=true;applyOptOut(state,p,h.from);optOuts++;continue}
-   if((k==='positive'||k==='neutral')&&k!==h.sentiment){h.sentiment=k;h.reread=true}
-   if(!h.condition&&!h.exchange){const c=replyCondition(msg);if(c){h.condition=c;if(p.status!=='declined'&&noteCondition(p,c,{at:h.at}))flagged++}}
+ // "please remove us", "we have never linked" and fee or swap wording the old patterns missed (v3, 2026-11-27), the answers
+ // the closing sentence invites ("isn't a fit", "please don't follow up", "thanks, but no", "no deal": v4, 2026-11-28), and
+ // idiomatic refusals ("I'm good thanks", "hard pass") plus automated/helpdesk receipts (v5, 2026-12-21) become what they are:
+ // an opt-out suppresses the publisher and withdraws any queued reply draft.
+ if(!state.migrations.reply_class_v5){
+  let optOuts=0,flagged=0,autos=0;
+  for(const p of Object.values(state.prospects||{})){
+   const rs=(p.history||[]).filter(h=>h.type==='reply'&&h.sentiment!=='negative'&&h.sentiment!=='auto');
+   for(const h of rs){
+    const msg={from:h.from,subject:h.subject||'',body:h.excerpt||''},k=classifyReply(msg);
+    if(k==='negative'){
+     h.sentiment='negative';h.reread=true;applyOptOut(state,p,h.from);
+     if(p.reply_draft?.mode==='draft')p.reply_draft={for:p.reply_draft.for,at:NOW(),mode:'none',reason:'opted_out'};
+     delete p.answer_due;optOuts++;continue;
+    }
+    if(k==='auto'){
+     h.sentiment='auto';h.reread=true;autos++;
+     const hasHuman=(p.history||[]).some(x=>x.type==='reply'&&x.sentiment!=='auto'&&x.sentiment!=='negative');
+     if(!hasHuman){
+      p.awaiting_us=false;
+      if(p.reply_draft?.mode==='draft')p.reply_draft={for:p.reply_draft.for,at:NOW(),mode:'none',reason:'automatic_reply'};
+      delete p.answer_due;
+     }
+     continue;
+    }
+    if((k==='positive'||k==='neutral')&&k!==h.sentiment){h.sentiment=k;h.reread=true}
+    if(!h.condition&&!h.exchange){const c=replyCondition(msg);if(c){h.condition=c;if(p.status!=='declined'&&noteCondition(p,c,{at:h.at}))flagged++}}
+   }
   }
-  state.migrations.reply_class_v4=NOW();
-  if(optOuts||flagged)log(`repair: ${optOuts} earlier replies re-read as opt-outs (suppressed), ${flagged} as replies with a condition (flagged for you)`);
+  state.migrations.reply_class_v4??=NOW();
+  state.migrations.reply_class_v5=NOW();
+  if(optOuts||flagged||autos)log(`repair: ${optOuts} earlier replies re-read as opt-outs (suppressed), ${flagged} as replies with a condition (flagged for you)${autos?`, ${autos} as automatic receipts (closed)`:''}`);
  }
  const byMsg=new Map(),byEmail=new Map(),byDomain=new Map(),bySubject=new Map();
  for(const p of Object.values(state.prospects||{})){
