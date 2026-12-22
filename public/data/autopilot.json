@@ -1,7 +1,7 @@
 {
  "schema": "linkforge-autopilot/1",
- "generated_at": "2026-12-22T08:07:10.200Z",
- "duration_s": 314,
+ "generated_at": "2026-12-22T10:12:40.447Z",
+ "duration_s": 303,
  "dry_run": false,
  "schedule": "Send-window waker: a cycle when a recipient send window opens (at least 2 h after the last cycle, or 15 min when the window opens after it), otherwise 5 h after the last cycle; Sunday verification cycles at 11, 15, 19 UTC. GitHub's schedule (3 slots an hour) is the backup. Sends only in recipients' business hours",
  "capabilities": {
@@ -12,7 +12,7 @@
   "connections": {
    "dataforseo": {
     "status": "connected",
-    "balance_usd": 36.895430000000005
+    "balance_usd": 36.725094
    },
    "gmail": {
     "status": "connected"
@@ -57,21 +57,21 @@
    "key": true,
    "enabled": true,
    "daily_limit": 25,
-   "used_today": 5,
+   "used_today": 6,
    "balance": {
     "provider": "verifalia",
-    "free_credits": 20,
-    "reset_in": "15:53:56",
-    "checked_at": "2026-12-22T08:06:03.274Z"
+    "free_credits": 19,
+    "reset_in": "13:48:11",
+    "checked_at": "2026-12-22T10:11:48.394Z"
    },
-   "catch_all_domains_skipped": 236,
+   "catch_all_domains_skipped": 237,
    "catch_all_option": {
     "open": true,
     "reason": null,
     "daily": 3,
     "used": 3
    },
-   "catch_all_domains_known": 236,
+   "catch_all_domains_known": 237,
    "hunter_daily_limit": 0,
    "hunter_used_today": 0,
    "ledger": [
@@ -324,11 +324,11 @@
     },
     {
      "date": "2026-12-22",
-     "checks": 5,
-     "credits": 5,
+     "checks": 6,
+     "credits": 6,
      "valid": 3,
      "invalid": 0,
-     "catch_all": 1,
+     "catch_all": 2,
      "unknown": 1,
      "unknown_server": 0,
      "no_answer": 0,
@@ -337,17 +337,17 @@
      "emails_sent": 1,
      "rechecks": 0,
      "recheck_valid": 0,
-     "proofs_unused": 3,
+     "proofs_unused": 4,
      "catch_all_skipped": 0,
      "server_skipped": 0
     }
    ],
-   "credits_per_email": 2.5,
+   "credits_per_email": 2.52,
    "by_mx_class": {
     "google": {
-     "n": 168,
+     "n": 169,
      "valid": 82.5,
-     "catch_all": 73
+     "catch_all": 74
     },
     "other": {
      "n": 158,
@@ -392,10 +392,10 @@
    }
   },
   "asset_baselines": 15,
-  "vault_bytes": 4652742,
+  "vault_bytes": 4699698,
   "vault_format": "v2-gzip",
   "rebuild_required": false,
-  "vault_sha256": "754519281f0935ec0cb95ce1c8ab3ff5a294e9f664fa8853cab2e3c49dd0b4b3"
+  "vault_sha256": "c51624f1e038ad8b0c39903758e2c51b3fd84d6f1649fe4db0a78182f880b9e7"
  },
  "sender": {
   "sender_name": true,
@@ -556,11 +556,11 @@
   "positive": 0,
   "won": 0,
   "declined": 0,
-  "fee_requests": 7,
+  "fee_requests": 8,
   "bounced": 0,
   "opted_out": 6,
   "replies_after": {
-   "first_pitch": 9,
+   "first_pitch": 10,
    "followup": 4
   },
   "by_cohort": {
@@ -771,24 +771,24 @@
   },
   "crawl": {
    "ok": true,
-   "ms": 76725,
+   "ms": 64125,
    "result": {
     "sites": 21,
     "pages": 15389,
-    "fetched": 347
+    "fetched": 301
    },
    "http": {
-    "requests": 412,
-    "ok": 411,
+    "requests": 366,
+    "ok": 339,
     "redirect": 1,
     "client_error": 0,
-    "server_error": 0,
+    "server_error": 26,
     "failed": 0
    }
   },
   "demand": {
    "ok": true,
-   "ms": 12,
+   "ms": 15,
    "result": {
     "gsc_pages": 1478,
     "dataforseo_pages": 0
@@ -796,7 +796,7 @@
   },
   "index_monitor": {
    "ok": true,
-   "ms": 7,
+   "ms": 9,
    "result": {
     "inspected": 0,
     "indexed": 0,
@@ -825,7 +825,7 @@
   },
   "analytics": {
    "ok": true,
-   "ms": 1,
+   "ms": 0,
    "result": {
     "sites": 21,
     "tracking": 9,
@@ -840,7 +840,7 @@
    "ok": true,
    "result": {
     "ranked": 556,
-    "internal_suggestions": 604,
+    "internal_suggestions": 603,
     "pitchable": 116,
     "demand_basis": {
      "observed_gsc": 377,
@@ -869,13 +869,13 @@
       "site": "plantastichaven.com",
       "pages": 155,
       "readiness_measured": 155,
-      "missing_answer_first": 93,
+      "missing_answer_first": 94,
       "missing_author": 20,
       "missing_dates": 1,
       "missing_citations": 40,
       "monetization_measured": 155,
       "monetized_pages": 137,
-      "affiliate_links": 1290,
+      "affiliate_links": 1285,
       "basis": {
        "readiness": "heuristic",
        "monetization": "observed"
@@ -933,7 +933,7 @@
       "site": "frenchyfab.com",
       "pages": 132,
       "readiness_measured": 132,
-      "missing_answer_first": 98,
+      "missing_answer_first": 96,
       "missing_author": 7,
       "missing_dates": 0,
       "missing_citations": 22,
@@ -968,7 +968,7 @@
       "missing_answer_first": 322,
       "missing_author": 18,
       "missing_dates": 1,
-      "missing_citations": 442,
+      "missing_citations": 446,
       "monetization_measured": 465,
       "monetized_pages": 40,
       "affiliate_links": 152,
@@ -1011,13 +1011,13 @@
      },
      {
       "site": "tenderatlas.shop",
-      "pages": 12458,
-      "readiness_measured": 12458,
-      "missing_answer_first": 12326,
-      "missing_author": 12458,
-      "missing_dates": 12458,
+      "pages": 12432,
+      "readiness_measured": 12432,
+      "missing_answer_first": 12300,
+      "missing_author": 12432,
+      "missing_dates": 12432,
       "missing_citations": 8044,
-      "monetization_measured": 12458,
+      "monetization_measured": 12432,
       "monetized_pages": 0,
       "affiliate_links": 0,
       "basis": {
@@ -1200,76 +1200,75 @@
   },
   "second_look": {
    "ok": true,
-   "ms": 10011,
+   "ms": 30848,
    "result": {
-    "checked": 5,
+    "checked": 15,
     "found": 0,
     "unreachable": 0,
-    "waiting": 0
+    "waiting": 1
    },
    "http": {
-    "requests": 65,
-    "ok": 27,
-    "redirect": 10,
-    "client_error": 27,
+    "requests": 222,
+    "ok": 84,
+    "redirect": 57,
+    "client_error": 81,
     "server_error": 0,
-    "failed": 1
+    "failed": 0
    }
   },
   "prospects": {
    "ok": true,
-   "ms": 102398,
+   "ms": 102897,
    "result": {
-    "queries": 16,
+    "queries": 20,
     "paid_queries": 0,
     "paid_new_domains": 0,
     "mention_queries": 0,
-    "serp_results": 159,
+    "serp_results": 182,
     "serp_filtered": {
-     "platform_or_giant": 40,
-     "duplicate_this_run": 3,
-     "already_evaluated": 34,
-     "forum_or_ugc": 1,
-     "own_site": 1,
-     "page_unresolvable_recently": 1,
-     "gov_or_edu": 8,
+     "platform_or_giant": 41,
+     "already_evaluated": 38,
+     "gov_or_edu": 16,
+     "duplicate_this_run": 4,
      "competitor": 3,
+     "forum_or_ugc": 2,
+     "own_site": 1,
      "contacted_or_suppressed": 1
     },
-    "candidates": 124,
-    "qualified": 21,
+    "candidates": 132,
+    "qualified": 19,
     "mentions": 0,
     "already_linked": 0,
-    "rejected": 99,
-    "with_email": 5,
-    "held_address": 0,
-    "contact_form": 5,
+    "rejected": 101,
+    "with_email": 6,
+    "held_address": 3,
+    "contact_form": 2,
     "broken_links": 0,
-    "rejections_expired": 2,
+    "rejections_expired": 42,
     "sources": {
      "neighbour": {
-      "candidates": 22,
+      "candidates": 21,
       "qualified": 1,
       "with_email": 0
      },
      "cited": {
-      "candidates": 7,
-      "qualified": 1,
-      "with_email": 0
+      "candidates": 6,
+      "qualified": 2,
+      "with_email": 1
      },
      "deepdive": {
       "publishers": 14,
-      "sitemaps": 24,
-      "pages_checked": 16,
-      "candidates": 9,
-      "qualified": 1,
+      "sitemaps": 19,
+      "pages_checked": 18,
+      "candidates": 10,
+      "qualified": 2,
       "with_email": 1,
+      "queued": 3,
       "robots_unreachable": 0,
-      "robots_skipped": 0,
+      "robots_skipped": 4,
       "moved": 0,
-      "urls": 2880,
-      "fetches": 58,
-      "starved": 2
+      "urls": 8760,
+      "fetches": 59
      },
      "hn": {
       "queries": 0,
@@ -1283,25 +1282,24 @@
      },
      "smallweb": {
       "feeds": 300,
-      "feeds_read": 276,
-      "posts": 2945,
-      "errors": 15,
-      "timeouts": 3,
-      "candidates": 19,
+      "feeds_read": 266,
+      "posts": 2430,
+      "errors": 22,
+      "timeouts": 2,
+      "candidates": 15,
       "qualified": 3,
-      "with_email": 0,
+      "with_email": 1,
       "filtered": {
-       "no_topic_match": 242,
-       "own_or_platform": 13,
-       "not_a_post": 13,
-       "site_cap": 15,
-       "bad_url": 10
+       "no_topic_match": 241,
+       "own_or_platform": 15,
+       "site_cap": 10,
+       "not_a_post": 30
       }
      },
      "search": {
-      "candidates": 67,
-      "qualified": 15,
-      "with_email": 4
+      "candidates": 76,
+      "qualified": 11,
+      "with_email": 3
      },
      "linkgap": {
       "candidates": 0,
@@ -1309,40 +1307,43 @@
       "with_email": 0
      }
     },
-    "from_queue": 0,
+    "from_queue": 4,
     "linkgap_calls": 0,
     "linkgap_candidates": 0,
     "deadgap_calls": 0,
     "deadgap_candidates": 0,
-    "cited_candidates": 7,
+    "cited_candidates": 6,
     "filtered": {
-     "gov_or_edu": 201,
-     "already_evaluated": 310,
+     "gov_or_edu": 212,
+     "already_evaluated": 337,
      "competitor": 11,
      "own_site": 3,
-     "forum_or_ugc": 6,
-     "platform_or_giant": 95,
+     "forum_or_ugc": 7,
+     "platform_or_giant": 104,
      "contacted_or_suppressed": 7,
-     "zero_relevance": 94,
-     "duplicate_this_run": 24,
-     "page_unresolvable_recently": 1
+     "zero_relevance": 109,
+     "duplicate_this_run": 4
     },
     "neighbor_pages": 12,
-    "neighbor_candidates": 22,
-    "webclaw_queries": 16,
-    "new_domains": 67,
-    "bylines": 1,
-    "deferred": 4,
-    "cited_qualified": 1,
-    "list_pages": 2
+    "neighbor_candidates": 21,
+    "webclaw_queries": 20,
+    "new_domains": 76,
+    "bylines": 2,
+    "deferred": 12,
+    "cited_qualified": 2,
+    "held_by_shape": {
+     "freemail": 1,
+     "generic_inbox_unrecognised_page": 1,
+     "personal_name": 1
+    }
    },
    "http": {
-    "requests": 910,
-    "ok": 606,
-    "redirect": 158,
-    "client_error": 141,
-    "server_error": 2,
-    "failed": 3
+    "requests": 845,
+    "ok": 571,
+    "redirect": 134,
+    "client_error": 132,
+    "server_error": 0,
+    "failed": 8
    }
   },
   "bing_submit": {
@@ -1351,33 +1352,34 @@
   },
   "broken_links": {
    "ok": true,
-   "ms": 3102,
+   "ms": 4016,
    "result": {
-    "checked": 1,
-    "found": 0
+    "checked": 7,
+    "found": 1
    },
    "http": {
-    "requests": 3,
-    "ok": 2,
-    "redirect": 1,
-    "client_error": 0,
+    "requests": 48,
+    "ok": 24,
+    "redirect": 14,
+    "client_error": 8,
     "server_error": 0,
-    "failed": 0
+    "failed": 2
    }
   },
   "partnerships": {
    "ok": true,
-   "ms": 20,
+   "ms": 22,
    "result": {
-    "considered": 608,
+    "considered": 614,
     "proposed": 0,
     "refreshed": 15,
     "rejected": {
-     "asset_not_ranked": 172,
-     "pilot_full": 175,
+     "asset_not_ranked": 173,
+     "pilot_full": 177,
      "asset_not_indexable": 45,
-     "no_concrete_benefit": 157,
-     "asset_not_pitchable": 37
+     "no_concrete_benefit": 159,
+     "asset_not_pitchable": 37,
+     "weak_match": 1
     },
     "by_offer": {
      "resource_update": 10,
@@ -1399,7 +1401,7 @@
   },
   "cite_first": {
    "ok": true,
-   "ms": 2546,
+   "ms": 2371,
    "result": {
     "open": 0,
     "proposed": 0,
@@ -1434,19 +1436,21 @@
   },
   "replies": {
    "ok": true,
-   "ms": 1005,
+   "ms": 1298,
    "result": {
-    "scanned": 10,
-    "replies": 0,
+    "scanned": 13,
+    "replies": 1,
     "positive": 0,
     "negative": 0,
     "bounces": 0,
-    "delays": 0
+    "delays": 0,
+    "conditional": 1,
+    "questions": 1
    }
   },
   "sent_check": {
    "ok": true,
-   "ms": 966,
+   "ms": 1204,
    "result": {
     "restored": 0,
     "duplicates": 0
@@ -1454,30 +1458,31 @@
   },
   "screen": {
    "ok": true,
-   "ms": 2454,
+   "ms": 6460,
    "result": {
-    "screened": 5,
-    "kept": 5,
-    "held": 0,
+    "screened": 10,
+    "kept": 8,
+    "held": 1,
     "retired": 0,
-    "address_updated": 1,
+    "address_updated": 0,
     "rescreened": 0,
     "recovered": 0
    }
   },
   "reply_drafts": {
    "ok": true,
-   "ms": 11,
+   "ms": 14,
    "result": {
     "drafted": 0,
     "sent": 0,
     "skipped": 0,
-    "owner_needed": 0
+    "owner_needed": 0,
+    "waiting_for_window": 1
    }
   },
   "journo_requests": {
    "ok": true,
-   "ms": 1502,
+   "ms": 1155,
    "result": {
     "fetched": 143,
     "fresh": 0,
@@ -1498,7 +1503,7 @@
   },
   "forms": {
    "ok": true,
-   "ms": 8,
+   "ms": 6,
    "result": {
     "prepared": 0,
     "expired": 0,
@@ -1509,24 +1514,24 @@
   },
   "outreach": {
    "ok": true,
-   "ms": 35380,
+   "ms": 23815,
    "result": {
     "followups": 0,
     "sent": 0,
     "drafted": 0,
     "skipped": 0,
-    "deferred": 288,
+    "deferred": 294,
     "cap": 20,
-    "verification_held": 4,
+    "verification_held": 3,
     "cite_first_held": 0,
-    "page_reads": 7,
-    "off_topic": 2,
-    "asset_site_failing": 9,
+    "asset_site_failing": 8,
     "no_pitchable_page": 3,
     "asset_not_indexable": 1,
+    "page_reads": 6,
+    "off_topic": 1,
     "relevance_model_yes": 5,
     "cooling": 2,
-    "mx_deferred": 1
+    "mx_deferred": 2
    },
    "writer": {
     "claude": 0,
@@ -1536,8 +1541,8 @@
     "repaired": 0
    },
    "http": {
-    "requests": 18,
-    "ok": 14,
+    "requests": 11,
+    "ok": 7,
     "redirect": 4,
     "client_error": 0,
     "server_error": 0,
@@ -1546,45 +1551,50 @@
   },
   "preverify": {
    "ok": true,
-   "ms": 51067,
+   "ms": 37313,
    "result": {
-    "checked": 19,
+    "checked": 21,
     "verified": 0,
-    "held": 19,
-    "credits": 0,
-    "asset_site_failing": 111,
+    "held": 21,
+    "credits": 1,
+    "asset_site_failing": 112,
     "not_sendable": 101,
-    "page_reads": 24,
-    "fit_hold": 4,
-    "page_deferred": 1,
-    "page_hold": 67,
-    "asset_full": 1,
+    "page_reads": 23,
+    "fit_hold": 2,
     "held_by": {
-     "catch_all_daily_cap": 19
+     "catch_all_daily_cap": 21
     }
    },
    "http": {
-    "requests": 39,
-    "ok": 28,
+    "requests": 41,
+    "ok": 31,
     "redirect": 10,
     "client_error": 0,
     "server_error": 0,
-    "failed": 1
+    "failed": 0
    }
   },
   "link_checks": {
    "ok": true,
-   "ms": 9,
+   "ms": 3295,
    "result": {
-    "checked": 0,
+    "checked": 2,
     "won": 0,
     "lost": 0,
     "unverifiable": 0
+   },
+   "http": {
+    "requests": 4,
+    "ok": 2,
+    "redirect": 2,
+    "client_error": 0,
+    "server_error": 0,
+    "failed": 0
    }
   },
   "backlink_recheck": {
    "ok": true,
-   "ms": 16473,
+   "ms": 11982,
    "result": {
     "seeded": 0,
     "fetched": 0,
@@ -1614,7 +1624,7 @@
   },
   "restorations": {
    "ok": true,
-   "ms": 181,
+   "ms": 225,
    "result": {
     "causes": {
      "target_broken": 5,
@@ -1640,7 +1650,7 @@
   },
   "link_impact": {
    "ok": true,
-   "ms": 5,
+   "ms": 4,
    "result": {
     "links": 10,
     "observed": 0,
@@ -1657,54 +1667,54 @@
   }
  },
  "http_total": {
-  "requests": 1487,
-  "ok": 1112,
-  "redirect": 198,
-  "client_error": 170,
-  "server_error": 2,
-  "failed": 5,
+  "requests": 1577,
+  "ok": 1082,
+  "redirect": 236,
+  "client_error": 223,
+  "server_error": 26,
+  "failed": 10,
   "outside_stages": 4
  },
  "totals": {
   "sites": 21,
-  "pages_crawled": 12977,
-  "crawl_fetched": 347,
+  "pages_crawled": 13096,
+  "crawl_fetched": 301,
   "urls_discovered": 15389,
   "promotable": 556,
-  "internal_suggestions": 604,
+  "internal_suggestions": 603,
   "promoting_now": 34
  },
  "spend": {
-  "today_usd": 0.461,
-  "month_usd": 12.7271,
+  "today_usd": 0.6313,
+  "month_usd": 12.8974,
   "daily_cap_usd": 0.5,
   "monthly_cap_usd": 10,
   "calls_this_run": 0,
   "webclaw": {
-   "credits_this_month": 1778,
-   "credits_today": 77,
+   "credits_this_month": 1798,
+   "credits_today": 97,
    "monthly_cap": 4000,
    "credits_per_search": 1,
-   "credits_this_run": 16,
-   "searches_this_run": 16,
-   "plan_credits_left": 8427
+   "credits_this_run": 20,
+   "searches_this_run": 20,
+   "plan_credits_left": 8407
   },
-  "balance_usd": 36.9,
+  "balance_usd": 36.73,
   "external": {
-   "since_last_cycle_usd": 0.2265,
-   "last_7d_usd": 8.07,
-   "last_30d_usd": 10.1
+   "since_last_cycle_usd": 0.1703,
+   "last_7d_usd": 8.24,
+   "last_30d_usd": 10.27
   }
  },
  "outreach": {
   "mode": "send",
-  "ready": 308,
+  "ready": 313,
   "verified_ready": 6,
-  "pending_verification": 302,
+  "pending_verification": 307,
   "holds": {
-   "catch_all_daily_cap": 29,
+   "catch_all_daily_cap": 30,
    "only_non_editorial_inbox_published": 4,
-   "no_email_published": 4,
+   "no_email_published": 5,
    "mailbox_recently_inconclusive": 1,
    "mailbox_unknown_server": 7,
    "mailbox_unknown": 6,
@@ -1723,16 +1733,16 @@
    "last_60d": 0,
    "by_tie": {}
   },
-  "sendable_now": 285,
+  "sendable_now": 290,
   "retry_later": 20,
   "held_permanent": 3,
   "held_owner": 0,
-  "to_verify": 279,
-  "catch_all_sendable": 203,
+  "to_verify": 284,
+  "catch_all_sendable": 204,
   "site_held_sendable": 0,
-  "normal_sendable": 82,
+  "normal_sendable": 86,
   "retired_by_reason": {
-   "only_non_editorial_inbox_published": 307,
+   "only_non_editorial_inbox_published": 310,
    "mailbox_unknown_repeated": 36,
    "no_email_published": 82,
    "publisher_pages_unreachable": 2,
@@ -1758,16 +1768,16 @@
      0.021,
      0.079
     ],
-    "exposure_days": 59
+    "exposure_days": 60
    },
    "cloudflare": {
     "sent": 124,
-    "replied": 5,
+    "replied": 6,
     "positive": 0,
-    "reply_rate": 0.04,
+    "reply_rate": 0.048,
     "reply_ci95": [
-     0.017,
-     0.091
+     0.022,
+     0.102
     ],
     "exposure_days": 23
    }
@@ -1782,7 +1792,7 @@
      0.015,
      0.081
     ],
-    "exposure_days": 59
+    "exposure_days": 60
    },
    "ai:followup": {
     "sent": 56,
@@ -1797,12 +1807,12 @@
    },
    "ai:resource_suggestion": {
     "sent": 28,
-    "replied": 2,
+    "replied": 3,
     "positive": 0,
-    "reply_rate": 0.071,
+    "reply_rate": 0.107,
     "reply_ci95": [
-     0.02,
-     0.226
+     0.037,
+     0.272
     ],
     "exposure_days": 23
    },
@@ -1927,7 +1937,7 @@
      0,
      0.434
     ],
-    "exposure_days": 59
+    "exposure_days": 60
    },
    "2026-W44": {
     "sent": 54,
@@ -2019,12 +2029,12 @@
    },
    "2026-W52": {
     "sent": 19,
-    "replied": 0,
+    "replied": 1,
     "positive": 0,
-    "reply_rate": 0,
+    "reply_rate": 0.053,
     "reply_ci95": [
-     0,
-     0.168
+     0.009,
+     0.246
     ],
     "exposure_days": 1
    }
@@ -2039,16 +2049,16 @@
      0.039,
      0.142
     ],
-    "exposure_days": 59
+    "exposure_days": 60
    },
    "resource_suggestion": {
     "sent": 88,
-    "replied": 5,
+    "replied": 6,
     "positive": 0,
-    "reply_rate": 0.057,
+    "reply_rate": 0.068,
     "reply_ci95": [
-     0.025,
-     0.126
+     0.032,
+     0.141
     ],
     "exposure_days": 23
    },
@@ -2096,16 +2106,16 @@
      0.032,
      0.112
     ],
-    "exposure_days": 59
+    "exposure_days": 60
    },
    "section": {
     "sent": 41,
-    "replied": 3,
+    "replied": 4,
     "positive": 0,
-    "reply_rate": 0.073,
+    "reply_rate": 0.098,
     "reply_ci95": [
-     0.025,
-     0.194
+     0.039,
+     0.225
     ],
     "exposure_days": 18
    },
@@ -2168,30 +2178,30 @@
   "sent_today": 1,
   "drafted_today": 0,
   "cap_today": 20,
-  "next_send_at": "2026-12-22T08:07:10.137Z",
+  "next_send_at": "2026-12-22T10:12:40.380Z",
   "sending_now": true,
   "reply_health": "ok"
  },
  "funnel": {
-  "prospects_evaluated": 16594,
-  "qualified": 2177,
-  "ready": 308,
+  "prospects_evaluated": 16704,
+  "qualified": 2195,
+  "ready": 313,
   "broken_link_ready": 25,
-  "contact_form_only": 298,
-  "contact_form_usable": 282,
-  "form_fallback_usable": 122,
-  "no_contact": 847,
+  "contact_form_only": 300,
+  "contact_form_usable": 284,
+  "form_fallback_usable": 123,
+  "no_contact": 855,
   "contacted": 223,
-  "replied": 13,
+  "replied": 14,
   "positive": 0,
-  "fee_requests": 7,
+  "fee_requests": 8,
   "won": 0,
   "existing_links": 10,
   "declined": 6,
   "bounced": 8,
   "needs_owner": 1,
   "awaiting_reply": 3,
-  "answers_due": 0
+  "answers_due": 1
  },
  "funnel_stale": false,
  "history": [
@@ -4517,30 +4527,30 @@
   },
   {
    "date": "2026-12-22",
-   "prospects_evaluated": 16594,
-   "qualified": 2177,
-   "ready": 308,
+   "prospects_evaluated": 16704,
+   "qualified": 2195,
+   "ready": 313,
    "broken_link_ready": 25,
-   "contact_form_only": 298,
-   "contact_form_usable": 282,
-   "form_fallback_usable": 122,
-   "no_contact": 847,
+   "contact_form_only": 300,
+   "contact_form_usable": 284,
+   "form_fallback_usable": 123,
+   "no_contact": 855,
    "contacted": 223,
-   "replied": 13,
+   "replied": 14,
    "positive": 0,
-   "fee_requests": 7,
+   "fee_requests": 8,
    "won": 0,
    "existing_links": 10,
    "declined": 6,
    "bounced": 8,
    "needs_owner": 1,
    "awaiting_reply": 3,
-   "answers_due": 0,
-   "spend_usd": 0.461,
+   "answers_due": 1,
+   "spend_usd": 0.6313,
    "search_clicks_7d": 42,
    "search_impressions_7d": 12989,
    "striking_distance_pages": 101,
-   "crawl_coverage_pct": 84.3,
+   "crawl_coverage_pct": 85.1,
    "ga4_sessions_28d": 20077,
    "ga4_key_events_28d": 3,
    "google_indexed": 829,
@@ -4548,27 +4558,27 @@
    "first_pitches": 1,
    "followups": 0,
    "sent": 1,
-   "verifier_used": 5,
-   "new_with_email": 19,
-   "ready_sendable": 285,
-   "cycles": 4,
-   "in_window_cycles": 4,
+   "verifier_used": 6,
+   "new_with_email": 25,
+   "ready_sendable": 290,
+   "cycles": 5,
+   "in_window_cycles": 5,
    "cap": 20,
    "sources": {
     "neighbour": {
-     "candidates": 61,
-     "qualified": 5,
+     "candidates": 82,
+     "qualified": 6,
      "with_email": 2
     },
     "cited": {
-     "candidates": 16,
-     "qualified": 3,
-     "with_email": 0
+     "candidates": 22,
+     "qualified": 5,
+     "with_email": 1
     },
     "deepdive": {
-     "candidates": 34,
-     "qualified": 2,
-     "with_email": 2
+     "candidates": 44,
+     "qualified": 4,
+     "with_email": 3
     },
     "hn": {
      "candidates": 0,
@@ -4576,14 +4586,14 @@
      "with_email": 0
     },
     "smallweb": {
-     "candidates": 71,
-     "qualified": 8,
-     "with_email": 1
+     "candidates": 86,
+     "qualified": 11,
+     "with_email": 2
     },
     "search": {
-     "candidates": 283,
-     "qualified": 45,
-     "with_email": 14,
+     "candidates": 359,
+     "qualified": 56,
+     "with_email": 17,
      "competitor_cited": 1
     },
     "linkgap": {
@@ -4592,7 +4602,7 @@
      "with_email": 0
     },
     "second_look": {
-     "candidates": 21,
+     "candidates": 36,
      "qualified": 0,
      "with_email": 0
     }
@@ -4677,21 +4687,6 @@
     "acquisition_lift": 1
    },
    {
-    "footprint": "link_roundup",
-    "queries": 14,
-    "ready": 6,
-    "rate": 0.412,
-    "contacted": 0,
-    "replied": 0,
-    "fee_requests": 0,
-    "positive": 0,
-    "won": 0,
-    "lift": 1,
-    "verified_matured": 0,
-    "verified_earned": 0,
-    "acquisition_lift": 1
-   },
-   {
     "footprint": "recommended_reading",
     "queries": 15,
     "ready": 6,
@@ -4703,6 +4698,21 @@
     "won": 0,
     "lift": 1,
     "verified_matured": 3,
+    "verified_earned": 0,
+    "acquisition_lift": 1
+   },
+   {
+    "footprint": "link_roundup",
+    "queries": 15,
+    "ready": 6,
+    "rate": 0.389,
+    "contacted": 0,
+    "replied": 0,
+    "fee_requests": 0,
+    "positive": 0,
+    "won": 0,
+    "lift": 1,
+    "verified_matured": 0,
     "verified_earned": 0,
     "acquisition_lift": 1
    },
@@ -4757,8 +4767,8 @@
     "ready": 2,
     "rate": 0.3,
     "contacted": 1,
-    "replied": 0,
-    "fee_requests": 0,
+    "replied": 1,
+    "fee_requests": 1,
     "positive": 0,
     "won": 0,
     "lift": 1,
@@ -4798,6 +4808,21 @@
    },
    {
     "footprint": "weekly_roundup",
+    "queries": 12,
+    "ready": 2,
+    "rate": 0.2,
+    "contacted": 0,
+    "replied": 0,
+    "fee_requests": 0,
+    "positive": 0,
+    "won": 0,
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1
+   },
+   {
+    "footprint": "best_of_web",
     "queries": 12,
     "ready": 2,
     "rate": 0.2,
@@ -4857,21 +4882,6 @@
     "acquisition_lift": 1
    },
    {
-    "footprint": "best_of_web",
-    "queries": 11,
-    "ready": 1,
-    "rate": 0.143,
-    "contacted": 0,
-    "replied": 0,
-    "fee_requests": 0,
-    "positive": 0,
-    "won": 0,
-    "lift": 1,
-    "verified_matured": 0,
-    "verified_earned": 0,
-    "acquisition_lift": 1
-   },
-   {
     "footprint": "mention",
     "queries": 44,
     "ready": 5,
@@ -4883,21 +4893,6 @@
     "won": 0,
     "lift": 1,
     "verified_matured": 1,
-    "verified_earned": 0,
-    "acquisition_lift": 1
-   },
-   {
-    "footprint": "phrase_blog",
-    "queries": 87,
-    "ready": 10,
-    "rate": 0.122,
-    "contacted": 1,
-    "replied": 0,
-    "fee_requests": 0,
-    "positive": 0,
-    "won": 0,
-    "lift": 1,
-    "verified_matured": 0,
     "verified_earned": 0,
     "acquisition_lift": 1
    },
@@ -4917,10 +4912,25 @@
     "acquisition_lift": 1
    },
    {
+    "footprint": "phrase_blog",
+    "queries": 91,
+    "ready": 10,
+    "rate": 0.117,
+    "contacted": 1,
+    "replied": 0,
+    "fee_requests": 0,
+    "positive": 0,
+    "won": 0,
+    "lift": 1,
+    "verified_matured": 0,
+    "verified_earned": 0,
+    "acquisition_lift": 1
+   },
+   {
     "footprint": "useful_links",
-    "queries": 168,
+    "queries": 173,
     "ready": 9,
-    "rate": 0.058,
+    "rate": 0.057,
     "contacted": 7,
     "replied": 1,
     "fee_requests": 1,
@@ -4933,9 +4943,9 @@
    },
    {
     "footprint": "resources",
-    "queries": 323,
+    "queries": 329,
     "ready": 9,
-    "rate": 0.031,
+    "rate": 0.03,
     "contacted": 6,
     "replied": 0,
     "fee_requests": 0,
@@ -4948,9 +4958,9 @@
    },
    {
     "footprint": "neighbor",
-    "queries": 1632,
+    "queries": 1644,
     "ready": 49,
-    "rate": 0.031,
+    "rate": 0.03,
     "contacted": 16,
     "replied": 1,
     "fee_requests": 1,
@@ -4963,9 +4973,9 @@
    },
    {
     "footprint": "cited_by_us",
-    "queries": 1252,
-    "ready": 31,
-    "rate": 0.025,
+    "queries": 1258,
+    "ready": 32,
+    "rate": 0.026,
     "contacted": 7,
     "replied": 0,
     "fee_requests": 0,
@@ -6541,9 +6551,9 @@
    {
     "url": "https://imagealchemy.app/",
     "sent": 3,
-    "replied": 0,
+    "replied": 1,
     "engaged": 0,
-    "fee_requests": 0,
+    "fee_requests": 1,
     "positive": 0,
     "won": 0,
     "rate": 0.012,
@@ -6745,7 +6755,7 @@
     "fresh_14d": 517,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 13.9
+    "oldest_days": 14
    },
    "robots": {
     "status": "ok",
@@ -6772,8 +6782,8 @@
     "known": 155,
     "fresh_14d": 155,
     "never": 0,
-    "fetched_now": 1,
-    "oldest_days": 6.5
+    "fetched_now": 2,
+    "oldest_days": 6.6
    },
    "robots": {
     "status": "ok",
@@ -6800,7 +6810,7 @@
     "known": 74,
     "fresh_14d": 74,
     "never": 0,
-    "fetched_now": 1,
+    "fetched_now": 0,
     "oldest_days": 12
    },
    "robots": {
@@ -6828,8 +6838,8 @@
     "known": 85,
     "fresh_14d": 85,
     "never": 0,
-    "fetched_now": 1,
-    "oldest_days": 12.9
+    "fetched_now": 0,
+    "oldest_days": 13
    },
    "robots": {
     "status": "ok",
@@ -6856,8 +6866,8 @@
     "known": 143,
     "fresh_14d": 143,
     "never": 0,
-    "fetched_now": 32,
-    "oldest_days": 11.6
+    "fetched_now": 15,
+    "oldest_days": 11.7
    },
    "robots": {
     "status": "ok",
@@ -6884,8 +6894,8 @@
     "known": 132,
     "fresh_14d": 132,
     "never": 0,
-    "fetched_now": 30,
-    "oldest_days": 13
+    "fetched_now": 3,
+    "oldest_days": 13.1
    },
    "robots": {
     "status": "ok",
@@ -6912,7 +6922,7 @@
     "known": 42,
     "fresh_14d": 42,
     "never": 0,
-    "fetched_now": 2,
+    "fetched_now": 0,
     "oldest_days": 7.1
    },
    "robots": {
@@ -6941,7 +6951,7 @@
     "fresh_14d": 465,
     "never": 0,
     "fetched_now": 30,
-    "oldest_days": 10.8
+    "oldest_days": 10.9
    },
    "robots": {
     "status": "ok",
@@ -6968,8 +6978,8 @@
     "known": 96,
     "fresh_14d": 96,
     "never": 0,
-    "fetched_now": 0,
-    "oldest_days": 6.7
+    "fetched_now": 1,
+    "oldest_days": 6.8
    },
    "robots": {
     "status": "ok",
@@ -7022,10 +7032,10 @@
    "coverage": {
     "discovered": 12458,
     "known": 12458,
-    "fresh_14d": 10046,
+    "fresh_14d": 10165,
     "never": 0,
     "fetched_now": 250,
-    "oldest_days": 15.3
+    "oldest_days": 15.2
    },
    "robots": {
     "status": "ok",
@@ -7081,7 +7091,7 @@
     "fresh_14d": 67,
     "never": 0,
     "fetched_now": 0,
-    "oldest_days": 12
+    "oldest_days": 12.1
    },
    "robots": {
     "status": "ok",
@@ -7375,7 +7385,7 @@
    "google_index": "indexed",
    "pitchable": true,
    "prospects": 24,
-   "internal_link_suggestions": 5,
+   "internal_link_suggestions": 4,
    "promoting": false
   },
   {
@@ -7517,7 +7527,7 @@
     "sponsored": 8,
     "basis": "observed"
    },
-   "internal_inlinks": 19,
+   "internal_inlinks": 18,
    "words": 1764,
    "interactive": true,
    "modified": "2026-12-22T05:52:40+00:00",
@@ -7642,6 +7652,57 @@
   },
   {
    "site": "plantastichaven.com",
+   "url": "https://plantastichaven.com/spider-cactus-plant/",
+   "title": "Spider Cactus: What It Is, How to Identify It, and Care",
+   "h1": "Spider Cactus (Gymnocalycium): How to Identify It and Care for It",
+   "description": "Spider cactus is Gymnocalycium, a small round cactus with curved spines that lie flat like spider legs. Tell three species apart and get the care right.",
+   "type": "reference",
+   "promotion": 84,
+   "linkability": 93,
+   "demand": 74,
+   "metrics": {
+    "source": "gsc",
+    "impressions": 297,
+    "clicks": 0,
+    "ctr": 0,
+    "position": 12.444444444444445
+   },
+   "demand_basis": "observed_gsc",
+   "demand_used": 74,
+   "demand_as_of": null,
+   "citation": {
+    "score": 80,
+    "missing": [
+     "answer_first"
+    ],
+    "basis": "heuristic"
+   },
+   "monetization": {
+    "affiliate_links": 6,
+    "networks": [
+     "amazon"
+    ],
+    "sponsored": 6,
+    "basis": "observed"
+   },
+   "internal_inlinks": 10,
+   "words": 1222,
+   "interactive": true,
+   "modified": "2026-12-22T08:41:36+00:00",
+   "reasons": [
+    "Striking distance: avg position 12.4 on 297 impressions (Search Console, observed)",
+    "Has an interactive tool/quiz — earns links naturally",
+    "4 data tables",
+    "Cites 8 authoritative sources",
+    "Recently updated"
+   ],
+   "pitchable": true,
+   "prospects": 2,
+   "internal_link_suggestions": 0,
+   "promoting": true
+  },
+  {
+   "site": "plantastichaven.com",
    "url": "https://plantastichaven.com/airplane-plant-vs-spider-plant/",
    "title": "Airplane Plant vs Spider Plant: Same Plant, Two Names",
    "h1": "Airplane Plant vs Spider Plant: Key Differences, Care, and Growth Habits",
@@ -7687,7 +7748,7 @@
    "google_index": "indexed",
    "pitchable": true,
    "prospects": 6,
-   "internal_link_suggestions": 0,
+   "internal_link_suggestions": 1,
    "promoting": false
   },
   {
@@ -7726,7 +7787,7 @@
     "sponsored": 6,
     "basis": "observed"
    },
-   "internal_inlinks": 47,
+   "internal_inlinks": 46,
    "words": 1807,
    "interactive": true,
    "modified": "2026-12-18T08:46:06+00:00",
@@ -7739,6 +7800,59 @@
    "google_index": "indexed",
    "pitchable": true,
    "prospects": 10,
+   "internal_link_suggestions": 5,
+   "promoting": false
+  },
+  {
+   "site": "plantastichaven.com",
+   "url": "https://plantastichaven.com/purple-spider-plant/",
+   "title": "Purple Spider Plant: What It Really Is + ID Chart",
+   "h1": "Purple Spider Plant: What It Really Is and How to Identify Yours",
+   "description": "Spider plants do not have purple leaves. Yours is most likely Purple Heart, Tradescantia zebrina or purple passion. Compare them in one chart, with pet safety.",
+   "type": "general_article",
+   "promotion": 82,
+   "linkability": 84,
+   "demand": 80,
+   "metrics": {
+    "source": "gsc",
+    "impressions": 363,
+    "clicks": 0,
+    "ctr": 0,
+    "position": 7.754820936639119
+   },
+   "demand_basis": "observed_gsc",
+   "demand_used": 80,
+   "demand_as_of": null,
+   "citation": {
+    "score": 80,
+    "missing": [
+     "answer_first"
+    ],
+    "basis": "heuristic"
+   },
+   "monetization": {
+    "affiliate_links": 6,
+    "networks": [
+     "amazon"
+    ],
+    "sponsored": 6,
+    "basis": "observed"
+   },
+   "internal_inlinks": 21,
+   "words": 1157,
+   "interactive": true,
+   "modified": "2026-12-22T08:41:33+00:00",
+   "reasons": [
+    "Striking distance: avg position 7.8 on 363 impressions (Search Console, observed)",
+    "Has an interactive tool/quiz — earns links naturally",
+    "2 data tables",
+    "Cites 11 authoritative sources",
+    "Recently updated"
+   ],
+   "google_index": "indexed",
+   "pitchable": false,
+   "not_pitched_because": "too thin to earn a link",
+   "prospects": 0,
    "internal_link_suggestions": 5,
    "promoting": false
   },
@@ -8259,7 +8373,7 @@
    "google_index": "indexed",
    "pitchable": true,
    "prospects": 11,
-   "internal_link_suggestions": 5,
+   "internal_link_suggestions": 0,
    "promoting": false
   },
   {
@@ -8606,65 +8720,13 @@
     "sponsored": 10,
     "basis": "observed"
    },
-   "internal_inlinks": 18,
+   "internal_inlinks": 19,
    "words": 2168,
    "interactive": false,
    "modified": "2026-12-20T11:31:10+00:00",
    "reasons": [
     "In-depth (2,168 words)",
     "2 data tables",
-    "Recently updated"
-   ],
-   "google_index": "indexed",
-   "pitchable": false,
-   "not_pitched_because": "not distinctive enough to earn a link",
-   "prospects": 0,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
-   "site": "plantastichaven.com",
-   "url": "https://plantastichaven.com/purple-spider-plant/",
-   "title": "Purple Spider Plant: What It Is, Lookalikes & Care (Tradescantia)",
-   "h1": "Purple Spider Plant: Is It Real? Identification, Lookalikes and Care",
-   "description": "The purple spider plant is really Purple Heart (Tradescantia pallida). Side-by-side ID vs true spider plants, care, light, and pet-safety differences.",
-   "type": "practical_guide",
-   "promotion": 75,
-   "linkability": 71,
-   "demand": 80,
-   "metrics": {
-    "source": "gsc",
-    "impressions": 363,
-    "clicks": 0,
-    "ctr": 0,
-    "position": 7.754820936639119
-   },
-   "demand_basis": "observed_gsc",
-   "demand_used": 80,
-   "demand_as_of": null,
-   "citation": {
-    "score": 80,
-    "missing": [
-     "answer_first"
-    ],
-    "basis": "heuristic"
-   },
-   "monetization": {
-    "affiliate_links": 11,
-    "networks": [
-     "amazon"
-    ],
-    "sponsored": 11,
-    "basis": "observed"
-   },
-   "internal_inlinks": 21,
-   "words": 2023,
-   "interactive": false,
-   "modified": "2026-12-18T08:46:54+00:00",
-   "reasons": [
-    "Striking distance: avg position 7.8 on 363 impressions (Search Console, observed)",
-    "In-depth (2,023 words)",
-    "1 data table",
     "Recently updated"
    ],
    "google_index": "indexed",
@@ -8860,9 +8922,9 @@
     "basis": "observed"
    },
    "internal_inlinks": 143,
-   "words": 1488,
+   "words": 1546,
    "interactive": true,
-   "modified": "2026-12-21T21:36:22+00:00",
+   "modified": "2026-12-22T09:22:36+00:00",
    "reasons": [
     "Has an interactive tool/quiz — earns links naturally",
     "2 data tables",
@@ -8872,7 +8934,7 @@
    "flagship": true,
    "google_index": "indexed",
    "pitchable": true,
-   "prospects": 67,
+   "prospects": 69,
    "internal_link_suggestions": 0,
    "promoting": false
   },
@@ -9028,7 +9090,7 @@
    "flagship": true,
    "google_index": "indexed",
    "pitchable": true,
-   "prospects": 37,
+   "prospects": 39,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -9545,58 +9607,6 @@
    "promoting": false
   },
   {
-   "site": "plantastichaven.com",
-   "url": "https://plantastichaven.com/pothos-care-guide/",
-   "title": "Pothos Care: How to Grow Fuller, Healthier Vines Indoors",
-   "h1": "Pothos Plant Care: How to Grow Fuller, Healthier Vines Indoors",
-   "description": "Learn how to care for pothos indoors with the right light, watering, pruning, and feeding so vines stay fuller, healthier, and easier to manage.",
-   "type": "practical_guide",
-   "promotion": 72,
-   "linkability": 77,
-   "demand": 66,
-   "metrics": {
-    "source": "gsc",
-    "impressions": 132,
-    "clicks": 0,
-    "ctr": 0,
-    "position": 19.106060606060606
-   },
-   "demand_basis": "observed_gsc",
-   "demand_used": 66,
-   "demand_as_of": null,
-   "citation": {
-    "score": 85,
-    "missing": [
-     "statistics"
-    ],
-    "basis": "heuristic"
-   },
-   "monetization": {
-    "affiliate_links": 6,
-    "networks": [
-     "amazon"
-    ],
-    "sponsored": 6,
-    "basis": "observed"
-   },
-   "internal_inlinks": 14,
-   "words": 2771,
-   "interactive": false,
-   "modified": "2026-11-28T07:43:29+00:00",
-   "reasons": [
-    "Striking distance: avg position 19.1 on 132 impressions (Search Console, observed)",
-    "In-depth (2,771 words)",
-    "3 data tables",
-    "Cites 16 authoritative sources",
-    "Recently updated"
-   ],
-   "google_index": "indexed",
-   "pitchable": true,
-   "prospects": 4,
-   "internal_link_suggestions": 0,
-   "promoting": false
-  },
-  {
    "site": "openclaw-skillshub.com",
    "url": "https://openclaw-skillshub.com/skills/browser-automation/pdf-generator/",
    "title": "PDF Generator OpenClaw Skill: Install & Requirements | ClawSkills",
@@ -9693,9 +9703,9 @@
    ],
    "google_index": "indexed",
    "pitchable": true,
-   "prospects": 1,
+   "prospects": 2,
    "internal_link_suggestions": 0,
-   "promoting": false
+   "promoting": true
   },
   {
    "site": "micegoneguide.com",
@@ -9948,7 +9958,7 @@
    ],
    "google_index": "indexed",
    "pitchable": true,
-   "prospects": 1,
+   "prospects": 2,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -10000,9 +10010,9 @@
    "flagship": true,
    "google_index": "indexed",
    "pitchable": true,
-   "prospects": 54,
+   "prospects": 55,
    "internal_link_suggestions": 0,
-   "promoting": true
+   "promoting": false
   },
   {
    "site": "stainsolver.shop",
@@ -10363,7 +10373,7 @@
    "flagship": true,
    "google_index": "indexed",
    "pitchable": true,
-   "prospects": 27,
+   "prospects": 30,
    "internal_link_suggestions": 0,
    "promoting": true
   },
@@ -10516,9 +10526,9 @@
    ],
    "google_index": "indexed",
    "pitchable": true,
-   "prospects": 1,
+   "prospects": 3,
    "internal_link_suggestions": 0,
-   "promoting": true
+   "promoting": false
   },
   {
    "site": "micegoneguide.com",
@@ -10727,7 +10737,7 @@
    ],
    "google_index": "unknown",
    "pitchable": true,
-   "prospects": 16,
+   "prospects": 17,
    "internal_link_suggestions": 5,
    "promoting": false
   },
@@ -12749,13 +12759,24 @@
   },
   {
    "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/free-numerology-blueprint/",
+   "from_title": "Free Numerology Blueprint: Calculate All Your Core Numbers",
+   "to": "https://mysticaldigits.com/how-to-pick-lottery-numbers-using-numerology/",
+   "to_title": "Lottery Numbers Numerology: 2026 Guide to Winning Digits",
+   "anchor": "numbers numerology",
+   "relevance": 4,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 5 monetized pages (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/the-role-of-prime-numbers-in-numerology/",
    "from_title": "Prime Numbers in Numerology: Meaning and Examples",
    "to": "https://mysticaldigits.com/how-to-pick-lottery-numbers-using-numerology/",
    "to_title": "Lottery Numbers Numerology: 2026 Guide to Winning Digits",
    "anchor": "numbers numerology",
    "relevance": 4,
-   "from_strength": 53,
+   "from_strength": 0,
    "revenue_note": "passes readers to 5 monetized pages (prediction)"
   },
   {
@@ -12793,17 +12814,6 @@
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/free-numerology-blueprint/",
-   "from_title": "Free Numerology Blueprint: Calculate All Your Core Numbers",
-   "to": "https://mysticaldigits.com/how-to-pick-lottery-numbers-using-numerology/",
-   "to_title": "Lottery Numbers Numerology: 2026 Guide to Winning Digits",
-   "anchor": "numbers numerology",
-   "relevance": 4,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 5 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/numerology-name-correction-for-success/",
    "from_title": "Numerology Name Correction: How It Works, Checks and Limits",
    "to": "https://mysticaldigits.com/pythagorean-numerology-calculator-guide/",
@@ -12811,6 +12821,17 @@
    "anchor": "pythagorean numerology chart",
    "relevance": 4,
    "from_strength": 53,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/free-numerology-blueprint/",
+   "from_title": "Free Numerology Blueprint: Calculate All Your Core Numbers",
+   "to": "https://mysticaldigits.com/pythagorean-numerology-calculator-guide/",
+   "to_title": "Pythagorean Numerology Chart & Name Number Calculator",
+   "anchor": "numerology chart",
+   "relevance": 4,
+   "from_strength": 0,
    "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
@@ -12837,17 +12858,6 @@
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/free-numerology-blueprint/",
-   "from_title": "Free Numerology Blueprint: Calculate All Your Core Numbers",
-   "to": "https://mysticaldigits.com/pythagorean-numerology-calculator-guide/",
-   "to_title": "Pythagorean Numerology Chart & Name Number Calculator",
-   "anchor": "numerology chart",
-   "relevance": 4,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 2 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/karmic-debt-number-calculator-13-14-16-19/",
    "from_title": "Karmic Debt Number Calculator: Find 13, 14, 16 and 19",
    "to": "https://mysticaldigits.com/pythagorean-numerology-calculator-guide/",
@@ -12856,6 +12866,116 @@
    "relevance": 3,
    "from_strength": 59,
    "revenue_note": "passes readers to 2 monetized pages (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/life-path-number-calculator/",
+   "from_title": "Free Life Path Number Calculator | Show Every Step",
+   "to": "https://mysticaldigits.com/the-secrets-of-life-path-number-11/",
+   "to_title": "Life Path Number 11 Meaning: 11/2 Traits and Challenges",
+   "anchor": "life path",
+   "relevance": 10,
+   "from_strength": 73,
+   "revenue_note": "passes readers to 6 monetized pages (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/angel-numbers/",
+   "from_title": "Angel Number Meanings: Every Repeating Number Explained",
+   "to": "https://mysticaldigits.com/the-secrets-of-life-path-number-11/",
+   "to_title": "Life Path Number 11 Meaning: 11/2 Traits and Challenges",
+   "anchor": "life path",
+   "relevance": 10,
+   "from_strength": 53,
+   "revenue_note": "passes readers to 6 monetized pages (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/compatibility/",
+   "from_title": "Numerology Compatibility by Date of Birth: Life Path Guides",
+   "to": "https://mysticaldigits.com/the-secrets-of-life-path-number-11/",
+   "to_title": "Life Path Number 11 Meaning: 11/2 Traits and Challenges",
+   "anchor": "life path",
+   "relevance": 10,
+   "from_strength": 53,
+   "revenue_note": "passes readers to 6 monetized pages (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/embrace-the-energy-unlocking-life-path-number-5/",
+   "from_title": "Life Path Number 5: Traits, Love and Career",
+   "to": "https://mysticaldigits.com/the-secrets-of-life-path-number-11/",
+   "to_title": "Life Path Number 11 Meaning: 11/2 Traits and Challenges",
+   "anchor": "life path",
+   "relevance": 10,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 6 monetized pages (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/the-essence-of-life-path-number-eighteen/",
+   "from_title": "Life Path Number 18 (18/9): Meaning and Purpose",
+   "to": "https://mysticaldigits.com/the-secrets-of-life-path-number-11/",
+   "to_title": "Life Path Number 11 Meaning: 11/2 Traits and Challenges",
+   "anchor": "life path",
+   "relevance": 10,
+   "from_strength": 0,
+   "revenue_note": "passes readers to 6 monetized pages (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/life-path-number-calculator/",
+   "from_title": "Free Life Path Number Calculator | Show Every Step",
+   "to": "https://mysticaldigits.com/life-path-number-9-meaning-compatibility/",
+   "to_title": "Life Path Number 9: Meaning, Strengths and Compatibility",
+   "anchor": "life path",
+   "relevance": 5,
+   "from_strength": 73,
+   "revenue_note": "passes readers to 7 monetized pages (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/numerology-calculators/",
+   "from_title": "Numerology Calculator: Free Life Path, Name & House Tools",
+   "to": "https://mysticaldigits.com/life-path-number-9-meaning-compatibility/",
+   "to_title": "Life Path Number 9: Meaning, Strengths and Compatibility",
+   "anchor": "life path",
+   "relevance": 5,
+   "from_strength": 70,
+   "revenue_note": "passes readers to 7 monetized pages (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/calculate-your-soul-number-with-our-free-calculator/",
+   "from_title": "Soul Number Calculator: Find Your Soul Urge Number",
+   "to": "https://mysticaldigits.com/life-path-number-9-meaning-compatibility/",
+   "to_title": "Life Path Number 9: Meaning, Strengths and Compatibility",
+   "anchor": "life path",
+   "relevance": 5,
+   "from_strength": 54,
+   "revenue_note": "passes readers to 7 monetized pages (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/angel-numbers/",
+   "from_title": "Angel Number Meanings: Every Repeating Number Explained",
+   "to": "https://mysticaldigits.com/life-path-number-9-meaning-compatibility/",
+   "to_title": "Life Path Number 9: Meaning, Strengths and Compatibility",
+   "anchor": "life path",
+   "relevance": 5,
+   "from_strength": 53,
+   "revenue_note": "passes readers to 7 monetized pages (prediction)"
+  },
+  {
+   "site": "mysticaldigits.com",
+   "from": "https://mysticaldigits.com/compatibility/",
+   "from_title": "Numerology Compatibility by Date of Birth: Life Path Guides",
+   "to": "https://mysticaldigits.com/life-path-number-9-meaning-compatibility/",
+   "to_title": "Life Path Number 9: Meaning, Strengths and Compatibility",
+   "anchor": "life path",
+   "relevance": 5,
+   "from_strength": 53,
+   "revenue_note": "passes readers to 7 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -12903,69 +13023,14 @@
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/life-path-numbers/",
-   "from_title": "Life Path Numbers: Meanings of 1–9, 11, 22 and 33",
+   "from": "https://mysticaldigits.com/chaldean-numerology-calculator/",
+   "from_title": "Chaldean Numerology Calculator: Name Number & Chart",
    "to": "https://mysticaldigits.com/calculate-your-soul-number-with-our-free-calculator/",
    "to_title": "Soul Number Calculator: Find Your Soul Urge Number",
    "anchor": "number calculator",
    "relevance": 4,
    "from_strength": 0,
    "revenue_note": "passes readers to 7 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/numerology-calculators/",
-   "from_title": "Numerology Calculator: Free Life Path, Name & House Tools",
-   "to": "https://mysticaldigits.com/life-path-number-9-meaning-compatibility/",
-   "to_title": "Life Path Number 9: Meaning, Strengths and Compatibility",
-   "anchor": "life path",
-   "relevance": 5,
-   "from_strength": 70,
-   "revenue_note": "passes readers to 6 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/calculate-your-soul-number-with-our-free-calculator/",
-   "from_title": "Soul Number Calculator: Find Your Soul Urge Number",
-   "to": "https://mysticaldigits.com/life-path-number-9-meaning-compatibility/",
-   "to_title": "Life Path Number 9: Meaning, Strengths and Compatibility",
-   "anchor": "life path",
-   "relevance": 5,
-   "from_strength": 54,
-   "revenue_note": "passes readers to 6 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/angel-numbers/",
-   "from_title": "Angel Number Meanings: Every Repeating Number Explained",
-   "to": "https://mysticaldigits.com/life-path-number-9-meaning-compatibility/",
-   "to_title": "Life Path Number 9: Meaning, Strengths and Compatibility",
-   "anchor": "life path",
-   "relevance": 5,
-   "from_strength": 53,
-   "revenue_note": "passes readers to 6 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/compatibility/",
-   "from_title": "Numerology Compatibility by Date of Birth: Life Path Guides",
-   "to": "https://mysticaldigits.com/life-path-number-9-meaning-compatibility/",
-   "to_title": "Life Path Number 9: Meaning, Strengths and Compatibility",
-   "anchor": "life path",
-   "relevance": 5,
-   "from_strength": 53,
-   "revenue_note": "passes readers to 6 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/the-influence-of-master-numbers-in-love/",
-   "from_title": "Master Numbers in Love: 11, 22 and 33 Compatibility",
-   "to": "https://mysticaldigits.com/life-path-number-9-meaning-compatibility/",
-   "to_title": "Life Path Number 9: Meaning, Strengths and Compatibility",
-   "anchor": "life path",
-   "relevance": 5,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 6 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
@@ -13023,61 +13088,6 @@
    "revenue_note": "passes readers to 1 monetized page (prediction)"
   },
   {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/angel-numbers/",
-   "from_title": "Angel Number Meanings: Every Repeating Number Explained",
-   "to": "https://mysticaldigits.com/the-secrets-of-life-path-number-11/",
-   "to_title": "Life Path Number 11 Meaning: 11/2 Traits and Challenges",
-   "anchor": "life path",
-   "relevance": 10,
-   "from_strength": 53,
-   "revenue_note": "passes readers to 6 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/compatibility/",
-   "from_title": "Numerology Compatibility by Date of Birth: Life Path Guides",
-   "to": "https://mysticaldigits.com/the-secrets-of-life-path-number-11/",
-   "to_title": "Life Path Number 11 Meaning: 11/2 Traits and Challenges",
-   "anchor": "life path",
-   "relevance": 10,
-   "from_strength": 53,
-   "revenue_note": "passes readers to 6 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/embrace-the-energy-unlocking-life-path-number-5/",
-   "from_title": "Life Path Number 5: Traits, Love and Career",
-   "to": "https://mysticaldigits.com/the-secrets-of-life-path-number-11/",
-   "to_title": "Life Path Number 11 Meaning: 11/2 Traits and Challenges",
-   "anchor": "life path",
-   "relevance": 10,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 6 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/the-essence-of-life-path-number-eighteen/",
-   "from_title": "Life Path Number 18 (18/9): Meaning and Purpose",
-   "to": "https://mysticaldigits.com/the-secrets-of-life-path-number-11/",
-   "to_title": "Life Path Number 11 Meaning: 11/2 Traits and Challenges",
-   "anchor": "life path",
-   "relevance": 10,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 6 monetized pages (prediction)"
-  },
-  {
-   "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/the-power-and-symbolism-of-number-seven-in-numerology/",
-   "from_title": "Number 7 Meaning: Is 7 a Lucky Number? Numerology & Symbolism",
-   "to": "https://mysticaldigits.com/the-secrets-of-life-path-number-11/",
-   "to_title": "Life Path Number 11 Meaning: 11/2 Traits and Challenges",
-   "anchor": "life path",
-   "relevance": 10,
-   "from_strength": 0,
-   "revenue_note": "passes readers to 6 monetized pages (prediction)"
-  },
-  {
    "site": "tenderatlas.shop",
    "from": "https://tenderatlas.shop/countries/lu/tenders",
    "from_title": "Public tenders in Luxembourg | TenderAtlas",
@@ -13129,58 +13139,58 @@
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/the-numerology-of-your-money-how-to-attract-abundance/",
-   "from_title": "Money Numbers in Numerology: 8 and Your Own Number",
-   "to": "https://mysticaldigits.com/the-role-of-prime-numbers-in-numerology/",
-   "to_title": "Prime Numbers in Numerology: Meaning and Examples",
-   "anchor": "numbers numerology",
-   "relevance": 4,
-   "from_strength": 58,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
+   "from": "https://mysticaldigits.com/calculate-your-soul-number-with-our-free-calculator/",
+   "from_title": "Soul Number Calculator: Find Your Soul Urge Number",
+   "to": "https://mysticaldigits.com/numerology-name-change-after-divorce/",
+   "to_title": "Numerology Name Change After Divorce: Compare Your Names",
+   "anchor": "numerology name change",
+   "relevance": 3,
+   "from_strength": 54,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/how-to-pick-lottery-numbers-using-numerology/",
-   "from_title": "Lottery Numbers Numerology: 2026 Guide to Winning Digits",
-   "to": "https://mysticaldigits.com/the-role-of-prime-numbers-in-numerology/",
-   "to_title": "Prime Numbers in Numerology: Meaning and Examples",
-   "anchor": "numbers numerology",
-   "relevance": 4,
-   "from_strength": 55,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
+   "from": "https://mysticaldigits.com/angel-numbers/",
+   "from_title": "Angel Number Meanings: Every Repeating Number Explained",
+   "to": "https://mysticaldigits.com/numerology-name-change-after-divorce/",
+   "to_title": "Numerology Name Change After Divorce: Compare Your Names",
+   "anchor": "numerology name change",
+   "relevance": 3,
+   "from_strength": 53,
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/challenge-numbers-overcome/",
-   "from_title": "Overcome Obstacles with Challenge Numbers",
-   "to": "https://mysticaldigits.com/the-role-of-prime-numbers-in-numerology/",
-   "to_title": "Prime Numbers in Numerology: Meaning and Examples",
-   "anchor": "numbers numerology",
-   "relevance": 4,
+   "from": "https://mysticaldigits.com/numerology-quantum-consciousness/",
+   "from_title": "Numerology and Quantum Consciousness: What Physics Says",
+   "to": "https://mysticaldigits.com/numerology-name-change-after-divorce/",
+   "to_title": "Numerology Name Change After Divorce: Compare Your Names",
+   "anchor": "numerology name change",
+   "relevance": 3,
    "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/numerology/",
-   "from_title": "What Is Numerology? Meaning, Core Numbers & Guides",
-   "to": "https://mysticaldigits.com/the-role-of-prime-numbers-in-numerology/",
-   "to_title": "Prime Numbers in Numerology: Meaning and Examples",
-   "anchor": "numbers numerology",
-   "relevance": 4,
+   "from": "https://mysticaldigits.com/angel-number-555-meaning-love-career-money/",
+   "from_title": "Angel Number 555 Meaning in Love, Career and Money",
+   "to": "https://mysticaldigits.com/numerology-name-change-after-divorce/",
+   "to_title": "Numerology Name Change After Divorce: Compare Your Names",
+   "anchor": "numerology name change",
+   "relevance": 3,
    "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "mysticaldigits.com",
-   "from": "https://mysticaldigits.com/how-is-number-8-in-numerology/",
-   "from_title": "Number 8 in Numerology: Meaning, Symbolism and Placements",
-   "to": "https://mysticaldigits.com/the-role-of-prime-numbers-in-numerology/",
-   "to_title": "Prime Numbers in Numerology: Meaning and Examples",
-   "anchor": "numbers numerology",
-   "relevance": 4,
+   "from": "https://mysticaldigits.com/numerology-and-sexual-compatibility/",
+   "from_title": "Numerology and Sexual Compatibility: Life Path Chemistry",
+   "to": "https://mysticaldigits.com/numerology-name-change-after-divorce/",
+   "to_title": "Numerology Name Change After Divorce: Compare Your Names",
+   "anchor": "numerology name change",
+   "relevance": 3,
    "from_strength": 0,
-   "revenue_note": "passes readers to 3 monetized pages (prediction)"
+   "revenue_note": "passes readers to 2 monetized pages (prediction)"
   },
   {
    "site": "checkthetag.shop",
@@ -13625,11 +13635,11 @@
    "site": "plantastichaven.com",
    "from": "https://plantastichaven.com/plants-that-look-like-spider-plants/",
    "from_title": "Plants That Look Like Spider Plants: Lookalikes & ID Check",
-   "to": "https://plantastichaven.com/spider-cactus-plant/",
-   "to_title": "Spider Cactus Plant Care: What It Is and How to Grow It Indoors",
-   "anchor": "spider cactus plant care",
-   "relevance": 3,
-   "affiliate_links": 6,
+   "to": "https://plantastichaven.com/monstera-yellow-leaves/",
+   "to_title": "Why Are My Monstera Leaves Turning Yellow? Common Causes and Fixes",
+   "anchor": "monstera leaves turning yellow common",
+   "relevance": 2,
+   "affiliate_links": 18,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -13784,7 +13794,7 @@
    "to": "https://mysticaldigits.com/the-secrets-of-life-path-number-11/",
    "to_title": "Life Path Number 11 Meaning: 11/2 Traits and Challenges",
    "anchor": "life path number meaning",
-   "relevance": 3,
+   "relevance": 4,
    "affiliate_links": 10,
    "kind": "revenue_path",
    "basis": "prediction",
@@ -13797,7 +13807,7 @@
    "to": "https://mysticaldigits.com/dive-into-the-enigmatic-world-of-number-2-in-numerology/",
    "to_title": "Life Path Number 2 Meaning: Traits, Love and Careers",
    "anchor": "life path number meaning",
-   "relevance": 3,
+   "relevance": 4,
    "affiliate_links": 6,
    "kind": "revenue_path",
    "basis": "prediction",
@@ -13807,11 +13817,11 @@
    "site": "mysticaldigits.com",
    "from": "https://mysticaldigits.com/life-path-number-calculator/",
    "from_title": "Free Life Path Number Calculator | Show Every Step",
-   "to": "https://mysticaldigits.com/life-path-number-8-mastery/",
-   "to_title": "Life Path Number 8 Meaning: Traits, Love and Money",
+   "to": "https://mysticaldigits.com/discovering-the-true-essence-of-life-path-number-13/",
+   "to_title": "Life Path Number 13 Meaning: Challenges & Spiritual Growth",
    "anchor": "life path number meaning",
-   "relevance": 3,
-   "affiliate_links": 4,
+   "relevance": 4,
+   "affiliate_links": 2,
    "kind": "revenue_path",
    "basis": "prediction",
    "why": "Passes readers from a link-earning page to a page with affiliate links (prediction, not observed revenue)"
@@ -14029,7 +14039,7 @@
    "from": "https://frenchyfab.com/french-bulldog-puppy-care/",
    "from_title": "French Bulldog Puppy Care: Week-by-Week First-Year Guide",
    "to": "https://frenchyfab.com/training-games-and-activities-for-french-bulldog-puppies/",
-   "to_title": "2026 French Bulldog Training: 7 Fun Games & Tips",
+   "to_title": "Training Games for French Bulldog Puppies",
    "anchor": "french bulldog puppy training games",
    "relevance": 4,
    "affiliate_links": 4,
@@ -14601,12 +14611,12 @@
    {
     "site": "tenderatlas.shop",
     "checked": 12458,
-    "healthy": 10843,
-    "problems": 1615,
-    "critical": 0,
+    "healthy": 10610,
+    "problems": 1848,
+    "critical": 26,
     "review": 0,
     "not_found": 0,
-    "server_error": 0,
+    "server_error": 26,
     "noindex": 0,
     "robots_blocked": 0,
     "canonical_mismatch": 0,
@@ -14614,11 +14624,12 @@
     "unreachable": 0,
     "bot_blocked": 0,
     "missing_canonical": 0,
-    "thin": 1615,
+    "thin": 1822,
     "stale": 0,
     "ai_search_blocked": 0,
     "bingbot_blocked": 0,
-    "robots_txt": "ok"
+    "robots_txt": "ok",
+    "alert": "26 of 2762 URLs answered HTTP 503 (the site says: database-unavailable). The site itself is failing under light crawling, not individual pages."
    },
    {
     "site": "signalroom.store",
@@ -14842,6 +14853,138 @@
    }
   ],
   "issues": [
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/gr/26PROC020250148",
+    "issue": "server_error",
+    "label": "Server error (5xx)",
+    "fix": "Check hosting/caching/firewall logs for this URL; Google drops URLs that keep failing.",
+    "severity": 2,
+    "status": 503,
+    "checked_at": "2026-12-22T10:08:06.018Z",
+    "detail": "HTTP 503 · retry-after 3600 · database-unavailable"
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/gr/26PROC020250151",
+    "issue": "server_error",
+    "label": "Server error (5xx)",
+    "fix": "Check hosting/caching/firewall logs for this URL; Google drops URLs that keep failing.",
+    "severity": 2,
+    "status": 503,
+    "checked_at": "2026-12-22T10:08:06.134Z",
+    "detail": "HTTP 503 · retry-after 3600 · database-unavailable"
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/gr/26PROC020250153",
+    "issue": "server_error",
+    "label": "Server error (5xx)",
+    "fix": "Check hosting/caching/firewall logs for this URL; Google drops URLs that keep failing.",
+    "severity": 2,
+    "status": 503,
+    "checked_at": "2026-12-22T10:08:06.805Z",
+    "detail": "HTTP 503 · retry-after 3600 · database-unavailable"
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/gr/26PROC020250154",
+    "issue": "server_error",
+    "label": "Server error (5xx)",
+    "fix": "Check hosting/caching/firewall logs for this URL; Google drops URLs that keep failing.",
+    "severity": 2,
+    "status": 503,
+    "checked_at": "2026-12-22T10:08:07.177Z",
+    "detail": "HTTP 503 · retry-after 3600 · database-unavailable"
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/gr/26PROC020250198",
+    "issue": "server_error",
+    "label": "Server error (5xx)",
+    "fix": "Check hosting/caching/firewall logs for this URL; Google drops URLs that keep failing.",
+    "severity": 2,
+    "status": 503,
+    "checked_at": "2026-12-22T10:08:07.315Z",
+    "detail": "HTTP 503 · retry-after 3600 · database-unavailable"
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/gr/26PROC020250206",
+    "issue": "server_error",
+    "label": "Server error (5xx)",
+    "fix": "Check hosting/caching/firewall logs for this URL; Google drops URLs that keep failing.",
+    "severity": 2,
+    "status": 503,
+    "checked_at": "2026-12-22T10:08:07.372Z",
+    "detail": "HTTP 503 · retry-after 3600 · database-unavailable"
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/gr/26PROC020250232",
+    "issue": "server_error",
+    "label": "Server error (5xx)",
+    "fix": "Check hosting/caching/firewall logs for this URL; Google drops URLs that keep failing.",
+    "severity": 2,
+    "status": 503,
+    "checked_at": "2026-12-22T10:08:07.440Z",
+    "detail": "HTTP 503 · retry-after 3600 · database-unavailable"
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/gr/26PROC020250235",
+    "issue": "server_error",
+    "label": "Server error (5xx)",
+    "fix": "Check hosting/caching/firewall logs for this URL; Google drops URLs that keep failing.",
+    "severity": 2,
+    "status": 503,
+    "checked_at": "2026-12-22T10:08:09.078Z",
+    "detail": "HTTP 503 · retry-after 3600 · database-unavailable"
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/gr/26PROC020250245",
+    "issue": "server_error",
+    "label": "Server error (5xx)",
+    "fix": "Check hosting/caching/firewall logs for this URL; Google drops URLs that keep failing.",
+    "severity": 2,
+    "status": 503,
+    "checked_at": "2026-12-22T10:08:07.801Z",
+    "detail": "HTTP 503 · retry-after 3600 · database-unavailable"
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/gr/26PROC020250257",
+    "issue": "server_error",
+    "label": "Server error (5xx)",
+    "fix": "Check hosting/caching/firewall logs for this URL; Google drops URLs that keep failing.",
+    "severity": 2,
+    "status": 503,
+    "checked_at": "2026-12-22T10:08:07.946Z",
+    "detail": "HTTP 503 · retry-after 3600 · database-unavailable"
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/gr/26PROC020250258",
+    "issue": "server_error",
+    "label": "Server error (5xx)",
+    "fix": "Check hosting/caching/firewall logs for this URL; Google drops URLs that keep failing.",
+    "severity": 2,
+    "status": 503,
+    "checked_at": "2026-12-22T10:08:09.413Z",
+    "detail": "HTTP 503 · retry-after 3600 · database-unavailable"
+   },
+   {
+    "site": "tenderatlas.shop",
+    "url": "https://tenderatlas.shop/tenders/gr/26PROC020250262",
+    "issue": "server_error",
+    "label": "Server error (5xx)",
+    "fix": "Check hosting/caching/firewall logs for this URL; Google drops URLs that keep failing.",
+    "severity": 2,
+    "status": 503,
+    "checked_at": "2026-12-22T10:08:10.366Z",
+    "detail": "HTTP 503 · retry-after 3600 · database-unavailable"
+   },
    {
     "site": "bordercover.shop",
     "url": "https://bordercover.shop/guides",
@@ -15559,10 +15702,10 @@
    }
   ],
   "stale_issues": [],
-  "total_issues": 1679,
-  "blocking": 0,
+  "total_issues": 1912,
+  "blocking": 26,
   "review": 0,
-  "thin": 1679,
+  "thin": 1886,
   "stale": 0,
   "robots_blocked": 0,
   "ai_search_blocked": 0,
@@ -15821,7 +15964,7 @@
     "errors": 0,
     "warnings": 0,
     "pending": 0,
-    "oldest_download_days": 0,
+    "oldest_download_days": 1,
     "not_submitted": []
    },
    {
@@ -15831,7 +15974,7 @@
     "errors": 0,
     "warnings": 0,
     "pending": 0,
-    "oldest_download_days": 0,
+    "oldest_download_days": 1,
     "not_submitted": []
    },
    {
@@ -15851,7 +15994,7 @@
     "errors": 0,
     "warnings": 0,
     "pending": 0,
-    "oldest_download_days": 0,
+    "oldest_download_days": 1,
     "not_submitted": []
    },
    {
@@ -15861,7 +16004,7 @@
     "errors": 0,
     "warnings": 0,
     "pending": 0,
-    "oldest_download_days": 0,
+    "oldest_download_days": 1,
     "not_submitted": []
    },
    {
@@ -15871,7 +16014,7 @@
     "errors": 0,
     "warnings": 0,
     "pending": 0,
-    "oldest_download_days": 2,
+    "oldest_download_days": 3,
     "not_submitted": []
    },
    {
@@ -17039,8 +17182,8 @@
  },
  "bing": null,
  "tuning": {
-  "max_queries": 20,
-  "updated_at": "2026-12-22T08:05:14.771Z"
+  "max_queries": 16,
+  "updated_at": "2026-12-22T10:11:06.458Z"
  },
  "backlinks": {
   "won": 0,
@@ -17121,103 +17264,103 @@
   "note": "observed change around the link date; not proof the link caused it"
  },
  "log": [
-  "08:01:58 crawl plantastichaven.com: 155/155 urls known, 155 checked within 14 days; fetched 1, 304 0, reused 154",
-  "08:01:58 crawl affiliatemarketingforsuccess.com: 85/85 urls known, 85 checked within 14 days; fetched 1, 304 0, reused 84",
-  "08:01:59 crawl gearuptofit.com: 517/517 urls known, 517 checked within 14 days; fetched 0, 304 0, reused 517",
-  "08:01:59 crawl micegoneguide.com: 42/42 urls known, 42 checked within 14 days; fetched 2, 304 0, reused 40",
-  "08:02:00 crawl gearuptogrow.com: 74/74 urls known, 74 checked within 14 days; fetched 1, 304 0, reused 73",
-  "08:02:00 crawl openclaw-skillshub.com: 96/96 urls known, 96 checked within 14 days; fetched 0, 304 0, reused 96",
-  "08:02:01 crawl imagealchemy.app: 28/28 urls known, 28 checked within 14 days; fetched 0, 304 0, reused 28",
-  "08:02:02 crawl mysticaldigits.com: 143/143 urls known, 143 checked within 14 days; fetched 32, 304 0, reused 111",
-  "08:02:02 crawl signalroom.store: 142/142 urls known, 142 checked within 14 days; fetched 0, 304 0, reused 142",
-  "08:02:02 crawl stainsolver.shop: 67/67 urls known, 67 checked within 14 days; fetched 0, 304 0, reused 67",
-  "08:02:03 crawl borderwise.online: 574/574 urls known, 574 checked within 14 days; fetched 0, 304 0, reused 574",
-  "08:02:03 crawl checkthetag.shop: 126/126 urls known, 126 checked within 14 days; fetched 0, 304 0, reused 126",
-  "08:02:03 crawl solarpayback.shop: 44/44 urls known, 44 checked within 14 days; fetched 0, 304 0, reused 44",
-  "08:02:03 crawl frenchyfab.com: 132/132 urls known, 132 checked within 14 days; fetched 30, 304 0, reused 102",
-  "08:02:03 crawl stopthat.shop: 84/84 urls known, 84 checked within 14 days; fetched 0, 304 0, reused 84",
-  "08:02:03 crawl buyonce.site: 27/27 urls known, 27 checked within 14 days; fetched 0, 304 0, reused 27",
-  "08:02:03 crawl cabinvolt.shop: 48/48 urls known, 48 checked within 14 days; fetched 0, 304 0, reused 48",
-  "08:02:04 crawl bordercover.shop: 71/71 urls known, 71 checked within 14 days; fetched 0, 304 0, reused 71",
-  "08:02:04 crawl fixorrefund.shop: 11/11 urls known, 11 checked within 14 days; fetched 0, 304 0, reused 11",
-  "08:02:06 crawl efficientgptprompts.com: 465/465 urls known, 465 checked within 14 days; fetched 30, 304 0, reused 435",
-  "08:03:14 crawl tenderatlas.shop: 12458/12458 urls known, 10046 checked within 14 days; fetched 250, 304 0, reused 12208",
-  "08:03:15 gsc: gearuptofit.com 5 pages",
-  "08:03:15 gsc: plantastichaven.com 299 pages",
-  "08:03:15 gsc: gearuptogrow.com 51 pages",
-  "08:03:15 gsc: affiliatemarketingforsuccess.com 1 pages",
-  "08:03:15 gsc: mysticaldigits.com 55 pages",
-  "08:03:15 gsc: frenchyfab.com 54 pages",
-  "08:03:15 gsc: micegoneguide.com 47 pages",
-  "08:03:15 gsc: efficientgptprompts.com 96 pages",
-  "08:03:15 gsc: openclaw-skillshub.com 171 pages",
-  "08:03:15 gsc: imagealchemy.app 20 pages",
-  "08:03:15 gsc: tenderatlas.shop 346 pages",
-  "08:03:15 gsc: signalroom.store 92 pages",
-  "08:03:15 gsc: stainsolver.shop 53 pages",
-  "08:03:15 gsc: borderwise.online 92 pages",
-  "08:03:15 gsc: checkthetag.shop 42 pages",
-  "08:03:15 gsc: solarpayback.shop 33 pages",
-  "08:03:15 gsc: stopthat.shop 98 pages",
-  "08:03:15 gsc: buyonce.site 19 pages",
-  "08:03:15 gsc: cabinvolt.shop 6 pages",
-  "08:03:15 gsc: bordercover.shop 42 pages",
-  "08:03:15 gsc: fixorrefund.shop 4 pages",
-  "08:03:15 google index monitor: 0 pages inspected, 0 indexed, 0 not indexed",
-  "08:03:15 search performance (7 days to 2026-12-19): 42 clicks, 12989 impressions across 21 sites",
-  "08:03:15 gsc sitemaps: 21 sites checked",
-  "08:03:21 index guard: gearuptofit.com: 0 of 120 recently inspected pages indexed; its pitches wait until Google indexes it again",
-  "08:03:21 index guard: affiliatemarketingforsuccess.com: 0 of 85 recently inspected pages indexed; its pitches wait until Google indexes it again",
-  "08:03:21 index guard: tenderatlas.shop: 4 of 63 recently inspected pages indexed; its pitches wait until Google indexes it again",
-  "08:03:21 index guard: cabinvolt.shop: 1 of 48 recently inspected pages indexed; its pitches wait until Google indexes it again",
-  "08:03:21 pitch policy: 116 of 556 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
-  "08:03:21 indexation: 0 sitemap URLs cannot be indexed, 0 need a look, 1679 are thin (1679 in all)",
-  "08:03:21 source budget: second_look found 0 addresses in 256 pages over 7 days, so it runs a probe of 15 this cycle",
-  "08:03:31 second look: 5 qualified pages without an address re-checked, 0 now have one (0 unreachable, 0 waiting for a later cycle)",
-  "08:03:32 webclaw: a search costs 1 credit (measured over 20 searches)",
-  "08:03:33 our own citations (free): 7 pages our articles link to, for 3 sites",
-  "08:03:34 link neighbourhood (free): 12 qualified pages mined, 22 recommended sites to evaluate",
-  "08:05:14 publisher deep-dive (free): 14 publishers already evaluated, 24 sitemaps read, 2880 URLs scored, 9 pages to evaluate; 16 pages checked, 1 qualified, 1 with a usable email",
-  "08:05:14 hacker news (free): 0 searches, 0 stories, 0 candidates, 0 qualified, 0 with a usable email, 15 sites resting after 6 searches with no result",
-  "08:05:14 small web (free): 300 blogs read (276 answered), 2945 recent posts, 19 on our topics, 3 qualified, 0 with a usable email, 15 failed feeds",
-  "08:05:14 prospects: 0 from the saved queue, 4 saved for next run; 0 competitor link-gap pulls (0 candidates); 7 from our own citations; 22 from the link neighbourhood; 16 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 124 candidates, 21 qualified (0 unlinked mentions), 5 with a usable email, 0 with only an address the send rules hold, 0 with a dead link we can replace, 0 already linking; 2 old rejections expired",
-  "08:05:14 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
-  "08:05:14 self-tuning: next cycle runs up to 20 searches",
-  "08:05:17 broken links: 1 queued pages scanned, 0 with a dead link our page can replace",
-  "08:05:17 partnerships (draft-only, nothing sent): 0 new and 15 refreshed proposals from 608 qualified publishers; 586 not proposed",
-  "08:05:20 cite-first: 0 new citations for you to add (0 waiting), 0 verified live, 0 removed, 0 expired unplaced",
-  "08:05:21 replies: 10 scanned, 0 replies, 0 failures, 0 delays; ok",
-  "08:05:22 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
-  "08:05:25 queue screening (free, nothing sent): 5 checked, 5 sendable, 0 held for a second look, 0 retired, 1 switched to a better published address",
-  "08:05:25 reply answers: 1 drafts verified in Gmail Drafts, 0 gone unsent (answered again), 0 sent by you, 2 not verifiable",
-  "08:05:25 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped",
-  "08:05:26 journalist requests: 143 read, 0 new in 48 h, 0 match our sites, 0 drafted for you",
-  "08:05:26 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 10 waiting for you to paste, none prepared until you mark some sent or skipped",
-  "08:06:02 quality gates: 3 held: no page of ours matches theirs; 2 rejected: their readers would not use our page (relevance check)",
-  "08:06:02 outreach: 0 sent, 0 follow-ups, 0 drafts, 4 held for verification",
-  "08:06:53 pre-verify (nothing sent): 19 inboxes visited, 0 credits spent, 0 verified, 19 held (catch all daily cap 19), 1 skipped (their page already has its first emails for that day), 101 skipped (their page or site cannot be pitched now), 111 skipped (our site is failing right now)",
-  "08:06:53 link checks: 0 pages, 0 new links won, 0 lost",
-  "08:06:53 backlink re-check: 0 of 0 due pages read (0 unchanged), 0 links confirmed, 0 recovered, 0 missing, 0 lost",
-  "08:07:10 restorations (draft-only, nothing sent): 0 new and 4 refreshed proposals; 0 resolved, 0 expired; owner fixes checked 0 (0 passed, 0 not yet)",
-  "08:07:10 link impact: 10 links: 0 observed, 0 pending, 0 without data, 10 not attributable (0 Search Console queries, 0 GA4 reports)",
-  "08:07:10 vault: 38 rejected prospects older than 7 days removed (their domains stay deduplicated)"
+  "10:07:39 crawl affiliatemarketingforsuccess.com: 85/85 urls known, 85 checked within 14 days; fetched 0, 304 0, reused 85",
+  "10:07:40 crawl gearuptogrow.com: 74/74 urls known, 74 checked within 14 days; fetched 0, 304 0, reused 74",
+  "10:07:41 crawl micegoneguide.com: 42/42 urls known, 42 checked within 14 days; fetched 0, 304 0, reused 42",
+  "10:07:41 crawl frenchyfab.com: 132/132 urls known, 132 checked within 14 days; fetched 3, 304 0, reused 129",
+  "10:07:42 crawl openclaw-skillshub.com: 96/96 urls known, 96 checked within 14 days; fetched 1, 304 0, reused 95",
+  "10:07:42 crawl mysticaldigits.com: 143/143 urls known, 143 checked within 14 days; fetched 15, 304 0, reused 128",
+  "10:07:42 crawl imagealchemy.app: 28/28 urls known, 28 checked within 14 days; fetched 0, 304 0, reused 28",
+  "10:07:43 crawl signalroom.store: 142/142 urls known, 142 checked within 14 days; fetched 0, 304 0, reused 142",
+  "10:07:43 crawl stainsolver.shop: 67/67 urls known, 67 checked within 14 days; fetched 0, 304 0, reused 67",
+  "10:07:43 crawl borderwise.online: 574/574 urls known, 574 checked within 14 days; fetched 0, 304 0, reused 574",
+  "10:07:44 crawl gearuptofit.com: 517/517 urls known, 517 checked within 14 days; fetched 0, 304 0, reused 517",
+  "10:07:44 crawl checkthetag.shop: 126/126 urls known, 126 checked within 14 days; fetched 0, 304 0, reused 126",
+  "10:07:44 crawl solarpayback.shop: 44/44 urls known, 44 checked within 14 days; fetched 0, 304 0, reused 44",
+  "10:07:44 crawl stopthat.shop: 84/84 urls known, 84 checked within 14 days; fetched 0, 304 0, reused 84",
+  "10:07:44 crawl buyonce.site: 27/27 urls known, 27 checked within 14 days; fetched 0, 304 0, reused 27",
+  "10:07:44 crawl cabinvolt.shop: 48/48 urls known, 48 checked within 14 days; fetched 0, 304 0, reused 48",
+  "10:07:45 crawl bordercover.shop: 71/71 urls known, 71 checked within 14 days; fetched 0, 304 0, reused 71",
+  "10:07:45 crawl fixorrefund.shop: 11/11 urls known, 11 checked within 14 days; fetched 0, 304 0, reused 11",
+  "10:07:48 crawl efficientgptprompts.com: 465/465 urls known, 465 checked within 14 days; fetched 30, 304 0, reused 435",
+  "10:08:43 crawl tenderatlas.shop: 12458/12458 urls known, 10165 checked within 14 days; fetched 250, 304 0, reused 12208; 26 answered HTTP 503 (database-unavailable)",
+  "10:08:43 gsc: gearuptofit.com 5 pages",
+  "10:08:43 gsc: plantastichaven.com 299 pages",
+  "10:08:43 gsc: gearuptogrow.com 51 pages",
+  "10:08:43 gsc: affiliatemarketingforsuccess.com 1 pages",
+  "10:08:43 gsc: mysticaldigits.com 55 pages",
+  "10:08:43 gsc: frenchyfab.com 54 pages",
+  "10:08:43 gsc: micegoneguide.com 47 pages",
+  "10:08:43 gsc: efficientgptprompts.com 96 pages",
+  "10:08:43 gsc: openclaw-skillshub.com 171 pages",
+  "10:08:43 gsc: imagealchemy.app 20 pages",
+  "10:08:43 gsc: tenderatlas.shop 346 pages",
+  "10:08:43 gsc: signalroom.store 92 pages",
+  "10:08:43 gsc: stainsolver.shop 53 pages",
+  "10:08:43 gsc: borderwise.online 92 pages",
+  "10:08:43 gsc: checkthetag.shop 42 pages",
+  "10:08:43 gsc: solarpayback.shop 33 pages",
+  "10:08:43 gsc: stopthat.shop 98 pages",
+  "10:08:43 gsc: buyonce.site 19 pages",
+  "10:08:43 gsc: cabinvolt.shop 6 pages",
+  "10:08:43 gsc: bordercover.shop 42 pages",
+  "10:08:43 gsc: fixorrefund.shop 4 pages",
+  "10:08:44 google index monitor: 0 pages inspected, 0 indexed, 0 not indexed",
+  "10:08:44 search performance (7 days to 2026-12-19): 42 clicks, 12989 impressions across 21 sites",
+  "10:08:44 gsc sitemaps: 21 sites checked",
+  "10:08:51 index guard: gearuptofit.com: 0 of 120 recently inspected pages indexed; its pitches wait until Google indexes it again",
+  "10:08:51 index guard: affiliatemarketingforsuccess.com: 0 of 85 recently inspected pages indexed; its pitches wait until Google indexes it again",
+  "10:08:51 index guard: tenderatlas.shop: 4 of 63 recently inspected pages indexed; its pitches wait until Google indexes it again",
+  "10:08:51 index guard: cabinvolt.shop: 1 of 48 recently inspected pages indexed; its pitches wait until Google indexes it again",
+  "10:08:52 pitch policy: 116 of 556 ranked pages are worth pitching (tools, original methods, in-depth guides, flagships)",
+  "10:08:52 indexation: 26 sitemap URLs cannot be indexed, 0 need a look, 1886 are thin (1912 in all)",
+  "10:08:52 indexation: tenderatlas.shop: 26 of 2762 URLs answered HTTP 503 (the site says: database-unavailable). The site itself is failing under light crawling, not individual pages.",
+  "10:08:52 source budget: second_look found 0 addresses in 261 pages over 7 days, so it runs a probe of 15 this cycle",
+  "10:09:22 second look: 15 qualified pages without an address re-checked, 0 now have one (0 unreachable, 1 waiting for a later cycle)",
+  "10:09:23 webclaw: a search costs 1 credit (measured over 16 searches)",
+  "10:09:24 our own citations (free): 6 pages our articles link to, for 2 sites",
+  "10:09:26 link neighbourhood (free): 12 qualified pages mined, 21 recommended sites to evaluate",
+  "10:11:06 publisher deep-dive (free): 14 publishers already evaluated, 19 sitemaps read, 8760 URLs scored, 10 pages to evaluate; 18 pages checked, 2 qualified, 1 with a usable email",
+  "10:11:06 hacker news (free): 0 searches, 0 stories, 0 candidates, 0 qualified, 0 with a usable email, 15 sites resting after 6 searches with no result",
+  "10:11:06 small web (free): 300 blogs read (266 answered), 2430 recent posts, 15 on our topics, 3 qualified, 1 with a usable email, 22 failed feeds",
+  "10:11:06 prospects: 4 from the saved queue, 12 saved for next run; 0 competitor link-gap pulls (0 candidates); 6 from our own citations; 21 from the link neighbourhood; 20 queries (0 brand-mention), 0 Google-wrapped results resolved, 0 unresolvable; 132 candidates, 19 qualified (0 unlinked mentions), 6 with a usable email, 3 with only an address the send rules hold (freemail x1, generic_inbox_unrecognised_page x1, personal_name x1), 0 with a dead link we can replace, 0 already linking; 42 old rejections expired",
+  "10:11:06 - bing_submit: skipped (Bing Webmaster API key not set (BING_WEBMASTER_API_KEY))",
+  "10:11:06 self-tuning: next cycle runs up to 16 searches",
+  "10:11:10 broken links: 7 queued pages scanned, 1 with a dead link our page can replace",
+  "10:11:10 partnerships (draft-only, nothing sent): 0 new and 15 refreshed proposals from 614 qualified publishers; 592 not proposed",
+  "10:11:13 cite-first: 0 new citations for you to add (0 waiting), 0 verified live, 0 removed, 0 expired unplaced",
+  "10:11:14 replies: 13 scanned, 1 replies, 0 failures, 0 delays; ok",
+  "10:11:15 sent-folder check (last 90 days, complete): 0 unrecorded pitches restored to the record, 0 recipients found with a duplicate email (no further email to them)",
+  "10:11:22 queue screening (free, nothing sent): 10 checked, 8 sendable, 1 held for a second look, 0 retired, 0 switched to a better published address",
+  "10:11:22 reply answers: 1 drafts verified in Gmail Drafts, 0 gone unsent (answered again), 0 sent by you, 2 not verifiable",
+  "10:11:22 reply answers: 0 saved to Gmail Drafts for you, 0 sent automatically, 0 need your decision, 0 skipped; 1 waiting for the recipient's business hours",
+  "10:11:23 journalist requests: 143 read, 0 new in 48 h, 0 match our sites, 0 drafted for you",
+  "10:11:23 forms: 0 contact-form messages prepared for you to paste (never submitted automatically); new messages held (owner_queue_full): 10 waiting for you to paste, none prepared until you mark some sent or skipped",
+  "10:11:47 quality gates: 3 held: no page of ours matches theirs; 1 rejected: their readers would not use our page (relevance check)",
+  "10:11:47 outreach: 0 sent, 0 follow-ups, 0 drafts, 3 held for verification",
+  "10:12:24 pre-verify (nothing sent): 21 inboxes visited, 1 credits spent, 0 verified, 21 held (catch all daily cap 21), 101 skipped (their page or site cannot be pitched now), 112 skipped (our site is failing right now)",
+  "10:12:28 link checks: 2 pages, 0 new links won, 0 lost",
+  "10:12:28 backlink re-check: 0 of 0 due pages read (0 unchanged), 0 links confirmed, 0 recovered, 0 missing, 0 lost",
+  "10:12:40 restorations (draft-only, nothing sent): 0 new and 4 refreshed proposals; 0 resolved, 0 expired; owner fixes checked 0 (0 passed, 0 not yet)",
+  "10:12:40 link impact: 10 links: 0 observed, 0 pending, 0 without data, 10 not attributable (0 Search Console queries, 0 GA4 reports)",
+  "10:12:40 vault: 19 rejected prospects older than 7 days removed (their domains stay deduplicated)"
  ],
  "paused_sites": [],
  "sources7d": {
   "neighbour": {
-   "candidates": 374,
-   "qualified": 32,
+   "candidates": 395,
+   "qualified": 33,
    "with_email": 7
   },
   "cited": {
-   "candidates": 211,
-   "qualified": 12,
-   "with_email": 3
+   "candidates": 217,
+   "qualified": 14,
+   "with_email": 4
   },
   "deepdive": {
-   "candidates": 404,
-   "qualified": 50,
-   "with_email": 15,
+   "candidates": 414,
+   "qualified": 52,
+   "with_email": 16,
    "competitor_cited": 1
   },
   "hn": {
@@ -17226,14 +17369,14 @@
    "with_email": 1
   },
   "smallweb": {
-   "candidates": 489,
-   "qualified": 55,
-   "with_email": 4
+   "candidates": 504,
+   "qualified": 58,
+   "with_email": 5
   },
   "search": {
-   "candidates": 2293,
-   "qualified": 302,
-   "with_email": 98,
+   "candidates": 2369,
+   "qualified": 313,
+   "with_email": 101,
    "competitor_cited": 8
   },
   "linkgap": {
@@ -17243,7 +17386,7 @@
    "competitor_cited": 70
   },
   "second_look": {
-   "candidates": 261,
+   "candidates": 276,
    "qualified": 0,
    "with_email": 0
   }
@@ -17254,6 +17397,12 @@
    "code": "owner_decision_pending",
    "message": "1 publisher reply is waiting for your decision; the oldest has waited 4 days. Autopilot never agrees to their terms by itself.",
    "fix": "Read the thread in Gmail, or in the dashboard's Prospects tab (unlock the vault; \"Needs your answer\" rows sort first, with what each one asks for), and answer it yourself in the same thread. A fee needs your explicit approval; a link swap or guest post is your call."
+  },
+  {
+   "level": "action",
+   "code": "site_failing",
+   "message": "tenderatlas.shop: 26 of 2762 URLs answered HTTP 503 (the site says: database-unavailable). The site itself is failing under light crawling, not individual pages.",
+   "fix": "Fix the site itself first (hosting, database or plan limits, firewall). Links are not built to pages that fail, and this is re-checked every cycle."
   },
   {
    "level": "action",
@@ -17294,13 +17443,13 @@
   {
    "level": "warn",
    "code": "dataforseo_external",
-   "message": "8.07 USD of the DataForSEO balance was spent outside Autopilot in the last 7 days.",
+   "message": "8.24 USD of the DataForSEO balance was spent outside Autopilot in the last 7 days.",
    "fix": "Another tool or session uses the same DataForSEO account. Check the usage log at app.dataforseo.com, or give Autopilot its own account so its budget is protected."
   },
   {
    "level": "info",
    "code": "holds",
-   "message": "60 queued inboxes are held; most often (29) because catch all daily cap.",
+   "message": "62 queued inboxes are held; most often (30) because catch all daily cap.",
    "fix": "Handled automatically; held inboxes are re-checked after 3 days."
   },
   {
@@ -17314,6 +17463,12 @@
    "code": "forms_ready",
    "message": "10 contact-form messages are prepared for you to paste (these publishers publish no email address). The queue is full (10 waiting): no new messages until you mark some sent or skipped.",
    "fix": "Optional: unlock the vault on the dashboard, where each message shows the publisher's contact-form link and the text to paste. Autopilot never submits a form itself."
+  },
+  {
+   "level": "info",
+   "code": "spend_cap",
+   "message": "Today's DataForSEO spend cap is reached; prospecting resumes tomorrow.",
+   "fix": "Raise DATAFORSEO_DAILY_USD only if you want faster prospecting."
   }
  ],
  "watchdog": {
